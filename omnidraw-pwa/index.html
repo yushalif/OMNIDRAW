@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>OmniBoard — OpenBoard &amp; Note 3 Interactive Whiteboard</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <!-- Pinned Zero-Build Libraries: Fabric.js v5.3.0 & Dexie.js v3.2.4 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/3.2.4/dexie.min.js" crossorigin="anonymous"></script>
+</head>
+<body class="theme-daylight">
+  <!-- GLOBAL VISUAL ERROR TOAST BANNER (No DevTools Required) -->
+  <div id="global-error-banner" class="error-toast-banner hidden" role="alert" aria-live="assertive">
+    <div class="error-toast-header">
+      <div class="error-toast-title">
+        <span class="error-badge">RUNTIME EXCEPTION</span>
+        <strong id="error-toast-summary">An unexpected runtime error occurred</strong>
+      </div>
+      <div class="error-toast-actions">
+        <button id="btn-copy-error-report" class="btn-error-action primary" type="button">
+          📋 Copy Error Report for AI
+        </button>
+        <button id="btn-dismiss-error" class="btn-error-action" type="button" title="Dismiss banner">
+          ✕
+        </button>
+      </div>
+    </div>
+    <pre id="error-toast-stack" class="error-toast-stack"></pre>
+  </div>
+
+  <!-- TOP UTILITY BAR (OpenBoard Style) -->
+  <header id="top-utility-bar" class="top-utility-bar">
+    <div class="top-bar-left">
+      <button id="btn-toggle-pages-drawer" class="tb-btn icon-text" type="button" title="Toggle Multi-Page Sidebar Drawer">
+        <span class="tb-icon">📑</span>
+        <span>Pages</span>
+        <span id="top-page-indicator" class="pill-badge">1 / 1</span>
+      </button>
+
+      <div class="brand-cluster">
+        <span class="brand-logo">OmniBoard</span>
+      </div>
+    </div>
+
+    <div class="top-bar-center">
+      <!-- 5 Background Themes -->
+      <div class="control-group" title="Board Background Theme (Auto-Contrast Stroke Inversion)">
+        <label for="select-theme" class="control-label">Theme</label>
+        <select id="select-theme" class="tb-select">
+          <option value="daylight">☀️ Daylight White</option>
+          <option value="sepia">📜 Eye-Care Sepia</option>
+          <option value="chalkboard">🖤 Slate Chalkboard</option>
+          <option value="greenboard">🌲 Classroom Greenboard</option>
+          <option value="blueprint">📐 Engineering Blueprint</option>
+        </select>
+      </div>
+
+      <!-- 6 Procedural Grids -->
+      <div class="control-group" title="Procedural Background Grid">
+        <label for="select-grid" class="control-label">Grid</label>
+        <select id="select-grid" class="tb-select">
+          <option value="square">⊞ Square Grid</option>
+          <option value="dot">∷ Dot Matrix</option>
+          <option value="ruled">≡ Ruled Notebook</option>
+          <option value="isometric">△ Isometric 3D</option>
+          <option value="music">𝄞 Music Staff</option>
+          <option value="none">▢ Blank Canvas</option>
+        </select>
+      </div>
+
+      <!-- Grid Spacing -->
+      <div class="control-group" title="Grid Cell Spacing">
+        <label for="select-grid-size" class="control-label">Size</label>
+        <select id="select-grid-size" class="tb-select compact">
+          <option value="25">25px (Fine)</option>
+          <option value="50" selected>50px (Std)</option>
+          <option value="80">80px (Wide)</option>
+        </select>
+      </div>
+
+      <!-- Elastic Canvas Expansion -->
+      <button id="btn-expand-world" class="tb-btn" type="button" title="Expand Elastic Canvas Bounds (+1200px)">
+        <span>⛶ Expand Canvas (+)</span>
+      </button>
+    </div>
+
+    <div class="top-bar-right">
+      <button id="btn-spawn-test-shapes" class="tb-btn accent-cta" type="button" title="Spawn interactive test shapes for QA testing">
+        <span>✨ Spawn Test Shapes</span>
+      </button>
+      <button id="btn-clear-page" class="tb-btn danger-subtle" type="button" title="Clear all objects on active page">
+        <span>🗑️ Clear Page</span>
+      </button>
+      <button id="btn-toggle-qa-hud" class="tb-btn" type="button" title="Toggle QA Telemetry HUD">
+        <span>🛰️ QA HUD</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE CONTAINER -->
+  <main id="workspace-root" class="workspace-root">
+    <!-- LEFT COLLAPSIBLE MULTI-PAGE SIDEBAR DRAWER -->
+    <aside id="pages-sidebar-drawer" class="pages-sidebar-drawer open" aria-label="Document Pages">
+      <div class="drawer-header">
+        <div class="drawer-title">
+          <span>Document Pages</span>
+          <span id="drawer-page-count" class="drawer-count-badge">1</span>
+        </div>
+        <button id="btn-add-page" class="btn-drawer-add" type="button" title="Add New Blank Page">
+          + New Page
+        </button>
+      </div>
+      <div id="pages-thumbnail-list" class="pages-thumbnail-list">
+        <!-- Populated dynamically by toolbar.js -->
+      </div>
+      <div class="drawer-footer">
+        <span class="drawer-hint">Tip: Each page stores its own Undo/Redo stack, Theme &amp; Grid.</span>
+      </div>
+    </aside>
+
+    <!-- CENTRAL CANVAS STAGE -->
+    <section id="canvas-stage" class="canvas-stage">
+      <!-- Procedural HTML5 Grid & Page Frame Layer -->
+      <canvas id="grid-background-canvas" class="grid-background-canvas"></canvas>
+
+      <!-- Fabric.js Interactive Wrapper -->
+      <div id="fabric-canvas-wrapper" class="fabric-canvas-wrapper">
+        <canvas id="omniboard-fabric-canvas"></canvas>
+      </div>
+
+      <!-- 400ms Press-and-Hold Radial Visual Indicator -->
+      <div id="hold-radial-indicator" class="hold-radial-indicator hidden" aria-hidden="true">
+        <svg viewBox="0 0 48 48">
+          <circle class="hold-ring-bg" cx="24" cy="24" r="20"></circle>
+          <circle id="hold-ring-progress" class="hold-ring-progress" cx="24" cy="24" r="20"></circle>
+        </svg>
+      </div>
+
+      <!-- Note 3 Press-and-Hold (400ms) Floating Object Context Menu -->
+      <div id="note3-context-menu" class="note3-context-menu hidden" role="menu" aria-label="Object Context Menu">
+        <div class="ctx-menu-header">
+          <span id="ctx-menu-title" class="ctx-menu-title">Object Actions</span>
+          <span id="ctx-menu-subtitle" class="ctx-menu-subtitle">400ms Hold</span>
+        </div>
+
+        <div class="ctx-menu-section">
+          <button type="button" class="ctx-item" data-action="toggle-lock">
+            <span class="ctx-icon" id="ctx-lock-icon">🔒</span>
+            <span class="ctx-label" id="ctx-lock-label">Lock Object</span>
+            <span class="ctx-shortcut">Hold 400ms</span>
+          </button>
+
+          <button type="button" class="ctx-item" data-action="clone">
+            <span class="ctx-icon">📄</span>
+            <span class="ctx-label">Duplicate / Clone</span>
+            <span class="ctx-shortcut">Ctrl+D</span>
+          </button>
+
+          <button type="button" class="ctx-item" data-action="toggle-infinite-cloner">
+            <span class="ctx-icon">∞</span>
+            <span class="ctx-label" id="ctx-cloner-label">Enable Infinite Cloner</span>
+            <span class="ctx-badge" id="ctx-cloner-state">OFF</span>
+          </button>
+
+          <button type="button" class="ctx-item" data-action="toggle-auto-contrast">
+            <span class="ctx-icon">◑</span>
+            <span class="ctx-label">Theme Auto-Contrast</span>
+            <span class="ctx-badge" id="ctx-contrast-state">ON</span>
+          </button>
+        </div>
+
+        <div class="ctx-menu-divider"></div>
+
+        <div class="ctx-menu-section">
+          <div class="ctx-subgrid-label">Layer Order</div>
+          <div class="ctx-button-row">
+            <button type="button" class="ctx-mini-btn" data-action="bring-front" title="Bring to Front">⤒ Front</button>
+            <button type="button" class="ctx-mini-btn" data-action="bring-forward" title="Bring Forward">↑ Fwd</button>
+            <button type="button" class="ctx-mini-btn" data-action="send-backward" title="Send Backward">↓ Back</button>
+            <button type="button" class="ctx-mini-btn" data-action="send-back" title="Send to Back">⤓ Bottom</button>
+          </div>
+        </div>
+
+        <div class="ctx-menu-section">
+          <div class="ctx-subgrid-label">Transform Flip</div>
+          <div class="ctx-button-row">
+            <button type="button" class="ctx-mini-btn" data-action="flip-h" title="Flip Horizontal">⇄ Flip Horiz</button>
+            <button type="button" class="ctx-mini-btn" data-action="flip-v" title="Flip Vertical">⇅ Flip Vert</button>
+          </div>
+        </div>
+
+        <div class="ctx-menu-divider"></div>
+
+        <div class="ctx-menu-section">
+          <button type="button" class="ctx-item danger" data-action="delete">
+            <span class="ctx-icon">🗑️</span>
+            <span class="ctx-label">Delete Object</span>
+            <span class="ctx-shortcut">Del</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TOP-LEFT QA TELEMETRY HUD -->
+      <aside id="qa-debug-hud" class="qa-debug-hud" aria-label="QA Telemetry HUD">
+        <div class="hud-header">
+          <div class="hud-title-row">
+            <span class="hud-status-dot"></span>
+            <strong>QA TELEMETRY HUD</strong>
+          </div>
+          <button id="btn-minimize-hud" class="hud-icon-btn" type="button" title="Collapse/Expand HUD">−</button>
+        </div>
+        <div id="hud-body" class="hud-body">
+          <div class="hud-grid">
+            <div class="hud-metric">
+              <span class="hud-key">FPS / Render</span>
+              <span id="hud-fps" class="hud-val">60 FPS</span>
+            </div>
+            <div class="hud-metric">
+              <span class="hud-key">Active Tool</span>
+              <span id="hud-tool" class="hud-val">select</span>
+            </div>
+            <div class="hud-metric">
+              <span class="hud-key">Zoom / Pan</span>
+              <span id="hud-zoom-pan" class="hud-val">100% (0, 0)</span>
+            </div>
+            <div class="hud-metric">
+              <span class="hud-key">Elastic World</span>
+              <span id="hud-world-bounds" class="hud-val">4000×3000</span>
+            </div>
+            <div class="hud-metric">
+              <span class="hud-key">Page / Objects</span>
+              <span id="hud-page-objects" class="hud-val">P1 (0 objs)</span>
+            </div>
+            <div class="hud-metric">
+              <span class="hud-key">Undo / Redo</span>
+              <span id="hud-history" class="hud-val">0 / 0</span>
+            </div>
+            <div class="hud-metric full-span">
+              <span class="hud-key">Selected Object Props</span>
+              <span id="hud-selection" class="hud-val mono">None</span>
+            </div>
+            <div class="hud-metric full-span">
+              <span class="hud-key">400ms Hold Menu Status</span>
+              <span id="hud-hold-status" class="hud-val mono">Idle (Hold object 400ms or Right-Click)</span>
+            </div>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-hud-copy-state" class="hud-btn primary" type="button">
+              📋 Copy State / Error JSON
+            </button>
+            <button id="btn-hud-test-error" class="hud-btn warn" type="button" title="Verify visual error trap banner">
+              ⚡ Test Error Trap
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- BOTTOM-RIGHT INTERACTIVE MINIMAP RADAR -->
+      <aside id="minimap-container" class="minimap-container" aria-label="Viewport Minimap Radar">
+        <div class="minimap-header">
+          <span class="minimap-title">🧭 Radar Minimap</span>
+          <div class="minimap-controls">
+            <button id="btn-minimap-fit" class="minimap-btn" type="button" title="Center Page 1920x1080">Center</button>
+            <button id="btn-minimap-toggle" class="minimap-btn" type="button" title="Collapse/Expand Radar">−</button>
+          </div>
+        </div>
+        <div id="minimap-body" class="minimap-body">
+          <canvas id="minimap-canvas" width="220" height="145"></canvas>
+          <div class="minimap-footer">
+            <span id="minimap-coords">Drag radar to pan viewport</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- FLOATING STATUS TOAST (Non-Error Feedback) -->
+      <div id="status-toast" class="status-toast hidden" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <!-- BOTTOM FLOATING DOCK (Note 3 / EasiNote Teaching Dock) -->
+  <footer id="bottom-dock" class="bottom-dock" aria-label="Teaching Tools Dock">
+    <div class="dock-cluster">
+      <button type="button" class="dock-tool-btn active" data-tool="select" title="Select, Move &amp; Hold 400ms for Context Menu (V)">
+        <span class="dock-icon">↖</span>
+        <span class="dock-label">Select</span>
+      </button>
+      <button type="button" class="dock-tool-btn" data-tool="pan" title="Hand Pan Canvas (Spacebar or H)">
+        <span class="dock-icon">✋</span>
+        <span class="dock-label">Pan</span>
+      </button>
+      <button type="button" id="btn-dock-spawn" class="dock-tool-btn highlight" title="Spawn Interactive QA Test Shapes">
+        <span class="dock-icon">✨</span>
+        <span class="dock-label">Test Shapes</span>
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- Per-Page Undo / Redo -->
+    <div class="dock-cluster">
+      <button type="button" id="btn-undo" class="dock-tool-btn" disabled title="Undo (Ctrl+Z)">
+        <span class="dock-icon">↩</span>
+        <span class="dock-label">Undo</span>
+      </button>
+      <button type="button" id="btn-redo" class="dock-tool-btn" disabled title="Redo (Ctrl+Y)">
+        <span class="dock-icon">↪</span>
+        <span class="dock-label">Redo</span>
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- Smooth Zoom Controls -->
+    <div class="dock-cluster zoom-cluster">
+      <button type="button" id="btn-zoom-out" class="dock-mini-btn" title="Zoom Out (−)">−</button>
+      <button type="button" id="btn-zoom-reset" class="dock-zoom-readout" title="Click to reset zoom to 100%">100%</button>
+      <button type="button" id="btn-zoom-in" class="dock-mini-btn" title="Zoom In (+)">+</button>
+      <button type="button" id="btn-zoom-fit" class="dock-tool-btn compact" title="Fit Standard Page to Screen">
+        <span class="dock-icon">⊡</span>
+        <span class="dock-label">Fit Page</span>
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- Quick Page Stepper -->
+    <div class="dock-cluster">
+      <button type="button" id="btn-prev-page" class="dock-mini-btn" title="Previous Page">◀</button>
+      <span id="dock-page-label" class="dock-page-label">Page 1 / 1</span>
+      <button type="button" id="btn-next-page" class="dock-mini-btn" title="Next Page (or Create New Page)">▶</button>
+    </div>
+  </footer>
+
+  <!-- Zero-Build Vanilla ES6 Entry Point -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
