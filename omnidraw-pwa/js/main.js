@@ -1,223 +1,315 @@
 /**
- * OmniBoard Phase 2 — Application Entry Point & Global Visual Error Trap (`js/main.js`)
- * 1. Installs global `window.onerror` and `window.onunhandledrejection` visual error banner.
- * 2. Bootstraps BoardManager, ToolbarUI, ContextMenuUI, MinimapUI, and DebugHudUI.
- * 3. Binds keyboard shortcuts including:
- *    - `P`: Switches to Pen tool, or cycles through the 3 Brush Types (Ballpoint -> Brush Pen -> Calligraphy) when pressed repeatedly!
- *    - `V` (Select), `H` (Pan), `M` (Highlighter), `L` (Laser), `E` (Eraser), Spacebar Pan pause/resume, 100-step Undo/Redo.
+ * OmniBoard PWA — Main Bootstrap, Global Visual QA Error Trap & Keyboard Shortcuts (js/main.js)
+ * Allowed imports: All core/, canvas/, inking/, ui/ modules
  */
 
-import { store, PEN_BRUSH_TYPES } from './core/state.js';
+import { store } from './core/state.js';
+import { historyManager } from './core/history.js';
 import { BoardManager } from './canvas/board-manager.js';
-import { ContextMenuUI } from './ui/context-menu.js';
-import { MinimapUI } from './ui/minimap.js';
-import { DebugHudUI } from './ui/debug-hud.js';
-import { ToolbarUI } from './ui/toolbar.js';
+import { ToolbarController } from './ui/toolbar.js';
+import { ContextMenu } from './ui/context-menu.js';
+import { MinimapRadar } from './ui/minimap.js';
+import { DebugHud } from './ui/debug-hud.js';
 
-/* ==========================================================================
-   1. GLOBAL VISUAL ERROR CATCHING TRAP (NO DEVTOOLS REQUIRED)
-   ========================================================================== */
-const errorBannerEl = document.getElementById('global-error-banner');
-const errorSummaryEl = document.getElementById('error-toast-summary');
-const errorStackEl = document.getElementById('error-toast-stack');
-const btnCopyErrorEl = document.getElementById('btn-copy-error-report');
-const btnDismissErrorEl = document.getElementById('btn-dismiss-error');
+let debugHudInstance = null;
+let toastTimer = null;
+let triggerSyntheticErrorTrap = null;
 
-let latestErrorPayload = null;
+export function showStatusToast(message, durationMs = 2200) {
+  const toastEl = document.getElementById('status-toast');
+  if (!toastEl) return;
+  toastEl.textContent = message;
+  toastEl.classList.remove('hidden');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toastEl.classList.add('hidden');
+  }, durationMs);
+}
 
-function displayVisualErrorBanner(summary, stackTrace, sourceInfo = '') {
-  const errorRecord = {
-    timestamp: new Date().toISOString(),
-    summary: String(summary),
-    source: sourceInfo,
-    stack: String(stackTrace || summary),
-    appState: {
-      activeTool: store.getState().activeTool,
-      theme: store.getState().theme,
-      grid: store.getState().grid,
-      zoom: store.getState().zoom,
-      activePageIndex: store.getState().activePageIndex,
-      objectCount: store.getState().objectCount
+/**
+ * 1. Register Global Visual QA Error Trap BEFORE initializing any subsystems.
+ */
+function installVisualQAErrorTrap() {
+  const bannerEl = document.getElementById('qa-error-banner');
+  const detailsEl = document.getElementById('qa-error-details');
+  const copyBtn = document.getElementById('btn-copy-error-report');
+  const dismissBtn = document.getElementById('btn-dismiss-error-banner');
+
+  const displayErrorTrap = (title, errorObj, extraMeta = {}) => {
+    const stack =
+      errorObj && errorObj.stack
+        ? errorObj.stack
+        : typeof errorObj === 'string'
+        ? errorObj
+        : JSON.stringify(errorObj, null, 2);
+
+    const errorPayload = {
+      title,
+      message: errorObj?.message || String(errorObj),
+      stack,
+      meta: extraMeta,
+      timestamp: new Date().toISOString(),
+      stateSnapshot: store.getState()
+    };
+
+    store.setState({ lastErrorReport: errorPayload }, 'qa:error');
+
+    if (bannerEl && detailsEl) {
+      detailsEl.textContent = `[${errorPayload.timestamp}] ${title}\n${errorPayload.message}\n\nStack Trace:\n${stack}`;
+      bannerEl.classList.remove('hidden');
     }
   };
 
-  latestErrorPayload = errorRecord;
-  store.logRuntimeError(errorRecord);
+  triggerSyntheticErrorTrap = () => {
+    displayErrorTrap(
+      'QA Test Error Trap Verification (Triggered via ⚡ Test Error Trap button)',
+      new Error('Simulated QA Diagnostic Exception — Visual Error Catcher is active and operational.'),
+      { source: 'js/ui/debug-hud.js', testVerification: true }
+    );
+  };
 
-  if (errorSummaryEl && errorStackEl && errorBannerEl) {
-    errorSummaryEl.textContent = errorRecord.summary;
-    errorStackEl.textContent = `${errorRecord.stack}\n\n[Source]: ${errorRecord.source || 'runtime'}`;
-    errorBannerEl.classList.remove('hidden');
-  }
-}
+  window.onerror = function (message, source, lineno, colno, error) {
+    displayErrorTrap(
+      'Uncaught Runtime Error (window.onerror)',
+      error || new Error(String(message)),
+      { source, lineno, colno }
+    );
+    return false;
+  };
 
-window.onerror = function (message, source, lineno, colno, errorObj) {
-  const stack = errorObj && errorObj.stack ? errorObj.stack : `${message} at ${source}:${lineno}:${colno}`;
-  displayVisualErrorBanner(message, stack, `${source}:${lineno}:${colno}`);
-  return false;
-};
+  window.onunhandledrejection = function (event) {
+    displayErrorTrap(
+      'Unhandled Promise Rejection (window.onunhandledrejection)',
+      event.reason || new Error('Unhandled rejection')
+    );
+  };
 
-window.onunhandledrejection = function (event) {
-  const reason = event.reason;
-  const summary = reason instanceof Error ? reason.message : String(reason);
-  const stack = reason instanceof Error && reason.stack ? reason.stack : summary;
-  displayVisualErrorBanner(`Unhandled Promise Rejection: ${summary}`, stack, 'Promise');
-};
-
-if (btnDismissErrorEl) {
-  btnDismissErrorEl.addEventListener('click', () => {
-    errorBannerEl.classList.add('hidden');
-  });
-}
-
-if (btnCopyErrorEl) {
-  btnCopyErrorEl.addEventListener('click', async () => {
-    const reportText = JSON.stringify(latestErrorPayload || { errors: store.getState().errors }, null, 2);
-    try {
-      await navigator.clipboard.writeText(reportText);
-      btnCopyErrorEl.textContent = '✅ Copied Error Report!';
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      const report = debugHudInstance
+        ? debugHudInstance.buildDiagnosticReport(store.getState().lastErrorReport)
+        : {
+            error: store.getState().lastErrorReport,
+            state: store.getState()
+          };
+      const text = JSON.stringify(report, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      copyBtn.textContent = '✅ Error Report Copied!';
       setTimeout(() => {
-        btnCopyErrorEl.textContent = '📋 Copy Error Report for AI';
-      }, 1800);
-    } catch (_) {
-      window.prompt('Copy Error Report for AI:', reportText);
+        copyBtn.textContent = '📋 Copy Error Report for AI';
+      }, 2000);
+    });
+  }
+
+  if (dismissBtn && bannerEl) {
+    dismissBtn.addEventListener('click', () => {
+      bannerEl.classList.add('hidden');
+    });
+  }
+}
+
+/**
+ * 2. Register Global Classroom Keyboard Shortcuts & Spacebar Pan Pause/Resume.
+ */
+function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
+  window.addEventListener('keydown', (e) => {
+    const activeCanvasObj = boardManager.canvas.getActiveObject();
+    const isEditingText = Boolean(activeCanvasObj && activeCanvasObj.isEditing);
+    const tag = (e.target && e.target.tagName) || '';
+    const isFormInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+
+    if (isEditingText || isFormInput) {
+      if (e.key === 'Escape' && isEditingText) {
+        activeCanvasObj.exitEditing();
+        boardManager.canvas.requestRenderAll();
+      }
+      return;
+    }
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      const state = store.getState();
+      if (!state.isSpacePanning) {
+        store.setState(
+          {
+            isSpacePanning: true,
+            previousToolBeforePan: state.activeTool
+          },
+          'tool:changed'
+        );
+      }
+      return;
+    }
+
+    const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+    if (ctrlOrMeta) {
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        historyManager.undo(() => boardManager.scheduleThumbnailUpdate());
+        return;
+      }
+      if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        historyManager.redo(() => boardManager.scheduleThumbnailUpdate());
+        return;
+      }
+      if (key === 'd') {
+        e.preventDefault();
+        boardManager.cloneActiveSelection();
+        return;
+      }
+      if (key === '0') {
+        e.preventDefault();
+        boardManager.setZoomLevel(1.0);
+        return;
+      }
+    }
+
+    switch (e.key.toLowerCase()) {
+      case 'v':
+        e.preventDefault();
+        store.setState({ activeTool: 'select' }, 'tool:changed');
+        break;
+      case 'h':
+        e.preventDefault();
+        store.setState({ activeTool: 'pan' }, 'tool:changed');
+        break;
+      case 'p':
+        e.preventDefault();
+        toolbar.cyclePenBrushType();
+        break;
+      case 'm':
+        e.preventDefault();
+        store.setState({ activeTool: 'highlighter' }, 'tool:changed');
+        break;
+      case 'l':
+        e.preventDefault();
+        store.setState({ activeTool: 'laser' }, 'tool:changed');
+        showStatusToast('🔦 Switched to Disappearing Blinking Laser Ink (L)');
+        break;
+      case 'e':
+        e.preventDefault();
+        store.setState({ activeTool: 'eraser' }, 'tool:changed');
+        showStatusToast('🧹 Switched to Multi-Mode Eraser (E)');
+        break;
+      case 's':
+        e.preventDefault();
+        store.setState({ activeTool: 'shapes' }, 'tool:changed');
+        showStatusToast('📐 Switched to Note 3 Shapes & 3D Solids (S)');
+        break;
+      case 'r':
+        e.preventDefault();
+        store.setState({ minimapVisible: !store.getState().minimapVisible }, 'minimap:visibility');
+        break;
+      case 'd':
+        e.preventDefault();
+        store.setState({ hudVisible: !store.getState().hudVisible }, 'hud:visibility');
+        break;
+      case 'delete':
+      case 'backspace':
+        e.preventDefault();
+        contextMenu.hide();
+        boardManager.deleteActiveSelection();
+        break;
+      case 'escape':
+        contextMenu.hide();
+        boardManager.canvas.discardActiveObject();
+        boardManager.canvas.requestRenderAll();
+        boardManager.updateSelectionTelemetry();
+        break;
+      case 'pageup':
+        e.preventDefault();
+        boardManager.switchToPage(store.getState().currentPageIndex - 1);
+        break;
+      case 'pagedown':
+        e.preventDefault();
+        boardManager.switchToPage(store.getState().currentPageIndex + 1);
+        break;
+      default:
+        break;
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      const state = store.getState();
+      if (state.isSpacePanning) {
+        store.setState(
+          {
+            isSpacePanning: false,
+            activeTool: state.previousToolBeforePan || state.activeTool,
+            previousToolBeforePan: null
+          },
+          'tool:changed'
+        );
+      }
     }
   });
 }
 
-/* ==========================================================================
-   2. NON-ERROR STATUS TOAST HELPER
-   ========================================================================== */
-const statusToastEl = document.getElementById('status-toast');
-let toastTimeout = null;
-
-store.subscribe('toast:show', (message) => {
-  if (!statusToastEl) return;
-  statusToastEl.textContent = message;
-  statusToastEl.classList.remove('hidden');
-  if (toastTimeout) clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => {
-    statusToastEl.classList.add('hidden');
-  }, 2400);
-});
-
-/* ==========================================================================
-   3. APPLICATION BOOTSTRAP & KEYBOARD SHORTCUTS
-   ========================================================================== */
-function bootstrapOmniBoard() {
-  try {
-    const boardManager = new BoardManager({
-      stageEl: document.getElementById('canvas-stage'),
-      gridCanvasEl: document.getElementById('grid-background-canvas'),
-      fabricCanvasEl: document.getElementById('omniboard-fabric-canvas'),
-      holdIndicatorEl: document.getElementById('hold-radial-indicator'),
-      holdRingProgressEl: document.getElementById('hold-ring-progress')
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('[OmniBoard PWA] Service Worker registration skipped:', err);
     });
-
-    const toolbarUI = new ToolbarUI(boardManager);
-    const contextMenuUI = new ContextMenuUI(boardManager);
-    const minimapUI = new MinimapUI(boardManager);
-    const debugHudUI = new DebugHudUI();
-
-    window.addEventListener('keydown', (e) => {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if (e.code === 'Space' && !boardManager.isSpacePressed) {
-        boardManager.setSpacePanning(true);
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          toolbarUI.triggerRedo();
-        } else {
-          toolbarUI.triggerUndo();
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        toolbarUI.triggerRedo();
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
-        e.preventDefault();
-        boardManager.executeContextMenuAction('clone');
-        return;
-      }
-
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        const active = boardManager.canvas.getActiveObject();
-        if (active && !active.isEditing) {
-          e.preventDefault();
-          boardManager.executeContextMenuAction('delete');
-          contextMenuUI.closeMenu();
-        }
-        return;
-      }
-
-      const key = e.key.toLowerCase();
-      if (key === 'v') {
-        store.setTool('select');
-      } else if (key === 'h') {
-        store.setTool('pan');
-      } else if (key === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        // Press 'P' to select Pen, or press 'P' repeatedly to cycle through the 3 Brush Types!
-        if (store.getState().activeTool !== 'pen') {
-          store.setTool('pen');
-          const b =
-            PEN_BRUSH_TYPES.find((item) => item.id === store.getState().inkSettings.penBrushType) ||
-            PEN_BRUSH_TYPES[1];
-          store.emit('toast:show', `${b.icon} Pen Active: ${b.label} (Press P again to cycle brushes)`);
-        } else {
-          const nextBrush = store.cyclePenBrushType();
-          store.emit('toast:show', `${nextBrush.icon} Cycled Brush: ${nextBrush.label}`);
-        }
-      } else if (key === 'm') {
-        store.setTool('highlighter');
-      } else if (key === 'l') {
-        store.setTool('laser');
-      } else if (key === 'e') {
-        store.setTool('eraser');
-      } else if (e.key === 'Escape') {
-        contextMenuUI.closeMenu();
-        store.setTool('select');
-        boardManager.canvas.discardActiveObject();
-        boardManager.canvas.renderAll();
-      }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      if (e.code === 'Space') {
-        boardManager.setSpacePanning(false);
-      }
-    });
-
-    window.__OMNIBOARD__ = {
-      store,
-      boardManager,
-      toolbarUI,
-      contextMenuUI,
-      minimapUI,
-      debugHudUI
-    };
-
-    if (
-      'serviceWorker' in navigator &&
-      (location.protocol === 'https:' ||
-        location.hostname === 'localhost' ||
-        location.hostname === '127.0.0.1')
-    ) {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
-        console.warn('[OmniBoard SW] Service worker registration skipped:', err.message);
-      });
-    }
-  } catch (err) {
-    displayVisualErrorBanner(err.message || 'Bootstrap Failure', err.stack, 'main.js:bootstrapOmniBoard');
   }
+}
+
+function bootstrapOmniBoard() {
+  installVisualQAErrorTrap();
+
+  const boardCanvasEl = document.getElementById('board-canvas');
+  const gridCanvasEl = document.getElementById('grid-canvas');
+  const overlayCanvasEl = document.getElementById('overlay-canvas');
+  const workspaceEl = document.getElementById('workspace-container');
+  const contextMenuEl = document.getElementById('context-menu');
+  const minimapPanelEl = document.getElementById('minimap-panel');
+  const minimapCanvasEl = document.getElementById('minimap-canvas');
+  const hudEl = document.getElementById('debug-hud');
+
+  let contextMenu = null;
+
+  const boardManager = new BoardManager({
+    boardCanvasEl,
+    gridCanvasEl,
+    overlayCanvasEl,
+    workspaceEl,
+    onContextMenuRequest: (targetObj, clientX, clientY) => {
+      if (contextMenu) {
+        contextMenu.open(targetObj, clientX, clientY);
+      }
+    },
+    onToast: showStatusToast
+  });
+
+  contextMenu = new ContextMenu(contextMenuEl, boardManager);
+  const toolbar = new ToolbarController(boardManager, showStatusToast);
+  const minimap = new MinimapRadar(minimapPanelEl, minimapCanvasEl, boardManager);
+  debugHudInstance = new DebugHud(hudEl, showStatusToast, triggerSyntheticErrorTrap);
+
+  registerKeyboardShortcuts(boardManager, toolbar, contextMenu);
+  registerServiceWorker();
+
+  window.__OMNIBOARD__ = {
+    store,
+    historyManager,
+    boardManager,
+    toolbar,
+    contextMenu,
+    minimap,
+    debugHud: debugHudInstance
+  };
 }
 
 if (document.readyState === 'loading') {

@@ -1,146 +1,204 @@
 /**
- * OmniBoard Phase 1 — Top-Left QA Telemetry HUD (`js/ui/debug-hud.js`)
- * Displays real-time FPS, Active Tool, Zoom/Pan, Elastic World Bounds, Page & Object count,
- * Undo/Redo depth, Selected Object custom properties, 300ms Hold Menu status, and one-click
- * "Copy State / Error JSON" & "Test Error Trap" buttons.
+ * OmniBoard PWA — Top-Left 2-Column QA Telemetry HUD (js/ui/debug-hud.js)
+ * Matches Screenshot 1:
+ *  - 2-Column Card Grid: FPS/RENDER, ACTIVE TOOL, ZOOM/PAN, ELASTIC WORLD, PAGE/OBJECTS, UNDO/REDO (MAX 100)
+ *  - Wide Cards: SELECTED OBJECT PROPS, 400MS HOLD MENU STATUS
+ *  - Action Buttons: "📋 Copy State / Error JSON" & "⚡ Test Error Trap"
+ * Allowed imports: state.js, history.js
  */
 
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 
-export class DebugHudUI {
-  constructor() {
-    this.hudEl = document.getElementById('qa-debug-hud');
-    this.hudBodyEl = document.getElementById('hud-body');
-    this.btnMinimizeEl = document.getElementById('btn-minimize-hud');
-    this.btnToggleHudTopEl = document.getElementById('btn-toggle-qa-hud');
+export class DebugHud {
+  constructor(hudEl, onToast, onTriggerTestError) {
+    this.hudEl = hudEl;
+    this.onToast = onToast;
+    this.onTriggerTestError = onTriggerTestError;
 
     this.fpsEl = document.getElementById('hud-fps');
     this.toolEl = document.getElementById('hud-tool');
-    this.zoomPanEl = document.getElementById('hud-zoom-pan');
-    this.worldBoundsEl = document.getElementById('hud-world-bounds');
-    this.pageObjectsEl = document.getElementById('hud-page-objects');
-    this.historyEl = document.getElementById('hud-history');
+    this.viewportEl = document.getElementById('hud-viewport');
+    this.worldEl = document.getElementById('hud-world');
+    this.objectsEl = document.getElementById('hud-objects');
+    this.undoRedoEl = document.getElementById('hud-undo-redo');
     this.selectionEl = document.getElementById('hud-selection');
     this.holdStatusEl = document.getElementById('hud-hold-status');
 
-    this.btnCopyStateEl = document.getElementById('btn-hud-copy-state');
-    this.btnTestErrorEl = document.getElementById('btn-hud-test-error');
+    this.copyBtn = document.getElementById('btn-hud-copy');
+    this.testErrorBtn = document.getElementById('btn-hud-test-error');
+    this.minimizeBtn = document.getElementById('btn-hud-minimize');
 
-    this.isCollapsed = false;
     this.frameCount = 0;
-    this.lastFpsCheck = performance.now();
+    this.lastFpsTick = performance.now();
 
-    this.init();
+    this.bindEvents();
+    this.startFpsLoop();
+    this.render();
   }
 
-  init() {
-    this.btnMinimizeEl.addEventListener('click', () => {
-      this.isCollapsed = !this.isCollapsed;
-      this.hudBodyEl.classList.toggle('hidden', this.isCollapsed);
-      this.btnMinimizeEl.textContent = this.isCollapsed ? '+' : '−';
+  bindEvents() {
+    if (this.copyBtn) {
+      this.copyBtn.addEventListener('click', () => {
+        this.copyTelemetryToClipboard();
+      });
+    }
+
+    if (this.testErrorBtn) {
+      this.testErrorBtn.addEventListener('click', () => {
+        if (typeof this.onTriggerTestError === 'function') {
+          this.onTriggerTestError();
+        }
+      });
+    }
+
+    if (this.minimizeBtn) {
+      this.minimizeBtn.addEventListener('click', () => {
+        store.setState({ hudVisible: false }, 'hud:visibility');
+      });
+    }
+
+    store.on('state:changed', () => this.render());
+    store.on('hud:visibility', (state) => {
+      this.hudEl.classList.toggle('hidden', !state.hudVisible);
+      const topBtn = document.getElementById('btn-toggle-hud');
+      if (topBtn) topBtn.classList.toggle('active', state.hudVisible);
     });
-
-    this.btnToggleHudTopEl.addEventListener('click', () => {
-      this.hudEl.classList.toggle('hidden');
-    });
-
-    this.btnCopyStateEl.addEventListener('click', () => {
-      this.copyDiagnosticReportToClipboard();
-    });
-
-    this.btnTestErrorEl.addEventListener('click', () => {
-      // Deliberately throw an unhandled error inside a timer so window.onerror catches and displays it
-      setTimeout(() => {
-        throw new Error(
-          '[QA Telemetry Test] Simulated runtime exception to verify the Visual Error Toast Banner!'
-        );
-      }, 10);
-    });
-
-    store.subscribe('state:changed', () => this.renderMetrics());
-    store.subscribe('viewport:changed', () => this.renderMetrics());
-    store.subscribe('history:changed', () => this.renderMetrics());
-    store.subscribe('hold:changed', () => this.renderMetrics());
-
-    this.startFpsLoop();
-    this.renderMetrics();
   }
 
   startFpsLoop() {
     const tick = (now) => {
-      this.frameCount++;
-      if (now - this.lastFpsCheck >= 1000) {
-        const fps = Math.min(144, Math.round((this.frameCount * 1000) / (now - this.lastFpsCheck)));
-        store.getState().fps = fps;
+      this.frameCount += 1;
+      const elapsed = now - this.lastFpsTick;
+      if (elapsed >= 500) {
+        const fps = Math.min(120, Math.round((this.frameCount * 1000) / elapsed));
+        this.frameCount = 0;
+        this.lastFpsTick = now;
         if (this.fpsEl) {
           this.fpsEl.textContent = `${fps} FPS`;
         }
-        this.frameCount = 0;
-        this.lastFpsCheck = now;
+        store.state.fps = fps;
       }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
 
-  renderMetrics() {
-    const s = store.getState();
-    const activePage = store.getActivePage();
-    const historyCounts = activePage ? historyManager.getStackCounts(activePage.id) : { undo: 0, redo: 0 };
+  render() {
+    const state = store.getState();
+    if (!state.hudVisible) return;
 
-    this.toolEl.textContent = `${s.activeTool} (${s.theme})`;
-    this.zoomPanEl.textContent = `${Math.round(s.zoom * 100)}% (${s.pan.x}, ${s.pan.y})`;
-
-    const ww = s.worldBounds.maxX - s.worldBounds.minX;
-    const wh = s.worldBounds.maxY - s.worldBounds.minY;
-    this.worldBoundsEl.textContent = `${ww}×${wh}px`;
-
-    this.pageObjectsEl.textContent = `P${s.activePageIndex + 1}/${s.pages.length} (${s.objectCount} objs)`;
-    this.historyEl.textContent = `U:${historyCounts.undo} / R:${historyCounts.redo}`;
-
-    if (s.selectedObjectInfo) {
-      const info = s.selectedObjectInfo;
-      const flags = [
-        info.omniLocked ? '🔒LOCKED' : '🔓open',
-        info.infiniteCloner ? '∞CLONER' : '',
-        info.autoContrast ? '◑AUTO' : ''
-      ].filter(Boolean).join(' ');
-      this.selectionEl.textContent = `${info.omniType} [${flags}]`;
-    } else {
-      this.selectionEl.textContent = 'None (Click or Hold 300ms on shape)';
+    if (this.toolEl) {
+      const toolLabel = state.isSpacePanning
+        ? `pan (${state.theme})`
+        : `${state.activeTool} (${state.theme})`;
+      this.toolEl.textContent = toolLabel;
     }
 
-    this.holdStatusEl.textContent = s.holdStatus;
+    if (this.viewportEl) {
+      const zoomPct = Math.round((state.zoom || 1) * 100);
+      this.viewportEl.textContent = `${zoomPct}% (${state.panX}, ${state.panY})`;
+    }
+
+    if (this.worldEl) {
+      const w = state.worldBounds.maxX - state.worldBounds.minX;
+      const h = state.worldBounds.maxY - state.worldBounds.minY;
+      this.worldEl.textContent = `${w}x${h}px`;
+    }
+
+    if (this.objectsEl) {
+      const pCur = state.currentPageIndex + 1;
+      const pTot = state.pages.length;
+      this.objectsEl.textContent = `P${pCur}/${pTot} (${state.objectCount} objs)`;
+    }
+
+    if (this.undoRedoEl) {
+      const counts = historyManager.getStackCounts();
+      this.undoRedoEl.textContent = `U:${counts.undo} / R:${counts.redo}`;
+    }
+
+    if (this.selectionEl) {
+      this.selectionEl.textContent = state.selectedSummary || 'None';
+    }
+
+    if (this.holdStatusEl) {
+      this.holdStatusEl.textContent =
+        state.holdMenuStatus || 'Idle (Hold object 400ms or Right-Click)';
+    }
   }
 
-  async copyDiagnosticReportToClipboard() {
-    const s = store.getState();
-    const activePage = store.getActivePage();
-    const report = {
+  buildDiagnosticReport(extraError = null) {
+    const state = store.getState();
+    const counts = historyManager.getStackCounts();
+    return {
+      app: 'OmniBoard PWA',
+      phase: 'Phase 1 + Phase 2 (Steps 2.1–2.3) + Phase 3',
       timestamp: new Date().toISOString(),
-      app: 'OmniBoard PWA — Phase 1',
-      activeTool: s.activeTool,
-      theme: s.theme,
-      grid: s.grid,
-      gridSize: s.gridSize,
-      zoom: Number(s.zoom.toFixed(3)),
-      pan: s.pan,
-      worldBounds: s.worldBounds,
-      activePageIndex: s.activePageIndex,
-      totalPages: s.pages.length,
-      objectCount: s.objectCount,
-      history: activePage ? historyManager.getStackCounts(activePage.id) : null,
-      selectedObject: s.selectedObjectInfo,
-      recentErrors: s.errors
+      theme: state.theme,
+      grid: state.grid,
+      gridSize: state.gridSize,
+      activeTool: state.activeTool,
+      penBrushType: state.penBrushType,
+      eraserMode: state.eraserMode,
+      shapeType: state.shapeType,
+      usePressure: state.usePressure,
+      viewport: {
+        zoom: Number(state.zoom.toFixed(3)),
+        panX: state.panX,
+        panY: state.panY,
+        worldBounds: state.worldBounds
+      },
+      pages: {
+        total: state.pages.length,
+        currentPageIndex: state.currentPageIndex
+      },
+      objects: {
+        count: state.objectCount,
+        selectedCount: state.selectedCount,
+        selectedSummary: state.selectedSummary,
+        selectedFlags: state.selectedFlags,
+        undoSteps: counts.undo,
+        redoSteps: counts.redo
+      },
+      dock: {
+        locked: state.dockLocked,
+        hidden: state.dockHidden,
+        x: state.dockX,
+        y: state.dockY
+      },
+      error: extraError || state.lastErrorReport || null
+    };
+  }
+
+  copyTelemetryToClipboard(customPayload = null) {
+    const payload = customPayload || this.buildDiagnosticReport();
+    const jsonText = JSON.stringify(payload, null, 2);
+
+    const fallbackCopy = (text) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {
+        // Ignore
+      }
+      document.body.removeChild(ta);
     };
 
-    const jsonString = JSON.stringify(report, null, 2);
-    try {
-      await navigator.clipboard.writeText(jsonString);
-      store.emit('toast:show', '📋 Copied QA Telemetry & Error Report JSON to clipboard!');
-    } catch (_) {
-      window.prompt('Copy QA Telemetry Report JSON:', jsonString);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(jsonText).catch(() => fallbackCopy(jsonText));
+    } else {
+      fallbackCopy(jsonText);
+    }
+
+    if (this.onToast) {
+      this.onToast('📋 QA State / Error JSON copied to clipboard!');
     }
   }
 }
+
+export default DebugHud;

@@ -1,0 +1,5328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="OmniBoard — Offline-Capable Interactive Whiteboard PWA combining OpenBoard and EasiNote 3" />
+  <title>OmniBoard — Interactive Whiteboard PWA</title>
+  
+  <style>
+/* ============================================================================
+ * OmniBoard PWA — Master Stylesheet (css/styles.css)
+ * Zero-Build Vanilla CSS with Theme Variables, Moveable Dock, and Note 3 UI
+ * ============================================================================ */
+
+:root {
+  --bg-board: #f8fafc;
+  --bg-panel: rgba(15, 23, 42, 0.92);
+  --bg-panel-elevated: rgba(30, 41, 59, 0.96);
+  --border-panel: rgba(148, 163, 184, 0.22);
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent-primary: #38bdf8;
+  --accent-strong: #0284c7;
+  --amber-lock: #f59e0b;
+  --green-cloner: #10b981;
+  --danger-red: #ef4444;
+  --top-bar-height: 52px;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background-color: var(--bg-board);
+  color: var(--text-primary);
+  touch-action: none;
+}
+
+/* Board Theme Body Classes */
+body.theme-daylight {
+  --bg-board: #f8fafc;
+}
+body.theme-sepia {
+  --bg-board: #f4ecd8;
+}
+body.theme-chalkboard {
+  --bg-board: #1e293b;
+}
+body.theme-greenboard {
+  --bg-board: #143628;
+}
+body.theme-blueprint {
+  --bg-board: #0f294a;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ============================================================================
+ * 1. Visual QA Error Trap Banner
+ * ============================================================================ */
+.qa-error-banner {
+  position: fixed;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, 94vw);
+  max-height: 44vh;
+  background: rgba(127, 29, 29, 0.97);
+  border: 2px solid #f87171;
+  border-radius: 12px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  backdrop-filter: blur(10px);
+}
+
+.qa-error-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.qa-error-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fef2f2;
+}
+
+.qa-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qa-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.qa-btn-copy {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.qa-btn-copy:hover {
+  background: #ffffff;
+}
+
+.qa-btn-dismiss {
+  background: rgba(254, 242, 242, 0.16);
+  color: #fef2f2;
+}
+
+.qa-error-details {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #fee2e2;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 10px;
+  border-radius: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ============================================================================
+ * 2. Top Navigation & Controls Bar
+ * ============================================================================ */
+.top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--top-bar-height);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  z-index: 500;
+  backdrop-filter: blur(12px);
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.top-bar-left,
+.top-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.brand-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 8px;
+}
+
+.brand-logo {
+  color: var(--accent-primary);
+  font-size: 16px;
+}
+
+.brand-name {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.brand-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+.top-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border-panel);
+  margin: 0 2px;
+}
+
+.control-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.control-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.top-select {
+  background: var(--bg-panel-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-panel);
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.top-select:focus {
+  border-color: var(--accent-primary);
+}
+
+.top-btn,
+.top-icon-btn {
+  background: var(--bg-panel-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-panel);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.top-icon-btn {
+  padding: 5px 9px;
+  min-width: 30px;
+}
+
+.top-btn:hover,
+.top-icon-btn:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+.top-icon-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.top-btn-accent {
+  background: var(--accent-strong);
+  border-color: var(--accent-primary);
+}
+
+.top-btn-accent:hover {
+  background: #0369a1;
+}
+
+.zoom-cluster,
+.page-cluster {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zoom-readout {
+  background: rgba(15, 23, 42, 0.8);
+  color: var(--accent-primary);
+  border: 1px solid var(--border-panel);
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 58px;
+  cursor: pointer;
+}
+
+/* ============================================================================
+ * 3. Workspace & Layered Synchronized Canvases
+ * ============================================================================ */
+.workspace-container {
+  position: fixed;
+  top: var(--top-bar-height);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  background-color: var(--bg-board);
+  transition: background-color 0.2s ease;
+}
+
+.grid-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.canvas-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+}
+
+.overlay-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Cursor overrides for Pan & Pen modes */
+.workspace-container.cursor-grab,
+.workspace-container.cursor-grab .upper-canvas {
+  cursor: grab !important;
+}
+
+.workspace-container.cursor-grabbing,
+.workspace-container.cursor-grabbing .upper-canvas {
+  cursor: grabbing !important;
+}
+
+.workspace-container.cursor-crosshair,
+.workspace-container.cursor-crosshair .upper-canvas {
+  cursor: crosshair !important;
+}
+
+/* ============================================================================
+ * 4. Multi-Page Drawer
+ * ============================================================================ */
+.page-drawer {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 165px;
+  width: 260px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: 12px;
+  z-index: 420;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(12px);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-panel);
+}
+
+.drawer-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-action-btn {
+  background: var(--accent-strong);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.drawer-close-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.page-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.page-card {
+  background: var(--bg-panel-elevated);
+  border: 1.5px solid var(--border-panel);
+  border-radius: 9px;
+  padding: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+
+.page-card:hover {
+  border-color: rgba(148, 163, 184, 0.5);
+}
+
+.page-card.active {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.page-thumb-wrap {
+  width: 100%;
+  height: 110px;
+  background: #ffffff;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.page-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.page-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.page-card-title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.page-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.page-mini-btn {
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-panel);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.page-mini-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+}
+
+/* ============================================================================
+ * 5. QA Telemetry HUD (Top-Left)
+ * ============================================================================ */
+.debug-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 265px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: 10px;
+  padding: 8px 10px;
+  z-index: 400;
+  font-size: 11px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+}
+
+.hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-panel);
+}
+
+.hud-title {
+  font-weight: 700;
+  color: var(--accent-primary);
+  font-size: 11px;
+}
+
+.hud-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.hud-btn {
+  background: var(--bg-panel-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-panel);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-btn:hover {
+  border-color: var(--accent-primary);
+}
+
+.hud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-mono);
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-secondary);
+}
+
+.hud-row strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ============================================================================
+ * 6. Minimap Radar (Bottom-Right)
+ * ============================================================================ */
+.minimap-panel {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 226px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: 10px;
+  padding: 7px;
+  z-index: 400;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+.minimap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  margin-bottom: 5px;
+  padding: 0 2px;
+}
+
+.minimap-title {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.minimap-dims {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.minimap-canvas-wrap {
+  width: 210px;
+  height: 126px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-panel);
+  background: rgba(2, 6, 23, 0.65);
+  cursor: crosshair;
+}
+
+/* ============================================================================
+ * 7. Note 3 Press-and-Hold (400ms) Floating Object Context Menu
+ * ============================================================================ */
+.context-menu {
+  position: fixed;
+  width: 256px;
+  background: var(--bg-panel);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 12px;
+  padding: 10px;
+  z-index: 950;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(14px);
+  animation: ctxPop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ctxPop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.context-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-primary);
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--border-panel);
+  margin-bottom: 8px;
+}
+
+.context-menu-badges {
+  display: flex;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.context-menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ctx-btn {
+  background: var(--bg-panel-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-panel);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.ctx-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--accent-primary);
+}
+
+.ctx-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: var(--accent-primary);
+  color: #38bdf8;
+}
+
+.ctx-btn-danger {
+  width: 100%;
+  justify-content: center;
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.ctx-btn-danger:hover {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.ctx-divider {
+  height: 1px;
+  background: var(--border-panel);
+  margin: 8px 0;
+}
+
+.context-menu-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.ctx-mini-btn {
+  flex: 1;
+  background: var(--bg-panel-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-panel);
+  border-radius: 6px;
+  padding: 5px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctx-mini-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+}
+
+/* ============================================================================
+ * 8. Moveable, Lockable & Hideable Bottom Classroom Dock + Tool Options Bar
+ * ============================================================================ */
+.bottom-dock-container {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 96vw;
+}
+
+.bottom-dock-container.custom-pos {
+  transform: none;
+}
+
+/* Tool Options Bar */
+.tool-options-bar {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: 12px;
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(14px);
+}
+
+.options-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.options-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.options-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-panel);
+}
+
+.segmented-group {
+  display: flex;
+  background: rgba(2, 6, 23, 0.55);
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border-panel);
+  gap: 2px;
+}
+
+.seg-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.seg-btn.active {
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+.swatch-list {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ink-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.ink-swatch:hover {
+  transform: scale(1.12);
+}
+
+.ink-swatch.active {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+  transform: scale(1.14);
+}
+
+.ink-swatch-autocontrast {
+  background: linear-gradient(135deg, #1e293b 50%, #f8fafc 50%);
+  color: #38bdf8;
+}
+
+.stroke-slider {
+  width: 92px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.pressure-section {
+  gap: 8px;
+}
+
+.pressure-toggle-btn {
+  background: var(--bg-panel-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-panel);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pressure-toggle-btn.active {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #10b981;
+  color: #34d399;
+}
+
+.pressure-meter-wrap {
+  position: relative;
+  width: 78px;
+  height: 18px;
+  background: rgba(2, 6, 23, 0.7);
+  border: 1px solid var(--border-panel);
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pressure-meter-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: linear-gradient(90deg, #10b981, #38bdf8);
+  transition: width 0.04s linear;
+}
+
+.pressure-meter-text {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+/* Main Bottom Dock */
+.main-dock {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  border-radius: 16px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  overflow-x: auto;
+}
+
+.dock-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dock-tool-btn {
+  position: relative;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-radius: 11px;
+  padding: 6px 10px;
+  min-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.dock-tool-btn:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.65);
+  color: var(--text-primary);
+}
+
+.dock-tool-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.dock-tool-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.tool-icon {
+  font-size: 17px;
+  line-height: 1.1;
+}
+
+.tool-name {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.tool-kbd {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-secondary);
+  opacity: 0.75;
+}
+
+.dock-divider {
+  width: 1px;
+  height: 32px;
+  background: var(--border-panel);
+  margin: 0 2px;
+}
+
+.dock-meta-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dock-Utility-btn {
+  background: var(--bg-panel-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-panel);
+  border-radius: 8px;
+  width: 30px;
+  height: 34px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dock-Utility-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+}
+
+.dock-drag-handle {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dock-drag-handle.unlocked {
+  cursor: move;
+  opacity: 1;
+  color: var(--accent-primary);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+/* Floating Show Toolbar Pill */
+.show-toolbar-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  background: var(--bg-panel);
+  color: var(--accent-primary);
+  border: 1px solid var(--accent-primary);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 610;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* Non-Blocking Toast Notification */
+.status-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.94);
+  color: var(--text-primary);
+  border: 1px solid var(--accent-primary);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 900;
+  pointer-events: none;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+</style>
+  <!-- Pinned CDN Dependencies per AGENTS.md -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/3.2.4/dexie.min.js" crossorigin="anonymous"></script>
+</head>
+<body class="theme-daylight">
+  <!-- Visual QA Error Trap Banner (Zero-DevTools Error Catcher) -->
+  <div id="qa-error-banner" class="qa-error-banner hidden" role="alert" aria-live="assertive">
+    <div class="qa-error-header">
+      <div class="qa-error-title">
+        <span class="qa-error-icon">⚠️</span>
+        <span>Runtime Exception Caught by OmniBoard Visual QA Trap</span>
+      </div>
+      <div class="qa-error-actions">
+        <button id="btn-copy-error-report" type="button" class="qa-btn qa-btn-copy">📋 Copy Error Report for AI</button>
+        <button id="btn-dismiss-error-banner" type="button" class="qa-btn qa-btn-dismiss" title="Dismiss Banner">✕</button>
+      </div>
+    </div>
+    <pre id="qa-error-details" class="qa-error-details"></pre>
+  </div>
+
+  <!-- Top Application Bar -->
+  <header id="top-bar" class="top-bar">
+    <div class="top-bar-left">
+      <div class="brand-badge" title="OmniBoard PWA — Phase 2 Step 2.1">
+        <span class="brand-logo">❖</span>
+        <span class="brand-name">OmniBoard</span>
+        <span class="brand-tag">v2.1</span>
+      </div>
+
+      <div class="top-divider"></div>
+
+      <!-- Theme Switcher -->
+      <div class="control-group" title="Board Background Theme">
+        <label for="select-theme" class="control-label">Theme</label>
+        <select id="select-theme" class="top-select">
+          <option value="daylight">☀️ Daylight (White)</option>
+          <option value="sepia">📜 Sepia (Warm Cream)</option>
+          <option value="chalkboard">🖍️ Chalkboard (Slate)</option>
+          <option value="greenboard">🏫 Greenboard (Class)</option>
+          <option value="blueprint">📐 Blueprint (Eng)</option>
+        </select>
+      </div>
+
+      <!-- Grid Switcher -->
+      <div class="control-group" title="Procedural Background Grid">
+        <label for="select-grid" class="control-label">Grid</label>
+        <select id="select-grid" class="top-select">
+          <option value="none">⬜ None</option>
+          <option value="square">📏 Square Grid</option>
+          <option value="dot">⠿ Dot Matrix</option>
+          <option value="ruled">📝 Ruled + Margin</option>
+          <option value="isometric">💠 Isometric</option>
+          <option value="music">🎼 Music Staff</option>
+        </select>
+      </div>
+
+      <div class="top-divider"></div>
+
+      <!-- QA Sandbox Seeder & Canvas Expansion -->
+      <button id="btn-seed-demo" type="button" class="top-btn" title="Spawn interactive test objects on board">
+        ✨ Seed Demo Objects
+      </button>
+      <button id="btn-expand-canvas" type="button" class="top-btn" title="Manually expand elastic world bounds (+900px)">
+        ➕ Expand Canvas
+      </button>
+    </div>
+
+    <div class="top-bar-right">
+      <!-- Zoom Controls -->
+      <div class="zoom-cluster">
+        <button id="btn-zoom-out" type="button" class="top-icon-btn" title="Zoom Out (-)">−</button>
+        <button id="btn-zoom-reset" type="button" class="zoom-readout" title="Reset Zoom to 100% (Ctrl+0)">100%</button>
+        <button id="btn-zoom-in" type="button" class="top-icon-btn" title="Zoom In (+)">+</button>
+        <button id="btn-zoom-fit" type="button" class="top-btn" title="Center 1920×1080 Reference Frame">🎯 Fit 1080p</button>
+      </div>
+
+      <div class="top-divider"></div>
+
+      <!-- Page Navigation Pill & Drawer Toggle -->
+      <div class="page-cluster">
+        <button id="btn-prev-page" type="button" class="top-icon-btn" title="Previous Page (PageUp)">◀</button>
+        <button id="btn-toggle-pages" type="button" class="top-btn page-indicator-btn" title="Toggle Multi-Page Drawer">
+          📄 Page <span id="label-page-current">1</span> / <span id="label-page-total">1</span>
+        </button>
+        <button id="btn-next-page" type="button" class="top-icon-btn" title="Next Page (PageDown)">▶</button>
+        <button id="btn-new-page-quick" type="button" class="top-btn top-btn-accent" title="Add New Page">+ Page</button>
+      </div>
+
+      <div class="top-divider"></div>
+
+      <!-- Toggle Panels -->
+      <button id="btn-toggle-minimap" type="button" class="top-icon-btn active" title="Toggle Minimap Radar (R)">🗺️</button>
+      <button id="btn-toggle-hud" type="button" class="top-icon-btn active" title="Toggle QA Telemetry HUD (D)">📊</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Container -->
+  <main id="workspace-container" class="workspace-container">
+    <!-- Synchronized Procedural HTML5 2D Background Grid Canvas -->
+    <canvas id="grid-canvas" class="grid-canvas"></canvas>
+
+    <!-- Fabric.js Interactive Board Canvas -->
+    <div id="canvas-wrapper" class="canvas-wrapper">
+      <canvas id="board-canvas"></canvas>
+    </div>
+
+    <!-- Post-Render Screen-Space Overlay & Hardware Live Ink Preview Canvas -->
+    <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+
+    <!-- Multi-Page Left/Right Slide Drawer -->
+    <aside id="page-drawer" class="page-drawer hidden" aria-label="Multi-Page Navigator">
+      <div class="drawer-header">
+        <h2 class="drawer-title">📑 Board Pages</h2>
+        <div class="drawer-header-actions">
+          <button id="btn-drawer-add-page" type="button" class="drawer-action-btn" title="Add Blank Page">+ Add</button>
+          <button id="btn-drawer-close" type="button" class="drawer-close-btn" title="Close Drawer">✕</button>
+        </div>
+      </div>
+      <div id="page-list" class="page-list"></div>
+    </aside>
+
+    <!-- Top-Left QA Telemetry HUD -->
+    <section id="debug-hud" class="debug-hud" aria-label="QA Telemetry HUD">
+      <div class="hud-header">
+        <span class="hud-title">⚡ QA Telemetry HUD</span>
+        <div class="hud-actions">
+          <button id="btn-hud-copy" type="button" class="hud-btn" title="Copy QA Telemetry JSON to Clipboard">Copy JSON</button>
+          <button id="btn-hud-minimize" type="button" class="hud-btn" title="Hide HUD (D)">−</button>
+        </div>
+      </div>
+      <div id="hud-body" class="hud-body">
+        <div class="hud-row"><span>FPS / Frame:</span><strong id="hud-fps">60 FPS</strong></div>
+        <div class="hud-row"><span>Active Tool:</span><strong id="hud-tool">select</strong></div>
+        <div class="hud-row"><span>Stylus / Pressure:</span><strong id="hud-pressure">0% (ON)</strong></div>
+        <div class="hud-row"><span>Zoom / Pan:</span><strong id="hud-viewport">100% (0, 0)</strong></div>
+        <div class="hud-row"><span>World Size:</span><strong id="hud-world">1920 × 1080</strong></div>
+        <div class="hud-row"><span>Objects / Undo:</span><strong id="hud-objects">0 objs | 0/0</strong></div>
+        <div class="hud-row"><span>Selection Flags:</span><strong id="hud-selection">None</strong></div>
+      </div>
+    </section>
+
+    <!-- Bottom-Right Interactive Minimap Radar -->
+    <section id="minimap-panel" class="minimap-panel" aria-label="Minimap Radar">
+      <div class="minimap-header">
+        <span class="minimap-title">🗺️ World Radar</span>
+        <span id="minimap-dimensions" class="minimap-dims">1920×1080</span>
+      </div>
+      <div class="minimap-canvas-wrap">
+        <canvas id="minimap-canvas" width="210" height="126"></canvas>
+      </div>
+    </section>
+
+    <!-- Note 3 Press-and-Hold (400ms) Floating Object Context Menu -->
+    <div id="context-menu" class="context-menu hidden" role="menu" aria-label="Object Context Menu">
+      <div class="context-menu-header">
+        <span id="context-menu-title">Object Actions</span>
+        <span id="context-menu-badges" class="context-menu-badges"></span>
+      </div>
+      <div class="context-menu-grid">
+        <button type="button" data-action="toggle-lock" class="ctx-btn" id="ctx-btn-lock">
+          <span class="ctx-icon">🔒</span>
+          <span class="ctx-label">Lock</span>
+        </button>
+        <button type="button" data-action="clone" class="ctx-btn">
+          <span class="ctx-icon">📑</span>
+          <span class="ctx-label">Clone (Ctrl+D)</span>
+        </button>
+        <button type="button" data-action="toggle-cloner" class="ctx-btn" id="ctx-btn-cloner">
+          <span class="ctx-icon">∞</span>
+          <span class="ctx-label">Infinite Cloner</span>
+        </button>
+        <button type="button" data-action="toggle-autocontrast" class="ctx-btn" id="ctx-btn-contrast">
+          <span class="ctx-icon">◑</span>
+          <span class="ctx-label">Auto-Contrast</span>
+        </button>
+      </div>
+      <div class="ctx-divider"></div>
+      <div class="context-menu-row">
+        <button type="button" data-action="bring-front" class="ctx-mini-btn" title="Bring to Front">⏫ Front</button>
+        <button type="button" data-action="bring-forward" class="ctx-mini-btn" title="Bring Forward">🔼 Fwd</button>
+        <button type="button" data-action="send-backward" class="ctx-mini-btn" title="Send Backward">🔽 Back</button>
+        <button type="button" data-action="send-back" class="ctx-mini-btn" title="Send to Back">⏬ Bottom</button>
+      </div>
+      <div class="context-menu-row">
+        <button type="button" data-action="flip-h" class="ctx-mini-btn" title="Flip Horizontal">↔️ Flip H</button>
+        <button type="button" data-action="flip-v" class="ctx-mini-btn" title="Flip Vertical">↕️ Flip V</button>
+      </div>
+      <div class="ctx-divider"></div>
+      <button type="button" data-action="delete" class="ctx-btn ctx-btn-danger">
+        <span class="ctx-icon">🗑️</span>
+        <span class="ctx-label">Delete Selection (Del)</span>
+      </button>
+    </div>
+
+    <!-- Moveable, Lockable & Hideable Bottom Classroom Dock + Tool Options Bar -->
+    <div id="bottom-dock-container" class="bottom-dock-container">
+      <!-- Contextual Tool Options Bar (Shown for Pen & Highlighter) -->
+      <div id="tool-options-bar" class="tool-options-bar hidden">
+        <!-- Pen Brush Subtype Selector (Shown only in Pen mode) -->
+        <div id="pen-brush-group" class="options-section">
+          <span class="options-label">Brush (P):</span>
+          <div class="segmented-group">
+            <button type="button" class="seg-btn active" data-brush="ballpoint" title="Crisp Fine-Liner Ballpoint">
+              ✒️ Ballpoint
+            </button>
+            <button type="button" class="seg-btn" data-brush="fountain" title="High Dynamic Range Brush Pen">
+              🖌️ Brush Pen
+            </button>
+            <button type="button" class="seg-btn" data-brush="calligraphy" title="45° Italic Calligraphy Nib">
+              🖋️ Calligraphy
+            </button>
+          </div>
+        </div>
+
+        <div id="pen-brush-divider" class="options-divider"></div>
+
+        <!-- Swatches Palette -->
+        <div class="options-section">
+          <span class="options-label">Ink:</span>
+          <div id="ink-swatch-list" class="swatch-list"></div>
+        </div>
+
+        <div class="options-divider"></div>
+
+        <!-- Stroke Thickness Slider & Presets -->
+        <div class="options-section">
+          <span class="options-label">Size: <strong id="label-stroke-width">4px</strong></span>
+          <input id="input-stroke-width" type="range" min="1" max="48" value="4" class="stroke-slider" />
+        </div>
+
+        <div class="options-divider"></div>
+
+        <!-- Hardware Stylus Pressure Toggle & Live Meter Bar -->
+        <div class="options-section pressure-section">
+          <button id="btn-toggle-pressure" type="button" class="pressure-toggle-btn active" title="Toggle Hardware Stylus Pressure Modulation">
+            ⚡ Pressure: ON
+          </button>
+          <div class="pressure-meter-wrap" title="Real-Time Hardware Stylus Pressure (0% - 100%)">
+            <div id="pressure-meter-fill" class="pressure-meter-fill"></div>
+            <span id="pressure-meter-text" class="pressure-meter-text">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Bottom Classroom Dock -->
+      <nav id="main-dock" class="main-dock" aria-label="Classroom Tools">
+        <!-- Drag Handle (Active when Dock is Unlocked) -->
+        <button id="btn-dock-drag" type="button" class="dock-Utility-btn dock-drag-handle" title="Unlock dock (🔓) to drag anywhere on screen">
+          ⠿
+        </button>
+
+        <!-- Primary Tools -->
+        <div class="dock-tools">
+          <button type="button" class="dock-tool-btn active" data-tool="select" title="Select & Transform (V) — Hold 400ms on object for Note 3 Menu">
+            <span class="tool-icon">↖️</span>
+            <span class="tool-name">Select</span>
+            <kbd class="tool-kbd">V</kbd>
+          </button>
+
+          <button type="button" class="dock-tool-btn" data-tool="pan" title="Hand Pan Canvas (H or Hold Spacebar)">
+            <span class="tool-icon">✋</span>
+            <span class="tool-name">Pan</span>
+            <kbd class="tool-kbd">H</kbd>
+          </button>
+
+          <button type="button" class="dock-tool-btn" data-tool="pen" title="Stylus Pen (P — Press P repeatedly to cycle Ballpoint, Brush, Calligraphy)">
+            <span class="tool-icon" id="dock-pen-icon">✒️</span>
+            <span class="tool-name" id="dock-pen-label">Pen</span>
+            <kbd class="tool-kbd">P</kbd>
+          </button>
+
+          <button type="button" class="dock-tool-btn" data-tool="highlighter" title="Chisel Multiply Highlighter (M)">
+            <span class="tool-icon">🖍️</span>
+            <span class="tool-name">Marker</span>
+            <kbd class="tool-kbd">M</kbd>
+          </button>
+
+          <!-- Quick Classroom Insert Actions -->
+          <div class="dock-divider"></div>
+
+          <button type="button" id="btn-add-note" class="dock-tool-btn" title="Insert Auto-Contrast Text Note">
+            <span class="tool-icon">🔤</span>
+            <span class="tool-name">Text</span>
+          </button>
+
+          <button type="button" id="btn-add-card" class="dock-tool-btn" title="Insert Sticky Flashcard">
+            <span class="tool-icon">🟨</span>
+            <span class="tool-name">Sticky</span>
+          </button>
+
+          <button type="button" id="btn-add-shape" class="dock-tool-btn" title="Insert Geometric Stamp">
+            <span class="tool-icon">⬢</span>
+            <span class="tool-name">Shape</span>
+          </button>
+
+          <div class="dock-divider"></div>
+
+          <!-- Undo / Redo / Clear -->
+          <button type="button" id="btn-undo" class="dock-tool-btn" title="Undo (Ctrl+Z)" disabled>
+            <span class="tool-icon">↩️</span>
+            <span class="tool-name">Undo</span>
+          </button>
+
+          <button type="button" id="btn-redo" class="dock-tool-btn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>
+            <span class="tool-icon">↪️</span>
+            <span class="tool-name">Redo</span>
+          </button>
+
+          <button type="button" id="btn-clear-page" class="dock-tool-btn" title="Clear Current Page">
+            <span class="tool-icon">🧹</span>
+            <span class="tool-name">Clear</span>
+          </button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <!-- Dock Lock, Reset Position & Collapse Controls -->
+        <div class="dock-meta-controls">
+          <button id="btn-dock-lock" type="button" class="dock-Utility-btn" title="Lock / Unlock Toolbar Dragging">
+            🔒
+          </button>
+          <button id="btn-dock-reset" type="button" class="dock-Utility-btn" title="Snap Toolbar Back to Default Bottom-Center & Lock">
+            ⌖
+          </button>
+          <button id="btn-dock-hide" type="button" class="dock-Utility-btn" title="Collapse Toolbar into Bottom Pill">
+            ▼
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- Floating Restore Pill when Bottom Toolbar is Hidden -->
+    <button id="btn-show-toolbar" type="button" class="show-toolbar-pill hidden" title="Restore Bottom Classroom Toolbar">
+      ▲ Show Toolbar
+    </button>
+
+    <!-- Non-Blocking Status Toast Notification -->
+    <div id="status-toast" class="status-toast hidden" role="status" aria-live="polite"></div>
+  </main>
+
+  <!-- Zero-Build ES6 Entry Module -->
+  <script>
+(function() {
+'use strict';
+
+/* === MODULE: js/core/state.js === */
+/**
+ * OmniBoard PWA — Reactive Pub/Sub State Store (js/core/state.js)
+ * Leaf Module: Zero imports allowed per AGENTS.md responsibility matrix.
+ */
+const BOARD_THEMES = {
+  daylight: {
+    id: 'daylight',
+    label: 'Daylight (White)',
+    background: '#f8fafc',
+    isDark: false,
+    gridMajor: 'rgba(15, 23, 42, 0.13)',
+    gridMinor: 'rgba(15, 23, 42, 0.06)',
+    marginLine: 'rgba(239, 68, 68, 0.38)',
+    frameBorder: 'rgba(37, 99, 235, 0.42)'
+  },
+  sepia: {
+    id: 'sepia',
+    label: 'Sepia (Warm Cream)',
+    background: '#f4ecd8',
+    isDark: false,
+    gridMajor: 'rgba(67, 40, 24, 0.15)',
+    gridMinor: 'rgba(67, 40, 24, 0.07)',
+    marginLine: 'rgba(185, 28, 28, 0.34)',
+    frameBorder: 'rgba(180, 83, 9, 0.42)'
+  },
+  chalkboard: {
+    id: 'chalkboard',
+    label: 'Chalkboard (Slate)',
+    background: '#1e293b',
+    isDark: true,
+    gridMajor: 'rgba(248, 250, 252, 0.15)',
+    gridMinor: 'rgba(248, 250, 252, 0.07)',
+    marginLine: 'rgba(244, 63, 94, 0.45)',
+    frameBorder: 'rgba(56, 189, 248, 0.42)'
+  },
+  greenboard: {
+    id: 'greenboard',
+    label: 'Greenboard (Classroom)',
+    background: '#143628',
+    isDark: true,
+    gridMajor: 'rgba(240, 253, 244, 0.15)',
+    gridMinor: 'rgba(240, 253, 244, 0.07)',
+    marginLine: 'rgba(251, 191, 36, 0.42)',
+    frameBorder: 'rgba(52, 211, 153, 0.45)'
+  },
+  blueprint: {
+    id: 'blueprint',
+    label: 'Blueprint (Engineering)',
+    background: '#0f294a',
+    isDark: true,
+    gridMajor: 'rgba(125, 211, 252, 0.20)',
+    gridMinor: 'rgba(125, 211, 252, 0.09)',
+    marginLine: 'rgba(251, 113, 133, 0.45)',
+    frameBorder: 'rgba(56, 189, 248, 0.55)'
+  }
+};
+const GRID_MODES = ['none', 'square', 'dot', 'ruled', 'isometric', 'music'];
+const PEN_BRUSH_TYPES = ['ballpoint', 'fountain', 'calligraphy'];
+const PEN_SWATCHES = [
+  { id: 'auto', label: 'Auto-Contrast (◑)', color: 'AUTO', autoContrast: true },
+  { id: 'crimson', label: 'Crimson Red', color: '#ef4444', autoContrast: false },
+  { id: 'cobalt', label: 'Cobalt Blue', color: '#2563eb', autoContrast: false },
+  { id: 'emerald', label: 'Emerald Green', color: '#10b981', autoContrast: false },
+  { id: 'amber', label: 'Amber Gold', color: '#f59e0b', autoContrast: false },
+  { id: 'violet', label: 'Royal Violet', color: '#8b5cf6', autoContrast: false },
+  { id: 'cyan', label: 'Laser Cyan', color: '#06b6d4', autoContrast: false }
+];
+const HIGHLIGHTER_SWATCHES = [
+  { id: 'hl-yellow', label: 'Fluorescent Yellow', color: '#facc15', autoContrast: false },
+  { id: 'hl-green', label: 'Fluorescent Green', color: '#4ade80', autoContrast: false },
+  { id: 'hl-pink', label: 'Fluorescent Pink', color: '#f472b6', autoContrast: false },
+  { id: 'hl-cyan', label: 'Fluorescent Cyan', color: '#22d3ee', autoContrast: false },
+  { id: 'hl-orange', label: 'Fluorescent Orange', color: '#fb923c', autoContrast: false }
+];
+const NEUTRAL_DARK_INK = '#1e293b';
+const NEUTRAL_LIGHT_INK = '#f8fafc';
+function resolveAutoContrastColor(themeId) {
+  const theme = BOARD_THEMES[themeId] || BOARD_THEMES.daylight;
+  return theme.isDark ? NEUTRAL_LIGHT_INK : NEUTRAL_DARK_INK;
+}
+
+function createInitialPage(index = 1) {
+  return {
+    id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    name: `Page ${index}`,
+    fabricJSON: null,
+    thumbnail: null,
+    worldBounds: {
+      minX: 0,
+      minY: 0,
+      maxX: 1920,
+      maxY: 1080
+    },
+    viewportTransform: [1, 0, 0, 1, 0, 0]
+  };
+}
+
+class Store {
+  constructor() {
+    const firstPage = createInitialPage(1);
+    this.state = {
+      // Board appearance
+      theme: 'daylight',
+      grid: 'square',
+
+      // Active tool & spacebar temporary override
+      activeTool: 'select', // 'select' | 'pan' | 'pen' | 'highlighter'
+      previousToolBeforePan: null,
+      isSpacePanning: false,
+
+      // Phase 2 Step 2.1 Inking Engine Configuration
+      penBrushType: 'ballpoint', // 'ballpoint' | 'fountain' | 'calligraphy'
+      penColor: 'AUTO',
+      penAutoContrast: true,
+      penWidth: 4,
+      highlighterColor: '#facc15',
+      highlighterWidth: 24,
+      highlighterOpacity: 0.42,
+      usePressure: true,
+      livePressure: 0,
+      pointerType: 'mouse',
+
+      // Viewport & Elastic World Bounds (Standard 1920x1080 Reference Frame)
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      referenceFrame: { width: 1920, height: 1080 },
+      worldBounds: { ...firstPage.worldBounds },
+
+      // Multi-page descriptors
+      pages: [firstPage],
+      currentPageIndex: 0,
+      isPageSwitching: false,
+      pageDrawerOpen: false,
+
+      // Moveable, Lockable & Hideable Bottom Dock
+      dockLocked: true,
+      dockHidden: false,
+      dockX: null,
+      dockY: null,
+
+      // Selection & UI Telemetry
+      selectedCount: 0,
+      selectedFlags: {
+        omniLocked: false,
+        infiniteCloner: false,
+        autoContrast: false
+      },
+      objectCount: 0,
+      fps: 60,
+      minimapVisible: true,
+      hudVisible: true,
+      lastErrorReport: null
+    };
+
+    this.listeners = new Map();
+  }
+
+  getState() {
+    return this.state;
+  }
+
+  getCurrentPage() {
+    return this.state.pages[this.state.currentPageIndex] || this.state.pages[0];
+  }
+
+  setState(patch, topic = 'state:changed') {
+    const prevState = { ...this.state };
+    Object.assign(this.state, patch);
+    this.emit(topic, this.state, prevState);
+    if (topic !== 'state:changed') {
+      this.emit('state:changed', this.state, prevState);
+    }
+  }
+
+  on(topic, callback) {
+    if (!this.listeners.has(topic)) {
+      this.listeners.set(topic, new Set());
+    }
+    this.listeners.get(topic).add(callback);
+    return () => {
+      const set = this.listeners.get(topic);
+      if (set) set.delete(callback);
+    };
+  }
+
+  emit(topic, payload, prevPayload) {
+    const handlers = this.listeners.get(topic);
+    if (!handlers) return;
+    handlers.forEach((fn) => {
+      try {
+        fn(payload, prevPayload);
+      } catch (err) {
+        console.error(`[OmniBoard State] Listener error on topic "${topic}":`, err);
+      }
+    });
+  }
+
+  createPageDescriptor(index) {
+    return createInitialPage(index);
+  }
+}
+const store = new Store();
+
+
+/* === MODULE: js/canvas/custom-objects.js === */
+/**
+ * OmniBoard PWA — Custom Fabric.js Properties & Object Utilities (js/canvas/custom-objects.js)
+ * Allowed imports: state.js
+ */
+const CUSTOM_FABRIC_PROPS = [
+  'omniId',
+  'omniType',
+  'brushType',
+  'omniLocked',
+  'infiniteCloner',
+  'autoContrast',
+  'baseStrokeColor',
+  'baseFillColor',
+  'disappearingInk',
+  'createdAt',
+  'perPixelTargetFind'
+];
+
+/**
+ * Generates a unique OmniBoard object identifier.
+ */
+function generateOmniId(prefix = 'omni') {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Configures global Fabric.js v5.3.0 defaults and custom serialization properties.
+ */
+function configureFabricDefaults() {
+  if (!window.fabric) {
+    throw new Error('Fabric.js v5.3.0 failed to load on window.fabric.');
+  }
+
+  const { fabric } = window;
+
+  // Ensure toObject always includes CUSTOM_FABRIC_PROPS
+  const originalToObject = fabric.Object.prototype.toObject;
+  fabric.Object.prototype.toObject = function (additionalProperties = []) {
+    const mergedProps = Array.from(
+      new Set([...CUSTOM_FABRIC_PROPS, ...additionalProperties])
+    );
+    return originalToObject.call(this, mergedProps);
+  };
+
+  // Classroom-friendly selection handles that do not block rotation handle (mtr)
+  fabric.Object.prototype.set({
+    transparentCorners: false,
+    cornerColor: '#38bdf8',
+    cornerStrokeColor: '#0f172a',
+    borderColor: '#38bdf8',
+    cornerSize: 10,
+    touchCornerSize: 22,
+    padding: 6,
+    borderScaleFactor: 1.75,
+    rotatingPointOffset: 30
+  });
+}
+
+/**
+ * Stamp standard OmniBoard custom metadata onto any Fabric object.
+ */
+function stampOmniMetadata(obj, options = {}) {
+  if (!obj) return obj;
+  const themeId = store.getState().theme;
+  const isDark = (BOARD_THEMES[themeId] || BOARD_THEMES.daylight).isDark;
+
+  const omniId = options.omniId || obj.omniId || generateOmniId(options.omniType || 'obj');
+  const omniType = options.omniType || obj.omniType || obj.type || 'object';
+  const brushType = options.brushType !== undefined ? options.brushType : (obj.brushType || null);
+  const omniLocked = Boolean(options.omniLocked ?? obj.omniLocked ?? false);
+  const infiniteCloner = Boolean(options.infiniteCloner ?? obj.infiniteCloner ?? false);
+  const autoContrast = Boolean(options.autoContrast ?? obj.autoContrast ?? false);
+  const disappearingInk = Boolean(options.disappearingInk ?? obj.disappearingInk ?? false);
+  const createdAt = options.createdAt || obj.createdAt || Date.now();
+  const perPixelTargetFind = Boolean(
+    options.perPixelTargetFind ?? obj.perPixelTargetFind ?? false
+  );
+
+  let baseStrokeColor =
+    options.baseStrokeColor !== undefined
+      ? options.baseStrokeColor
+      : obj.baseStrokeColor !== undefined
+      ? obj.baseStrokeColor
+      : obj.stroke || null;
+
+  let baseFillColor =
+    options.baseFillColor !== undefined
+      ? options.baseFillColor
+      : obj.baseFillColor !== undefined
+      ? obj.baseFillColor
+      : typeof obj.fill === 'string'
+      ? obj.fill
+      : null;
+
+  if (autoContrast) {
+    const neutral = isDark ? NEUTRAL_LIGHT_INK : NEUTRAL_DARK_INK;
+    if (!baseStrokeColor || isNeutralInk(baseStrokeColor)) {
+      baseStrokeColor = NEUTRAL_DARK_INK;
+    }
+    if (isTextObject(obj) && (!baseFillColor || isNeutralInk(baseFillColor))) {
+      baseFillColor = NEUTRAL_DARK_INK;
+      obj.set('fill', neutral);
+    } else if (obj.stroke) {
+      obj.set('stroke', neutral);
+    }
+  }
+
+  obj.set({
+    omniId,
+    omniType,
+    brushType,
+    omniLocked,
+    infiniteCloner,
+    autoContrast,
+    baseStrokeColor,
+    baseFillColor,
+    disappearingInk,
+    createdAt,
+    perPixelTargetFind
+  });
+
+  applyObjectInteractionState(obj);
+  return obj;
+}
+function isNeutralInk(color) {
+  if (!color || typeof color !== 'string') return false;
+  const normalized = color.trim().toLowerCase();
+  return (
+    normalized === '#1e293b' ||
+    normalized === '#f8fafc' ||
+    normalized === '#0f172a' ||
+    normalized === '#ffffff' ||
+    normalized === '#000000' ||
+    normalized === 'rgb(30, 41, 59)' ||
+    normalized === 'rgb(248, 250, 252)'
+  );
+}
+function isTextObject(obj) {
+  if (!obj) return false;
+  return obj.type === 'i-text' || obj.type === 'textbox' || obj.type === 'text';
+}
+
+/**
+ * Applies lock / infiniteCloner / highlighter composite states onto a Fabric object.
+ */
+function applyObjectInteractionState(obj) {
+  if (!obj) return;
+
+  const isLocked = Boolean(obj.omniLocked);
+  const isCloner = Boolean(obj.infiniteCloner);
+  const themeId = store.getState().theme;
+  const isDark = (BOARD_THEMES[themeId] || BOARD_THEMES.daylight).isDark;
+
+  if (obj.omniType === 'highlighter') {
+    obj.globalCompositeOperation = isDark ? 'screen' : 'multiply';
+  }
+
+  if (isLocked) {
+    obj.set({
+      lockMovementX: true,
+      lockMovementY: true,
+      lockRotation: true,
+      lockScalingX: true,
+      lockScalingY: true,
+      lockSkewingX: true,
+      lockSkewingY: true,
+      hasControls: false,
+      borderColor: '#f59e0b',
+      borderDashArray: [6, 4]
+    });
+  } else if (isCloner) {
+    // Infinite cloner stays stationary when dragged because board-manager spawns a clone on drag
+    obj.set({
+      lockMovementX: false,
+      lockMovementY: false,
+      lockRotation: false,
+      lockScalingX: false,
+      lockScalingY: false,
+      lockSkewingX: false,
+      lockSkewingY: false,
+      hasControls: true,
+      borderColor: '#10b981',
+      borderDashArray: [5, 3]
+    });
+  } else {
+    obj.set({
+      lockMovementX: false,
+      lockMovementY: false,
+      lockRotation: false,
+      lockScalingX: false,
+      lockScalingY: false,
+      lockSkewingX: false,
+      lockSkewingY: false,
+      hasControls: true,
+      borderColor: '#38bdf8',
+      borderDashArray: null
+    });
+  }
+
+  if (isTextObject(obj)) {
+    obj.editable = !isLocked;
+  }
+}
+
+/**
+ * Applies Auto-Contrast stroke/text fill inversion across all objects on the canvas
+ * when switching between light and dark board themes.
+ */
+function applyThemeContrastToCanvas(canvas, themeId) {
+  if (!canvas) return;
+  const targetNeutral = resolveAutoContrastColor(themeId);
+  const isDark = (BOARD_THEMES[themeId] || BOARD_THEMES.daylight).isDark;
+
+  const inspectAndInvert = (obj) => {
+    if (!obj) return;
+    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+      obj.getObjects().forEach(inspectAndInvert);
+    }
+
+    if (obj.omniType === 'highlighter') {
+      obj.set('globalCompositeOperation', isDark ? 'screen' : 'multiply');
+    }
+
+    if (!obj.autoContrast) return;
+
+    if (isTextObject(obj)) {
+      obj.set('fill', targetNeutral);
+    } else {
+      if (obj.stroke && (isNeutralInk(obj.stroke) || isNeutralInk(obj.baseStrokeColor))) {
+        obj.set('stroke', targetNeutral);
+      }
+      if (
+        typeof obj.fill === 'string' &&
+        obj.fill !== 'transparent' &&
+        isNeutralInk(obj.fill)
+      ) {
+        obj.set('fill', targetNeutral);
+      }
+    }
+    obj.dirty = true;
+  };
+
+  canvas.getObjects().forEach(inspectAndInvert);
+  canvas.requestRenderAll();
+}
+
+/**
+ * Clones a single object or active selection with a +28px classroom offset.
+ */
+function cloneCanvasObject(canvas, targetObj, offset = 28, onComplete = null) {
+  if (!canvas || !targetObj) return;
+  const { fabric } = window;
+
+  if (targetObj.type === 'activeSelection') {
+    const activeObjects = targetObj.getObjects();
+    canvas.discardActiveObject();
+    const clonedItems = [];
+    let remaining = activeObjects.length;
+
+    activeObjects.forEach((item) => {
+      item.clone((cloned) => {
+        stampOmniMetadata(cloned, {
+          omniId: generateOmniId(item.omniType || 'clone'),
+          omniType: item.omniType,
+          brushType: item.brushType,
+          omniLocked: false,
+          infiniteCloner: false,
+          autoContrast: item.autoContrast,
+          baseStrokeColor: item.baseStrokeColor,
+          baseFillColor: item.baseFillColor,
+          disappearingInk: false,
+          perPixelTargetFind: item.perPixelTargetFind
+        });
+        cloned.set({
+          left: (item.left || 0) + offset,
+          top: (item.top || 0) + offset,
+          evented: true
+        });
+        canvas.add(cloned);
+        clonedItems.push(cloned);
+        remaining -= 1;
+        if (remaining === 0) {
+          const sel = new fabric.ActiveSelection(clonedItems, { canvas });
+          canvas.setActiveObject(sel);
+          canvas.requestRenderAll();
+          if (onComplete) onComplete(clonedItems);
+        }
+      }, CUSTOM_FABRIC_PROPS);
+    });
+    return;
+  }
+
+  targetObj.clone((cloned) => {
+    stampOmniMetadata(cloned, {
+      omniId: generateOmniId(targetObj.omniType || 'clone'),
+      omniType: targetObj.omniType,
+      brushType: targetObj.brushType,
+      omniLocked: false,
+      infiniteCloner: false,
+      autoContrast: targetObj.autoContrast,
+      baseStrokeColor: targetObj.baseStrokeColor,
+      baseFillColor: targetObj.baseFillColor,
+      disappearingInk: false,
+      perPixelTargetFind: targetObj.perPixelTargetFind
+    });
+    cloned.set({
+      left: (targetObj.left || 0) + offset,
+      top: (targetObj.top || 0) + offset,
+      evented: true
+    });
+    canvas.add(cloned);
+    canvas.setActiveObject(cloned);
+    canvas.requestRenderAll();
+    if (onComplete) onComplete(cloned);
+  }, CUSTOM_FABRIC_PROPS);
+}
+
+/**
+ * Seeds interactive classroom demo objects so QA can immediately test Phase 1 & Phase 2 Step 2.1 features.
+ */
+function seedDemoObjects(canvas) {
+  if (!canvas || !window.fabric) return;
+  const { fabric } = window;
+  const themeId = store.getState().theme;
+  const contrastInk = resolveAutoContrastColor(themeId);
+
+  // 1. Auto-Contrast Classroom Heading Text
+  const heading = new fabric.IText('OmniBoard Interactive Lesson — Hold 400ms on any object!', {
+    left: 140,
+    top: 90,
+    fontFamily: 'Inter, sans-serif',
+    fontSize: 30,
+    fontWeight: '700',
+    fill: contrastInk
+  });
+  stampOmniMetadata(heading, {
+    omniType: 'text',
+    autoContrast: true,
+    baseFillColor: NEUTRAL_DARK_INK
+  });
+
+  // 2. Infinite Cloner Fraction Tile (Drag to spawn clones)
+  const clonerRect = new fabric.Rect({
+    left: 140,
+    top: 175,
+    width: 190,
+    height: 96,
+    rx: 14,
+    ry: 14,
+    fill: 'rgba(16, 185, 129, 0.16)',
+    stroke: '#10b981',
+    strokeWidth: 3
+  });
+  stampOmniMetadata(clonerRect, {
+    omniType: 'shape',
+    infiniteCloner: true,
+    autoContrast: false,
+    baseStrokeColor: '#10b981',
+    baseFillColor: 'rgba(16, 185, 129, 0.16)'
+  });
+
+  // 3. Auto-Contrast Geometry Triangle
+  const triangle = new fabric.Triangle({
+    left: 410,
+    top: 170,
+    width: 130,
+    height: 110,
+    fill: 'rgba(56, 189, 248, 0.14)',
+    stroke: contrastInk,
+    strokeWidth: 3.5
+  });
+  stampOmniMetadata(triangle, {
+    omniType: 'shape',
+    autoContrast: true,
+    baseStrokeColor: NEUTRAL_DARK_INK,
+    baseFillColor: 'rgba(56, 189, 248, 0.14)'
+  });
+
+  // 4. Locked Reference Card (Amber border, unlock via 400ms press-and-hold)
+  const lockedCircle = new fabric.Circle({
+    left: 620,
+    top: 170,
+    radius: 54,
+    fill: 'rgba(245, 158, 11, 0.16)',
+    stroke: '#f59e0b',
+    strokeWidth: 3
+  });
+  stampOmniMetadata(lockedCircle, {
+    omniType: 'shape',
+    omniLocked: true,
+    autoContrast: false,
+    baseStrokeColor: '#f59e0b',
+    baseFillColor: 'rgba(245, 158, 11, 0.16)'
+  });
+
+  canvas.add(heading, clonerRect, triangle, lockedCircle);
+  canvas.setActiveObject(triangle);
+  canvas.requestRenderAll();
+}
+
+
+/* === MODULE: js/core/history.js === */
+/**
+ * OmniBoard PWA — 100-Step Per-Page Undo/Redo Stack Manager (js/core/history.js)
+ * Strictly filters out `disappearingInk: true` objects so temporary laser strokes
+ * never pollute Undo/Redo stacks or page thumbnails.
+ * Allowed imports: custom-objects.js, state.js
+ */
+const MAX_HISTORY_STEPS = 100;
+
+class HistoryManager {
+  constructor() {
+    this.canvas = null;
+    this.stacks = new Map(); // pageId -> { undo: string[], redo: string[] }
+    this.isRestoring = false;
+    this.isMuted = false;
+  }
+
+  attachCanvas(canvas) {
+    this.canvas = canvas;
+    const currentPage = store.getCurrentPage();
+    if (currentPage) {
+      this.ensurePageStack(currentPage.id);
+    }
+  }
+
+  ensurePageStack(pageId) {
+    if (!this.stacks.has(pageId)) {
+      this.stacks.set(pageId, {
+        undo: [],
+        redo: []
+      });
+    }
+    return this.stacks.get(pageId);
+  }
+
+  /**
+   * Serializes the active Fabric canvas while strictly excluding any `disappearingInk: true` objects.
+   */
+  serializeCleanCanvas() {
+    if (!this.canvas) return null;
+    const raw = this.canvas.toObject(CUSTOM_FABRIC_PROPS);
+    if (Array.isArray(raw.objects)) {
+      raw.objects = raw.objects.filter((obj) => !obj.disappearingInk);
+    }
+    return JSON.stringify(raw);
+  }
+
+  /**
+   * Initializes a page's baseline state if its undo stack is empty.
+   */
+  recordInitialState(pageId) {
+    if (!this.canvas || !pageId) return;
+    const stack = this.ensurePageStack(pageId);
+    const snapshot = this.serializeCleanCanvas();
+    if (stack.undo.length === 0 && snapshot) {
+      stack.undo.push(snapshot);
+      this.emitHistoryChange(pageId);
+    }
+  }
+
+  /**
+   * Pushes a new clean canvas state onto the current page's 100-step undo stack.
+   */
+  saveState(reason = 'mutation') {
+    if (!this.canvas || this.isRestoring || this.isMuted || store.getState().isPageSwitching) {
+      return;
+    }
+
+    const currentPage = store.getCurrentPage();
+    if (!currentPage) return;
+
+    const stack = this.ensurePageStack(currentPage.id);
+    const snapshot = this.serializeCleanCanvas();
+    if (!snapshot) return;
+
+    // Avoid duplicate consecutive snapshots
+    const lastSnapshot = stack.undo[stack.undo.length - 1];
+    if (lastSnapshot === snapshot) {
+      return;
+    }
+
+    stack.undo.push(snapshot);
+    if (stack.undo.length > MAX_HISTORY_STEPS) {
+      stack.undo.shift();
+    }
+    stack.redo = [];
+
+    currentPage.fabricJSON = snapshot;
+    this.emitHistoryChange(currentPage.id, reason);
+  }
+
+  canUndo(pageId = store.getCurrentPage()?.id) {
+    if (!pageId) return false;
+    const stack = this.ensurePageStack(pageId);
+    return stack.undo.length > 1;
+  }
+
+  canRedo(pageId = store.getCurrentPage()?.id) {
+    if (!pageId) return false;
+    const stack = this.ensurePageStack(pageId);
+    return stack.redo.length > 0;
+  }
+
+  getStackCounts(pageId = store.getCurrentPage()?.id) {
+    if (!pageId) return { undo: 0, redo: 0 };
+    const stack = this.ensurePageStack(pageId);
+    return {
+      undo: Math.max(0, stack.undo.length - 1),
+      redo: stack.redo.length
+    };
+  }
+
+  undo(onComplete) {
+    const currentPage = store.getCurrentPage();
+    if (!this.canvas || !currentPage) return;
+    const stack = this.ensurePageStack(currentPage.id);
+    if (stack.undo.length <= 1) return;
+
+    const currentSnapshot = stack.undo.pop();
+    stack.redo.push(currentSnapshot);
+    const targetSnapshot = stack.undo[stack.undo.length - 1];
+
+    this.restoreSnapshot(currentPage, targetSnapshot, onComplete);
+  }
+
+  redo(onComplete) {
+    const currentPage = store.getCurrentPage();
+    if (!this.canvas || !currentPage) return;
+    const stack = this.ensurePageStack(currentPage.id);
+    if (stack.redo.length === 0) return;
+
+    const nextSnapshot = stack.redo.pop();
+    stack.undo.push(nextSnapshot);
+
+    this.restoreSnapshot(currentPage, nextSnapshot, onComplete);
+  }
+
+  restoreSnapshot(page, jsonString, onComplete) {
+    if (!this.canvas || !jsonString) return;
+    this.isRestoring = true;
+
+    const savedVpt = this.canvas.viewportTransform
+      ? [...this.canvas.viewportTransform]
+      : [1, 0, 0, 1, 0, 0];
+
+    this.canvas.loadFromJSON(jsonString, () => {
+      this.canvas.setViewportTransform(savedVpt);
+      this.canvas.getObjects().forEach((obj) => {
+        applyObjectInteractionState(obj);
+      });
+      applyThemeContrastToCanvas(this.canvas, store.getState().theme);
+      this.canvas.discardActiveObject();
+      this.canvas.requestRenderAll();
+
+      page.fabricJSON = jsonString;
+      this.isRestoring = false;
+      this.emitHistoryChange(page.id, 'restore');
+      if (typeof onComplete === 'function') onComplete();
+    });
+  }
+
+  clonePageStack(sourcePageId, targetPageId, initialSnapshot) {
+    const targetStack = this.ensurePageStack(targetPageId);
+    const sourceStack = this.stacks.get(sourcePageId);
+    if (sourceStack && sourceStack.undo.length > 0) {
+      targetStack.undo = [...sourceStack.undo];
+      targetStack.redo = [];
+    } else if (initialSnapshot) {
+      targetStack.undo = [initialSnapshot];
+      targetStack.redo = [];
+    }
+  }
+
+  deletePageStack(pageId) {
+    this.stacks.delete(pageId);
+  }
+
+  emitHistoryChange(pageId, reason = 'update') {
+    const counts = this.getStackCounts(pageId);
+    const cleanObjects = this.canvas
+      ? this.canvas.getObjects().filter((o) => !o.disappearingInk).length
+      : 0;
+
+    store.setState(
+      {
+        objectCount: cleanObjects
+      },
+      'history:changed'
+    );
+
+    store.emit('history:stack', {
+      pageId,
+      reason,
+      canUndo: this.canUndo(pageId),
+      canRedo: this.canRedo(pageId),
+      undoCount: counts.undo,
+      redoCount: counts.redo
+    });
+  }
+}
+const historyManager = new HistoryManager();
+
+
+/* === MODULE: js/canvas/grid-renderer.js === */
+/**
+ * OmniBoard PWA — Procedural HTML5 2D Background Grid Renderer (js/canvas/grid-renderer.js)
+ * Renders 6 procedural grids ('none', 'square', 'dot', 'ruled', 'isometric', 'music'),
+ * standard 1920x1080 reference frame, and elastic world boundaries synchronized with viewportTransform.
+ * Allowed imports: state.js
+ */
+class GridRenderer {
+  constructor(canvasEl) {
+    this.canvas = canvasEl;
+    this.ctx = this.canvas.getContext('2d');
+    this.width = window.innerWidth;
+    this.height = window.innerHeight - 52;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.resize();
+  }
+
+  resize(width = window.innerWidth, height = window.innerHeight - 52) {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.canvas.width = Math.floor(this.width * this.dpr);
+    this.canvas.height = Math.floor(this.height * this.dpr);
+    this.canvas.style.width = `${this.width}px`;
+    this.canvas.style.height = `${this.height}px`;
+    this.render();
+  }
+
+  render(viewportTransform = null) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+
+    const state = store.getState();
+    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight;
+    const gridMode = state.grid || 'none';
+    const zoom = viewportTransform ? viewportTransform[0] : state.zoom || 1;
+    const panX = viewportTransform ? viewportTransform[4] : state.panX || 0;
+    const panY = viewportTransform ? viewportTransform[5] : state.panY || 0;
+
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+    // Fill solid theme background
+    ctx.fillStyle = theme.background;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Compute visible world rectangle
+    const worldLeft = -panX / zoom;
+    const worldTop = -panY / zoom;
+    const worldRight = (this.width - panX) / zoom;
+    const worldBottom = (this.height - panY) / zoom;
+
+    // Apply viewportTransform in 2D context
+    ctx.translate(panX, panY);
+    ctx.scale(zoom, zoom);
+
+    // Adaptive LOD step multiplier for low zoom levels
+    let lodFactor = 1;
+    if (zoom < 0.28) {
+      lodFactor = 4;
+    } else if (zoom < 0.55) {
+      lodFactor = 2;
+    }
+
+    if (gridMode === 'square') {
+      this.drawSquareGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, lodFactor, theme);
+    } else if (gridMode === 'dot') {
+      this.drawDotGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, lodFactor, theme);
+    } else if (gridMode === 'ruled') {
+      this.drawRuledGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, lodFactor, theme);
+    } else if (gridMode === 'isometric') {
+      this.drawIsometricGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, lodFactor, theme);
+    } else if (gridMode === 'music') {
+      this.drawMusicGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, lodFactor, theme);
+    }
+
+    // Draw Elastic World Bounds subtle perimeter & Standard 1920x1080 Reference Frame
+    this.drawBoundaries(ctx, state, zoom, theme);
+
+    ctx.restore();
+  }
+
+  drawSquareGrid(ctx, left, top, right, bottom, zoom, lodFactor, theme) {
+    const minorStep = 30 * lodFactor;
+    const majorStep = 150 * lodFactor;
+    const invZoom = 1 / zoom;
+
+    const startX = Math.floor(left / minorStep) * minorStep;
+    const endX = Math.ceil(right / minorStep) * minorStep;
+    const startY = Math.floor(top / minorStep) * minorStep;
+    const endY = Math.ceil(bottom / minorStep) * minorStep;
+
+    ctx.lineWidth = invZoom;
+
+    // Minor lines
+    ctx.beginPath();
+    ctx.strokeStyle = theme.gridMinor;
+    for (let x = startX; x <= endX; x += minorStep) {
+      if (Math.abs(x % majorStep) !== 0) {
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+      }
+    }
+    for (let y = startY; y <= endY; y += minorStep) {
+      if (Math.abs(y % majorStep) !== 0) {
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+      }
+    }
+    ctx.stroke();
+
+    // Major lines
+    const majorStartX = Math.floor(left / majorStep) * majorStep;
+    const majorStartY = Math.floor(top / majorStep) * majorStep;
+    ctx.beginPath();
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = 1.25 * invZoom;
+    for (let x = majorStartX; x <= endX; x += majorStep) {
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+    }
+    for (let y = majorStartY; y <= endY; y += majorStep) {
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+    }
+    ctx.stroke();
+  }
+
+  drawDotGrid(ctx, left, top, right, bottom, zoom, lodFactor, theme) {
+    const step = 36 * lodFactor;
+    const startX = Math.floor(left / step) * step;
+    const endX = Math.ceil(right / step) * step;
+    const startY = Math.floor(top / step) * step;
+    const endY = Math.ceil(bottom / step) * step;
+    const radius = Math.max(1.3 / zoom, 1.1);
+
+    ctx.fillStyle = theme.gridMajor;
+    ctx.beginPath();
+    for (let x = startX; x <= endX; x += step) {
+      for (let y = startY; y <= endY; y += step) {
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+      }
+    }
+    ctx.fill();
+  }
+
+  drawRuledGrid(ctx, left, top, right, bottom, zoom, lodFactor, theme) {
+    const lineSpacing = 40 * lodFactor;
+    const startY = Math.floor(top / lineSpacing) * lineSpacing;
+    const endY = Math.ceil(bottom / lineSpacing) * lineSpacing;
+    const invZoom = 1 / zoom;
+
+    ctx.beginPath();
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = 1.1 * invZoom;
+    for (let y = startY; y <= endY; y += lineSpacing) {
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+    }
+    ctx.stroke();
+
+    // Vertical red/coral classroom margin line at X = 140
+    ctx.beginPath();
+    ctx.strokeStyle = theme.marginLine;
+    ctx.lineWidth = 1.8 * invZoom;
+    ctx.moveTo(140, top);
+    ctx.lineTo(140, bottom);
+    ctx.stroke();
+  }
+
+  drawIsometricGrid(ctx, left, top, right, bottom, zoom, lodFactor, theme) {
+    const spacing = 48 * lodFactor;
+    const invZoom = 1 / zoom;
+    const tan30 = Math.tan(Math.PI / 6); // ~0.57735
+
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = invZoom;
+
+    // Vertical lines
+    const startX = Math.floor(left / spacing) * spacing;
+    const endX = Math.ceil(right / spacing) * spacing;
+    ctx.beginPath();
+    for (let x = startX; x <= endX; x += spacing) {
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+    }
+
+    // 30-degree diagonal families
+    const widthSpan = right - left;
+    const dy = widthSpan * tan30;
+    const diagStepY = spacing * tan30 * 2;
+    const startY = Math.floor((top - dy) / diagStepY) * diagStepY;
+    const endY = Math.ceil((bottom + dy) / diagStepY) * diagStepY;
+
+    for (let y = startY; y <= endY; y += diagStepY) {
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y + dy);
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y - dy);
+    }
+    ctx.stroke();
+  }
+
+  drawMusicGrid(ctx, left, top, right, bottom, zoom, lodFactor, theme) {
+    const lineGap = 14 * lodFactor;
+    const staffBlock = 150 * lodFactor;
+    const startBlock = Math.floor(top / staffBlock) * staffBlock;
+    const endBlock = Math.ceil(bottom / staffBlock) * staffBlock;
+    const invZoom = 1 / zoom;
+
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = 1.15 * invZoom;
+    ctx.beginPath();
+
+    for (let base = startBlock; base <= endBlock; base += staffBlock) {
+      const offsetTop = base + 42 * lodFactor;
+      for (let i = 0; i < 5; i += 1) {
+        const y = offsetTop + i * lineGap;
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  drawBoundaries(ctx, state, zoom, theme) {
+    const invZoom = 1 / zoom;
+    const refW = state.referenceFrame.width;
+    const refH = state.referenceFrame.height;
+    const wb = state.worldBounds;
+
+    // Elastic World Boundary (when expanded beyond 1920x1080)
+    if (wb.minX < 0 || wb.minY < 0 || wb.maxX > refW || wb.maxY > refH) {
+      ctx.save();
+      ctx.strokeStyle = theme.gridMajor;
+      ctx.lineWidth = 1.5 * invZoom;
+      ctx.setLineDash([10 * invZoom, 8 * invZoom]);
+      ctx.strokeRect(wb.minX, wb.minY, wb.maxX - wb.minX, wb.maxY - wb.minY);
+      ctx.restore();
+    }
+
+    // Standard 1920x1080 Reference Frame
+    ctx.save();
+    ctx.strokeStyle = theme.frameBorder;
+    ctx.lineWidth = 2 * invZoom;
+    ctx.setLineDash([8 * invZoom, 6 * invZoom]);
+    ctx.strokeRect(0, 0, refW, refH);
+
+    // Subtle Reference Frame Corner Tag
+    ctx.fillStyle = theme.frameBorder;
+    ctx.font = `600 ${Math.max(11, Math.round(12 * invZoom))}px Inter, sans-serif`;
+    ctx.fillText('1920 × 1080 Standard Frame', 12 * invZoom, -8 * invZoom);
+    ctx.restore();
+  }
+}
+
+
+/* === MODULE: js/inking/ink-engine.js === */
+/**
+ * OmniBoard PWA — Hardware Stylus Pressure & Inking Engine (js/inking/ink-engine.js)
+ * Implements Phase 2 Step 2.1:
+ *  - Direct PointerEvent capture with e.pressure (0.0 to 1.0) & e.getCoalescedEvents()
+ *  - 3 Distinct Pen Brush Types:
+ *      1. 'ballpoint' (✒️ Ballpoint): Crisp fine-liner (0.65x-1.25x modulation or uniform)
+ *      2. 'fountain' (🖌️ Brush Pen): High dynamic range taper (0.18x-1.85x) for XP-Pen Deco V2
+ *      3. 'calligraphy' (🖋️ Calligraphy): 45° angled italic nib modulating width by stroke angle & pressure
+ *  - Multiply-Blend Chisel Highlighter ('highlighter' / M): flat square cap, bevel join, opacity 0.42
+ *  - Commits clean editable/selectable Fabric.js objects stamped with CUSTOM_FABRIC_PROPS.
+ * Allowed imports: state.js, custom-objects.js
+ */
+
+
+const CALLIGRAPHY_NIB_ANGLE = Math.PI / 4; // 45 degrees
+class InkEngine {
+  constructor(fabricCanvas, overlayCanvas, onStrokeCommitted) {
+    this.canvas = fabricCanvas;
+    this.overlayCanvas = overlayCanvas;
+    this.overlayCtx = overlayCanvas.getContext('2d');
+    this.onStrokeCommitted = onStrokeCommitted;
+
+    this.isDrawing = false;
+    this.activePointerId = null;
+    this.points = []; // { x, y, pressure, time }
+    this.upperCanvasEl = null;
+
+    this.handlePointerDown = this.handlePointerDown.bind(this);
+    this.handlePointerMove = this.handlePointerMove.bind(this);
+    this.handlePointerUp = this.handlePointerUp.bind(this);
+    this.handlePointerCancel = this.handlePointerCancel.bind(this);
+
+    this.attachPointerListeners();
+  }
+
+  attachPointerListeners() {
+    this.upperCanvasEl = this.canvas.upperCanvasEl;
+    if (!this.upperCanvasEl) return;
+
+    this.upperCanvasEl.addEventListener('pointerdown', this.handlePointerDown, { passive: false });
+    window.addEventListener('pointermove', this.handlePointerMove, { passive: false });
+    window.addEventListener('pointerup', this.handlePointerUp, { passive: false });
+    window.addEventListener('pointercancel', this.handlePointerCancel, { passive: false });
+  }
+
+  isInkingToolActive() {
+    const state = store.getState();
+    if (state.isSpacePanning) return false;
+    return state.activeTool === 'pen' || state.activeTool === 'highlighter';
+  }
+
+  /**
+   * Converts client pointer coordinates into Fabric world coordinates.
+   */
+  clientToWorld(clientX, clientY) {
+    const rect = this.upperCanvasEl.getBoundingClientRect();
+    const screenX = clientX - rect.left;
+    const screenY = clientY - rect.top;
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    return {
+      x: (screenX - vpt[4]) / zoom,
+      y: (screenY - vpt[5]) / zoom
+    };
+  }
+
+  /**
+   * Normalizes hardware stylus pressure from PointerEvent.
+   */
+  extractPressure(e) {
+    const state = store.getState();
+    const pointerType = e.pointerType || 'mouse';
+
+    if (!state.usePressure) {
+      return 0.5;
+    }
+
+    if (pointerType === 'pen') {
+      // Hardware stylus (e.g., XP-Pen Deco V2) reports 0.0..1.0
+      return Math.max(0.05, Math.min(1.0, e.pressure || 0.5));
+    }
+
+    // Mouse or touch fallback with natural velocity response
+    if (typeof e.pressure === 'number' && e.pressure > 0 && e.pressure !== 0.5) {
+      return Math.max(0.1, Math.min(1.0, e.pressure));
+    }
+    return 0.55;
+  }
+
+  resolveActiveInkStyle() {
+    const state = store.getState();
+    const isHighlighter = state.activeTool === 'highlighter';
+    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight;
+
+    if (isHighlighter) {
+      return {
+        tool: 'highlighter',
+        brushType: 'chisel',
+        color: state.highlighterColor,
+        baseStrokeColor: state.highlighterColor,
+        autoContrast: false,
+        width: state.highlighterWidth,
+        opacity: state.highlighterOpacity,
+        composite: theme.isDark ? 'screen' : 'multiply'
+      };
+    }
+
+    const isAuto = state.penAutoContrast || state.penColor === 'AUTO';
+    const resolvedColor = isAuto
+      ? resolveAutoContrastColor(state.theme)
+      : state.penColor;
+
+    return {
+      tool: 'pen',
+      brushType: state.penBrushType || 'ballpoint',
+      color: resolvedColor,
+      baseStrokeColor: isAuto ? NEUTRAL_DARK_INK : state.penColor,
+      autoContrast: isAuto,
+      width: state.penWidth,
+      opacity: 1.0,
+      composite: 'source-over'
+    };
+  }
+
+  handlePointerDown(e) {
+    if (!this.isInkingToolActive()) return;
+    // Ignore middle or right mouse button
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const pressure = this.extractPressure(e);
+    store.setState(
+      {
+        livePressure: pressure,
+        pointerType: e.pointerType || 'mouse'
+      },
+      'ink:pressure'
+    );
+
+    const worldPt = this.clientToWorld(e.clientX, e.clientY);
+    this.isDrawing = true;
+    this.activePointerId = e.pointerId;
+    this.points = [
+      {
+        x: worldPt.x,
+        y: worldPt.y,
+        pressure,
+        time: performance.now()
+      }
+    ];
+
+    try {
+      this.upperCanvasEl.setPointerCapture(e.pointerId);
+    } catch (_) {
+      // Ignore capture errors on synthetic events
+    }
+
+    this.canvas.requestRenderAll();
+  }
+
+  handlePointerMove(e) {
+    if (!this.isInkingToolActive()) return;
+
+    // Update live pressure readout when hovering with stylus
+    if (!this.isDrawing) {
+      if (e.pointerType === 'pen' && e.pressure > 0) {
+        store.setState(
+          { livePressure: this.extractPressure(e), pointerType: 'pen' },
+          'ink:pressure'
+        );
+      }
+      return;
+    }
+
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) {
+      return;
+    }
+
+    e.preventDefault();
+
+    const events =
+      typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length > 0
+        ? e.getCoalescedEvents()
+        : [e];
+
+    for (let i = 0; i < events.length; i += 1) {
+      const ev = events[i];
+      const pt = this.clientToWorld(ev.clientX, ev.clientY);
+      const rawPressure = this.extractPressure(ev);
+      const last = this.points[this.points.length - 1];
+      const dist = last ? Math.hypot(pt.x - last.x, pt.y - last.y) : 999;
+
+      if (dist >= 0.65) {
+        // If using mouse with Pressure ON, add subtle velocity-based pressure feel
+        let effectivePressure = rawPressure;
+        if (
+          store.getState().usePressure &&
+          (ev.pointerType === 'mouse' || !ev.pointerType) &&
+          last
+        ) {
+          const dt = Math.max(1, performance.now() - last.time);
+          const velocity = dist / dt;
+          effectivePressure = Math.max(0.28, Math.min(0.92, 0.78 - velocity * 0.14));
+        }
+
+        this.points.push({
+          x: pt.x,
+          y: pt.y,
+          pressure: effectivePressure,
+          time: performance.now()
+        });
+      }
+    }
+
+    const latest = this.points[this.points.length - 1];
+    if (latest) {
+      store.setState(
+        {
+          livePressure: latest.pressure,
+          pointerType: e.pointerType || 'mouse'
+        },
+        'ink:pressure'
+      );
+    }
+
+    this.canvas.requestRenderAll();
+  }
+
+  handlePointerUp(e) {
+    if (!this.isDrawing) return;
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+
+    this.isDrawing = false;
+    this.activePointerId = null;
+
+    store.setState({ livePressure: 0 }, 'ink:pressure');
+
+    if (this.points.length > 0) {
+      this.commitStrokeToFabric();
+    }
+    this.points = [];
+    this.canvas.requestRenderAll();
+  }
+
+  handlePointerCancel() {
+    if (!this.isDrawing) return;
+    this.isDrawing = false;
+    this.activePointerId = null;
+    this.points = [];
+    store.setState({ livePressure: 0 }, 'ink:pressure');
+    this.canvas.requestRenderAll();
+  }
+
+  /**
+   * Computes instantaneous half-width at point index i based on brushType, stylus pressure, and stroke angle.
+   */
+  computePointRadius(index, points, style, usePressure) {
+    const baseRadius = Math.max(0.75, style.width / 2);
+    const pt = points[index];
+    const p = usePressure ? pt.pressure : 0.5;
+
+    if (style.tool === 'highlighter') {
+      return baseRadius;
+    }
+
+    if (style.brushType === 'ballpoint') {
+      // Crisp fine-liner with subtle line-weight modulation (0.65x - 1.25x) or uniform width
+      const factor = usePressure ? 0.65 + p * 0.6 : 1.0;
+      return baseRadius * factor;
+    }
+
+    if (style.brushType === 'fountain') {
+      // High dynamic range taper (0.18x - 1.85x) responding to XP-Pen stylus pressure
+      const factor = usePressure ? 0.18 + Math.pow(p, 1.15) * 1.67 : 1.0;
+      return baseRadius * factor;
+    }
+
+    if (style.brushType === 'calligraphy') {
+      // 45° angled italic nib modulating width by stroke angle and stylus pressure
+      const prev = points[Math.max(0, index - 1)];
+      const next = points[Math.min(points.length - 1, index + 1)];
+      const angle = Math.atan2(next.y - prev.y, next.x - prev.x);
+      const angleFactor = Math.abs(Math.sin(angle - CALLIGRAPHY_NIB_ANGLE));
+      const nibMod = 0.26 + 1.35 * angleFactor;
+      const pressureMod = usePressure ? 0.55 + p * 0.75 : 1.0;
+      return baseRadius * nibMod * pressureMod;
+    }
+
+    return baseRadius;
+  }
+
+  /**
+   * Builds a smooth closed SVG outline path string for variable-width pressure/calligraphy strokes.
+   */
+  buildVariableWidthOutlineSVG(points, style, usePressure) {
+    if (points.length === 1) {
+      const p0 = points[0];
+      const r = this.computePointRadius(0, points, style, usePressure);
+      return [
+        `M ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
+        `A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p0.x + r).toFixed(2)} ${p0.y.toFixed(2)}`,
+        `A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
+        'Z'
+      ].join(' ');
+    }
+
+    const leftPts = [];
+    const rightPts = [];
+
+    for (let i = 0; i < points.length; i += 1) {
+      const curr = points[i];
+      const prev = points[Math.max(0, i - 1)];
+      const next = points[Math.min(points.length - 1, i + 1)];
+      let dx = next.x - prev.x;
+      let dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len;
+      dy /= len;
+
+      // Normal vector
+      const nx = -dy;
+      const ny = dx;
+      const r = this.computePointRadius(i, points, style, usePressure);
+
+      leftPts.push({ x: curr.x + nx * r, y: curr.y + ny * r });
+      rightPts.push({ x: curr.x - nx * r, y: curr.y - ny * r });
+    }
+
+    const cmds = [`M ${leftPts[0].x.toFixed(2)} ${leftPts[0].y.toFixed(2)}`];
+    for (let i = 1; i < leftPts.length; i += 1) {
+      const prev = leftPts[i - 1];
+      const curr = leftPts[i];
+      const midX = (prev.x + curr.x) / 2;
+      const midY = (prev.y + curr.y) / 2;
+      cmds.push(`Q ${prev.x.toFixed(2)} ${prev.y.toFixed(2)} ${midX.toFixed(2)} ${midY.toFixed(2)}`);
+    }
+    const lastLeft = leftPts[leftPts.length - 1];
+    cmds.push(`L ${lastLeft.x.toFixed(2)} ${lastLeft.y.toFixed(2)}`);
+
+    for (let i = rightPts.length - 1; i >= 0; i -= 1) {
+      const curr = rightPts[i];
+      cmds.push(`L ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`);
+    }
+    cmds.push('Z');
+    return cmds.join(' ');
+  }
+
+  /**
+   * Builds a smooth quadratic centerline SVG path string for uniform/chisel strokes.
+   */
+  buildCenterlineSVG(points) {
+    if (points.length === 1) {
+      const p = points[0];
+      return `M ${p.x.toFixed(2)} ${p.y.toFixed(2)} L ${(p.x + 0.5).toFixed(2)} ${p.y.toFixed(2)}`;
+    }
+    const cmds = [`M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`];
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const curr = points[i];
+      const next = points[i + 1];
+      const midX = (curr.x + next.x) / 2;
+      const midY = (curr.y + next.y) / 2;
+      cmds.push(`Q ${curr.x.toFixed(2)} ${curr.y.toFixed(2)} ${midX.toFixed(2)} ${midY.toFixed(2)}`);
+    }
+    const last = points[points.length - 1];
+    cmds.push(`L ${last.x.toFixed(2)} ${last.y.toFixed(2)}`);
+    return cmds.join(' ');
+  }
+
+  /**
+   * Renders the active in-progress stroke onto the screen-space overlay canvas for zero-latency feedback.
+   */
+  renderLiveStroke(ctx, viewportTransform) {
+    if (!this.isDrawing || this.points.length === 0) return;
+
+    const style = this.resolveActiveInkStyle();
+    const usePressure = store.getState().usePressure;
+
+    ctx.save();
+    ctx.translate(viewportTransform[4], viewportTransform[5]);
+    ctx.scale(viewportTransform[0], viewportTransform[3]);
+    ctx.globalAlpha = style.opacity;
+    ctx.globalCompositeOperation = style.composite;
+
+    if (style.tool === 'highlighter') {
+      const svg = this.buildCenterlineSVG(this.points);
+      const path2d = new Path2D(svg);
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = style.width;
+      ctx.lineCap = 'square';
+      ctx.lineJoin = 'bevel';
+      ctx.stroke(path2d);
+    } else if (!usePressure && style.brushType === 'ballpoint') {
+      const svg = this.buildCenterlineSVG(this.points);
+      const path2d = new Path2D(svg);
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = style.width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke(path2d);
+    } else {
+      const outlineSvg = this.buildVariableWidthOutlineSVG(this.points, style, usePressure);
+      const path2d = new Path2D(outlineSvg);
+      ctx.fillStyle = style.color;
+      ctx.fill(path2d);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Converts the completed pointer points into a persistent, selectable Fabric.Path on the board.
+   */
+  commitStrokeToFabric() {
+    const { fabric } = window;
+    if (!fabric || this.points.length === 0) return;
+
+    const style = this.resolveActiveInkStyle();
+    const usePressure = store.getState().usePressure;
+    const svgPath = this.buildCenterlineSVG(this.points);
+
+    // Compute average modulated stroke width so Fabric.Path remains clean, selectable, and theme-invertible
+    let totalRadius = 0;
+    for (let i = 0; i < this.points.length; i += 1) {
+      totalRadius += this.computePointRadius(i, this.points, style, usePressure);
+    }
+    const avgWidth = Math.max(1.5, (totalRadius / this.points.length) * 2);
+
+    const isHighlighter = style.tool === 'highlighter';
+
+    let fabricObj;
+    if (
+      !isHighlighter &&
+      (style.brushType === 'fountain' ||
+        style.brushType === 'calligraphy' ||
+        (style.brushType === 'ballpoint' && usePressure))
+    ) {
+      // Create filled variable-width contour path for rich brush/calligraphy/pressure fidelity
+      const outlineSvg = this.buildVariableWidthOutlineSVG(this.points, style, usePressure);
+      fabricObj = new fabric.Path(outlineSvg, {
+        fill: style.color,
+        stroke: style.color,
+        strokeWidth: 0.6,
+        strokeLineCap: 'round',
+        strokeLineJoin: 'round',
+        opacity: style.opacity,
+        perPixelTargetFind: true
+      });
+    } else {
+      fabricObj = new fabric.Path(svgPath, {
+        fill: null,
+        stroke: style.color,
+        strokeWidth: isHighlighter ? style.width : avgWidth,
+        strokeLineCap: isHighlighter ? 'square' : 'round',
+        strokeLineJoin: isHighlighter ? 'bevel' : 'round',
+        opacity: style.opacity,
+        globalCompositeOperation: style.composite,
+        perPixelTargetFind: true
+      });
+    }
+
+    stampOmniMetadata(fabricObj, {
+      omniId: generateOmniId(isHighlighter ? 'hl' : 'ink'),
+      omniType: isHighlighter ? 'highlighter' : 'ink',
+      brushType: style.brushType,
+      omniLocked: false,
+      infiniteCloner: false,
+      autoContrast: style.autoContrast,
+      baseStrokeColor: style.baseStrokeColor,
+      baseFillColor: style.baseStrokeColor,
+      disappearingInk: false,
+      createdAt: Date.now(),
+      perPixelTargetFind: true
+    });
+
+    this.canvas.add(fabricObj);
+    this.canvas.requestRenderAll();
+
+    if (typeof this.onStrokeCommitted === 'function') {
+      this.onStrokeCommitted(fabricObj);
+    }
+  }
+}
+
+
+/* === MODULE: js/canvas/board-manager.js === */
+/**
+ * OmniBoard PWA — Elastic Board Manager & Lifecycle Engine (js/canvas/board-manager.js)
+ * Implements:
+ *  - Elastic 1920x1080 reference frame with +900px auto-expansion within 220px of edges
+ *  - Smooth cursor-centered wheel zoom (15% to 500%), Hand Pan, Spacebar+Drag, Middle-click, Touch pinch
+ *  - Note 3 400ms Press-and-Hold detector (ignoring control handles) & right-click hook
+ *  - Post-render screen-space status badges (🔒 and ∞)
+ *  - Infinite Cloner drag-spawning while leaving source anchored
+ * Allowed imports: state.js, history.js, custom-objects.js, grid-renderer.js, ink-engine.js
+ */
+const MIN_ZOOM = 0.15;
+const MAX_ZOOM = 5.0;
+const ELASTIC_MARGIN_PX = 220;
+const ELASTIC_EXPAND_STEP_PX = 900;
+const HOLD_DURATION_MS = 400;
+const HOLD_MOVE_TOLERANCE_PX = 8;
+class BoardManager {
+  constructor({
+    boardCanvasEl,
+    gridCanvasEl,
+    overlayCanvasEl,
+    workspaceEl,
+    onContextMenuRequest,
+    onToast
+  }) {
+    this.boardCanvasEl = boardCanvasEl;
+    this.gridCanvasEl = gridCanvasEl;
+    this.overlayCanvasEl = overlayCanvasEl;
+    this.overlayCtx = overlayCanvasEl.getContext('2d');
+    this.workspaceEl = workspaceEl;
+    this.onContextMenuRequest = onContextMenuRequest;
+    this.onToast = onToast;
+
+    configureFabricDefaults();
+
+    this.gridRenderer = new GridRenderer(this.gridCanvasEl);
+
+    const { fabric } = window;
+    this.canvas = new fabric.Canvas(this.boardCanvasEl, {
+      width: window.innerWidth,
+      height: window.innerHeight - 52,
+      selection: true,
+      preserveObjectStacking: true,
+      stopContextMenu: true,
+      fireRightClick: true,
+      fireMiddleClick: true,
+      enableRetinaScaling: true,
+      perPixelTargetFind: false,
+      targetFindTolerance: 6
+    });
+
+    historyManager.attachCanvas(this.canvas);
+
+    // Hardware Stylus Inking Engine (Phase 2 Step 2.1)
+    this.inkEngine = new InkEngine(this.canvas, this.overlayCanvasEl, (strokeObj) => {
+      this.checkElasticBoundsForObject(strokeObj);
+      historyManager.saveState('ink:stroke');
+      this.scheduleThumbnailUpdate();
+    });
+
+    // Pan & Pinch state
+    this.isPanning = false;
+    this.lastPanClientX = 0;
+    this.lastPanClientY = 0;
+    this.touchCache = new Map();
+    this.lastPinchDist = null;
+
+    // 400ms Press-and-Hold state
+    this.holdTimer = null;
+    this.holdStartPos = null;
+    this.holdTarget = null;
+
+    // Infinite Cloner active drag guard
+    this.isSpawningCloner = false;
+    this.clonerOrigin = null;
+
+    // Thumbnail debounce timer
+    this.thumbTimer = null;
+
+    this.resizeOverlay();
+    this.bindCanvasEvents();
+    this.bindViewportEvents();
+    this.bindStoreSubscriptions();
+
+    // Seed initial classroom objects and center 1080p frame
+    this.fitReferenceFrame(false);
+    seedDemoObjects(this.canvas);
+    historyManager.recordInitialState(store.getCurrentPage().id);
+    this.updateSelectionTelemetry();
+    this.scheduleThumbnailUpdate();
+  }
+
+  resizeOverlay() {
+    const width = Math.max(1, window.innerWidth);
+    const height = Math.max(1, window.innerHeight - 52);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.overlayCanvasEl.width = Math.floor(width * dpr);
+    this.overlayCanvasEl.height = Math.floor(height * dpr);
+    this.overlayCanvasEl.style.width = `${width}px`;
+    this.overlayCanvasEl.style.height = `${height}px`;
+    this.overlayDpr = dpr;
+  }
+
+  bindStoreSubscriptions() {
+    store.on('theme:changed', (state) => {
+      document.body.className = `theme-${state.theme}`;
+      applyThemeContrastToCanvas(this.canvas, state.theme);
+      this.gridRenderer.render(this.canvas.viewportTransform);
+      this.scheduleThumbnailUpdate();
+    });
+
+    store.on('grid:changed', () => {
+      this.gridRenderer.render(this.canvas.viewportTransform);
+    });
+
+    store.on('tool:changed', (state) => {
+      this.applyActiveToolMode(state.activeTool, state.isSpacePanning);
+    });
+  }
+
+  applyActiveToolMode(tool, isSpacePanning = false) {
+    const effectiveTool = isSpacePanning ? 'pan' : tool;
+    this.workspaceEl.classList.remove('cursor-grab', 'cursor-grabbing', 'cursor-crosshair');
+
+    if (effectiveTool === 'pan') {
+      this.canvas.selection = false;
+      this.canvas.skipTargetFind = true;
+      this.canvas.discardActiveObject();
+      this.workspaceEl.classList.add('cursor-grab');
+    } else if (effectiveTool === 'pen' || effectiveTool === 'highlighter') {
+      this.canvas.selection = false;
+      this.canvas.skipTargetFind = true;
+      this.canvas.discardActiveObject();
+      this.workspaceEl.classList.add('cursor-crosshair');
+    } else {
+      this.canvas.selection = true;
+      this.canvas.skipTargetFind = false;
+    }
+
+    this.canvas.requestRenderAll();
+  }
+
+  bindCanvasEvents() {
+    // Post-render hook: synchronize background grid + screen-space badges + live ink stroke
+    this.canvas.on('after:render', () => {
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      this.gridRenderer.render(vpt);
+      this.renderScreenSpaceOverlay(vpt);
+      store.emit('canvas:rendered', { viewportTransform: vpt });
+    });
+
+    // Selection telemetry
+    const onSelectionChange = () => this.updateSelectionTelemetry();
+    this.canvas.on('selection:created', onSelectionChange);
+    this.canvas.on('selection:updated', onSelectionChange);
+    this.canvas.on('selection:cleared', onSelectionChange);
+
+    // Mouse down: 400ms Hold Detector, Right-Click Menu, Infinite Cloner Spawn
+    this.canvas.on('mouse:down', (opt) => {
+      const evt = opt.e;
+      this.clearHoldTimer();
+
+      const state = store.getState();
+      if (state.activeTool !== 'select' || state.isSpacePanning) {
+        return;
+      }
+
+      const target = opt.target;
+      if (!target) return;
+
+      // Ignore if clicking a resize/rotation control handle (e.g. mtr)
+      if (target.__corner) {
+        return;
+      }
+
+      // Right-click (button === 3 in Fabric or evt.button === 2) immediately opens Note 3 Context Menu
+      if (opt.button === 3 || evt.button === 2) {
+        this.canvas.setActiveObject(target);
+        this.canvas.requestRenderAll();
+        this.updateSelectionTelemetry();
+        if (this.onContextMenuRequest) {
+          this.onContextMenuRequest(target, evt.clientX, evt.clientY);
+        }
+        return;
+      }
+
+      // Record origin if object is an Infinite Cloner
+      if (target.infiniteCloner && !target.omniLocked) {
+        this.clonerOrigin = {
+          target,
+          left: target.left,
+          top: target.top,
+          spawned: false
+        };
+      } else {
+        this.clonerOrigin = null;
+      }
+
+      // Start 400ms Press-and-Hold timer on object body
+      const startX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
+      const startY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
+      this.holdStartPos = { x: startX, y: startY };
+      this.holdTarget = target;
+
+      this.holdTimer = window.setTimeout(() => {
+        if (!this.holdTarget) return;
+        this.canvas.setActiveObject(this.holdTarget);
+        this.canvas.requestRenderAll();
+        this.updateSelectionTelemetry();
+        if (this.onContextMenuRequest) {
+          this.onContextMenuRequest(this.holdTarget, this.holdStartPos.x, this.holdStartPos.y);
+        }
+        this.clearHoldTimer();
+      }, HOLD_DURATION_MS);
+    });
+
+    this.canvas.on('mouse:move', (opt) => {
+      if (!this.holdTimer || !this.holdStartPos) return;
+      const evt = opt.e;
+      const currX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
+      const currY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
+      const moved = Math.hypot(currX - this.holdStartPos.x, currY - this.holdStartPos.y);
+      if (moved > HOLD_MOVE_TOLERANCE_PX) {
+        this.clearHoldTimer();
+      }
+    });
+
+    this.canvas.on('mouse:up', () => {
+      this.clearHoldTimer();
+      this.clonerOrigin = null;
+    });
+
+    // Infinite Cloner Drag-Spawning
+    this.canvas.on('object:moving', (opt) => {
+      this.clearHoldTimer();
+      const target = opt.target;
+      if (!target) return;
+
+      if (
+        this.clonerOrigin &&
+        this.clonerOrigin.target === target &&
+        !this.clonerOrigin.spawned &&
+        !this.isSpawningCloner
+      ) {
+        const dx = Math.abs((target.left || 0) - this.clonerOrigin.left);
+        const dy = Math.abs((target.top || 0) - this.clonerOrigin.top);
+
+        if (dx > 4 || dy > 4) {
+          this.clonerOrigin.spawned = true;
+          this.isSpawningCloner = true;
+          const origLeft = this.clonerOrigin.left;
+          const origTop = this.clonerOrigin.top;
+
+          // Spawn stationary source clone at original anchor and turn dragged instance into normal clone
+          target.clone((anchoredCopy) => {
+            stampOmniMetadata(anchoredCopy, {
+              omniId: generateOmniId(target.omniType || 'cloner'),
+              omniType: target.omniType,
+              brushType: target.brushType,
+              omniLocked: false,
+              infiniteCloner: true,
+              autoContrast: target.autoContrast,
+              baseStrokeColor: target.baseStrokeColor,
+              baseFillColor: target.baseFillColor,
+              disappearingInk: false,
+              perPixelTargetFind: target.perPixelTargetFind
+            });
+            anchoredCopy.set({
+              left: origLeft,
+              top: origTop,
+              evented: true
+            });
+
+            // Convert the currently dragged object into a regular unlocked clone
+            target.set({
+              omniId: generateOmniId(target.omniType || 'clone'),
+              infiniteCloner: false
+            });
+            applyObjectInteractionState(target);
+
+            this.canvas.add(anchoredCopy);
+            this.canvas.sendBackwards(anchoredCopy);
+            this.isSpawningCloner = false;
+            this.updateSelectionTelemetry();
+            this.canvas.requestRenderAll();
+          }, CUSTOM_FABRIC_PROPS);
+        }
+      }
+    });
+
+    // Elastic expansion & history persistence on object modification
+    this.canvas.on('object:modified', (opt) => {
+      if (opt.target) {
+        this.checkElasticBoundsForObject(opt.target);
+      }
+      historyManager.saveState('object:modified');
+      this.scheduleThumbnailUpdate();
+    });
+  }
+
+  clearHoldTimer() {
+    if (this.holdTimer) {
+      clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+    }
+    this.holdStartPos = null;
+    this.holdTarget = null;
+  }
+
+  /**
+   * Renders screen-space status badges (🔒 for Locked, ∞ for Infinite Cloner) and live ink strokes
+   * on the top overlay canvas so badges never distort multi-selection bounding boxes.
+   */
+  renderScreenSpaceOverlay(vpt) {
+    const ctx = this.overlayCtx;
+    if (!ctx) return;
+
+    const dpr = this.overlayDpr || 1;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, this.overlayCanvasEl.width / dpr, this.overlayCanvasEl.height / dpr);
+
+    // 1. Render live stylus stroke in progress
+    this.inkEngine.renderLiveStroke(ctx, vpt);
+
+    // 2. Render screen-space status badges (🔒 and ∞) for objects on board
+    const objects = this.canvas.getObjects();
+    for (let i = 0; i < objects.length; i += 1) {
+      const obj = objects[i];
+      if (!obj.visible || (!obj.omniLocked && !obj.infiniteCloner)) continue;
+
+      const br = obj.getBoundingRect(true, true);
+      const badgeX = br.left + br.width - 10;
+      const badgeY = br.top - 10;
+
+      if (obj.omniLocked) {
+        this.drawScreenBadge(ctx, badgeX, badgeY, '🔒', '#f59e0b', '#0f172a');
+      } else if (obj.infiniteCloner) {
+        this.drawScreenBadge(ctx, badgeX, badgeY, '∞', '#10b981', '#052e16');
+      }
+    }
+
+    ctx.restore();
+  }
+
+  drawScreenBadge(ctx, x, y, symbol, bgColor, textColor) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#0f172a';
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.font = '700 12px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(symbol, x, y + 0.5);
+    ctx.restore();
+  }
+
+  /**
+   * Checks if an object approaches within 220px of worldBounds and expands by +900px automatically.
+   */
+  checkElasticBoundsForObject(obj) {
+    if (!obj || obj.disappearingInk) return;
+
+    const state = store.getState();
+    const wb = { ...state.worldBounds };
+    let expanded = false;
+
+    obj.setCoords();
+    const rect = obj.getBoundingRect(false, true);
+
+    if (rect.left - wb.minX < ELASTIC_MARGIN_PX) {
+      wb.minX -= ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+    if (rect.top - wb.minY < ELASTIC_MARGIN_PX) {
+      wb.minY -= ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+    if (wb.maxX - (rect.left + rect.width) < ELASTIC_MARGIN_PX) {
+      wb.maxX += ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+    if (wb.maxY - (rect.top + rect.height) < ELASTIC_MARGIN_PX) {
+      wb.maxY += ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+
+    if (expanded) {
+      const currentPage = store.getCurrentPage();
+      if (currentPage) {
+        currentPage.worldBounds = { ...wb };
+      }
+      store.setState({ worldBounds: wb }, 'world:expanded');
+      this.gridRenderer.render(this.canvas.viewportTransform);
+      if (this.onToast) {
+        this.onToast(
+          `Elastic Canvas Expanded (${wb.maxX - wb.minX} × ${wb.maxY - wb.minY} px)`
+        );
+      }
+    }
+  }
+
+  expandCanvasManually() {
+    const state = store.getState();
+    const wb = {
+      minX: state.worldBounds.minX,
+      minY: state.worldBounds.minY,
+      maxX: state.worldBounds.maxX + ELASTIC_EXPAND_STEP_PX,
+      maxY: state.worldBounds.maxY + ELASTIC_EXPAND_STEP_PX
+    };
+    const currentPage = store.getCurrentPage();
+    if (currentPage) {
+      currentPage.worldBounds = { ...wb };
+    }
+    store.setState({ worldBounds: wb }, 'world:expanded');
+    this.gridRenderer.render(this.canvas.viewportTransform);
+    if (this.onToast) {
+      this.onToast(
+        `Canvas Expanded to ${wb.maxX - wb.minX} × ${wb.maxY - wb.minY} px`
+      );
+    }
+  }
+
+  bindViewportEvents() {
+    // Window resize
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight - 52;
+      this.canvas.setDimensions({ width: w, height: h });
+      this.gridRenderer.resize(w, h);
+      this.resizeOverlay();
+      this.canvas.requestRenderAll();
+    });
+
+    // Suppress native context menu on workspace
+    this.workspaceEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
+    // Cursor-centered Mouse Wheel Zoom (15% to 500%)
+    this.workspaceEl.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const delta = e.deltaY;
+        let zoom = this.canvas.getZoom();
+        zoom *= Math.pow(0.9985, delta);
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+
+        const rect = this.boardCanvasEl.getBoundingClientRect();
+        const point = new window.fabric.Point(e.clientX - rect.left, e.clientY - rect.top);
+        this.canvas.zoomToPoint(point, zoom);
+        this.syncViewportToStore();
+      },
+      { passive: false }
+    );
+
+    // Pointer Pan (Hand tool, Spacebar+Drag, Middle-Click, or Two-Finger Touch Pinch/Pan)
+    const upperEl = this.canvas.upperCanvasEl;
+
+    upperEl.addEventListener('pointerdown', (e) => {
+      this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.touchCache.size === 2) {
+        const pts = Array.from(this.touchCache.values());
+        this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        return;
+      }
+
+      const state = store.getState();
+      const isMiddleClick = e.button === 1;
+      const shouldPan =
+        state.activeTool === 'pan' || state.isSpacePanning || isMiddleClick;
+
+      if (shouldPan) {
+        this.isPanning = true;
+        this.lastPanClientX = e.clientX;
+        this.lastPanClientY = e.clientY;
+        this.workspaceEl.classList.add('cursor-grabbing');
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (this.touchCache.has(e.pointerId)) {
+        this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Two-finger touch pan & pinch zoom
+      if (this.touchCache.size === 2) {
+        const pts = Array.from(this.touchCache.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+
+        if (this.lastPinchDist && dist > 10) {
+          const scaleFactor = dist / this.lastPinchDist;
+          const nextZoom = Math.max(
+            MIN_ZOOM,
+            Math.min(MAX_ZOOM, this.canvas.getZoom() * scaleFactor)
+          );
+          const rect = this.boardCanvasEl.getBoundingClientRect();
+          this.canvas.zoomToPoint(
+            new window.fabric.Point(midX - rect.left, midY - rect.top),
+            nextZoom
+          );
+          this.syncViewportToStore();
+        }
+        this.lastPinchDist = dist;
+        return;
+      }
+
+      if (!this.isPanning) return;
+      const dx = e.clientX - this.lastPanClientX;
+      const dy = e.clientY - this.lastPanClientY;
+      this.lastPanClientX = e.clientX;
+      this.lastPanClientY = e.clientY;
+
+      const vpt = this.canvas.viewportTransform;
+      vpt[4] += dx;
+      vpt[5] += dy;
+      this.canvas.setViewportTransform(vpt);
+      this.syncViewportToStore();
+    });
+
+    const endPanOrTouch = (e) => {
+      this.touchCache.delete(e.pointerId);
+      if (this.touchCache.size < 2) {
+        this.lastPinchDist = null;
+      }
+      if (this.isPanning) {
+        this.isPanning = false;
+        this.workspaceEl.classList.remove('cursor-grabbing');
+      }
+    };
+
+    window.addEventListener('pointerup', endPanOrTouch);
+    window.addEventListener('pointercancel', endPanOrTouch);
+  }
+
+  syncViewportToStore() {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const currentPage = store.getCurrentPage();
+    if (currentPage) {
+      currentPage.viewportTransform = [...vpt];
+    }
+    store.setState(
+      {
+        zoom: vpt[0],
+        panX: Math.round(vpt[4]),
+        panY: Math.round(vpt[5])
+      },
+      'viewport:changed'
+    );
+    this.canvas.requestRenderAll();
+  }
+
+  setZoomLevel(targetZoom) {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
+    const center = new window.fabric.Point(this.canvas.getWidth() / 2, this.canvas.getHeight() / 2);
+    this.canvas.zoomToPoint(center, clamped);
+    this.syncViewportToStore();
+  }
+
+  fitReferenceFrame(animate = false) {
+    const w = this.canvas.getWidth();
+    const h = this.canvas.getHeight();
+    const refW = 1920;
+    const refH = 1080;
+    const pad = 64;
+
+    const scaleX = (w - pad * 2) / refW;
+    const scaleY = (h - pad * 2) / refH;
+    const zoom = Math.max(MIN_ZOOM, Math.min(1.0, Math.min(scaleX, scaleY)));
+
+    const panX = (w - refW * zoom) / 2;
+    const panY = (h - refH * zoom) / 2;
+
+    this.canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
+    this.syncViewportToStore();
+    if (animate && this.onToast) {
+      this.onToast('Centered 1920 × 1080 Reference Frame');
+    }
+  }
+
+  panWorldCenterTo(worldX, worldY) {
+    const zoom = this.canvas.getZoom();
+    const w = this.canvas.getWidth();
+    const h = this.canvas.getHeight();
+    const panX = w / 2 - worldX * zoom;
+    const panY = h / 2 - worldY * zoom;
+    this.canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
+    this.syncViewportToStore();
+  }
+
+  updateSelectionTelemetry() {
+    const active = this.canvas.getActiveObject();
+    const cleanCount = this.canvas.getObjects().filter((o) => !o.disappearingInk).length;
+
+    if (!active) {
+      store.setState(
+        {
+          selectedCount: 0,
+          selectedFlags: {
+            omniLocked: false,
+            infiniteCloner: false,
+            autoContrast: false
+          },
+          objectCount: cleanCount
+        },
+        'selection:changed'
+      );
+      return;
+    }
+
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    store.setState(
+      {
+        selectedCount: items.length,
+        selectedFlags: {
+          omniLocked: items.every((i) => Boolean(i.omniLocked)),
+          infiniteCloner: items.every((i) => Boolean(i.infiniteCloner)),
+          autoContrast: items.every((i) => Boolean(i.autoContrast))
+        },
+        objectCount: cleanCount
+      },
+      'selection:changed'
+    );
+  }
+
+  /**
+   * Synchronously deletes active single object or multi-selection without freezing or altering viewport scaling.
+   */
+  deleteActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return false;
+
+    const targets = active.type === 'activeSelection' ? [...active.getObjects()] : [active];
+    const unlockedTargets = targets.filter((obj) => !obj.omniLocked);
+    if (unlockedTargets.length === 0) {
+      if (this.onToast) this.onToast('Object is locked (🔒). Unlock first to delete.');
+      return false;
+    }
+
+    this.canvas.discardActiveObject();
+    unlockedTargets.forEach((obj) => {
+      this.canvas.remove(obj);
+    });
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:deleted');
+    this.scheduleThumbnailUpdate();
+    return true;
+  }
+
+  cloneActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    cloneCanvasObject(this.canvas, active, 28, () => {
+      this.updateSelectionTelemetry();
+      historyManager.saveState('object:cloned');
+      this.scheduleThumbnailUpdate();
+    });
+  }
+
+  toggleLockActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextLocked = !items.every((i) => Boolean(i.omniLocked));
+
+    items.forEach((obj) => {
+      obj.set('omniLocked', nextLocked);
+      if (nextLocked) {
+        obj.set('infiniteCloner', false);
+      }
+      applyObjectInteractionState(obj);
+    });
+
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:lock-toggled');
+  }
+
+  toggleInfiniteClonerActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextCloner = !items.every((i) => Boolean(i.infiniteCloner));
+
+    items.forEach((obj) => {
+      obj.set('infiniteCloner', nextCloner);
+      if (nextCloner) {
+        obj.set('omniLocked', false);
+      }
+      applyObjectInteractionState(obj);
+    });
+
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:cloner-toggled');
+  }
+
+  toggleAutoContrastActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextContrast = !items.every((i) => Boolean(i.autoContrast));
+
+    items.forEach((obj) => {
+      obj.set('autoContrast', nextContrast);
+    });
+
+    applyThemeContrastToCanvas(this.canvas, store.getState().theme);
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:contrast-toggled');
+  }
+
+  reorderActiveLayer(direction) {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+
+    if (direction === 'bring-front') {
+      this.canvas.bringToFront(active);
+    } else if (direction === 'bring-forward') {
+      this.canvas.bringForward(active);
+    } else if (direction === 'send-backward') {
+      this.canvas.sendBackwards(active);
+    } else if (direction === 'send-back') {
+      this.canvas.sendToBack(active);
+    }
+
+    this.canvas.requestRenderAll();
+    historyManager.saveState(`layer:${direction}`);
+    this.scheduleThumbnailUpdate();
+  }
+
+  flipActive(axis) {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    if (axis === 'h') {
+      active.set('flipX', !active.flipX);
+    } else if (axis === 'v') {
+      active.set('flipY', !active.flipY);
+    }
+    this.canvas.requestRenderAll();
+    historyManager.saveState(`flip:${axis}`);
+    this.scheduleThumbnailUpdate();
+  }
+
+  /**
+   * Classroom quick-insert helpers for Text, Sticky Note, and Geometric Shape.
+   */
+  insertClassroomObject(kind) {
+    const { fabric } = window;
+    const state = store.getState();
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const centerX = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
+    const centerY = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
+    const contrastInk = resolveAutoContrastColor(state.theme);
+
+    let obj = null;
+    if (kind === 'text') {
+      obj = new fabric.IText('Double-click to edit lesson note', {
+        left: centerX - 160,
+        top: centerY - 24,
+        fontFamily: 'Inter, sans-serif',
+        fontSize: 28,
+        fontWeight: '600',
+        fill: contrastInk
+      });
+      stampOmniMetadata(obj, {
+        omniType: 'text',
+        autoContrast: true,
+        baseFillColor: NEUTRAL_DARK_INK
+      });
+    } else if (kind === 'sticky') {
+      obj = new fabric.Rect({
+        left: centerX - 95,
+        top: centerY - 70,
+        width: 190,
+        height: 140,
+        rx: 12,
+        ry: 12,
+        fill: '#fef08a',
+        stroke: '#eab308',
+        strokeWidth: 2.5
+      });
+      stampOmniMetadata(obj, {
+        omniType: 'sticky',
+        autoContrast: false,
+        baseStrokeColor: '#eab308',
+        baseFillColor: '#fef08a'
+      });
+    } else {
+      obj = new fabric.Polygon(
+        [
+          { x: 60, y: 0 },
+          { x: 120, y: 35 },
+          { x: 120, y: 105 },
+          { x: 60, y: 140 },
+          { x: 0, y: 105 },
+          { x: 0, y: 35 }
+        ],
+        {
+          left: centerX - 60,
+          top: centerY - 70,
+          fill: 'rgba(56, 189, 248, 0.18)',
+          stroke: contrastInk,
+          strokeWidth: 3
+        }
+      );
+      stampOmniMetadata(obj, {
+        omniType: 'shape',
+        autoContrast: true,
+        baseStrokeColor: NEUTRAL_DARK_INK,
+        baseFillColor: 'rgba(56, 189, 248, 0.18)'
+      });
+    }
+
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.add(obj);
+    this.canvas.setActiveObject(obj);
+    this.checkElasticBoundsForObject(obj);
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState(`insert:${kind}`);
+    this.scheduleThumbnailUpdate();
+  }
+
+  clearCurrentPage() {
+    this.canvas.discardActiveObject();
+    this.canvas.clear();
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('page:cleared');
+    this.scheduleThumbnailUpdate();
+  }
+
+  /**
+   * Guarded non-interfering thumbnail generator that never mutates live viewportTransform.
+   */
+  scheduleThumbnailUpdate() {
+    if (this.thumbTimer) clearTimeout(this.thumbTimer);
+    this.thumbTimer = window.setTimeout(() => {
+      this.captureCurrentPageSnapshot();
+    }, 180);
+  }
+
+  captureCurrentPageSnapshot() {
+    const currentPage = store.getCurrentPage();
+    if (!currentPage || store.getState().isPageSwitching) return;
+
+    currentPage.fabricJSON = historyManager.serializeCleanCanvas();
+    currentPage.worldBounds = { ...store.getState().worldBounds };
+    currentPage.viewportTransform = [...(this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0])];
+
+    try {
+      const dataUrl = this.canvas.toDataURL({
+        format: 'png',
+        multiplier: 0.16,
+        enableRetinaScaling: false
+      });
+      currentPage.thumbnail = dataUrl;
+      store.emit('pages:updated', store.getState().pages);
+    } catch (_) {
+      // Ignore tainted canvas edge cases
+    }
+  }
+
+  /**
+   * Multi-page management: Switch, Add, Duplicate, Reorder, Delete
+   */
+  switchToPage(targetIndex) {
+    const state = store.getState();
+    if (
+      targetIndex < 0 ||
+      targetIndex >= state.pages.length ||
+      targetIndex === state.currentPageIndex
+    ) {
+      return;
+    }
+
+    this.captureCurrentPageSnapshot();
+    store.setState({ isPageSwitching: true, currentPageIndex: targetIndex }, 'page:switching');
+
+    const targetPage = state.pages[targetIndex];
+    const finishSwitch = () => {
+      const vpt = targetPage.viewportTransform || [1, 0, 0, 1, 0, 0];
+      this.canvas.setViewportTransform(vpt);
+      this.canvas.getObjects().forEach((obj) => applyObjectInteractionState(obj));
+      applyThemeContrastToCanvas(this.canvas, store.getState().theme);
+      this.canvas.discardActiveObject();
+
+      store.setState(
+        {
+          isPageSwitching: false,
+          worldBounds: { ...targetPage.worldBounds },
+          zoom: vpt[0],
+          panX: Math.round(vpt[4]),
+          panY: Math.round(vpt[5])
+        },
+        'page:switched'
+      );
+
+      historyManager.ensurePageStack(targetPage.id);
+      historyManager.recordInitialState(targetPage.id);
+      this.updateSelectionTelemetry();
+      this.canvas.requestRenderAll();
+      this.scheduleThumbnailUpdate();
+    };
+
+    if (targetPage.fabricJSON) {
+      this.canvas.loadFromJSON(targetPage.fabricJSON, finishSwitch);
+    } else {
+      this.canvas.clear();
+      finishSwitch();
+    }
+  }
+
+  addNewPage() {
+    this.captureCurrentPageSnapshot();
+    const state = store.getState();
+    const newPage = store.createPageDescriptor(state.pages.length + 1);
+    const updatedPages = [...state.pages, newPage];
+    store.setState({ pages: updatedPages }, 'pages:updated');
+    this.switchToPage(updatedPages.length - 1);
+  }
+
+  duplicatePage(index = store.getState().currentPageIndex) {
+    this.captureCurrentPageSnapshot();
+    const state = store.getState();
+    const sourcePage = state.pages[index];
+    if (!sourcePage) return;
+
+    const dupPage = store.createPageDescriptor(state.pages.length + 1);
+    dupPage.name = `${sourcePage.name} (Copy)`;
+    dupPage.fabricJSON = sourcePage.fabricJSON;
+    dupPage.thumbnail = sourcePage.thumbnail;
+    dupPage.worldBounds = { ...sourcePage.worldBounds };
+    dupPage.viewportTransform = [...(sourcePage.viewportTransform || [1, 0, 0, 1, 0, 0])];
+
+    historyManager.clonePageStack(sourcePage.id, dupPage.id, dupPage.fabricJSON);
+
+    const updatedPages = [...state.pages];
+    updatedPages.splice(index + 1, 0, dupPage);
+    store.setState({ pages: updatedPages }, 'pages:updated');
+    this.switchToPage(index + 1);
+  }
+
+  movePage(index, direction) {
+    const state = store.getState();
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= state.pages.length) return;
+
+    const updatedPages = [...state.pages];
+    const [moved] = updatedPages.splice(index, 1);
+    updatedPages.splice(targetIndex, 0, moved);
+
+    let nextCurrent = state.currentPageIndex;
+    if (state.currentPageIndex === index) {
+      nextCurrent = targetIndex;
+    } else if (index < state.currentPageIndex && targetIndex >= state.currentPageIndex) {
+      nextCurrent -= 1;
+    } else if (index > state.currentPageIndex && targetIndex <= state.currentPageIndex) {
+      nextCurrent += 1;
+    }
+
+    store.setState(
+      {
+        pages: updatedPages,
+        currentPageIndex: nextCurrent
+      },
+      'pages:updated'
+    );
+  }
+
+  deletePage(index) {
+    const state = store.getState();
+    if (state.pages.length <= 1) {
+      this.clearCurrentPage();
+      return;
+    }
+
+    const pageToDelete = state.pages[index];
+    if (pageToDelete) {
+      historyManager.deletePageStack(pageToDelete.id);
+    }
+
+    const updatedPages = state.pages.filter((_, idx) => idx !== index);
+    const nextIndex = Math.min(state.currentPageIndex, updatedPages.length - 1);
+
+    store.setState(
+      {
+        pages: updatedPages,
+        currentPageIndex: -1
+      },
+      'pages:updated'
+    );
+    this.switchToPage(nextIndex);
+  }
+}
+
+
+/* === MODULE: js/ui/context-menu.js === */
+/**
+ * OmniBoard PWA — Note 3 Press-and-Hold (400ms) & Right-Click Floating Context Menu (js/ui/context-menu.js)
+ * Allowed imports: state.js
+ */
+class ContextMenu {
+  constructor(menuEl, boardManager) {
+    this.menuEl = menuEl;
+    this.boardManager = boardManager;
+    this.titleEl = document.getElementById('context-menu-title');
+    this.badgesEl = document.getElementById('context-menu-badges');
+    this.lockBtn = document.getElementById('ctx-btn-lock');
+    this.clonerBtn = document.getElementById('ctx-btn-cloner');
+    this.contrastBtn = document.getElementById('ctx-btn-contrast');
+
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    this.menuEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      this.executeAction(action);
+    });
+
+    // Hide context menu when clicking outside or starting a transform/ink action
+    window.addEventListener('pointerdown', (e) => {
+      if (!this.menuEl.classList.contains('hidden') && !this.menuEl.contains(e.target)) {
+        this.hide();
+      }
+    });
+
+    store.on('selection:changed', (state) => {
+      if (state.selectedCount === 0) {
+        this.hide();
+      } else if (!this.menuEl.classList.contains('hidden')) {
+        this.syncButtonStates();
+      }
+    });
+  }
+
+  open(targetObj, clientX, clientY) {
+    if (!targetObj) return;
+    this.syncButtonStates();
+    this.menuEl.classList.remove('hidden');
+
+    const menuWidth = 256;
+    const menuHeight = 250;
+    const pad = 12;
+
+    let left = clientX + 14;
+    let top = clientY - 20;
+
+    if (left + menuWidth > window.innerWidth - pad) {
+      left = clientX - menuWidth - 14;
+    }
+    if (top + menuHeight > window.innerHeight - pad) {
+      top = window.innerHeight - menuHeight - pad;
+    }
+    left = Math.max(pad, left);
+    top = Math.max(60, top);
+
+    this.menuEl.style.left = `${left}px`;
+    this.menuEl.style.top = `${top}px`;
+  }
+
+  hide() {
+    this.menuEl.classList.add('hidden');
+  }
+
+  syncButtonStates() {
+    const state = store.getState();
+    const { omniLocked, infiniteCloner, autoContrast } = state.selectedFlags;
+
+    if (this.titleEl) {
+      this.titleEl.textContent =
+        state.selectedCount > 1
+          ? `${state.selectedCount} Objects Selected`
+          : 'Note 3 Object Menu';
+    }
+
+    const badges = [];
+    if (omniLocked) badges.push('🔒');
+    if (infiniteCloner) badges.push('∞');
+    if (autoContrast) badges.push('◑');
+    if (this.badgesEl) {
+      this.badgesEl.textContent = badges.join(' ');
+    }
+
+    if (this.lockBtn) {
+      this.lockBtn.classList.toggle('active', omniLocked);
+      this.lockBtn.querySelector('.ctx-label').textContent = omniLocked ? 'Unlock' : 'Lock';
+    }
+
+    if (this.clonerBtn) {
+      this.clonerBtn.classList.toggle('active', infiniteCloner);
+    }
+
+    if (this.contrastBtn) {
+      this.contrastBtn.classList.toggle('active', autoContrast);
+    }
+  }
+
+  executeAction(action) {
+    switch (action) {
+      case 'toggle-lock':
+        this.boardManager.toggleLockActive();
+        this.syncButtonStates();
+        break;
+      case 'clone':
+        this.boardManager.cloneActiveSelection();
+        this.hide();
+        break;
+      case 'toggle-cloner':
+        this.boardManager.toggleInfiniteClonerActive();
+        this.syncButtonStates();
+        break;
+      case 'toggle-autocontrast':
+        this.boardManager.toggleAutoContrastActive();
+        this.syncButtonStates();
+        break;
+      case 'bring-front':
+      case 'bring-forward':
+      case 'send-backward':
+      case 'send-back':
+        this.boardManager.reorderActiveLayer(action);
+        break;
+      case 'flip-h':
+        this.boardManager.flipActive('h');
+        break;
+      case 'flip-v':
+        this.boardManager.flipActive('v');
+        break;
+      case 'delete':
+        this.boardManager.deleteActiveSelection();
+        this.hide();
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+
+/* === MODULE: js/ui/minimap.js === */
+/**
+ * OmniBoard PWA — Bottom-Right Interactive Minimap Radar (js/ui/minimap.js)
+ * Renders live world bounds, 1920x1080 reference frame, board objects, and interactive viewport rectangle.
+ * Allowed imports: state.js
+ */
+class MinimapRadar {
+  constructor(panelEl, canvasEl, dimsLabelEl, boardManager) {
+    this.panelEl = panelEl;
+    this.canvas = canvasEl;
+    this.ctx = canvasEl.getContext('2d');
+    this.dimsLabelEl = dimsLabelEl;
+    this.boardManager = boardManager;
+    this.isDragging = false;
+
+    this.bindEvents();
+    this.render();
+  }
+
+  bindEvents() {
+    const navigateFromEvent = (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      const mapTransform = this.computeMapTransform();
+      if (!mapTransform) return;
+
+      const worldX = (clickX - mapTransform.offsetX) / mapTransform.scale + mapTransform.minX;
+      const worldY = (clickY - mapTransform.offsetY) / mapTransform.scale + mapTransform.minY;
+      this.boardManager.panWorldCenterTo(worldX, worldY);
+    };
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.isDragging = true;
+      navigateFromEvent(e);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isDragging) return;
+      navigateFromEvent(e);
+    });
+
+    window.addEventListener('pointerup', () => {
+      this.isDragging = false;
+    });
+
+    store.on('canvas:rendered', () => this.render());
+    store.on('world:expanded', () => this.render());
+    store.on('minimap:visibility', (state) => {
+      this.panelEl.classList.toggle('hidden', !state.minimapVisible);
+      if (state.minimapVisible) this.render();
+    });
+  }
+
+  computeMapTransform() {
+    const wb = store.getState().worldBounds;
+    const worldW = Math.max(1920, wb.maxX - wb.minX);
+    const worldH = Math.max(1080, wb.maxY - wb.minY);
+    const pad = 8;
+    const availW = this.canvas.width - pad * 2;
+    const availH = this.canvas.height - pad * 2;
+    const scale = Math.min(availW / worldW, availH / worldH);
+
+    const offsetX = (this.canvas.width - worldW * scale) / 2;
+    const offsetY = (this.canvas.height - worldH * scale) / 2;
+
+    return {
+      minX: wb.minX,
+      minY: wb.minY,
+      worldW,
+      worldH,
+      scale,
+      offsetX,
+      offsetY
+    };
+  }
+
+  render() {
+    const state = store.getState();
+    if (!state.minimapVisible) return;
+
+    const ctx = this.ctx;
+    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight;
+    const mt = this.computeMapTransform();
+
+    if (this.dimsLabelEl) {
+      this.dimsLabelEl.textContent = `${mt.worldW}×${mt.worldH}`;
+    }
+
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    // Draw world surface
+    ctx.fillStyle = theme.background;
+    ctx.fillRect(mt.offsetX, mt.offsetY, mt.worldW * mt.scale, mt.worldH * mt.scale);
+
+    // Draw 1920x1080 Reference Frame inside world
+    const refX = mt.offsetX + (0 - mt.minX) * mt.scale;
+    const refY = mt.offsetY + (0 - mt.minY) * mt.scale;
+    ctx.strokeStyle = theme.frameBorder;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(refX, refY, 1920 * mt.scale, 1080 * mt.scale);
+
+    // Draw simplified object footprints
+    const fabricCanvas = this.boardManager.canvas;
+    const objects = fabricCanvas.getObjects();
+    for (let i = 0; i < objects.length; i += 1) {
+      const obj = objects[i];
+      if (!obj.visible || obj.disappearingInk) continue;
+      const br = obj.getBoundingRect(false, true);
+      const ox = mt.offsetX + (br.left - mt.minX) * mt.scale;
+      const oy = mt.offsetY + (br.top - mt.minY) * mt.scale;
+      const ow = Math.max(2, br.width * mt.scale);
+      const oh = Math.max(2, br.height * mt.scale);
+
+      ctx.fillStyle = obj.stroke || obj.fill || '#38bdf8';
+      ctx.fillRect(ox, oy, ow, oh);
+    }
+
+    // Draw live viewport radar box
+    const vpt = fabricCanvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const viewWorldLeft = -vpt[4] / zoom;
+    const viewWorldTop = -vpt[5] / zoom;
+    const viewWorldW = fabricCanvas.getWidth() / zoom;
+    const viewWorldH = fabricCanvas.getHeight() / zoom;
+
+    const vx = mt.offsetX + (viewWorldLeft - mt.minX) * mt.scale;
+    const vy = mt.offsetY + (viewWorldTop - mt.minY) * mt.scale;
+    const vw = viewWorldW * mt.scale;
+    const vh = viewWorldH * mt.scale;
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.75;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.fillRect(vx, vy, vw, vh);
+    ctx.strokeRect(vx, vy, vw, vh);
+  }
+}
+
+
+/* === MODULE: js/ui/debug-hud.js === */
+/**
+ * OmniBoard PWA — Top-Left QA Telemetry HUD (js/ui/debug-hud.js)
+ * Displays real-time FPS, Active Tool & Brush, Stylus Pressure %, Zoom/Pan,
+ * World Dimensions, Object & Undo/Redo counts, Selection flags, and JSON clipboard exporter.
+ * Allowed imports: state.js, history.js
+ */
+class DebugHud {
+  constructor(hudEl, onToast) {
+    this.hudEl = hudEl;
+    this.onToast = onToast;
+
+    this.fpsEl = document.getElementById('hud-fps');
+    this.toolEl = document.getElementById('hud-tool');
+    this.pressureEl = document.getElementById('hud-pressure');
+    this.viewportEl = document.getElementById('hud-viewport');
+    this.worldEl = document.getElementById('hud-world');
+    this.objectsEl = document.getElementById('hud-objects');
+    this.selectionEl = document.getElementById('hud-selection');
+
+    this.copyBtn = document.getElementById('btn-hud-copy');
+    this.minimizeBtn = document.getElementById('btn-hud-minimize');
+
+    this.frameCount = 0;
+    this.lastFpsTick = performance.now();
+
+    this.bindEvents();
+    this.startFpsLoop();
+    this.render();
+  }
+
+  bindEvents() {
+    if (this.copyBtn) {
+      this.copyBtn.addEventListener('click', () => {
+        this.copyTelemetryToClipboard();
+      });
+    }
+
+    if (this.minimizeBtn) {
+      this.minimizeBtn.addEventListener('click', () => {
+        const next = !store.getState().hudVisible;
+        store.setState({ hudVisible: next }, 'hud:visibility');
+      });
+    }
+
+    store.on('state:changed', () => this.render());
+    store.on('hud:visibility', (state) => {
+      this.hudEl.classList.toggle('hidden', !state.hudVisible);
+    });
+  }
+
+  startFpsLoop() {
+    const tick = (now) => {
+      this.frameCount += 1;
+      const elapsed = now - this.lastFpsTick;
+      if (elapsed >= 500) {
+        const fps = Math.min(120, Math.round((this.frameCount * 1000) / elapsed));
+        this.frameCount = 0;
+        this.lastFpsTick = now;
+        if (this.fpsEl) {
+          this.fpsEl.textContent = `${fps} FPS`;
+        }
+        store.state.fps = fps;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  render() {
+    const state = store.getState();
+    if (!state.hudVisible) return;
+
+    const effectiveTool = state.isSpacePanning
+      ? `pan (paused ${state.activeTool})`
+      : state.activeTool === 'pen'
+      ? `pen (${state.penBrushType})`
+      : state.activeTool;
+
+    if (this.toolEl) {
+      this.toolEl.textContent = effectiveTool;
+    }
+
+    if (this.pressureEl) {
+      const pct = Math.round((state.livePressure || 0) * 100);
+      const mode = state.usePressure ? 'ON' : 'OFF';
+      this.pressureEl.textContent = `${pct}% (${mode} · ${state.pointerType})`;
+    }
+
+    if (this.viewportEl) {
+      const zoomPct = Math.round((state.zoom || 1) * 100);
+      this.viewportEl.textContent = `${zoomPct}% (${state.panX}, ${state.panY})`;
+    }
+
+    if (this.worldEl) {
+      const w = state.worldBounds.maxX - state.worldBounds.minX;
+      const h = state.worldBounds.maxY - state.worldBounds.minY;
+      this.worldEl.textContent = `${w} × ${h}`;
+    }
+
+    if (this.objectsEl) {
+      const counts = historyManager.getStackCounts();
+      this.objectsEl.textContent = `${state.objectCount} objs | U:${counts.undo} R:${counts.redo}`;
+    }
+
+    if (this.selectionEl) {
+      if (state.selectedCount === 0) {
+        this.selectionEl.textContent = 'None';
+      } else {
+        const flags = [];
+        if (state.selectedFlags.omniLocked) flags.push('🔒Lock');
+        if (state.selectedFlags.infiniteCloner) flags.push('∞Cloner');
+        if (state.selectedFlags.autoContrast) flags.push('◑Auto');
+        this.selectionEl.textContent = `${state.selectedCount} sel ${
+          flags.length ? `[${flags.join(' ')}]` : ''
+        }`;
+      }
+    }
+  }
+
+  buildDiagnosticReport(extraError = null) {
+    const state = store.getState();
+    const counts = historyManager.getStackCounts();
+    return {
+      app: 'OmniBoard PWA',
+      phase: 'Phase 1 + Phase 2 Step 2.1',
+      timestamp: new Date().toISOString(),
+      theme: state.theme,
+      grid: state.grid,
+      activeTool: state.activeTool,
+      penBrushType: state.penBrushType,
+      usePressure: state.usePressure,
+      viewport: {
+        zoom: Number(state.zoom.toFixed(3)),
+        panX: state.panX,
+        panY: state.panY,
+        worldBounds: state.worldBounds
+      },
+      pages: {
+        total: state.pages.length,
+        currentPageIndex: state.currentPageIndex
+      },
+      objects: {
+        count: state.objectCount,
+        selectedCount: state.selectedCount,
+        selectedFlags: state.selectedFlags,
+        undoSteps: counts.undo,
+        redoSteps: counts.redo
+      },
+      dock: {
+        locked: state.dockLocked,
+        hidden: state.dockHidden,
+        x: state.dockX,
+        y: state.dockY
+      },
+      error: extraError || state.lastErrorReport || null
+    };
+  }
+
+  copyTelemetryToClipboard(customPayload = null) {
+    const payload = customPayload || this.buildDiagnosticReport();
+    const jsonText = JSON.stringify(payload, null, 2);
+
+    const fallbackCopy = (text) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {
+        // Ignore
+      }
+      document.body.removeChild(ta);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(jsonText).catch(() => fallbackCopy(jsonText));
+    } else {
+      fallbackCopy(jsonText);
+    }
+
+    if (this.onToast) {
+      this.onToast('📋 QA Telemetry JSON copied to clipboard!');
+    }
+  }
+}
+
+
+/* === MODULE: js/ui/toolbar.js === */
+/**
+ * OmniBoard PWA — Top Bar, Multi-Page Drawer, Moveable/Lockable/Hideable Bottom Dock & Tool Options Bar (js/ui/toolbar.js)
+ * Allowed imports: state.js, history.js
+ */
+
+
+const BRUSH_META = {
+  ballpoint: { icon: '✒️', label: 'Ballpoint' },
+  fountain: { icon: '🖌️', label: 'Brush Pen' },
+  calligraphy: { icon: '🖋️', label: 'Calligraphy' }
+};
+class ToolbarController {
+  constructor(boardManager, onToast) {
+    this.boardManager = boardManager;
+    this.onToast = onToast;
+
+    // Top bar elements
+    this.themeSelect = document.getElementById('select-theme');
+    this.gridSelect = document.getElementById('select-grid');
+    this.seedDemoBtn = document.getElementById('btn-seed-demo');
+    this.expandCanvasBtn = document.getElementById('btn-expand-canvas');
+    this.zoomOutBtn = document.getElementById('btn-zoom-out');
+    this.zoomResetBtn = document.getElementById('btn-zoom-reset');
+    this.zoomInBtn = document.getElementById('btn-zoom-in');
+    this.zoomFitBtn = document.getElementById('btn-zoom-fit');
+
+    // Page navigation & drawer elements
+    this.prevPageBtn = document.getElementById('btn-prev-page');
+    this.nextPageBtn = document.getElementById('btn-next-page');
+    this.togglePagesBtn = document.getElementById('btn-toggle-pages');
+    this.newPageQuickBtn = document.getElementById('btn-new-page-quick');
+    this.pageCurrentLabel = document.getElementById('label-page-current');
+    this.pageTotalLabel = document.getElementById('label-page-total');
+    this.pageDrawer = document.getElementById('page-drawer');
+    this.drawerAddPageBtn = document.getElementById('btn-drawer-add-page');
+    this.drawerCloseBtn = document.getElementById('btn-drawer-close');
+    this.pageListEl = document.getElementById('page-list');
+
+    // Panel toggle buttons
+    this.toggleMinimapBtn = document.getElementById('btn-toggle-minimap');
+    this.toggleHudBtn = document.getElementById('btn-toggle-hud');
+
+    // Bottom Dock & Tool Options Bar elements
+    this.dockContainer = document.getElementById('bottom-dock-container');
+    this.toolOptionsBar = document.getElementById('tool-options-bar');
+    this.penBrushGroup = document.getElementById('pen-brush-group');
+    this.penBrushDivider = document.getElementById('pen-brush-divider');
+    this.swatchListEl = document.getElementById('ink-swatch-list');
+    this.strokeWidthSlider = document.getElementById('input-stroke-width');
+    this.strokeWidthLabel = document.getElementById('label-stroke-width');
+    this.pressureToggleBtn = document.getElementById('btn-toggle-pressure');
+    this.pressureMeterFill = document.getElementById('pressure-meter-fill');
+    this.pressureMeterText = document.getElementById('pressure-meter-text');
+
+    this.dockPenIcon = document.getElementById('dock-pen-icon');
+    this.dockPenLabel = document.getElementById('dock-pen-label');
+    this.undoBtn = document.getElementById('btn-undo');
+    this.redoBtn = document.getElementById('btn-redo');
+    this.clearPageBtn = document.getElementById('btn-clear-page');
+
+    this.dockDragBtn = document.getElementById('btn-dock-drag');
+    this.dockLockBtn = document.getElementById('btn-dock-lock');
+    this.dockResetBtn = document.getElementById('btn-dock-reset');
+    this.dockHideBtn = document.getElementById('btn-dock-hide');
+    this.showToolbarPill = document.getElementById('btn-show-toolbar');
+
+    // Dock dragging state
+    this.isDraggingDock = false;
+    this.dockDragOffsetX = 0;
+    this.dockDragOffsetY = 0;
+
+    this.bindTopBarEvents();
+    this.bindDockEvents();
+    this.bindDockDragEvents();
+    this.bindStoreListeners();
+
+    // Initial render
+    this.renderSwatches();
+    this.syncToolbarUI();
+    this.renderPageDrawer();
+  }
+
+  bindTopBarEvents() {
+    this.themeSelect.addEventListener('change', (e) => {
+      store.setState({ theme: e.target.value }, 'theme:changed');
+    });
+
+    this.gridSelect.addEventListener('change', (e) => {
+      store.setState({ grid: e.target.value }, 'grid:changed');
+    });
+
+    this.seedDemoBtn.addEventListener('click', () => {
+      this.boardManager.insertClassroomObject('shape');
+      if (this.onToast) this.onToast('✨ Added interactive shape to canvas');
+    });
+
+    this.expandCanvasBtn.addEventListener('click', () => {
+      this.boardManager.expandCanvasManually();
+    });
+
+    this.zoomOutBtn.addEventListener('click', () => {
+      this.boardManager.setZoomLevel(store.getState().zoom / 1.2);
+    });
+
+    this.zoomInBtn.addEventListener('click', () => {
+      this.boardManager.setZoomLevel(store.getState().zoom * 1.2);
+    });
+
+    this.zoomResetBtn.addEventListener('click', () => {
+      this.boardManager.setZoomLevel(1.0);
+    });
+
+    this.zoomFitBtn.addEventListener('click', () => {
+      this.boardManager.fitReferenceFrame(true);
+    });
+
+    // Multi-Page navigation
+    this.prevPageBtn.addEventListener('click', () => {
+      const idx = store.getState().currentPageIndex;
+      if (idx > 0) this.boardManager.switchToPage(idx - 1);
+    });
+
+    this.nextPageBtn.addEventListener('click', () => {
+      const state = store.getState();
+      if (state.currentPageIndex < state.pages.length - 1) {
+        this.boardManager.switchToPage(state.currentPageIndex + 1);
+      }
+    });
+
+    this.newPageQuickBtn.addEventListener('click', () => {
+      this.boardManager.addNewPage();
+      if (this.onToast) this.onToast('📄 Created new board page');
+    });
+
+    this.togglePagesBtn.addEventListener('click', () => {
+      const nextOpen = !store.getState().pageDrawerOpen;
+      store.setState({ pageDrawerOpen: nextOpen }, 'drawer:toggled');
+      this.pageDrawer.classList.toggle('hidden', !nextOpen);
+      if (nextOpen) {
+        this.boardManager.captureCurrentPageSnapshot();
+        this.renderPageDrawer();
+      }
+    });
+
+    this.drawerAddPageBtn.addEventListener('click', () => {
+      this.boardManager.addNewPage();
+    });
+
+    this.drawerCloseBtn.addEventListener('click', () => {
+      store.setState({ pageDrawerOpen: false }, 'drawer:toggled');
+      this.pageDrawer.classList.add('hidden');
+    });
+
+    this.toggleMinimapBtn.addEventListener('click', () => {
+      const next = !store.getState().minimapVisible;
+      store.setState({ minimapVisible: next }, 'minimap:visibility');
+      this.toggleMinimapBtn.classList.toggle('active', next);
+    });
+
+    this.toggleHudBtn.addEventListener('click', () => {
+      const next = !store.getState().hudVisible;
+      store.setState({ hudVisible: next }, 'hud:visibility');
+      this.toggleHudBtn.classList.toggle('active', next);
+    });
+  }
+
+  bindDockEvents() {
+    // Primary tool selection buttons
+    document.querySelectorAll('.dock-tool-btn[data-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const requestedTool = btn.getAttribute('data-tool');
+        const state = store.getState();
+
+        // Clicking Pen when already in Pen mode cycles brush subtype
+        if (requestedTool === 'pen' && state.activeTool === 'pen') {
+          this.cyclePenBrushType();
+          return;
+        }
+
+        store.setState({ activeTool: requestedTool }, 'tool:changed');
+      });
+    });
+
+    // Segmented Pen Brush Subtype buttons
+    document.querySelectorAll('.seg-btn[data-brush]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const brush = btn.getAttribute('data-brush');
+        store.setState({ penBrushType: brush, activeTool: 'pen' }, 'tool:changed');
+      });
+    });
+
+    // Stroke width slider
+    this.strokeWidthSlider.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      const state = store.getState();
+      if (state.activeTool === 'highlighter') {
+        store.setState({ highlighterWidth: val }, 'ink:config');
+      } else {
+        store.setState({ penWidth: val }, 'ink:config');
+      }
+      this.strokeWidthLabel.textContent = `${val}px`;
+    });
+
+    // Stylus Pressure Toggle
+    this.pressureToggleBtn.addEventListener('click', () => {
+      const next = !store.getState().usePressure;
+      store.setState({ usePressure: next }, 'ink:config');
+      if (this.onToast) {
+        this.onToast(`⚡ Hardware Stylus Pressure: ${next ? 'ON' : 'OFF'}`);
+      }
+    });
+
+    // Classroom quick inserts
+    document.getElementById('btn-add-note').addEventListener('click', () => {
+      this.boardManager.insertClassroomObject('text');
+    });
+    document.getElementById('btn-add-card').addEventListener('click', () => {
+      this.boardManager.insertClassroomObject('sticky');
+    });
+    document.getElementById('btn-add-shape').addEventListener('click', () => {
+      this.boardManager.insertClassroomObject('shape');
+    });
+
+    // Undo / Redo / Clear
+    this.undoBtn.addEventListener('click', () => {
+      historyManager.undo(() => this.boardManager.scheduleThumbnailUpdate());
+    });
+    this.redoBtn.addEventListener('click', () => {
+      historyManager.redo(() => this.boardManager.scheduleThumbnailUpdate());
+    });
+    this.clearPageBtn.addEventListener('click', () => {
+      this.boardManager.clearCurrentPage();
+      if (this.onToast) this.onToast('🧹 Cleared current page');
+    });
+
+    // Dock Lock / Reset / Hide
+    this.dockLockBtn.addEventListener('click', () => {
+      const nextLocked = !store.getState().dockLocked;
+      store.setState({ dockLocked: nextLocked }, 'dock:changed');
+      if (this.onToast) {
+        this.onToast(
+          nextLocked
+            ? '🔒 Bottom Toolbar Locked'
+            : '🔓 Toolbar Unlocked — Drag via ⠿ handle'
+        );
+      }
+    });
+
+    this.dockResetBtn.addEventListener('click', () => {
+      this.resetDockPosition();
+    });
+
+    this.dockHideBtn.addEventListener('click', () => {
+      store.setState({ dockHidden: true }, 'dock:changed');
+    });
+
+    this.showToolbarPill.addEventListener('click', () => {
+      store.setState({ dockHidden: false }, 'dock:changed');
+    });
+  }
+
+  bindDockDragEvents() {
+    this.dockDragBtn.addEventListener('pointerdown', (e) => {
+      if (store.getState().dockLocked) {
+        if (this.onToast) {
+          this.onToast('🔒 Toolbar is locked. Click 🔒 to unlock dragging.');
+        }
+        return;
+      }
+      e.preventDefault();
+      const rect = this.dockContainer.getBoundingClientRect();
+      this.isDraggingDock = true;
+      this.dockDragOffsetX = e.clientX - rect.left;
+      this.dockDragOffsetY = e.clientY - rect.top;
+      this.dockContainer.classList.add('custom-pos');
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isDraggingDock) return;
+      const rect = this.dockContainer.getBoundingClientRect();
+      const pad = 8;
+      let nextX = e.clientX - this.dockDragOffsetX;
+      let nextY = e.clientY - this.dockDragOffsetY;
+
+      nextX = Math.max(pad, Math.min(window.innerWidth - rect.width - pad, nextX));
+      nextY = Math.max(58, Math.min(window.innerHeight - rect.height - pad, nextY));
+
+      this.dockContainer.style.left = `${nextX}px`;
+      this.dockContainer.style.top = `${nextY}px`;
+      this.dockContainer.style.bottom = 'auto';
+      store.setState({ dockX: Math.round(nextX), dockY: Math.round(nextY) }, 'dock:moved');
+    });
+
+    window.addEventListener('pointerup', () => {
+      this.isDraggingDock = false;
+    });
+  }
+
+  resetDockPosition() {
+    this.dockContainer.classList.remove('custom-pos');
+    this.dockContainer.style.left = '50%';
+    this.dockContainer.style.top = 'auto';
+    this.dockContainer.style.bottom = '14px';
+    store.setState({ dockLocked: true, dockX: null, dockY: null }, 'dock:changed');
+    if (this.onToast) {
+      this.onToast('⌖ Toolbar snapped to bottom-center & locked');
+    }
+  }
+
+  cyclePenBrushType() {
+    const state = store.getState();
+    if (state.activeTool !== 'pen') {
+      store.setState({ activeTool: 'pen' }, 'tool:changed');
+      return;
+    }
+    const currentIdx = PEN_BRUSH_TYPES.indexOf(state.penBrushType);
+    const nextBrush = PEN_BRUSH_TYPES[(currentIdx + 1) % PEN_BRUSH_TYPES.length];
+    store.setState({ penBrushType: nextBrush, activeTool: 'pen' }, 'tool:changed');
+    const meta = BRUSH_META[nextBrush];
+    if (this.onToast && meta) {
+      this.onToast(`${meta.icon} Switched Pen to ${meta.label}`);
+    }
+  }
+
+  renderSwatches() {
+    const state = store.getState();
+    const isHighlighter = state.activeTool === 'highlighter';
+    const swatches = isHighlighter ? HIGHLIGHTER_SWATCHES : PEN_SWATCHES;
+
+    this.swatchListEl.innerHTML = '';
+    swatches.forEach((sw) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ink-swatch';
+      btn.title = sw.label;
+
+      if (sw.autoContrast) {
+        btn.classList.add('ink-swatch-autocontrast');
+        btn.textContent = '◑';
+      } else {
+        btn.style.backgroundColor = sw.color;
+      }
+
+      const isActive = isHighlighter
+        ? state.highlighterColor === sw.color
+        : sw.autoContrast
+        ? state.penAutoContrast
+        : !state.penAutoContrast && state.penColor === sw.color;
+
+      if (isActive) {
+        btn.classList.add('active');
+      }
+
+      btn.addEventListener('click', () => {
+        if (isHighlighter) {
+          store.setState({ highlighterColor: sw.color }, 'ink:config');
+        } else if (sw.autoContrast) {
+          store.setState({ penColor: 'AUTO', penAutoContrast: true }, 'ink:config');
+        } else {
+          store.setState({ penColor: sw.color, penAutoContrast: false }, 'ink:config');
+        }
+        this.renderSwatches();
+      });
+
+      this.swatchListEl.appendChild(btn);
+    });
+  }
+
+  bindStoreListeners() {
+    store.on('state:changed', () => this.syncToolbarUI());
+    store.on('ink:pressure', (state) => {
+      const pct = Math.round((state.livePressure || 0) * 100);
+      if (this.pressureMeterFill) {
+        this.pressureMeterFill.style.width = `${pct}%`;
+      }
+      if (this.pressureMeterText) {
+        this.pressureMeterText.textContent = `${pct}%`;
+      }
+    });
+    store.on('history:stack', (info) => {
+      this.undoBtn.disabled = !info.canUndo;
+      this.redoBtn.disabled = !info.canRedo;
+    });
+    store.on('pages:updated', () => {
+      this.renderPageDrawer();
+    });
+    store.on('page:switched', () => {
+      this.renderPageDrawer();
+    });
+  }
+
+  syncToolbarUI() {
+    const state = store.getState();
+
+    // Sync top bar selects & zoom
+    if (this.themeSelect.value !== state.theme) {
+      this.themeSelect.value = state.theme;
+    }
+    if (this.gridSelect.value !== state.grid) {
+      this.gridSelect.value = state.grid;
+    }
+    this.zoomResetBtn.textContent = `${Math.round((state.zoom || 1) * 100)}%`;
+
+    // Sync page counters
+    this.pageCurrentLabel.textContent = String(state.currentPageIndex + 1);
+    this.pageTotalLabel.textContent = String(state.pages.length);
+    this.prevPageBtn.disabled = state.currentPageIndex <= 0;
+    this.nextPageBtn.disabled = state.currentPageIndex >= state.pages.length - 1;
+
+    // Sync active tool buttons
+    const effectiveTool = state.isSpacePanning ? 'pan' : state.activeTool;
+    document.querySelectorAll('.dock-tool-btn[data-tool]').forEach((btn) => {
+      const t = btn.getAttribute('data-tool');
+      btn.classList.toggle('active', t === effectiveTool);
+    });
+
+    // Sync Pen icon & label with active brush subtype
+    const brushMeta = BRUSH_META[state.penBrushType] || BRUSH_META.ballpoint;
+    if (this.dockPenIcon) this.dockPenIcon.textContent = brushMeta.icon;
+    if (this.dockPenLabel) this.dockPenLabel.textContent = brushMeta.label;
+
+    // Show/hide Tool Options Bar for Pen & Highlighter
+    const showOptions = state.activeTool === 'pen' || state.activeTool === 'highlighter';
+    this.toolOptionsBar.classList.toggle('hidden', !showOptions);
+
+    if (showOptions) {
+      const isPen = state.activeTool === 'pen';
+      this.penBrushGroup.classList.toggle('hidden', !isPen);
+      this.penBrushDivider.classList.toggle('hidden', !isPen);
+
+      document.querySelectorAll('.seg-btn[data-brush]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-brush') === state.penBrushType);
+      });
+
+      const widthVal = isPen ? state.penWidth : state.highlighterWidth;
+      this.strokeWidthSlider.value = String(widthVal);
+      this.strokeWidthLabel.textContent = `${widthVal}px`;
+
+      this.pressureToggleBtn.classList.toggle('active', state.usePressure);
+      this.pressureToggleBtn.textContent = `⚡ Pressure: ${state.usePressure ? 'ON' : 'OFF'}`;
+      this.renderSwatches();
+    }
+
+    // Sync Dock Lock & Hide states
+    this.dockLockBtn.textContent = state.dockLocked ? '🔒' : '🔓';
+    this.dockDragBtn.classList.toggle('unlocked', !state.dockLocked);
+    this.dockContainer.classList.toggle('hidden', state.dockHidden);
+    this.showToolbarPill.classList.toggle('hidden', !state.dockHidden);
+
+    // Sync Undo/Redo buttons
+    this.undoBtn.disabled = !historyManager.canUndo();
+    this.redoBtn.disabled = !historyManager.canRedo();
+  }
+
+  renderPageDrawer() {
+    if (!this.pageListEl) return;
+    const state = store.getState();
+    this.pageListEl.innerHTML = '';
+
+    state.pages.forEach((page, idx) => {
+      const card = document.createElement('div');
+      card.className = `page-card ${idx === state.currentPageIndex ? 'active' : ''}`;
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'page-thumb-wrap';
+      if (page.thumbnail) {
+        const img = document.createElement('img');
+        img.src = page.thumbnail;
+        img.alt = `Page ${idx + 1}`;
+        img.className = 'page-thumb-img';
+        thumbWrap.appendChild(img);
+      } else {
+        thumbWrap.textContent = `Page ${idx + 1}`;
+      }
+
+      const footer = document.createElement('div');
+      footer.className = 'page-card-footer';
+
+      const title = document.createElement('span');
+      title.className = 'page-card-title';
+      title.textContent = `${idx + 1}. ${page.name}`;
+
+      const actions = document.createElement('div');
+      actions.className = 'page-card-actions';
+
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'page-mini-btn';
+      dupBtn.title = 'Duplicate Page';
+      dupBtn.textContent = '📑';
+      dupBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.boardManager.duplicatePage(idx);
+      });
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'page-mini-btn';
+      upBtn.title = 'Move Page Up';
+      upBtn.textContent = '▲';
+      upBtn.disabled = idx === 0;
+      upBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.boardManager.movePage(idx, -1);
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'page-mini-btn';
+      downBtn.title = 'Move Page Down';
+      downBtn.textContent = '▼';
+      downBtn.disabled = idx === state.pages.length - 1;
+      downBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.boardManager.movePage(idx, 1);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'page-mini-btn';
+      delBtn.title = 'Delete Page';
+      delBtn.textContent = '🗑️';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.boardManager.deletePage(idx);
+      });
+
+      actions.append(dupBtn, upBtn, downBtn, delBtn);
+      footer.append(title, actions);
+      card.append(thumbWrap, footer);
+
+      card.addEventListener('click', () => {
+        this.boardManager.switchToPage(idx);
+      });
+
+      this.pageListEl.appendChild(card);
+    });
+  }
+}
+
+
+/* === MODULE: js/main.js === */
+/**
+ * OmniBoard PWA — Main Bootstrap, Global Visual QA Error Trap & Keyboard Shortcuts (js/main.js)
+ * Allowed imports: All core/, canvas/, inking/, ui/ modules
+ */
+
+
+
+
+
+
+
+let debugHudInstance = null;
+let toastTimer = null;
+
+/**
+ * Displays a non-blocking status toast pill at the top-center of the workspace.
+ */
+function showStatusToast(message, durationMs = 2200) {
+  const toastEl = document.getElementById('status-toast');
+  if (!toastEl) return;
+  toastEl.textContent = message;
+  toastEl.classList.remove('hidden');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toastEl.classList.add('hidden');
+  }, durationMs);
+}
+
+/**
+ * 1. Register Global Visual QA Error Trap BEFORE initializing any subsystems.
+ * Displays a floating red banner with a "Copy Error Report for AI" button so QA testers
+ * never need to open browser DevTools.
+ */
+function installVisualQAErrorTrap() {
+  const bannerEl = document.getElementById('qa-error-banner');
+  const detailsEl = document.getElementById('qa-error-details');
+  const copyBtn = document.getElementById('btn-copy-error-report');
+  const dismissBtn = document.getElementById('btn-dismiss-error-banner');
+
+  const displayErrorTrap = (title, errorObj, extraMeta = {}) => {
+    const stack =
+      errorObj && errorObj.stack
+        ? errorObj.stack
+        : typeof errorObj === 'string'
+        ? errorObj
+        : JSON.stringify(errorObj, null, 2);
+
+    const errorPayload = {
+      title,
+      message: errorObj?.message || String(errorObj),
+      stack,
+      meta: extraMeta,
+      timestamp: new Date().toISOString(),
+      stateSnapshot: store.getState()
+    };
+
+    store.setState({ lastErrorReport: errorPayload }, 'qa:error');
+
+    if (bannerEl && detailsEl) {
+      detailsEl.textContent = `[${errorPayload.timestamp}] ${title}\n${errorPayload.message}\n\nStack Trace:\n${stack}`;
+      bannerEl.classList.remove('hidden');
+    }
+  };
+
+  window.onerror = function (message, source, lineno, colno, error) {
+    displayErrorTrap('Uncaught Runtime Error (window.onerror)', error || new Error(String(message)), {
+      source,
+      lineno,
+      colno
+    });
+    return false;
+  };
+
+  window.onunhandledrejection = function (event) {
+    displayErrorTrap(
+      'Unhandled Promise Rejection (window.onunhandledrejection)',
+      event.reason || new Error('Unhandled rejection')
+    );
+  };
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      const report = debugHudInstance
+        ? debugHudInstance.buildDiagnosticReport(store.getState().lastErrorReport)
+        : {
+            error: store.getState().lastErrorReport,
+            state: store.getState()
+          };
+      const text = JSON.stringify(report, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      copyBtn.textContent = '✅ Error Report Copied!';
+      setTimeout(() => {
+        copyBtn.textContent = '📋 Copy Error Report for AI';
+      }, 2000);
+    });
+  }
+
+  if (dismissBtn && bannerEl) {
+    dismissBtn.addEventListener('click', () => {
+      bannerEl.classList.add('hidden');
+    });
+  }
+}
+
+/**
+ * 2. Register Global Classroom Keyboard Shortcuts & Spacebar Pan Pause/Resume.
+ */
+function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
+  window.addEventListener('keydown', (e) => {
+    const activeCanvasObj = boardManager.canvas.getActiveObject();
+    const isEditingText = Boolean(activeCanvasObj && activeCanvasObj.isEditing);
+    const tag = (e.target && e.target.tagName) || '';
+    const isFormInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+
+    if (isEditingText || isFormInput) {
+      if (e.key === 'Escape' && isEditingText) {
+        activeCanvasObj.exitEditing();
+        boardManager.canvas.requestRenderAll();
+      }
+      return;
+    }
+
+    // Spacebar Hold Pan Pause/Resume (works cleanly even while in Pen or Highlighter mode)
+    if (e.code === 'Space') {
+      e.preventDefault();
+      const state = store.getState();
+      if (!state.isSpacePanning) {
+        store.setState(
+          {
+            isSpacePanning: true,
+            previousToolBeforePan: state.activeTool
+          },
+          'tool:changed'
+        );
+      }
+      return;
+    }
+
+    const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+    // Undo / Redo / Clone / Reset Zoom
+    if (ctrlOrMeta) {
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        historyManager.undo(() => boardManager.scheduleThumbnailUpdate());
+        return;
+      }
+      if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        historyManager.redo(() => boardManager.scheduleThumbnailUpdate());
+        return;
+      }
+      if (key === 'd') {
+        e.preventDefault();
+        boardManager.cloneActiveSelection();
+        return;
+      }
+      if (key === '0') {
+        e.preventDefault();
+        boardManager.setZoomLevel(1.0);
+        return;
+      }
+    }
+
+    // Single-key tool & classroom shortcuts
+    switch (e.key.toLowerCase()) {
+      case 'v':
+        e.preventDefault();
+        store.setState({ activeTool: 'select' }, 'tool:changed');
+        break;
+      case 'h':
+        e.preventDefault();
+        store.setState({ activeTool: 'pan' }, 'tool:changed');
+        break;
+      case 'p':
+        e.preventDefault();
+        toolbar.cyclePenBrushType();
+        break;
+      case 'm':
+        e.preventDefault();
+        store.setState({ activeTool: 'highlighter' }, 'tool:changed');
+        break;
+      case 'r':
+        e.preventDefault();
+        store.setState({ minimapVisible: !store.getState().minimapVisible }, 'minimap:visibility');
+        break;
+      case 'd':
+        e.preventDefault();
+        store.setState({ hudVisible: !store.getState().hudVisible }, 'hud:visibility');
+        break;
+      case 'delete':
+      case 'backspace':
+        e.preventDefault();
+        contextMenu.hide();
+        boardManager.deleteActiveSelection();
+        break;
+      case 'escape':
+        contextMenu.hide();
+        boardManager.canvas.discardActiveObject();
+        boardManager.canvas.requestRenderAll();
+        boardManager.updateSelectionTelemetry();
+        break;
+      case 'pageup':
+        e.preventDefault();
+        boardManager.switchToPage(store.getState().currentPageIndex - 1);
+        break;
+      case 'pagedown':
+        e.preventDefault();
+        boardManager.switchToPage(store.getState().currentPageIndex + 1);
+        break;
+      default:
+        break;
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      const state = store.getState();
+      if (state.isSpacePanning) {
+        store.setState(
+          {
+            isSpacePanning: false,
+            activeTool: state.previousToolBeforePan || state.activeTool,
+            previousToolBeforePan: null
+          },
+          'tool:changed'
+        );
+      }
+    }
+  });
+}
+
+/**
+ * 3. Register PWA Offline Service Worker (sw.js) when running over HTTP/HTTPS.
+ */
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('[OmniBoard PWA] Service Worker registration skipped:', err);
+    });
+  }
+}
+
+/**
+ * Bootstrap OmniBoard PWA
+ */
+function bootstrapOmniBoard() {
+  installVisualQAErrorTrap();
+
+  const boardCanvasEl = document.getElementById('board-canvas');
+  const gridCanvasEl = document.getElementById('grid-canvas');
+  const overlayCanvasEl = document.getElementById('overlay-canvas');
+  const workspaceEl = document.getElementById('workspace-container');
+  const contextMenuEl = document.getElementById('context-menu');
+  const minimapPanelEl = document.getElementById('minimap-panel');
+  const minimapCanvasEl = document.getElementById('minimap-canvas');
+  const minimapDimsEl = document.getElementById('minimap-dimensions');
+  const hudEl = document.getElementById('debug-hud');
+
+  let contextMenu = null;
+
+  const boardManager = new BoardManager({
+    boardCanvasEl,
+    gridCanvasEl,
+    overlayCanvasEl,
+    workspaceEl,
+    onContextMenuRequest: (targetObj, clientX, clientY) => {
+      if (contextMenu) {
+        contextMenu.open(targetObj, clientX, clientY);
+      }
+    },
+    onToast: showStatusToast
+  });
+
+  contextMenu = new ContextMenu(contextMenuEl, boardManager);
+  const toolbar = new ToolbarController(boardManager, showStatusToast);
+  const minimap = new MinimapRadar(minimapPanelEl, minimapCanvasEl, minimapDimsEl, boardManager);
+  debugHudInstance = new DebugHud(hudEl, showStatusToast);
+
+  registerKeyboardShortcuts(boardManager, toolbar, contextMenu);
+  registerServiceWorker();
+
+  // Expose QA inspection handle on window.__OMNIBOARD__
+  window.__OMNIBOARD__ = {
+    store,
+    historyManager,
+    boardManager,
+    toolbar,
+    contextMenu,
+    minimap,
+    debugHud: debugHudInstance
+  };
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrapOmniBoard);
+} else {
+  bootstrapOmniBoard();
+}
+
+})();
+</script>
+</body>
+</html>

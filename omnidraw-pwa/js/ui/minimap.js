@@ -1,167 +1,161 @@
 /**
- * OmniBoard Phase 1 — Interactive Bottom-Right Viewport Radar Minimap (`js/ui/minimap.js`)
- * Renders the elastic world boundary, standard 1920x1080 page frame, live object bounding boxes,
- * and the current camera viewport rectangle. Supports click-and-drag radar navigation.
+ * OmniBoard PWA — Bottom-Right Interactive Radar Minimap (js/ui/minimap.js)
+ * Matches Screenshot 1: "🧭 Radar Minimap" with "Center" and "-" buttons and "Drag radar to pan viewport" footer.
+ * Allowed imports: state.js
  */
 
-import { store } from '../core/state.js';
+import { store, BOARD_THEMES } from '../core/state.js';
 
-export class MinimapUI {
-  constructor(boardManager) {
+export class MinimapRadar {
+  constructor(panelEl, canvasEl, boardManager) {
+    this.panelEl = panelEl;
+    this.canvas = canvasEl;
+    this.ctx = canvasEl.getContext('2d');
     this.boardManager = boardManager;
-    this.canvas = document.getElementById('minimap-canvas');
-    this.ctx = this.canvas.getContext('2d');
     this.bodyEl = document.getElementById('minimap-body');
-    this.coordsEl = document.getElementById('minimap-coords');
-    this.btnFitEl = document.getElementById('btn-minimap-fit');
-    this.btnToggleEl = document.getElementById('btn-minimap-toggle');
-
-    this.isDraggingRadar = false;
+    this.centerBtn = document.getElementById('btn-minimap-center');
+    this.minimizeBtn = document.getElementById('btn-minimap-minimize');
+    this.isDragging = false;
     this.isCollapsed = false;
 
-    this.init();
-  }
-
-  init() {
-    this.btnFitEl.addEventListener('click', () => {
-      this.boardManager.fitReferencePageToViewport();
-    });
-
-    this.btnToggleEl.addEventListener('click', () => {
-      this.isCollapsed = !this.isCollapsed;
-      this.bodyEl.classList.toggle('hidden', this.isCollapsed);
-      this.btnToggleEl.textContent = this.isCollapsed ? '+' : '−';
-    });
-
-    this.canvas.addEventListener('pointerdown', (e) => {
-      this.isDraggingRadar = true;
-      this.canvas.setPointerCapture(e.pointerId);
-      this.navigateFromMinimapEvent(e);
-    });
-
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.isDraggingRadar) return;
-      this.navigateFromMinimapEvent(e);
-    });
-
-    this.canvas.addEventListener('pointerup', (e) => {
-      this.isDraggingRadar = false;
-      try {
-        this.canvas.releasePointerCapture(e.pointerId);
-      } catch (_) {
-        // Ignore if not captured
-      }
-    });
-
-    store.subscribe('canvas:rendered', () => {
-      this.render();
-    });
-
-    store.subscribe('world:changed', () => {
-      this.render();
-    });
-
+    this.bindEvents();
     this.render();
   }
 
-  getRadarTransform() {
-    const wb = store.getState().worldBounds;
-    const worldW = Math.max(1000, wb.maxX - wb.minX);
-    const worldH = Math.max(800, wb.maxY - wb.minY);
+  bindEvents() {
+    const navigateFromEvent = (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      const mt = this.computeMapTransform();
+      if (!mt) return;
 
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    const pad = 8;
+      const worldX = (clickX - mt.offsetX) / mt.scale + mt.minX;
+      const worldY = (clickY - mt.offsetY) / mt.scale + mt.minY;
+      this.boardManager.panWorldCenterTo(worldX, worldY);
+    };
 
-    const scale = Math.min((cw - pad * 2) / worldW, (ch - pad * 2) / worldH);
-    const offsetX = (cw - worldW * scale) / 2 - wb.minX * scale;
-    const offsetY = (ch - worldH * scale) / 2 - wb.minY * scale;
+    this.canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.isDragging = true;
+      navigateFromEvent(e);
+    });
 
-    return { scale, offsetX, offsetY, wb };
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isDragging) return;
+      navigateFromEvent(e);
+    });
+
+    window.addEventListener('pointerup', () => {
+      this.isDragging = false;
+    });
+
+    if (this.centerBtn) {
+      this.centerBtn.addEventListener('click', () => {
+        this.boardManager.fitReferenceFrame(true);
+      });
+    }
+
+    if (this.minimizeBtn) {
+      this.minimizeBtn.addEventListener('click', () => {
+        this.isCollapsed = !this.isCollapsed;
+        if (this.bodyEl) {
+          this.bodyEl.classList.toggle('hidden', this.isCollapsed);
+        }
+        this.minimizeBtn.textContent = this.isCollapsed ? '+' : '−';
+      });
+    }
+
+    store.on('canvas:rendered', () => this.render());
+    store.on('world:expanded', () => this.render());
+    store.on('minimap:visibility', (state) => {
+      this.panelEl.classList.toggle('hidden', !state.minimapVisible);
+      if (state.minimapVisible) this.render();
+    });
   }
 
-  navigateFromMinimapEvent(e) {
-    const rect = this.canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const { scale, offsetX, offsetY } = this.getRadarTransform();
+  computeMapTransform() {
+    const wb = store.getState().worldBounds;
+    const worldW = Math.max(1920, wb.maxX - wb.minX);
+    const worldH = Math.max(1080, wb.maxY - wb.minY);
+    const pad = 6;
+    const availW = this.canvas.width - pad * 2;
+    const availH = this.canvas.height - pad * 2;
+    const scale = Math.min(availW / worldW, availH / worldH);
 
-    const worldX = (mx - offsetX) / scale;
-    const worldY = (my - offsetY) / scale;
+    const offsetX = (this.canvas.width - worldW * scale) / 2;
+    const offsetY = (this.canvas.height - worldH * scale) / 2;
 
-    this.boardManager.centerViewportOnWorldPoint(worldX, worldY);
-    this.coordsEl.textContent = `Center: (${Math.round(worldX)}, ${Math.round(worldY)})`;
+    return {
+      minX: wb.minX,
+      minY: wb.minY,
+      worldW,
+      worldH,
+      scale,
+      offsetX,
+      offsetY
+    };
   }
 
   render() {
-    if (this.isCollapsed || !this.ctx || !this.boardManager.canvas) return;
+    const state = store.getState();
+    if (!state.minimapVisible || this.isCollapsed) return;
 
     const ctx = this.ctx;
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    const state = store.getState();
-    const theme = store.getThemeConfig(state.theme);
+    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight;
+    const mt = this.computeMapTransform();
 
-    ctx.clearRect(0, 0, cw, ch);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-    const { scale, offsetX, offsetY, wb } = this.getRadarTransform();
-
-    // 1. Draw Elastic World Area
-    const wx = wb.minX * scale + offsetX;
-    const wy = wb.minY * scale + offsetY;
-    const ww = (wb.maxX - wb.minX) * scale;
-    const wh = (wb.maxY - wb.minY) * scale;
-
+    // Draw world surface
     ctx.fillStyle = theme.background;
-    ctx.fillRect(wx, wy, ww, wh);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+    // Draw 1920x1080 Reference Frame dashed outline
+    const refX = mt.offsetX + (0 - mt.minX) * mt.scale;
+    const refY = mt.offsetY + (0 - mt.minY) * mt.scale;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(wx, wy, ww, wh);
-
-    // 2. Draw Standard 1920x1080 Reference Frame
-    const rx = offsetX;
-    const ry = offsetY;
-    const rw = state.referencePageSize.width * scale;
-    const rh = state.referencePageSize.height * scale;
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
     ctx.setLineDash([3, 3]);
-    ctx.strokeRect(rx, ry, rw, rh);
-    ctx.setLineDash([]);
+    ctx.strokeRect(refX, refY, 1920 * mt.scale, 1080 * mt.scale);
+    ctx.restore();
 
-    // 3. Draw Canvas Objects
-    const objects = this.boardManager.canvas.getObjects();
-    for (const obj of objects) {
-      const br = obj.getBoundingRect(true, true);
-      const ox = br.left * scale + offsetX;
-      const oy = br.top * scale + offsetY;
-      const ow = Math.max(3, br.width * scale);
-      const oh = Math.max(3, br.height * scale);
+    // Draw simplified object footprints
+    const fabricCanvas = this.boardManager.canvas;
+    const objects = fabricCanvas.getObjects();
+    for (let i = 0; i < objects.length; i += 1) {
+      const obj = objects[i];
+      if (!obj.visible || obj.disappearingInk) continue;
+      const br = obj.getBoundingRect(false, true);
+      const ox = mt.offsetX + (br.left - mt.minX) * mt.scale;
+      const oy = mt.offsetY + (br.top - mt.minY) * mt.scale;
+      const ow = Math.max(3, br.width * mt.scale);
+      const oh = Math.max(3, br.height * mt.scale);
 
-      ctx.fillStyle = obj.omniLocked
-        ? '#f59e0b'
-        : obj.infiniteCloner
-        ? '#10b981'
-        : '#3b82f6';
+      ctx.fillStyle = obj.baseFillColor || obj.stroke || obj.fill || '#3b82f6';
       ctx.fillRect(ox, oy, ow, oh);
     }
 
-    // 4. Draw Current Camera Viewport Rectangle
-    const vpt = this.boardManager.canvas.viewportTransform;
+    // Draw live blue viewport radar box (Matches Screenshot 1)
+    const vpt = fabricCanvas.viewportTransform || [1, 0, 0, 1, 0, 0];
     const zoom = vpt[0] || 1;
     const viewWorldLeft = -vpt[4] / zoom;
     const viewWorldTop = -vpt[5] / zoom;
-    const viewWorldW = this.boardManager.canvas.getWidth() / zoom;
-    const viewWorldH = this.boardManager.canvas.getHeight() / zoom;
+    const viewWorldW = fabricCanvas.getWidth() / zoom;
+    const viewWorldH = fabricCanvas.getHeight() / zoom;
 
-    const vx = viewWorldLeft * scale + offsetX;
-    const vy = viewWorldTop * scale + offsetY;
-    const vw = viewWorldW * scale;
-    const vh = viewWorldH * scale;
+    const vx = mt.offsetX + (viewWorldLeft - mt.minX) * mt.scale;
+    const vy = mt.offsetY + (viewWorldTop - mt.minY) * mt.scale;
+    const vw = viewWorldW * mt.scale;
+    const vh = viewWorldH * mt.scale;
 
-    ctx.fillStyle = 'rgba(59, 130, 246, 0.18)';
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = 1.5;
+    ctx.fillStyle = 'rgba(59, 130, 246, 0.16)';
     ctx.fillRect(vx, vy, vw, vh);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.8;
     ctx.strokeRect(vx, vy, vw, vh);
   }
 }
+
+export default MinimapRadar;

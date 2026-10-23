@@ -1,236 +1,250 @@
 /**
- * OmniBoard Phase 1 — Procedural HTML5 Background Grid & Page Frame Renderer (`js/canvas/grid-renderer.js`)
- * Renders 6 procedural grids (`square`, `dot`, `ruled`, `isometric`, `music`, `none`),
- * the 1920x1080 standard reference frame, and the elastic world boundary.
+ * OmniBoard PWA — Procedural HTML5 2D Background Grid Renderer (js/canvas/grid-renderer.js)
+ * Renders 6 procedural grids ('none', 'square', 'dot', 'ruled', 'isometric', 'music')
+ * with selectable Grid Size (25px, 50px Std, 100px), 1920x1080 reference frame, and elastic world bounds.
+ * Allowed imports: state.js
  */
 
-import { store } from '../core/state.js';
+import { store, BOARD_THEMES } from '../core/state.js';
 
 export class GridRenderer {
-  constructor(canvasElement) {
-    this.canvas = canvasElement;
+  constructor(canvasEl) {
+    this.canvas = canvasEl;
     this.ctx = this.canvas.getContext('2d');
+    this.width = window.innerWidth;
+    this.height = window.innerHeight - 48;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.resize();
   }
 
-  resize(width, height) {
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.floor(width * dpr);
-    this.canvas.height = Math.floor(height * dpr);
-    this.canvas.style.width = `${width}px`;
-    this.canvas.style.height = `${height}px`;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  resize(width = window.innerWidth, height = window.innerHeight - 48) {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.canvas.width = Math.floor(this.width * this.dpr);
+    this.canvas.height = Math.floor(this.height * this.dpr);
+    this.canvas.style.width = `${this.width}px`;
+    this.canvas.style.height = `${this.height}px`;
+    this.render();
   }
 
-  render(viewportTransform) {
-    if (!this.ctx) return;
-    const state = store.getState();
-    const theme = store.getThemeConfig(state.theme);
-    const gridType = state.grid;
-    const baseSpacing = Number(state.gridSize) || 50;
-
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    if (width === 0 || height === 0) return;
-
-    const zoom = viewportTransform[0] || 1;
-    const panX = viewportTransform[4] || 0;
-    const panY = viewportTransform[5] || 0;
-
+  render(viewportTransform = null) {
     const ctx = this.ctx;
+    if (!ctx) return;
+
+    const state = store.getState();
+    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight;
+    const gridMode = state.grid || 'none';
+    const baseSize = Number(state.gridSize) || 50;
+    const zoom = viewportTransform ? viewportTransform[0] : state.zoom || 1;
+    const panX = viewportTransform ? viewportTransform[4] : state.panX || 0;
+    const panY = viewportTransform ? viewportTransform[5] : state.panY || 0;
+
     ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // 1. Fill base background color
+    // Fill solid theme background
     ctx.fillStyle = theme.background;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, this.width, this.height);
 
-    // Compute visible world coordinate bounds
+    // Compute visible world rectangle
     const worldLeft = -panX / zoom;
     const worldTop = -panY / zoom;
-    const worldRight = (width - panX) / zoom;
-    const worldBottom = (height - panY) / zoom;
+    const worldRight = (this.width - panX) / zoom;
+    const worldBottom = (this.height - panY) / zoom;
 
-    // Adaptive LOD step so zoomed-out grids never choke frame rate
-    let effectiveStep = baseSpacing;
-    if (baseSpacing * zoom < 14) {
-      effectiveStep = baseSpacing * 4;
-    } else if (baseSpacing * zoom < 24) {
-      effectiveStep = baseSpacing * 2;
-    }
-
-    // Apply world-to-screen transform for crisp procedural drawing
+    // Apply viewportTransform in 2D context
     ctx.translate(panX, panY);
     ctx.scale(zoom, zoom);
 
-    // 2. Render active procedural grid
-    switch (gridType) {
-      case 'square':
-        this.drawSquareGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, effectiveStep, zoom, theme);
-        break;
-      case 'dot':
-        this.drawDotGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, effectiveStep, zoom, theme);
-        break;
-      case 'ruled':
-        this.drawRuledGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, effectiveStep, zoom, theme);
-        break;
-      case 'isometric':
-        this.drawIsometricGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, effectiveStep, zoom, theme);
-        break;
-      case 'music':
-        this.drawMusicStaffGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, effectiveStep, zoom, theme);
-        break;
-      case 'none':
-      default:
-        break;
+    // Adaptive LOD step multiplier for low zoom levels
+    let lodFactor = 1;
+    if (zoom < 0.28) {
+      lodFactor = 4;
+    } else if (zoom < 0.55) {
+      lodFactor = 2;
     }
 
-    // 3. Draw Standard Reference Page Frame (1920 x 1080)
-    const refW = state.referencePageSize.width;
-    const refH = state.referencePageSize.height;
-    ctx.strokeStyle = theme.pageBorder;
-    ctx.lineWidth = 1.5 / zoom;
-    ctx.setLineDash([8 / zoom, 6 / zoom]);
-    ctx.strokeRect(0, 0, refW, refH);
+    const step = baseSize * lodFactor;
 
-    // Subtle label on top-left of standard 1920x1080 frame
-    ctx.setLineDash([]);
-    ctx.fillStyle = theme.pageBorder;
-    ctx.font = `600 ${Math.max(10, 12 / zoom)}px -apple-system, sans-serif`;
-    ctx.fillText('Standard Frame (1920×1080)', 10 / zoom, -8 / zoom);
+    if (gridMode === 'square') {
+      this.drawSquareGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, step, theme);
+    } else if (gridMode === 'dot') {
+      this.drawDotGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, step, theme);
+    } else if (gridMode === 'ruled') {
+      this.drawRuledGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, step, theme);
+    } else if (gridMode === 'isometric') {
+      this.drawIsometricGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, step, theme);
+    } else if (gridMode === 'music') {
+      this.drawMusicGrid(ctx, worldLeft, worldTop, worldRight, worldBottom, zoom, step, theme);
+    }
 
-    // 4. Draw Elastic World Boundary Frame
-    const wb = state.worldBounds;
-    ctx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
-    ctx.lineWidth = 2 / zoom;
-    ctx.setLineDash([14 / zoom, 8 / zoom]);
-    ctx.strokeRect(wb.minX, wb.minY, wb.maxX - wb.minX, wb.maxY - wb.minY);
+    this.drawBoundaries(ctx, state, zoom, theme);
 
     ctx.restore();
   }
 
-  drawSquareGrid(ctx, left, top, right, bottom, step, zoom, theme) {
-    const startX = Math.floor(left / step) * step;
-    const startY = Math.floor(top / step) * step;
-    const majorEvery = step * 4;
+  drawSquareGrid(ctx, left, top, right, bottom, zoom, minorStep, theme) {
+    const majorStep = minorStep * 4;
+    const invZoom = 1 / zoom;
 
-    // Minor grid lines
+    const startX = Math.floor(left / minorStep) * minorStep;
+    const endX = Math.ceil(right / minorStep) * minorStep;
+    const startY = Math.floor(top / minorStep) * minorStep;
+    const endY = Math.ceil(bottom / minorStep) * minorStep;
+
+    ctx.lineWidth = invZoom;
+
+    // Minor lines
     ctx.beginPath();
     ctx.strokeStyle = theme.gridMinor;
-    ctx.lineWidth = 1 / zoom;
-    for (let x = startX; x <= right; x += step) {
-      if (Math.abs(x % majorEvery) > 0.01) {
+    for (let x = startX; x <= endX; x += minorStep) {
+      if (Math.abs(x % majorStep) !== 0) {
         ctx.moveTo(x, top);
         ctx.lineTo(x, bottom);
       }
     }
-    for (let y = startY; y <= bottom; y += step) {
-      if (Math.abs(y % majorEvery) > 0.01) {
+    for (let y = startY; y <= endY; y += minorStep) {
+      if (Math.abs(y % majorStep) !== 0) {
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
       }
     }
     ctx.stroke();
 
-    // Major grid lines
-    const majorStartX = Math.floor(left / majorEvery) * majorEvery;
-    const majorStartY = Math.floor(top / majorEvery) * majorEvery;
+    // Major lines
+    const majorStartX = Math.floor(left / majorStep) * majorStep;
+    const majorStartY = Math.floor(top / majorStep) * majorStep;
     ctx.beginPath();
     ctx.strokeStyle = theme.gridMajor;
-    ctx.lineWidth = 1.35 / zoom;
-    for (let x = majorStartX; x <= right; x += majorEvery) {
+    ctx.lineWidth = 1.2 * invZoom;
+    for (let x = majorStartX; x <= endX; x += majorStep) {
       ctx.moveTo(x, top);
       ctx.lineTo(x, bottom);
     }
-    for (let y = majorStartY; y <= bottom; y += majorEvery) {
+    for (let y = majorStartY; y <= endY; y += majorStep) {
       ctx.moveTo(left, y);
       ctx.lineTo(right, y);
     }
     ctx.stroke();
   }
 
-  drawDotGrid(ctx, left, top, right, bottom, step, zoom, theme) {
+  drawDotGrid(ctx, left, top, right, bottom, zoom, step, theme) {
     const startX = Math.floor(left / step) * step;
+    const endX = Math.ceil(right / step) * step;
     const startY = Math.floor(top / step) * step;
-    const dotRadius = Math.max(1.2, 1.8 / zoom);
+    const endY = Math.ceil(bottom / step) * step;
+    const radius = Math.max(1.3 / zoom, 1.1);
 
     ctx.fillStyle = theme.gridMajor;
     ctx.beginPath();
-    for (let x = startX; x <= right; x += step) {
-      for (let y = startY; y <= bottom; y += step) {
-        ctx.moveTo(x + dotRadius, y);
-        ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
+    for (let x = startX; x <= endX; x += step) {
+      for (let y = startY; y <= endY; y += step) {
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
       }
     }
     ctx.fill();
   }
 
-  drawRuledGrid(ctx, left, top, right, bottom, step, zoom, theme) {
-    const lineStep = step * 0.85;
-    const startY = Math.floor(top / lineStep) * lineStep;
+  drawRuledGrid(ctx, left, top, right, bottom, zoom, step, theme) {
+    const lineSpacing = Math.max(20, step * 0.8);
+    const startY = Math.floor(top / lineSpacing) * lineSpacing;
+    const endY = Math.ceil(bottom / lineSpacing) * lineSpacing;
+    const invZoom = 1 / zoom;
 
     ctx.beginPath();
     ctx.strokeStyle = theme.gridMajor;
-    ctx.lineWidth = 1.15 / zoom;
-    for (let y = startY; y <= bottom; y += lineStep) {
+    ctx.lineWidth = 1.1 * invZoom;
+    for (let y = startY; y <= endY; y += lineSpacing) {
       ctx.moveTo(left, y);
       ctx.lineTo(right, y);
     }
     ctx.stroke();
 
-    // Vertical notebook margin line at x = 140
     ctx.beginPath();
     ctx.strokeStyle = theme.marginLine;
-    ctx.lineWidth = 2 / zoom;
+    ctx.lineWidth = 1.8 * invZoom;
     ctx.moveTo(140, top);
     ctx.lineTo(140, bottom);
     ctx.stroke();
   }
 
-  drawIsometricGrid(ctx, left, top, right, bottom, step, zoom, theme) {
-    const rowHeight = step * Math.sin(Math.PI / 3); // step * sqrt(3)/2
-    const startY = Math.floor(top / rowHeight) * rowHeight;
-    const startX = Math.floor(left / step) * step;
+  drawIsometricGrid(ctx, left, top, right, bottom, zoom, spacing, theme) {
+    const invZoom = 1 / zoom;
+    const tan30 = Math.tan(Math.PI / 6);
 
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = invZoom;
+
+    const startX = Math.floor(left / spacing) * spacing;
+    const endX = Math.ceil(right / spacing) * spacing;
     ctx.beginPath();
-    ctx.strokeStyle = theme.gridMinor;
-    ctx.lineWidth = 1 / zoom;
-
-    // Horizontal lines
-    for (let y = startY; y <= bottom; y += rowHeight) {
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
+    for (let x = startX; x <= endX; x += spacing) {
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
     }
 
-    // 60-degree & 120-degree diagonals
-    const diagSpan = (bottom - top) / Math.tan(Math.PI / 3);
-    const minDiagX = startX - Math.ceil(diagSpan / step) * step;
-    const maxDiagX = right + Math.ceil(diagSpan / step) * step;
+    const widthSpan = right - left;
+    const dy = widthSpan * tan30;
+    const diagStepY = spacing * tan30 * 2;
+    const startY = Math.floor((top - dy) / diagStepY) * diagStepY;
+    const endY = Math.ceil((bottom + dy) / diagStepY) * diagStepY;
 
-    for (let x = minDiagX; x <= maxDiagX; x += step) {
-      ctx.moveTo(x, top);
-      ctx.lineTo(x + diagSpan, bottom);
-
-      ctx.moveTo(x, top);
-      ctx.lineTo(x - diagSpan, bottom);
+    for (let y = startY; y <= endY; y += diagStepY) {
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y + dy);
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y - dy);
     }
     ctx.stroke();
   }
 
-  drawMusicStaffGrid(ctx, left, top, right, bottom, step, zoom, theme) {
+  drawMusicGrid(ctx, left, top, right, bottom, zoom, step, theme) {
     const lineGap = Math.max(10, step * 0.28);
-    const staffBlockHeight = lineGap * 4 + lineGap * 5.5;
-    const startY = Math.floor(top / staffBlockHeight) * staffBlockHeight;
+    const staffBlock = lineGap * 11;
+    const startBlock = Math.floor(top / staffBlock) * staffBlock;
+    const endBlock = Math.ceil(bottom / staffBlock) * staffBlock;
+    const invZoom = 1 / zoom;
 
-    ctx.beginPath();
     ctx.strokeStyle = theme.gridMajor;
-    ctx.lineWidth = 1.2 / zoom;
+    ctx.lineWidth = 1.15 * invZoom;
+    ctx.beginPath();
 
-    for (let baseY = startY; baseY <= bottom; baseY += staffBlockHeight) {
-      for (let lineIdx = 0; lineIdx < 5; lineIdx++) {
-        const y = baseY + lineIdx * lineGap;
+    for (let base = startBlock; base <= endBlock; base += staffBlock) {
+      const offsetTop = base + lineGap * 3;
+      for (let i = 0; i < 5; i += 1) {
+        const y = offsetTop + i * lineGap;
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
       }
     }
     ctx.stroke();
   }
+
+  drawBoundaries(ctx, state, zoom, theme) {
+    const invZoom = 1 / zoom;
+    const refW = state.referenceFrame.width;
+    const refH = state.referenceFrame.height;
+    const wb = state.worldBounds;
+
+    // Elastic World Bounds
+    ctx.save();
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = 1.2 * invZoom;
+    ctx.setLineDash([8 * invZoom, 6 * invZoom]);
+    ctx.strokeRect(wb.minX, wb.minY, wb.maxX - wb.minX, wb.maxY - wb.minY);
+    ctx.restore();
+
+    // Standard 1920x1080 Reference Frame (Matches subtle dashed frame in Screenshot 1 & 6)
+    ctx.save();
+    ctx.strokeStyle = theme.frameBorder;
+    ctx.lineWidth = 1.5 * invZoom;
+    ctx.setLineDash([7 * invZoom, 6 * invZoom]);
+    ctx.strokeRect(0, 0, refW, refH);
+    ctx.restore();
+  }
 }
+
+export default GridRenderer;
