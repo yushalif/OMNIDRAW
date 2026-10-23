@@ -1,11 +1,9 @@
 /**
- * OmniBoard Phase 1 — Fabric.js v5.3.0 Board Manager (`js/canvas/board-manager.js`)
- * Implements:
- * - Elastic OpenBoard-style Canvas expansion
- * - Smooth Pan & Cursor-Centered Zoom (Wheel, Hand Tool, Spacebar, Middle-Mouse, Two-Finger Touch)
- * - Note 3 Press-and-Hold (400ms) detector with animated radial progress indicator (ignores resize/rotate handles)
- * - Note 3 Infinite Cloner real-time drag spawning
- * - Safe synchronous rendering & guarded thumbnail generation (prevents toDataURL from scaling the grid or freezing delete)
+ * OmniBoard Phase 2 (Step 2.1) — Fabric.js v5.3.0 Board Manager (`js/canvas/board-manager.js`)
+ * Integrates:
+ * - Phase 1 Elastic OpenBoard Canvas, Pan/Zoom, 400ms Hold Menu, Infinite Cloner, Guarded Thumbnails
+ * - Phase 2 (Step 2.1) InkEngine (Freehand Pen & Multiply-Blend Chisel Highlighter)
+ * - Spacebar / Middle-Click pan pause & resume while in drawing modes
  */
 
 import { store } from '../core/state.js';
@@ -21,6 +19,7 @@ import {
   createTestShapesBatch
 } from './custom-objects.js';
 import { GridRenderer } from './grid-renderer.js';
+import { InkEngine } from '../inking/ink-engine.js';
 
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 5.0;
@@ -36,11 +35,14 @@ export class BoardManager {
     this.holdRingProgressEl = holdRingProgressEl;
 
     this.canvas = null;
+    this.inkEngine = null;
+    this.laserInk = null;     // Hook for Step 2.2
+    this.eraserEngine = null; // Hook for Step 2.3
+
     this.isPanning = false;
     this.isSpacePressed = false;
     this.lastPanClient = { x: 0, y: 0 };
 
-    // Guard flag so canvas.toDataURL() thumbnail generation never corrupts grid/viewport rendering
     this.isGeneratingThumbnail = false;
     this.thumbnailTimer = null;
 
@@ -83,6 +85,9 @@ export class BoardManager {
       enableRetinaScaling: true
     });
 
+    // Initialize Phase 2.1 Inking Engine
+    this.inkEngine = new InkEngine(this);
+
     store.updateHoldStatus('Idle (Hold object 400ms or Right-Click)');
 
     const initialPage = store.getActivePage();
@@ -101,7 +106,6 @@ export class BoardManager {
   }
 
   bindFabricEvents() {
-    // Synchronize background procedural grid and status badges whenever Fabric renders normally
     this.canvas.on('after:render', () => {
       if (this.isGeneratingThumbnail) return;
       this.gridRenderer.render(this.canvas.viewportTransform);
@@ -127,10 +131,6 @@ export class BoardManager {
     this.canvas.on('selection:cleared', () => this.handleSelectionChange());
   }
 
-  /**
-   * Draws clean corner badges (`🔒` or `∞`) directly in screen space after Fabric finishes rendering,
-   * avoiding any coordinate shift when objects are grouped inside an ActiveSelection.
-   */
   drawObjectStatusBadges() {
     const ctx = this.canvas.contextContainer;
     if (!ctx) return;
@@ -177,6 +177,7 @@ export class BoardManager {
     const upperCanvas = this.canvas.upperCanvasEl;
     upperCanvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      if (store.getState().activeTool !== 'select') return;
       const target = this.canvas.findTarget(e, false);
       if (target) {
         this.canvas.setActiveObject(target);
@@ -198,17 +199,7 @@ export class BoardManager {
 
   bindStoreEvents() {
     store.subscribe('tool:changed', (tool) => {
-      const isPan = tool === 'pan';
-      this.canvas.selection = !isPan;
-      this.canvas.defaultCursor = isPan ? 'grab' : 'default';
-      this.canvas.forEachObject((obj) => {
-        obj.selectable = !isPan;
-        obj.evented = !isPan;
-      });
-      if (isPan) {
-        this.canvas.discardActiveObject();
-      }
-      this.canvas.renderAll();
+      this.applyToolMode(tool);
     });
 
     store.subscribe('theme:changed', (themeConfig) => {
@@ -223,6 +214,73 @@ export class BoardManager {
       this.gridRenderer.render(this.canvas.viewportTransform);
       this.scheduleActivePageThumbnail();
     });
+  }
+
+  /**
+   * Configures canvas interactivity, object selectability, and drawing brushes whenever the tool changes.
+   */
+  applyToolMode(tool) {
+    this.cancelHoldDetection();
+    store.emit('contextmenu:close');
+
+    const isSelect = tool === 'select';
+    const isPan = tool === 'pan';
+    const isPenOrHighlighter = tool === 'pen' || tool === 'highlighter';
+
+    if (!isSelect) {
+      this.canvas.discardActiveObject();
+      this.handleSelectionChange();
+    }
+
+    this.canvas.selection = isSelect;
+    this.canvas.forEachObject((obj) => {
+      obj.selectable = isSelect;
+      obj.evented = isSelect;
+    });
+
+    if (isPenOrHighlighter) {
+      this.inkEngine.syncBrushWithState();
+    } else {
+      this.inkEngine.disableDrawingMode();
+      if (isPan) {
+        this.canvas.defaultCursor = 'grab';
+      } else if (tool === 'laser' || tool === 'eraser') {
+        this.canvas.defaultCursor = 'crosshair';
+      } else {
+        this.canvas.defaultCursor = 'default';
+      }
+    }
+
+    this.canvas.renderAll();
+  }
+
+  /**
+   * Called by `main.js` when the Spacebar is held or released so users can pan seamlessly
+   * even while the Pen or Highlighter tool is active.
+   */
+  setSpacePanning(isPressed) {
+    if (this.isSpacePressed === isPressed) return;
+    this.isSpacePressed = isPressed;
+
+    if (isPressed) {
+      this.inkEngine.disableDrawingMode();
+      this.canvas.selection = false;
+      this.canvas.defaultCursor = 'grab';
+    } else {
+      this.applyToolMode(store.getState().activeTool);
+    }
+  }
+
+  /**
+   * Callback invoked by `InkEngine` whenever a freehand Pen or Highlighter stroke finishes.
+   */
+  onInkStrokeCreated(pathObj) {
+    this.checkAndExpandElasticBounds(pathObj);
+    this.syncObjectCount();
+    const activePage = store.getActivePage();
+    historyManager.recordState(activePage.id, this.canvas);
+    this.canvas.renderAll();
+    this.scheduleActivePageThumbnail();
   }
 
   handleResize() {
@@ -259,7 +317,6 @@ export class BoardManager {
     const evt = opt.e;
     const clientPos = this.getClientCoordinates(evt);
 
-    // Close open context menu when clicking elsewhere
     store.emit('contextmenu:close');
 
     const isMiddleClick = evt && (evt.button === 1 || opt.button === 2);
@@ -269,15 +326,43 @@ export class BoardManager {
       return;
     }
 
-    if (store.getState().activeTool === 'pan' || this.isSpacePressed || isMiddleClick) {
+    const activeTool = store.getState().activeTool;
+
+    // Allow Pan tool, Spacebar+Drag, or Middle-Mouse drag in ANY tool mode
+    if (activeTool === 'pan' || this.isSpacePressed || isMiddleClick) {
       this.isPanning = true;
+      this.inkEngine.disableDrawingMode();
       this.canvas.selection = false;
       this.canvas.defaultCursor = 'grabbing';
       this.lastPanClient = clientPos;
       return;
     }
 
-    // Do NOT trigger the 400ms hold timer if the user clicked on a resize or rotation handle!
+    // If Pen or Highlighter is active, Fabric's PencilBrush handles drawing natively
+    if (activeTool === 'pen' || activeTool === 'highlighter') {
+      return;
+    }
+
+    // Hooks for Step 2.2 (Laser Ink) and Step 2.3 (Multi-Mode Eraser)
+    if (activeTool === 'laser') {
+      if (this.laserInk) {
+        this.laserInk.onMouseDown(opt);
+      } else {
+        store.emit('toast:show', '🔦 Laser Ink path animation will activate in Step 2.2!');
+      }
+      return;
+    }
+
+    if (activeTool === 'eraser') {
+      if (this.eraserEngine) {
+        this.eraserEngine.onMouseDown(opt);
+      } else {
+        store.emit('toast:show', '🧹 Multi-Mode Eraser engine will activate in Step 2.3!');
+      }
+      return;
+    }
+
+    // Select Mode: Do NOT trigger 400ms hold timer if clicking a resize or rotation handle
     if (opt.transform && opt.transform.corner) {
       this.cancelHoldDetection('Transforming via handle');
       return;
@@ -288,7 +373,6 @@ export class BoardManager {
       return;
     }
 
-    // Prepare Infinite Cloner source snapshot in case user drags this object
     if (target.infiniteCloner && !target.omniLocked && target.type !== 'activeSelection') {
       this.clonerSourceInfo = {
         target,
@@ -306,7 +390,6 @@ export class BoardManager {
       this.isDraggingInfiniteCloner = false;
     }
 
-    // Start 400ms Press-and-Hold timer for Note 3 Floating Context Menu
     this.startHoldDetection(target, clientPos);
   }
 
@@ -322,6 +405,16 @@ export class BoardManager {
       return;
     }
 
+    const activeTool = store.getState().activeTool;
+    if (activeTool === 'laser' && this.laserInk) {
+      this.laserInk.onMouseMove(opt);
+      return;
+    }
+    if (activeTool === 'eraser' && this.eraserEngine) {
+      this.eraserEngine.onMouseMove(opt);
+      return;
+    }
+
     if (this.holdTimer) {
       const dist = Math.hypot(
         clientPos.x - this.holdStartScreen.x,
@@ -333,20 +426,28 @@ export class BoardManager {
     }
   }
 
-  handleMouseUp() {
+  handleMouseUp(opt) {
     if (this.isPanning) {
       this.isPanning = false;
-      const isPanTool = store.getState().activeTool === 'pan';
-      this.canvas.selection = !isPanTool;
-      this.canvas.defaultCursor = isPanTool || this.isSpacePressed ? 'grab' : 'default';
+      this.applyToolMode(store.getState().activeTool);
       this.scheduleActivePageThumbnail();
+      return;
+    }
+
+    const activeTool = store.getState().activeTool;
+    if (activeTool === 'laser' && this.laserInk) {
+      this.laserInk.onMouseUp(opt);
+      return;
+    }
+    if (activeTool === 'eraser' && this.eraserEngine) {
+      this.eraserEngine.onMouseUp(opt);
+      return;
     }
 
     if (this.holdTimer) {
       this.cancelHoldDetection('Idle (Hold object 400ms or Right-Click)');
     }
 
-    // Finalize Infinite Cloner drag if one occurred
     if (this.isDraggingInfiniteCloner && this.clonerSourceInfo) {
       const movedObj = this.clonerSourceInfo.target;
       applyInfiniteClonerState(movedObj, false);
@@ -367,9 +468,6 @@ export class BoardManager {
     this.isDraggingInfiniteCloner = false;
   }
 
-  /**
-   * Starts the 400ms Press-and-Hold timer and animates the radial progress ring.
-   */
   startHoldDetection(target, clientPos) {
     this.cancelHoldDetection();
     this.holdTarget = target;
@@ -607,6 +705,7 @@ export class BoardManager {
     if (e.touches.length === 2) {
       e.preventDefault();
       this.cancelHoldDetection();
+      this.inkEngine.disableDrawingMode();
       const [t1, t2] = e.touches;
       const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
       const center = {
@@ -646,7 +745,10 @@ export class BoardManager {
   }
 
   handleTouchEnd() {
-    this.touchState.active = false;
+    if (this.touchState.active) {
+      this.touchState.active = false;
+      this.applyToolMode(store.getState().activeTool);
+    }
   }
 
   handleSelectionChange() {
@@ -667,6 +769,11 @@ export class BoardManager {
   }
 
   spawnTestShapes({ recordHistory = true, showNotification = true } = {}) {
+    // Switch to select mode when spawning test shapes so user can immediately interact with them
+    if (store.getState().activeTool !== 'select') {
+      store.setTool('select');
+    }
+
     const isDark = store.getThemeConfig().isDark;
     const vpt = this.canvas.viewportTransform;
     const zoom = vpt[0] || 1;
@@ -708,9 +815,6 @@ export class BoardManager {
     store.emit('toast:show', '🗑️ Cleared active page');
   }
 
-  /**
-   * Executes Note 3 Object Context Menu actions on the currently selected object or multi-selection.
-   */
   executeContextMenuAction(action) {
     const active = this.canvas.getActiveObject();
     if (!active) return;
@@ -833,10 +937,6 @@ export class BoardManager {
     this.updateActivePageThumbnailNow();
   }
 
-  /**
-   * Debounces thumbnail generation and guards `after:render` so `canvas.toDataURL({ multiplier: 0.16 })`
-   * never scales the procedural grid or cancels active canvas rendering.
-   */
   scheduleActivePageThumbnail() {
     if (this.thumbnailTimer) {
       clearTimeout(this.thumbnailTimer);
@@ -861,7 +961,6 @@ export class BoardManager {
       });
       this.isGeneratingThumbnail = false;
 
-      // Ensure original viewportTransform and full-resolution canvas render are restored
       this.canvas.setViewportTransform(savedVpt);
       this.canvas.renderAll();
 
@@ -875,9 +974,6 @@ export class BoardManager {
     }
   }
 
-  /**
-   * Backward-compatible alias used by ToolbarUI undo/redo callbacks.
-   */
   updateActivePageThumbnail() {
     this.scheduleActivePageThumbnail();
   }
@@ -910,7 +1006,7 @@ export class BoardManager {
     if (page.fabricJson) {
       this.canvas.loadFromJSON(page.fabricJson, () => {
         this.canvas.getObjects().forEach((obj) => hydrateCustomObjectBehaviors(obj, isDark));
-        this.canvas.discardActiveObject();
+        this.applyToolMode(state.activeTool);
         this.canvas.renderAll();
         historyManager.ensurePageStack(page.id, this.canvas);
         historyManager.emitHistoryUpdate(page.id);
@@ -921,6 +1017,7 @@ export class BoardManager {
       });
     } else {
       this.canvas.clear();
+      this.applyToolMode(state.activeTool);
       historyManager.initPage(page.id, this.canvas);
       this.syncObjectCount();
       this.handleSelectionChange();
@@ -931,7 +1028,9 @@ export class BoardManager {
   }
 
   syncObjectCount() {
-    const count = this.canvas ? this.canvas.getObjects().length : 0;
+    const count = this.canvas
+      ? this.canvas.getObjects().filter((o) => !o.disappearingInk && !o.excludeFromExport).length
+      : 0;
     store.updateObjectCount(count);
   }
 }

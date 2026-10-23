@@ -1,9 +1,9 @@
 /**
- * OmniBoard Phase 1 — Application Entry Point & Global Visual Error Trap (`js/main.js`)
- * 1. Immediately installs global `window.onerror` and `window.onunhandledrejection` handlers
- *    that display a floating red error toast banner with a one-click "Copy Error Report for AI" button.
- * 2. Bootstraps BoardManager, ContextMenuUI, MinimapUI, DebugHudUI, ToolbarUI, keyboard shortcuts,
- *    and Service Worker registration.
+ * OmniBoard Phase 2 (Step 2.1) — Application Entry Point & Global Visual Error Trap (`js/main.js`)
+ * 1. Installs global `window.onerror` and `window.onunhandledrejection` visual error banner.
+ * 2. Bootstraps BoardManager, ToolbarUI, ContextMenuUI, MinimapUI, and DebugHudUI.
+ * 3. Binds keyboard shortcuts including V (Select), H (Pan), P (Pen), M (Highlighter),
+ *    L (Laser), E (Eraser), Spacebar Pan pause/resume, Undo/Redo, Clone, and Delete.
  */
 
 import { store } from './core/state.js';
@@ -118,14 +118,12 @@ function bootstrapOmniBoard() {
     const minimapUI = new MinimapUI(boardManager);
     const debugHudUI = new DebugHudUI();
 
-    // Global Keyboard Shortcuts (Undo, Redo, Delete, Duplicate, Spacebar Pan, Tool Switching)
     window.addEventListener('keydown', (e) => {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       if (e.code === 'Space' && !boardManager.isSpacePressed) {
-        boardManager.isSpacePressed = true;
-        boardManager.canvas.defaultCursor = 'grab';
+        boardManager.setSpacePanning(true);
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -160,26 +158,33 @@ function bootstrapOmniBoard() {
         return;
       }
 
-      if (e.key.toLowerCase() === 'v') {
+      const key = e.key.toLowerCase();
+      if (key === 'v') {
         store.setTool('select');
-      } else if (e.key.toLowerCase() === 'h') {
+      } else if (key === 'h') {
         store.setTool('pan');
+      } else if (key === 'p') {
+        store.setTool('pen');
+      } else if (key === 'm') {
+        store.setTool('highlighter');
+      } else if (key === 'l') {
+        store.setTool('laser');
+      } else if (key === 'e') {
+        store.setTool('eraser');
       } else if (e.key === 'Escape') {
         contextMenuUI.closeMenu();
+        store.setTool('select');
         boardManager.canvas.discardActiveObject();
-        boardManager.canvas.requestRenderAll();
+        boardManager.canvas.renderAll();
       }
     });
 
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Space') {
-        boardManager.isSpacePressed = false;
-        boardManager.canvas.defaultCursor =
-          store.getState().activeTool === 'pan' ? 'grab' : 'default';
+        boardManager.setSpacePanning(false);
       }
     });
 
-    // Expose diagnostic reference on window for quick inspection if needed
     window.__OMNIBOARD__ = {
       store,
       boardManager,
@@ -189,8 +194,12 @@ function bootstrapOmniBoard() {
       debugHudUI
     };
 
-    // Register Offline PWA Service Worker
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    if (
+      'serviceWorker' in navigator &&
+      (location.protocol === 'https:' ||
+        location.hostname === 'localhost' ||
+        location.hostname === '127.0.0.1')
+    ) {
       navigator.serviceWorker.register('./sw.js').catch((err) => {
         console.warn('[OmniBoard SW] Service worker registration skipped:', err.message);
       });

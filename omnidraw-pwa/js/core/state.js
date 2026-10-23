@@ -1,7 +1,7 @@
 /**
- * OmniBoard Phase 1 — Reactive Application State Store (`js/core/state.js`)
- * Manages active page, tool mode, zoom, pan, 5 background themes, 6 procedural grids,
- * elastic world boundaries, active selection metadata, and runtime error logs.
+ * OmniBoard Phase 2 (Step 2.1) — Reactive Application State Store (`js/core/state.js`)
+ * Manages active page, tool mode ('select' | 'pan' | 'pen' | 'highlighter' | 'laser' | 'eraser'),
+ * ink settings, palettes, zoom, pan, 5 background themes, 6 procedural grids, and telemetry.
  */
 
 export const THEMES = {
@@ -76,6 +76,40 @@ export const GRIDS = {
   none: { id: 'none', name: 'Blank Canvas' }
 };
 
+export const PEN_PALETTE = [
+  { hex: '#1e293b', label: 'Auto-Contrast Ink (Black on Light / White Chalk on Dark)', isAutoContrast: true },
+  { hex: '#ef4444', label: 'Crimson Red' },
+  { hex: '#3b82f6', label: 'Cobalt Blue' },
+  { hex: '#10b981', label: 'Emerald Green' },
+  { hex: '#f59e0b', label: 'Amber Orange' },
+  { hex: '#a855f7', label: 'Vivid Purple' },
+  { hex: '#ec4899', label: 'Magenta Pink' },
+  { hex: '#06b6d4', label: 'Cyan Teal' }
+];
+
+export const HIGHLIGHTER_PALETTE = [
+  { hex: '#facc15', label: 'Fluorescent Yellow' },
+  { hex: '#4ade80', label: 'Neon Green' },
+  { hex: '#38bdf8', label: 'Sky Cyan' },
+  { hex: '#f472b6', label: 'Hot Pink' },
+  { hex: '#fb923c', label: 'Highlighter Orange' },
+  { hex: '#c084fc', label: 'Soft Lavender' }
+];
+
+export const LASER_PALETTE = [
+  { hex: '#ef4444', label: 'Laser Red' },
+  { hex: '#22c55e', label: 'Laser Green' },
+  { hex: '#38bdf8', label: 'Laser Cyan' },
+  { hex: '#f59e0b', label: 'Laser Amber' }
+];
+
+export const ERASER_MODES = [
+  { id: 'stroke', label: 'Whole Stroke', icon: '🗑️', desc: 'Touch any stroke or shape to erase it completely' },
+  { id: 'point', label: 'Point Split', icon: '✂️', desc: 'Erase through the middle of an ink path to split it' },
+  { id: 'lasso', label: 'Lasso Loop', icon: '➰', desc: 'Draw a closed loop to erase everything inside' },
+  { id: 'palm', label: 'Palm Wipe', icon: '🖐️', desc: 'Wide blackboard duster / flat-palm wipe' }
+];
+
 export function createBlankPageDescriptor(index = 1, theme = 'daylight', grid = 'square', gridSize = 50) {
   return {
     id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -100,7 +134,7 @@ class StateStore {
     const initialPage = createBlankPageDescriptor(1, 'daylight', 'square', 50);
 
     this.state = {
-      activeTool: 'select', // 'select' | 'pan'
+      activeTool: 'select', // 'select' | 'pan' | 'pen' | 'highlighter' | 'laser' | 'eraser'
       theme: 'daylight',
       grid: 'square',
       gridSize: 50,
@@ -112,10 +146,22 @@ class StateStore {
       activePageIndex: 0,
       objectCount: 0,
       selectedObjectInfo: null,
-      holdStatus: 'Idle (Hold object 300ms or Right-Click)',
+      holdStatus: 'Idle (Hold object 400ms or Right-Click)',
       fps: 60,
       sidebarOpen: true,
       qaHudVisible: true,
+      inkSettings: {
+        penColor: '#1e293b',
+        penWidth: 4,
+        penSmoothing: 1.6,
+        highlighterColor: '#facc15',
+        highlighterWidth: 26,
+        highlighterOpacity: 0.42,
+        laserColor: '#ef4444',
+        laserWidth: 6,
+        eraserMode: 'stroke', // 'stroke' | 'point' | 'lasso' | 'palm'
+        eraserSize: 32
+      },
       errors: []
     };
 
@@ -165,6 +211,14 @@ class StateStore {
     if (this.state.activeTool === tool) return;
     this.state.activeTool = tool;
     this.emit('tool:changed', tool);
+  }
+
+  updateInkSettings(partial) {
+    this.state.inkSettings = {
+      ...this.state.inkSettings,
+      ...partial
+    };
+    this.emit('ink:changed', this.state.inkSettings);
   }
 
   setTheme(themeId) {

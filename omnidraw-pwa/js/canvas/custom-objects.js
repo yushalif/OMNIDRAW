@@ -1,9 +1,9 @@
 /**
- * OmniBoard Phase 1 — Custom Fabric.js v5.3.0 Properties & Helpers (`js/canvas/custom-objects.js`)
+ * OmniBoard Phase 2 (Step 2.1) — Custom Fabric.js v5.3.0 Properties & Helpers (`js/canvas/custom-objects.js`)
  * Registers custom properties (`omniId`, `omniType`, `omniLocked`, `infiniteCloner`,
  * `autoContrast`, `baseStrokeColor`, `baseFillColor`, `disappearingInk`, `createdAt`)
  * and implements Lock state styling, Infinite Cloner states, Auto-Contrast stroke inversion,
- * and the "Spawn Test Shapes" factory.
+ * Chisel Highlighter blend preservation, and the "Spawn Test Shapes" factory.
  */
 
 export const CUSTOM_FABRIC_PROPS = [
@@ -15,7 +15,8 @@ export const CUSTOM_FABRIC_PROPS = [
   'baseStrokeColor',
   'baseFillColor',
   'disappearingInk',
-  'createdAt'
+  'createdAt',
+  'perPixelTargetFind'
 ];
 
 export function generateOmniId(prefix = 'obj') {
@@ -41,7 +42,6 @@ export function registerCustomFabricDefaults() {
   fabric.Object.prototype.padding = 6;
   fabric.Object.prototype.borderScaleFactor = 2;
 
-  // Ensure custom properties are always serialized even when toJSON() or clone() is called without args
   if (!fabric.Object.prototype.__omniPatchedToObject) {
     const originalToObject = fabric.Object.prototype.toObject;
     fabric.Object.prototype.toObject = function (propertiesToInclude = []) {
@@ -54,8 +54,6 @@ export function registerCustomFabricDefaults() {
 
 /**
  * Applies or removes Note 3 Object Lock (`omniLocked`) on a Fabric object.
- * Locked objects cannot be dragged, scaled, or rotated, and show an amber dashed border,
- * but can still be targeted via 400ms Press-and-Hold or Right-Click to unlock.
  */
 export function applyObjectLockState(fabricObj, isLocked) {
   if (!fabricObj) return;
@@ -93,9 +91,6 @@ export function applyInfiniteClonerState(fabricObj, isCloner) {
   fabricObj.setCoords();
 }
 
-/**
- * Neutral dark/light colors eligible for automatic contrast inversion across themes.
- */
 const LIGHT_NEUTRALS = new Set(['#ffffff', '#f8fafc', '#f1f5f9', '#e2e8f0', 'white']);
 const DARK_NEUTRALS = new Set(['#000000', '#0f172a', '#1e293b', '#334155', 'black']);
 
@@ -114,9 +109,22 @@ function invertNeutralColorForTheme(colorStr, isDarkTheme) {
 /**
  * Recursively applies Auto-Contrast stroke/text inversion to an object or group
  * when switching between light (`daylight`, `sepia`) and dark (`chalkboard`, `greenboard`, `blueprint`) themes.
+ * Also adapts Chisel Highlighter blend mode (`multiply` on light themes, `source-over` on dark themes).
  */
 export function applyThemeAutoContrastToObject(fabricObj, isDarkTheme) {
-  if (!fabricObj || fabricObj.autoContrast === false) return;
+  if (!fabricObj) return;
+
+  if (fabricObj.omniType === 'highlighter-stroke') {
+    fabricObj.set({
+      globalCompositeOperation: isDarkTheme ? 'source-over' : 'multiply',
+      strokeLineCap: 'square',
+      strokeLineJoin: 'bevel'
+    });
+    fabricObj.dirty = true;
+    return;
+  }
+
+  if (fabricObj.autoContrast === false) return;
 
   if (fabricObj.type === 'group' && Array.isArray(fabricObj._objects)) {
     fabricObj._objects.forEach((child) => applyThemeAutoContrastToObject(child, isDarkTheme));
@@ -147,7 +155,7 @@ export function applyThemeAutoContrastToObject(fabricObj, isDarkTheme) {
 }
 
 /**
- * Restores custom runtime behaviors (`omniLocked`, `infiniteCloner`) after deserializing from JSON.
+ * Restores custom runtime behaviors (`omniLocked`, `infiniteCloner`, stroke hit detection) after deserializing from JSON.
  */
 export function hydrateCustomObjectBehaviors(fabricObj, isDarkTheme) {
   if (!fabricObj) return;
@@ -155,7 +163,10 @@ export function hydrateCustomObjectBehaviors(fabricObj, isDarkTheme) {
     fabricObj.omniId = generateOmniId();
   }
   if (typeof fabricObj.autoContrast === 'undefined') {
-    fabricObj.autoContrast = true;
+    fabricObj.autoContrast = fabricObj.omniType !== 'highlighter-stroke';
+  }
+  if (fabricObj.omniType === 'pen-stroke' || fabricObj.omniType === 'highlighter-stroke') {
+    fabricObj.perPixelTargetFind = true;
   }
   if (fabricObj.omniLocked) {
     applyObjectLockState(fabricObj, true);
@@ -167,12 +178,7 @@ export function hydrateCustomObjectBehaviors(fabricObj, isDarkTheme) {
 }
 
 /**
- * Creates a curated batch of interactive test shapes for Phase 1 QA testing:
- * 1. Auto-Contrast Chalk/Ink Diagram Box (Tests Theme Auto-Contrast Inversion + Hold Menu)
- * 2. Pre-enabled Infinite Cloner Star Stamp (Tests Note 3 Infinite Cloner Dragging)
- * 3. Geometric Triangle (Tests Flip H/V, Layering, Clone)
- * 4. Classroom Sticky Note Card (Tests 400ms Hold Menu & Multi-Page Undo/Redo)
- * 5. Pre-Locked Reference Badge (Tests 400ms Hold-to-Unlock on Locked Objects)
+ * Creates a curated batch of interactive test shapes for QA testing.
  */
 export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 380 }) {
   const fabric = window.fabric;
@@ -182,7 +188,6 @@ export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 38
   const cx = centerPoint.x + jitterX;
   const cy = centerPoint.y + jitterY;
 
-  // 1. Auto-Contrast Chalk/Ink Callout Group
   const calloutRect = new fabric.Rect({
     width: 250,
     height: 120,
@@ -216,7 +221,6 @@ export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 38
     createdAt: Date.now()
   });
 
-  // 2. Infinite Cloner Star Stamp (Pre-enabled Infinite Cloner!)
   const starPoints = [];
   const outerR = 52;
   const innerR = 24;
@@ -255,7 +259,6 @@ export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 38
   });
   applyInfiniteClonerState(clonerStamp, true);
 
-  // 3. Asymmetric Right Triangle (Great for testing Flip Horizontal / Flip Vertical)
   const rightTrianglePoints = [
     { x: 0, y: 0 },
     { x: 0, y: 130 },
@@ -275,7 +278,6 @@ export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 38
     createdAt: Date.now()
   });
 
-  // 4. Sticky Note Card
   const stickyBg = new fabric.Rect({
     width: 210,
     height: 135,
@@ -309,7 +311,6 @@ export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 38
     createdAt: Date.now()
   });
 
-  // 5. Pre-Locked Reference Badge (Tests unlocking via 400ms Press-and-Hold)
   const lockedRect = new fabric.Rect({
     width: 195,
     height: 110,

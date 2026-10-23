@@ -280,8 +280,53 @@
     </section>
   </main>
 
+  <!-- FLOATING TOOL OPTIONS BAR (Appears above Bottom Dock for Pen, Highlighter, Laser, Eraser) -->
+  <div id="tool-options-bar" class="tool-options-bar hidden" role="region" aria-label="Active Tool Options">
+    <div class="tool-opt-badge" id="tool-opt-mode-title">🖊️ Pen</div>
+
+    <!-- Color Swatches (Visible for Pen, Highlighter, Laser) -->
+    <div id="opt-color-group" class="tool-opt-cluster">
+      <div id="opt-swatch-list" class="opt-swatch-list">
+        <!-- Populated dynamically by toolbar.js -->
+      </div>
+      <label class="custom-color-wrapper" title="Pick Custom Color">
+        <input type="color" id="input-custom-ink-color" value="#3b82f6" />
+        <span class="custom-color-icon">🎨</span>
+      </label>
+    </div>
+
+    <!-- Eraser Sub-Modes (Visible for Eraser) -->
+    <div id="opt-eraser-modes" class="tool-opt-cluster hidden">
+      <button type="button" class="eraser-mode-pill active" data-eraser-mode="stroke" title="Touch any stroke or shape to delete it whole">
+        🗑️ Whole Stroke
+      </button>
+      <button type="button" class="eraser-mode-pill" data-eraser-mode="point" title="Split freehand ink paths at the erased intersection">
+        ✂️ Point Split
+      </button>
+      <button type="button" class="eraser-mode-pill" data-eraser-mode="lasso" title="Draw a closed loop to erase everything inside">
+        ➰ Lasso Loop
+      </button>
+      <button type="button" class="eraser-mode-pill" data-eraser-mode="palm" title="Wide blackboard duster / flat-palm touch wipe">
+        🖐️ Palm Wipe
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
+    <!-- Stroke Width / Eraser Size Slider -->
+    <div id="opt-width-group" class="tool-opt-cluster width-cluster">
+      <span id="opt-size-label" class="opt-label">Thickness</span>
+      <input type="range" id="slider-stroke-width" class="opt-slider" min="1" max="40" value="4" />
+      <span id="label-stroke-width" class="opt-readout">4px</span>
+      <span class="nib-preview-box" title="Live Nib Preview">
+        <span id="stroke-size-preview" class="stroke-size-preview"></span>
+      </span>
+    </div>
+  </div>
+
   <!-- BOTTOM FLOATING DOCK (Note 3 / EasiNote Teaching Dock) -->
   <footer id="bottom-dock" class="bottom-dock" aria-label="Teaching Tools Dock">
+    <!-- Core Navigation & Inking Tools -->
     <div class="dock-cluster">
       <button type="button" class="dock-tool-btn active" data-tool="select" title="Select, Move &amp; Hold 400ms for Context Menu (V)">
         <span class="dock-icon">↖</span>
@@ -290,6 +335,22 @@
       <button type="button" class="dock-tool-btn" data-tool="pan" title="Hand Pan Canvas (Spacebar or H)">
         <span class="dock-icon">✋</span>
         <span class="dock-label">Pan</span>
+      </button>
+      <button type="button" class="dock-tool-btn" data-tool="pen" title="High-Precision Freehand Pen (P)">
+        <span class="dock-icon">🖊️</span>
+        <span class="dock-label">Pen</span>
+      </button>
+      <button type="button" class="dock-tool-btn" data-tool="highlighter" title="Multiply-Blend Chisel Highlighter (M)">
+        <span class="dock-icon">🖍️</span>
+        <span class="dock-label">Marker</span>
+      </button>
+      <button type="button" class="dock-tool-btn" data-tool="laser" title="Note 3 Disappearing Blinking Laser Ink (L)">
+        <span class="dock-icon">🔦</span>
+        <span class="dock-label">Laser</span>
+      </button>
+      <button type="button" class="dock-tool-btn" data-tool="eraser" title="Multi-Mode Eraser (E)">
+        <span class="dock-icon">🧹</span>
+        <span class="dock-label">Eraser</span>
       </button>
       <button type="button" id="btn-dock-spawn" class="dock-tool-btn highlight" title="Spawn Interactive QA Test Shapes">
         <span class="dock-icon">✨</span>

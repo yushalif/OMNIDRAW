@@ -1,10 +1,17 @@
 /**
- * OmniBoard Phase 1 — Top Bar, Multi-Page Sidebar Drawer & Bottom Dock (`js/ui/toolbar.js`)
+ * OmniBoard Phase 2 (Step 2.1) — Top Bar, Multi-Page Sidebar Drawer, Bottom Dock & Tool Options Bar (`js/ui/toolbar.js`)
  * Wires up theme/grid controls, zoom buttons, undo/redo buttons, tool switching,
- * and the multi-page drawer (Add, Duplicate, Reorder Up/Down, Delete, Thumbnail preview).
+ * the floating Tool Options Bar (color swatches, width slider, live nib preview, eraser mode selector),
+ * and the multi-page drawer.
  */
 
-import { store, createBlankPageDescriptor } from '../core/state.js';
+import {
+  store,
+  createBlankPageDescriptor,
+  PEN_PALETTE,
+  HIGHLIGHTER_PALETTE,
+  LASER_PALETTE
+} from '../core/state.js';
 import { historyManager } from '../core/history.js';
 
 export class ToolbarUI {
@@ -26,6 +33,19 @@ export class ToolbarUI {
     this.drawerPageCount = document.getElementById('drawer-page-count');
     this.btnAddPage = document.getElementById('btn-add-page');
     this.thumbnailListEl = document.getElementById('pages-thumbnail-list');
+
+    // Floating Tool Options Bar elements
+    this.toolOptionsBar = document.getElementById('tool-options-bar');
+    this.toolOptModeTitle = document.getElementById('tool-opt-mode-title');
+    this.optColorGroup = document.getElementById('opt-color-group');
+    this.optSwatchList = document.getElementById('opt-swatch-list');
+    this.inputCustomInkColor = document.getElementById('input-custom-ink-color');
+    this.optEraserModes = document.getElementById('opt-eraser-modes');
+    this.eraserModePills = document.querySelectorAll('.eraser-mode-pill[data-eraser-mode]');
+    this.optSizeLabel = document.getElementById('opt-size-label');
+    this.sliderStrokeWidth = document.getElementById('slider-stroke-width');
+    this.labelStrokeWidth = document.getElementById('label-stroke-width');
+    this.strokeSizePreview = document.getElementById('stroke-size-preview');
 
     // Bottom Dock elements
     this.dockToolBtns = document.querySelectorAll('.dock-tool-btn[data-tool]');
@@ -89,6 +109,33 @@ export class ToolbarUI {
       });
     });
 
+    // Custom Color Input inside Tool Options Bar
+    this.inputCustomInkColor.addEventListener('input', (e) => {
+      const hex = e.target.value;
+      const tool = store.getState().activeTool;
+      if (tool === 'pen') store.updateInkSettings({ penColor: hex });
+      else if (tool === 'highlighter') store.updateInkSettings({ highlighterColor: hex });
+      else if (tool === 'laser') store.updateInkSettings({ laserColor: hex });
+    });
+
+    // Eraser Sub-Mode Pills
+    this.eraserModePills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const mode = pill.getAttribute('data-eraser-mode');
+        store.updateInkSettings({ eraserMode: mode });
+      });
+    });
+
+    // Stroke Width / Eraser Size Slider
+    this.sliderStrokeWidth.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      const tool = store.getState().activeTool;
+      if (tool === 'pen') store.updateInkSettings({ penWidth: val });
+      else if (tool === 'highlighter') store.updateInkSettings({ highlighterWidth: val });
+      else if (tool === 'laser') store.updateInkSettings({ laserWidth: val });
+      else if (tool === 'eraser') store.updateInkSettings({ eraserSize: val });
+    });
+
     // Per-Page Undo / Redo
     this.btnUndo.addEventListener('click', () => this.triggerUndo());
     this.btnRedo.addEventListener('click', () => this.triggerRedo());
@@ -121,6 +168,15 @@ export class ToolbarUI {
       this.dockToolBtns.forEach((btn) => {
         btn.classList.toggle('active', btn.getAttribute('data-tool') === tool);
       });
+      this.renderToolOptionsBar();
+    });
+
+    store.subscribe('ink:changed', () => {
+      this.renderToolOptionsBar();
+    });
+
+    store.subscribe('theme:changed', () => {
+      this.renderToolOptionsBar();
     });
 
     store.subscribe('viewport:changed', ({ zoom }) => {
@@ -146,13 +202,117 @@ export class ToolbarUI {
       this.renderPageSidebar();
     });
 
+    this.renderToolOptionsBar();
     this.renderPageSidebar();
+  }
+
+  /**
+   * Renders the Floating Tool Options Bar above the dock when an inking or erasing tool is active.
+   */
+  renderToolOptionsBar() {
+    const state = store.getState();
+    const tool = state.activeTool;
+    const ink = state.inkSettings;
+
+    const showBar = tool === 'pen' || tool === 'highlighter' || tool === 'laser' || tool === 'eraser';
+    this.toolOptionsBar.classList.toggle('hidden', !showBar);
+    if (!showBar) return;
+
+    const isEraser = tool === 'eraser';
+    this.optColorGroup.classList.toggle('hidden', isEraser);
+    this.optEraserModes.classList.toggle('hidden', !isEraser);
+
+    let activeColor = ink.penColor;
+    let activeWidth = ink.penWidth;
+    let minW = 1;
+    let maxW = 36;
+    let palette = PEN_PALETTE;
+
+    if (tool === 'pen') {
+      this.toolOptModeTitle.textContent = '🖊️ Freehand Pen';
+      this.optSizeLabel.textContent = 'Thickness';
+      activeColor = ink.penColor;
+      activeWidth = ink.penWidth;
+      minW = 1;
+      maxW = 32;
+      palette = PEN_PALETTE;
+    } else if (tool === 'highlighter') {
+      this.toolOptModeTitle.textContent = '🖍️ Chisel Marker';
+      this.optSizeLabel.textContent = 'Chisel Width';
+      activeColor = ink.highlighterColor;
+      activeWidth = ink.highlighterWidth;
+      minW = 12;
+      maxW = 60;
+      palette = HIGHLIGHTER_PALETTE;
+    } else if (tool === 'laser') {
+      this.toolOptModeTitle.textContent = '🔦 Laser Ink';
+      this.optSizeLabel.textContent = 'Beam Width';
+      activeColor = ink.laserColor;
+      activeWidth = ink.laserWidth;
+      minW = 3;
+      maxW = 20;
+      palette = LASER_PALETTE;
+    } else if (tool === 'eraser') {
+      this.toolOptModeTitle.textContent = '🧹 Multi-Eraser';
+      this.optSizeLabel.textContent = 'Eraser Size';
+      activeWidth = ink.eraserSize;
+      minW = 10;
+      maxW = 80;
+    }
+
+    // Populate Swatches
+    if (!isEraser) {
+      this.optSwatchList.innerHTML = '';
+      palette.forEach((swatch) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isSelected = swatch.hex.toLowerCase() === activeColor.toLowerCase();
+        btn.className = `ink-swatch-btn ${isSelected ? 'active' : ''} ${
+          swatch.isAutoContrast ? 'auto-contrast-swatch' : ''
+        }`;
+        btn.style.backgroundColor = swatch.hex;
+        btn.title = swatch.label;
+        if (swatch.isAutoContrast) {
+          btn.textContent = '◑';
+        }
+        btn.addEventListener('click', () => {
+          if (tool === 'pen') store.updateInkSettings({ penColor: swatch.hex });
+          else if (tool === 'highlighter') store.updateInkSettings({ highlighterColor: swatch.hex });
+          else if (tool === 'laser') store.updateInkSettings({ laserColor: swatch.hex });
+        });
+        this.optSwatchList.appendChild(btn);
+      });
+    } else {
+      this.eraserModePills.forEach((pill) => {
+        pill.classList.toggle('active', pill.getAttribute('data-eraser-mode') === ink.eraserMode);
+      });
+    }
+
+    // Update Slider & Live Nib Preview
+    this.sliderStrokeWidth.min = String(minW);
+    this.sliderStrokeWidth.max = String(maxW);
+    this.sliderStrokeWidth.value = String(activeWidth);
+    this.labelStrokeWidth.textContent = `${activeWidth}px`;
+
+    const previewPx = Math.max(4, Math.min(28, activeWidth));
+    this.strokeSizePreview.style.width = `${previewPx}px`;
+    this.strokeSizePreview.style.height = tool === 'highlighter' ? `${Math.max(6, previewPx * 0.65)}px` : `${previewPx}px`;
+    this.strokeSizePreview.style.borderRadius = tool === 'highlighter' ? '2px' : '50%';
+
+    if (isEraser) {
+      this.strokeSizePreview.style.backgroundColor = '#f87171';
+    } else if (tool === 'pen' && activeColor.toLowerCase() === '#1e293b') {
+      this.strokeSizePreview.style.backgroundColor = store.getThemeConfig().isDark ? '#f8fafc' : '#1e293b';
+    } else {
+      this.strokeSizePreview.style.backgroundColor = activeColor;
+    }
   }
 
   triggerUndo() {
     const activePage = store.getActivePage();
     if (!activePage) return;
     historyManager.undo(activePage.id, this.boardManager.canvas, () => {
+      this.boardManager.applyToolMode(store.getState().activeTool);
       this.boardManager.syncObjectCount();
       this.boardManager.handleSelectionChange();
       this.boardManager.updateActivePageThumbnail();
@@ -163,6 +323,7 @@ export class ToolbarUI {
     const activePage = store.getActivePage();
     if (!activePage) return;
     historyManager.redo(activePage.id, this.boardManager.canvas, () => {
+      this.boardManager.applyToolMode(store.getState().activeTool);
       this.boardManager.syncObjectCount();
       this.boardManager.handleSelectionChange();
       this.boardManager.updateActivePageThumbnail();
