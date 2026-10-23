@@ -1,13 +1,13 @@
 /**
- * OmniBoard Phase 1 — Per-Page Undo/Redo History Engine (`js/core/history.js`)
- * Maintains isolated undo/redo stacks per page ID and automatically strips transient
+ * OmniBoard Phase 2 — Per-Page Undo/Redo History Engine (`js/core/history.js`)
+ * Maintains 100 isolated undo/redo steps per page ID and automatically strips transient
  * objects (`disappearingInk === true`) so temporary laser ink never pollutes history.
  */
 
 import { CUSTOM_FABRIC_PROPS, hydrateCustomObjectBehaviors } from '../canvas/custom-objects.js';
 import { store } from './state.js';
 
-const MAX_HISTORY_STEPS = 50;
+const MAX_HISTORY_STEPS = 100;
 
 class HistoryManager {
   constructor() {
@@ -30,7 +30,9 @@ class HistoryManager {
 
   ensurePageStack(pageId, canvas) {
     if (!this.pageStacks.has(pageId)) {
-      const initialSnapshot = canvas ? this.serializeCanvasClean(canvas) : JSON.stringify({ version: '5.3.0', objects: [] });
+      const initialSnapshot = canvas
+        ? this.serializeCanvasClean(canvas)
+        : JSON.stringify({ version: '5.3.0', objects: [] });
       this.pageStacks.set(pageId, {
         undoStack: [],
         redoStack: [],
@@ -117,7 +119,7 @@ class HistoryManager {
         hydrateCustomObjectBehaviors(obj, isDarkTheme);
       });
       canvas.discardActiveObject();
-      canvas.requestRenderAll();
+      canvas.renderAll();
       this.isRestoring = false;
       this.emitHistoryUpdate(pageId);
       if (typeof onComplete === 'function') {
@@ -131,7 +133,9 @@ class HistoryManager {
     this.pageStacks.set(targetPageId, {
       undoStack: source ? [...source.undoStack] : [],
       redoStack: [],
-      currentSnapshot: currentSnapshot || (source ? source.currentSnapshot : JSON.stringify({ version: '5.3.0', objects: [] }))
+      currentSnapshot:
+        currentSnapshot ||
+        (source ? source.currentSnapshot : JSON.stringify({ version: '5.3.0', objects: [] }))
     });
   }
 

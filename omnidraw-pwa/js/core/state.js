@@ -1,7 +1,8 @@
 /**
- * OmniBoard Phase 2 (Step 2.1) — Reactive Application State Store (`js/core/state.js`)
- * Manages active page, tool mode ('select' | 'pan' | 'pen' | 'highlighter' | 'laser' | 'eraser'),
- * ink settings, palettes, zoom, pan, 5 background themes, 6 procedural grids, and telemetry.
+ * OmniBoard Phase 2 — Reactive Application State Store (`js/core/state.js`)
+ * Manages active page, tool mode, 3 pen brush types ('ballpoint' | 'fountain' | 'calligraphy'),
+ * XP-Pen pressure sensitivity toggle & live telemetry, dock lock/move/hide state,
+ * 5 background themes, 6 procedural grids, and per-page metadata.
  */
 
 export const THEMES = {
@@ -75,6 +76,27 @@ export const GRIDS = {
   music: { id: 'music', name: 'Music Staff' },
   none: { id: 'none', name: 'Blank Canvas' }
 };
+
+export const PEN_BRUSH_TYPES = [
+  {
+    id: 'ballpoint',
+    label: 'Ballpoint',
+    icon: '✒️',
+    desc: 'Fine Ballpoint Pen (Smooth, controlled line weight)'
+  },
+  {
+    id: 'fountain',
+    label: 'Brush Pen',
+    icon: '🖌️',
+    desc: 'Dynamic Fountain / Brush Pen (Wide XP-Pen pressure taper)'
+  },
+  {
+    id: 'calligraphy',
+    label: 'Calligraphy',
+    icon: '🖋️',
+    desc: '45° Italic Calligraphy Nib (Angle + pressure ribbon stroke)'
+  }
+];
 
 export const PEN_PALETTE = [
   { hex: '#1e293b', label: 'Auto-Contrast Ink (Black on Light / White Chalk on Dark)', isAutoContrast: true },
@@ -151,16 +173,28 @@ class StateStore {
       sidebarOpen: true,
       qaHudVisible: true,
       inkSettings: {
+        penBrushType: 'fountain', // 'ballpoint' | 'fountain' | 'calligraphy'
+        pressureEnabled: true,    // Toggle for XP-Pen Deco V2 pressure sensitivity
         penColor: '#1e293b',
-        penWidth: 4,
-        penSmoothing: 1.6,
+        penWidth: 6,
+        penSmoothing: 1.5,
         highlighterColor: '#facc15',
         highlighterWidth: 26,
         highlighterOpacity: 0.42,
         laserColor: '#ef4444',
         laserWidth: 6,
-        eraserMode: 'stroke', // 'stroke' | 'point' | 'lasso' | 'palm'
+        eraserMode: 'stroke',     // 'stroke' | 'point' | 'lasso' | 'palm'
         eraserSize: 32
+      },
+      stylusTelemetry: {
+        pointerType: 'mouse',
+        pressure: 0
+      },
+      dockState: {
+        locked: true, // Locked to original bottom-center position by default
+        hidden: false,
+        x: null,      // null means default centered CSS position
+        y: null
       },
       errors: []
     };
@@ -200,7 +234,7 @@ class StateStore {
         }
       }
     }
-    if (event !== 'telemetry:tick' && this.listeners.has('state:changed')) {
+    if (event !== 'telemetry:tick' && event !== 'stylus:pressure' && this.listeners.has('state:changed')) {
       for (const cb of this.listeners.get('state:changed')) {
         cb({ event, payload }, this.state);
       }
@@ -213,12 +247,41 @@ class StateStore {
     this.emit('tool:changed', tool);
   }
 
+  /**
+   * Cycles through the 3 pen brush types ('ballpoint' -> 'fountain' -> 'calligraphy')
+   * when pressing 'P' repeatedly or clicking the brush selector.
+   */
+  cyclePenBrushType() {
+    const order = PEN_BRUSH_TYPES.map((b) => b.id);
+    const currentIdx = order.indexOf(this.state.inkSettings.penBrushType);
+    const nextIdx = (currentIdx + 1) % order.length;
+    const nextBrush = PEN_BRUSH_TYPES[nextIdx];
+    this.updateInkSettings({ penBrushType: nextBrush.id });
+    return nextBrush;
+  }
+
   updateInkSettings(partial) {
     this.state.inkSettings = {
       ...this.state.inkSettings,
       ...partial
     };
     this.emit('ink:changed', this.state.inkSettings);
+  }
+
+  updateStylusTelemetry(pointerType, pressure) {
+    this.state.stylusTelemetry = {
+      pointerType: pointerType || 'mouse',
+      pressure: Number(pressure) || 0
+    };
+    this.emit('stylus:pressure', this.state.stylusTelemetry);
+  }
+
+  updateDockState(partial) {
+    this.state.dockState = {
+      ...this.state.dockState,
+      ...partial
+    };
+    this.emit('dock:changed', this.state.dockState);
   }
 
   setTheme(themeId) {

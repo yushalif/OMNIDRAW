@@ -117,7 +117,7 @@
         <!-- Populated dynamically by toolbar.js -->
       </div>
       <div class="drawer-footer">
-        <span class="drawer-hint">Tip: Each page stores its own Undo/Redo stack, Theme &amp; Grid.</span>
+        <span class="drawer-hint">Tip: Each page stores 100 Undo/Redo steps, Theme &amp; Grid.</span>
       </div>
     </aside>
 
@@ -235,7 +235,7 @@
               <span id="hud-page-objects" class="hud-val">P1 (0 objs)</span>
             </div>
             <div class="hud-metric">
-              <span class="hud-key">Undo / Redo</span>
+              <span class="hud-key">Undo / Redo (Max 100)</span>
               <span id="hud-history" class="hud-val">0 / 0</span>
             </div>
             <div class="hud-metric full-span">
@@ -284,6 +284,30 @@
   <div id="tool-options-bar" class="tool-options-bar hidden" role="region" aria-label="Active Tool Options">
     <div class="tool-opt-badge" id="tool-opt-mode-title">🖊️ Pen</div>
 
+    <!-- 3 Pen Brush Types + XP-Pen Pressure Sensitivity Toggle (Visible in Pen Mode) -->
+    <div id="opt-pen-brushes" class="tool-opt-cluster">
+      <div class="brush-type-group" role="group" aria-label="Pen Brush Type (Press P to cycle)">
+        <button type="button" class="brush-type-pill" data-brush-type="ballpoint" title="Fine Ballpoint Pen (Press P to cycle)">
+          ✒️ Ballpoint
+        </button>
+        <button type="button" class="brush-type-pill active" data-brush-type="fountain" title="Dynamic Brush Pen — Best for XP-Pen Deco V2 (Press P to cycle)">
+          🖌️ Brush Pen
+        </button>
+        <button type="button" class="brush-type-pill" data-brush-type="calligraphy" title="45° Italic Calligraphy Nib (Press P to cycle)">
+          🖋️ Calligraphy
+        </button>
+      </div>
+
+      <button type="button" id="btn-toggle-pressure" class="pressure-toggle-btn active" title="Toggle XP-Pen Deco V2 Stylus Pressure Sensitivity ON/OFF">
+        <span id="pressure-toggle-label">⚡ Pressure: ON</span>
+        <span class="pressure-meter-track" title="Live Stylus Pressure Meter">
+          <span id="pressure-meter-fill" class="pressure-meter-fill"></span>
+        </span>
+      </button>
+    </div>
+
+    <div id="opt-pen-divider" class="dock-divider"></div>
+
     <!-- Color Swatches (Visible for Pen, Highlighter, Laser) -->
     <div id="opt-color-group" class="tool-opt-cluster">
       <div id="opt-swatch-list" class="opt-swatch-list">
@@ -315,17 +339,55 @@
 
     <!-- Stroke Width / Eraser Size Slider -->
     <div id="opt-width-group" class="tool-opt-cluster width-cluster">
-      <span id="opt-size-label" class="opt-label">Thickness</span>
-      <input type="range" id="slider-stroke-width" class="opt-slider" min="1" max="40" value="4" />
-      <span id="label-stroke-width" class="opt-readout">4px</span>
+      <span id="opt-size-label" class="opt-label">Size</span>
+      <input type="range" id="slider-stroke-width" class="opt-slider" min="1" max="40" value="6" />
+      <span id="label-stroke-width" class="opt-readout">6px</span>
       <span class="nib-preview-box" title="Live Nib Preview">
         <span id="stroke-size-preview" class="stroke-size-preview"></span>
       </span>
     </div>
   </div>
 
-  <!-- BOTTOM FLOATING DOCK (Note 3 / EasiNote Teaching Dock) -->
-  <footer id="bottom-dock" class="bottom-dock" aria-label="Teaching Tools Dock">
+  <!-- BOTTOM FLOATING DOCK (Moveable, Lockable by Default, and Hideable) -->
+  <footer id="bottom-dock" class="bottom-dock locked" aria-label="Teaching Tools Dock">
+    <!-- Dock Position Lock, Drag Handle & Hide Controls -->
+    <div class="dock-pin-cluster">
+      <button
+        type="button"
+        id="btn-dock-drag-handle"
+        class="dock-util-btn drag-handle"
+        title="Toolbar is Locked. Click the Lock icon next to this handle to unlock and drag the toolbar."
+      >
+        ⠿
+      </button>
+      <button
+        type="button"
+        id="btn-dock-lock"
+        class="dock-util-btn locked"
+        title="Toolbar Position Locked (Default). Click to unlock and move toolbar anywhere."
+      >
+        🔒
+      </button>
+      <button
+        type="button"
+        id="btn-dock-reset-pos"
+        class="dock-util-btn hidden"
+        title="Snap Toolbar back to Default Bottom-Center Position and Lock"
+      >
+        ⌖
+      </button>
+      <button
+        type="button"
+        id="btn-dock-hide"
+        class="dock-util-btn"
+        title="Hide Toolbar (Click pill at bottom edge to restore)"
+      >
+        ▼
+      </button>
+    </div>
+
+    <div class="dock-divider"></div>
+
     <!-- Core Navigation & Inking Tools -->
     <div class="dock-cluster">
       <button type="button" class="dock-tool-btn active" data-tool="select" title="Select, Move &amp; Hold 400ms for Context Menu (V)">
@@ -336,9 +398,9 @@
         <span class="dock-icon">✋</span>
         <span class="dock-label">Pan</span>
       </button>
-      <button type="button" class="dock-tool-btn" data-tool="pen" title="High-Precision Freehand Pen (P)">
-        <span class="dock-icon">🖊️</span>
-        <span class="dock-label">Pen</span>
+      <button type="button" class="dock-tool-btn" data-tool="pen" title="Pen Tool — Press P repeatedly to cycle Ballpoint, Brush Pen &amp; Calligraphy!">
+        <span class="dock-icon" id="dock-pen-icon">🖌️</span>
+        <span class="dock-label" id="dock-pen-label">Pen (P)</span>
       </button>
       <button type="button" class="dock-tool-btn" data-tool="highlighter" title="Multiply-Blend Chisel Highlighter (M)">
         <span class="dock-icon">🖍️</span>
@@ -360,9 +422,9 @@
 
     <div class="dock-divider"></div>
 
-    <!-- Per-Page Undo / Redo -->
+    <!-- Per-Page Undo / Redo (100 Steps) -->
     <div class="dock-cluster">
-      <button type="button" id="btn-undo" class="dock-tool-btn" disabled title="Undo (Ctrl+Z)">
+      <button type="button" id="btn-undo" class="dock-tool-btn" disabled title="Undo (Ctrl+Z — Up to 100 steps per page)">
         <span class="dock-icon">↩</span>
         <span class="dock-label">Undo</span>
       </button>
@@ -394,6 +456,11 @@
       <button type="button" id="btn-next-page" class="dock-mini-btn" title="Next Page (or Create New Page)">▶</button>
     </div>
   </footer>
+
+  <!-- FLOATING RESTORE TAB WHEN TOOLBAR IS HIDDEN -->
+  <button id="btn-restore-dock" class="dock-restore-pill hidden" type="button" title="Restore Bottom Toolbar">
+    ▲ Show Toolbar
+  </button>
 
   <!-- Zero-Build Vanilla ES6 Entry Point -->
   <script type="module" src="./js/main.js"></script>

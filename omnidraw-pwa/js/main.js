@@ -1,12 +1,13 @@
 /**
- * OmniBoard Phase 2 (Step 2.1) — Application Entry Point & Global Visual Error Trap (`js/main.js`)
+ * OmniBoard Phase 2 — Application Entry Point & Global Visual Error Trap (`js/main.js`)
  * 1. Installs global `window.onerror` and `window.onunhandledrejection` visual error banner.
  * 2. Bootstraps BoardManager, ToolbarUI, ContextMenuUI, MinimapUI, and DebugHudUI.
- * 3. Binds keyboard shortcuts including V (Select), H (Pan), P (Pen), M (Highlighter),
- *    L (Laser), E (Eraser), Spacebar Pan pause/resume, Undo/Redo, Clone, and Delete.
+ * 3. Binds keyboard shortcuts including:
+ *    - `P`: Switches to Pen tool, or cycles through the 3 Brush Types (Ballpoint -> Brush Pen -> Calligraphy) when pressed repeatedly!
+ *    - `V` (Select), `H` (Pan), `M` (Highlighter), `L` (Laser), `E` (Eraser), Spacebar Pan pause/resume, 100-step Undo/Redo.
  */
 
-import { store } from './core/state.js';
+import { store, PEN_BRUSH_TYPES } from './core/state.js';
 import { BoardManager } from './canvas/board-manager.js';
 import { ContextMenuUI } from './ui/context-menu.js';
 import { MinimapUI } from './ui/minimap.js';
@@ -163,8 +164,18 @@ function bootstrapOmniBoard() {
         store.setTool('select');
       } else if (key === 'h') {
         store.setTool('pan');
-      } else if (key === 'p') {
-        store.setTool('pen');
+      } else if (key === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Press 'P' to select Pen, or press 'P' repeatedly to cycle through the 3 Brush Types!
+        if (store.getState().activeTool !== 'pen') {
+          store.setTool('pen');
+          const b =
+            PEN_BRUSH_TYPES.find((item) => item.id === store.getState().inkSettings.penBrushType) ||
+            PEN_BRUSH_TYPES[1];
+          store.emit('toast:show', `${b.icon} Pen Active: ${b.label} (Press P again to cycle brushes)`);
+        } else {
+          const nextBrush = store.cyclePenBrushType();
+          store.emit('toast:show', `${nextBrush.icon} Cycled Brush: ${nextBrush.label}`);
+        }
       } else if (key === 'm') {
         store.setTool('highlighter');
       } else if (key === 'l') {

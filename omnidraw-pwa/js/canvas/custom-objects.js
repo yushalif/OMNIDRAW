@@ -1,14 +1,15 @@
 /**
- * OmniBoard Phase 2 (Step 2.1) — Custom Fabric.js v5.3.0 Properties & Helpers (`js/canvas/custom-objects.js`)
+ * OmniBoard Phase 2 — Custom Fabric.js v5.3.0 Properties & Helpers (`js/canvas/custom-objects.js`)
  * Registers custom properties (`omniId`, `omniType`, `omniLocked`, `infiniteCloner`,
- * `autoContrast`, `baseStrokeColor`, `baseFillColor`, `disappearingInk`, `createdAt`)
- * and implements Lock state styling, Infinite Cloner states, Auto-Contrast stroke inversion,
- * Chisel Highlighter blend preservation, and the "Spawn Test Shapes" factory.
+ * `autoContrast`, `baseStrokeColor`, `baseFillColor`, `disappearingInk`, `createdAt`, `brushType`)
+ * and implements Lock state styling, Infinite Cloner states, Auto-Contrast stroke/fill inversion
+ * (including variable-width filled pressure strokes), and the "Spawn Test Shapes" factory.
  */
 
 export const CUSTOM_FABRIC_PROPS = [
   'omniId',
   'omniType',
+  'brushType',
   'omniLocked',
   'infiniteCloner',
   'autoContrast',
@@ -23,10 +24,6 @@ export function generateOmniId(prefix = 'obj') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 }
 
-/**
- * Configures global Fabric.js v5.3.0 object defaults and patches `toObject`
- * so custom properties are always preserved across Undo/Redo, cloning, and JSON export.
- */
 export function registerCustomFabricDefaults() {
   const fabric = window.fabric;
   if (!fabric) {
@@ -52,9 +49,6 @@ export function registerCustomFabricDefaults() {
   }
 }
 
-/**
- * Applies or removes Note 3 Object Lock (`omniLocked`) on a Fabric object.
- */
 export function applyObjectLockState(fabricObj, isLocked) {
   if (!fabricObj) return;
   const locked = Boolean(isLocked);
@@ -75,9 +69,6 @@ export function applyObjectLockState(fabricObj, isLocked) {
   fabricObj.setCoords();
 }
 
-/**
- * Applies or removes Note 3 Infinite Cloner (`infiniteCloner`) on a Fabric object.
- */
 export function applyInfiniteClonerState(fabricObj, isCloner) {
   if (!fabricObj) return;
   const enabled = Boolean(isCloner);
@@ -107,9 +98,8 @@ function invertNeutralColorForTheme(colorStr, isDarkTheme) {
 }
 
 /**
- * Recursively applies Auto-Contrast stroke/text inversion to an object or group
+ * Recursively applies Auto-Contrast stroke/text/pressure-fill inversion to an object or group
  * when switching between light (`daylight`, `sepia`) and dark (`chalkboard`, `greenboard`, `blueprint`) themes.
- * Also adapts Chisel Highlighter blend mode (`multiply` on light themes, `source-over` on dark themes).
  */
 export function applyThemeAutoContrastToObject(fabricObj, isDarkTheme) {
   if (!fabricObj) return;
@@ -139,12 +129,13 @@ export function applyThemeAutoContrastToObject(fabricObj, isDarkTheme) {
     }
   }
 
-  const isTextObject =
+  const isTextOrFilledInk =
     fabricObj.type === 'i-text' ||
     fabricObj.type === 'text' ||
-    fabricObj.type === 'textbox';
+    fabricObj.type === 'textbox' ||
+    fabricObj.omniType === 'pen-stroke';
 
-  if (isTextObject && fabricObj.fill) {
+  if (isTextOrFilledInk && fabricObj.fill && fabricObj.fill !== 'transparent') {
     const newFill = invertNeutralColorForTheme(fabricObj.fill, isDarkTheme);
     if (newFill !== fabricObj.fill) {
       fabricObj.set('fill', newFill);
@@ -154,9 +145,6 @@ export function applyThemeAutoContrastToObject(fabricObj, isDarkTheme) {
   fabricObj.dirty = true;
 }
 
-/**
- * Restores custom runtime behaviors (`omniLocked`, `infiniteCloner`, stroke hit detection) after deserializing from JSON.
- */
 export function hydrateCustomObjectBehaviors(fabricObj, isDarkTheme) {
   if (!fabricObj) return;
   if (!fabricObj.omniId) {
@@ -177,9 +165,6 @@ export function hydrateCustomObjectBehaviors(fabricObj, isDarkTheme) {
   applyThemeAutoContrastToObject(fabricObj, isDarkTheme);
 }
 
-/**
- * Creates a curated batch of interactive test shapes for QA testing.
- */
 export function createTestShapesBatch(isDarkTheme, centerPoint = { x: 640, y: 380 }) {
   const fabric = window.fabric;
   const neutralStroke = isDarkTheme ? '#f8fafc' : '#1e293b';
