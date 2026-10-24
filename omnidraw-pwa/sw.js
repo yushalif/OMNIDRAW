@@ -1,5 +1,11 @@
-const CACHE_NAME = 'omniboard-pwa-v1.0.0';
-const ASSETS_TO_CACHE = [
+/**
+ * OmniBoard Service Worker (sw.js)
+ * Offline-first precaching and stale-while-revalidate caching for CDN & local ES6 modules.
+ */
+
+const CACHE_NAME = 'omniboard-cache-v2.1.0';
+
+const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
@@ -10,6 +16,7 @@ const ASSETS_TO_CACHE = [
   './js/canvas/board-manager.js',
   './js/canvas/grid-renderer.js',
   './js/canvas/custom-objects.js',
+  './js/inking/ink-engine.js',
   './js/ui/toolbar.js',
   './js/ui/context-menu.js',
   './js/ui/minimap.js',
@@ -23,7 +30,11 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return Promise.allSettled(
-        ASSETS_TO_CACHE.map((url) => cache.add(url))
+        PRECACHE_URLS.map((url) =>
+          cache.add(url).catch((err) => {
+            console.warn('[OmniBoard SW] Precache skipped for:', url, err);
+          })
+        )
       );
     })
   );
@@ -46,18 +57,18 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const networkFetch = fetch(event.request)
         .then((networkResponse) => {
           if (
             networkResponse &&
-            networkResponse.status === 200 &&
-            (networkResponse.type === 'basic' || networkResponse.type === 'cors')
+            (networkResponse.status === 200 || networkResponse.type === 'opaque')
           ) {
-            const responseClone = networkResponse.clone();
+            const cloned = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseClone);
+              cache.put(event.request, cloned);
             });
           }
           return networkResponse;

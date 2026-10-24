@@ -1,122 +1,196 @@
 /**
- * OmniBoard Phase 1 — Reactive Application State Store (`js/core/state.js`)
- * Manages active page, tool mode, zoom, pan, 5 background themes, 6 procedural grids,
- * elastic world boundaries, active selection metadata, and runtime error logs.
+ * OmniBoard PWA — Reactive Pub/Sub State Store (js/core/state.js)
+ * Leaf Module: Zero imports allowed per AGENTS.md responsibility matrix.
  */
 
-export const THEMES = {
+export const BOARD_THEMES = {
   daylight: {
     id: 'daylight',
-    name: 'Daylight White',
+    label: 'Daylight White',
+    background: '#f8fafc',
     isDark: false,
-    background: '#ffffff',
-    outsideCanvas: '#f1f5f9',
-    gridMajor: 'rgba(100, 116, 139, 0.24)',
-    gridMinor: 'rgba(148, 163, 184, 0.13)',
-    marginLine: 'rgba(239, 68, 68, 0.45)',
-    pageBorder: '#94a3b8',
-    defaultStroke: '#1e293b'
+    gridMajor: 'rgba(15, 23, 42, 0.11)',
+    gridMinor: 'rgba(15, 23, 42, 0.05)',
+    marginLine: 'rgba(239, 68, 68, 0.38)',
+    frameBorder: 'rgba(100, 116, 139, 0.35)'
   },
   sepia: {
     id: 'sepia',
-    name: 'Eye-Care Sepia',
+    label: 'Sepia Cream',
+    background: '#f4ecd8',
     isDark: false,
-    background: '#f8f1e5',
-    outsideCanvas: '#efe4d2',
-    gridMajor: 'rgba(120, 95, 65, 0.25)',
-    gridMinor: 'rgba(145, 118, 86, 0.14)',
-    marginLine: 'rgba(217, 119, 6, 0.45)',
-    pageBorder: '#b89f7d',
-    defaultStroke: '#1e293b'
+    gridMajor: 'rgba(67, 40, 24, 0.14)',
+    gridMinor: 'rgba(67, 40, 24, 0.06)',
+    marginLine: 'rgba(185, 28, 28, 0.34)',
+    frameBorder: 'rgba(180, 83, 9, 0.40)'
   },
   chalkboard: {
     id: 'chalkboard',
-    name: 'Slate Chalkboard',
+    label: 'Chalkboard Slate',
+    background: '#1e293b',
     isDark: true,
-    background: '#181c20',
-    outsideCanvas: '#101316',
-    gridMajor: 'rgba(226, 232, 240, 0.20)',
-    gridMinor: 'rgba(226, 232, 240, 0.09)',
-    marginLine: 'rgba(248, 113, 113, 0.45)',
-    pageBorder: '#475569',
-    defaultStroke: '#f8fafc'
+    gridMajor: 'rgba(248, 250, 252, 0.14)',
+    gridMinor: 'rgba(248, 250, 252, 0.06)',
+    marginLine: 'rgba(244, 63, 94, 0.45)',
+    frameBorder: 'rgba(56, 189, 248, 0.42)'
   },
   greenboard: {
     id: 'greenboard',
-    name: 'Classroom Greenboard',
+    label: 'Classroom Green',
+    background: '#143628',
     isDark: true,
-    background: '#133326',
-    outsideCanvas: '#0c231a',
-    gridMajor: 'rgba(209, 250, 229, 0.22)',
-    gridMinor: 'rgba(209, 250, 229, 0.10)',
-    marginLine: 'rgba(252, 211, 77, 0.45)',
-    pageBorder: '#2d6a4f',
-    defaultStroke: '#f8fafc'
+    gridMajor: 'rgba(240, 253, 244, 0.14)',
+    gridMinor: 'rgba(240, 253, 244, 0.06)',
+    marginLine: 'rgba(251, 191, 36, 0.42)',
+    frameBorder: 'rgba(52, 211, 153, 0.45)'
   },
   blueprint: {
     id: 'blueprint',
-    name: 'Engineering Blueprint',
+    label: 'Engineering Blue',
+    background: '#0f294a',
     isDark: true,
-    background: '#0d254c',
-    outsideCanvas: '#081936',
-    gridMajor: 'rgba(125, 211, 252, 0.28)',
-    gridMinor: 'rgba(125, 211, 252, 0.12)',
-    marginLine: 'rgba(251, 146, 60, 0.5)',
-    pageBorder: '#38bdf8',
-    defaultStroke: '#f8fafc'
+    gridMajor: 'rgba(125, 211, 252, 0.18)',
+    gridMinor: 'rgba(125, 211, 252, 0.08)',
+    marginLine: 'rgba(251, 113, 133, 0.45)',
+    frameBorder: 'rgba(56, 189, 248, 0.55)'
   }
 };
 
-export const GRIDS = {
-  square: { id: 'square', name: 'Square Grid' },
-  dot: { id: 'dot', name: 'Dot Matrix' },
-  ruled: { id: 'ruled', name: 'Ruled Notebook' },
-  isometric: { id: 'isometric', name: 'Isometric 3D' },
-  music: { id: 'music', name: 'Music Staff' },
-  none: { id: 'none', name: 'Blank Canvas' }
-};
+export const GRID_MODES = ['none', 'square', 'dot', 'ruled', 'isometric', 'music'];
 
-export function createBlankPageDescriptor(index = 1, theme = 'daylight', grid = 'square', gridSize = 50) {
+export const PEN_BRUSH_TYPES = ['ballpoint', 'fountain', 'calligraphy'];
+
+// Matches Screenshot 2 & 6 exactly: Auto-Contrast + 7 vibrant swatches
+export const PEN_SWATCHES = [
+  { id: 'auto', label: 'Auto-Contrast (◑)', color: 'AUTO', autoContrast: true },
+  { id: 'red', label: 'Coral Red', color: '#ef4444', autoContrast: false },
+  { id: 'blue', label: 'Royal Blue', color: '#3b82f6', autoContrast: false },
+  { id: 'green', label: 'Emerald Green', color: '#10b981', autoContrast: false },
+  { id: 'amber', label: 'Amber Gold', color: '#f59e0b', autoContrast: false },
+  { id: 'purple', label: 'Lavender Violet', color: '#a855f7', autoContrast: false },
+  { id: 'pink', label: 'Rose Pink', color: '#ec4899', autoContrast: false },
+  { id: 'cyan', label: 'Sky Cyan', color: '#06b6d4', autoContrast: false }
+];
+
+// Matches Screenshot 3 exactly: 6 Chisel Marker swatches
+export const HIGHLIGHTER_SWATCHES = [
+  { id: 'hl-yellow', label: 'Fluorescent Yellow', color: '#facc15', autoContrast: false },
+  { id: 'hl-green', label: 'Fluorescent Green', color: '#4ade80', autoContrast: false },
+  { id: 'hl-cyan', label: 'Fluorescent Cyan', color: '#38bdf8', autoContrast: false },
+  { id: 'hl-pink', label: 'Fluorescent Pink', color: '#f472b6', autoContrast: false },
+  { id: 'hl-orange', label: 'Fluorescent Orange', color: '#fb923c', autoContrast: false },
+  { id: 'hl-purple', label: 'Fluorescent Purple', color: '#c084fc', autoContrast: false }
+];
+
+// Matches Screenshot 4: 4 Laser Ink swatches
+export const LASER_SWATCHES = [
+  { id: 'laser-red', label: 'Ruby Laser', color: '#ef4444', autoContrast: false },
+  { id: 'laser-green', label: 'Emerald Laser', color: '#22c55e', autoContrast: false },
+  { id: 'laser-cyan', label: 'Cyan Laser', color: '#38bdf8', autoContrast: false },
+  { id: 'laser-amber', label: 'Amber Laser', color: '#f59e0b', autoContrast: false }
+];
+
+export const NEUTRAL_DARK_INK = '#1e293b';
+export const NEUTRAL_LIGHT_INK = '#f8fafc';
+
+export function resolveAutoContrastColor(themeId) {
+  const theme = BOARD_THEMES[themeId] || BOARD_THEMES.daylight;
+  return theme.isDark ? NEUTRAL_LIGHT_INK : NEUTRAL_DARK_INK;
+}
+
+function createInitialPage(index = 1) {
   return {
     id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    title: `Page ${index}`,
-    theme,
-    grid,
-    gridSize,
-    fabricJson: null,
-    thumbnailDataUrl: null,
+    name: `Page ${index}`,
+    theme: 'daylight',
+    grid: 'square',
+    gridSize: 50,
+    fabricJSON: null,
+    thumbnail: null,
     worldBounds: {
       minX: -600,
-      minY: -400,
+      minY: -500,
       maxX: 2520,
-      maxY: 1680
+      maxY: 1580
     },
-    viewportTransform: [1, 0, 0, 1, 60, 40]
+    viewportTransform: [1, 0, 0, 1, 47, 62]
   };
 }
 
-class StateStore {
+class Store {
   constructor() {
-    const initialPage = createBlankPageDescriptor(1, 'daylight', 'square', 50);
-
+    const firstPage = createInitialPage(1);
     this.state = {
-      activeTool: 'select', // 'select' | 'pan'
+      // Board appearance
       theme: 'daylight',
       grid: 'square',
-      gridSize: 50,
+      gridSize: 50, // 25 | 50 | 100
+
+      // Active tool & spacebar temporary override
+      // 'select' | 'pan' | 'pen' | 'highlighter' | 'laser' | 'eraser' | 'shapes'
+      activeTool: 'select',
+      previousToolBeforePan: null,
+      isSpacePanning: false,
+
+      // Phase 2 Step 2.1: Pen & Chisel Marker Configuration
+      penBrushType: 'fountain', // 'ballpoint' | 'fountain' | 'calligraphy'
+      penColor: 'AUTO',
+      penAutoContrast: true,
+      penWidth: 6,
+      highlighterColor: '#facc15',
+      highlighterWidth: 26,
+      highlighterOpacity: 0.42,
+      usePressure: true,
+      livePressure: 0,
+      pointerType: 'mouse',
+
+      // Phase 2 Step 2.2: Disappearing Blinking Laser Ink ('laser' / L)
+      laserColor: '#ef4444',
+      laserWidth: 6,
+
+      // Phase 2 Step 2.3: Multi-Mode Eraser ('eraser' / E)
+      eraserMode: 'stroke', // 'stroke' | 'split' | 'lasso' | 'palm'
+      eraserSize: 32,
+
+      // Phase 3: Note 3 Shapes & 3D Solids ('shapes' / S)
+      shapeType: 'arrow', // 'arrow' | 'curved-arrow' | 'elbow-arrow' | 'right-triangle' | 'cube' | 'cylinder' | 'cone' | 'pyramid' | 'sphere'
+      shapeColor: 'AUTO',
+      shapeAutoContrast: true,
+      shapeStrokeWidth: 4,
+
+      // Viewport & Elastic World Bounds (Matches Screenshot 1: 3120x2080px)
       zoom: 1,
-      pan: { x: 60, y: 40 },
-      referencePageSize: { width: 1920, height: 1080 },
-      worldBounds: { ...initialPage.worldBounds },
-      pages: [initialPage],
-      activePageIndex: 0,
+      panX: 47,
+      panY: 62,
+      referenceFrame: { width: 1920, height: 1080 },
+      worldBounds: { ...firstPage.worldBounds },
+
+      // Multi-page descriptors (Left sidebar open by default per Screenshot 1)
+      pages: [firstPage],
+      currentPageIndex: 0,
+      isPageSwitching: false,
+      pageDrawerOpen: true,
+
+      // Moveable, Lockable & Hideable Bottom Dock
+      dockLocked: true,
+      dockHidden: false,
+      dockX: null,
+      dockY: null,
+
+      // Selection & UI Telemetry
+      selectedCount: 0,
+      selectedSummary: 'None',
+      selectedFlags: {
+        omniLocked: false,
+        infiniteCloner: false,
+        autoContrast: false
+      },
+      holdMenuStatus: 'Idle (Hold object 400ms or Right-Click)',
       objectCount: 0,
-      selectedObjectInfo: null,
-      holdStatus: 'Idle (Hold object 300ms or Right-Click)',
       fps: 60,
-      sidebarOpen: true,
-      qaHudVisible: true,
-      errors: []
+      minimapVisible: true,
+      hudVisible: true,
+      lastErrorReport: null
     };
 
     this.listeners = new Map();
@@ -126,112 +200,46 @@ class StateStore {
     return this.state;
   }
 
-  getActivePage() {
-    return this.state.pages[this.state.activePageIndex] || this.state.pages[0];
+  getCurrentPage() {
+    return this.state.pages[this.state.currentPageIndex] || this.state.pages[0];
   }
 
-  getThemeConfig(themeId = this.state.theme) {
-    return THEMES[themeId] || THEMES.daylight;
-  }
-
-  subscribe(event, callback) {
-    if (!this.listeners.has(event)) {
-      this.listeners.set(event, new Set());
+  setState(patch, topic = 'state:changed') {
+    const prevState = { ...this.state };
+    Object.assign(this.state, patch);
+    this.emit(topic, this.state, prevState);
+    if (topic !== 'state:changed') {
+      this.emit('state:changed', this.state, prevState);
     }
-    this.listeners.get(event).add(callback);
+  }
+
+  on(topic, callback) {
+    if (!this.listeners.has(topic)) {
+      this.listeners.set(topic, new Set());
+    }
+    this.listeners.get(topic).add(callback);
     return () => {
-      this.listeners.get(event)?.delete(callback);
+      const set = this.listeners.get(topic);
+      if (set) set.delete(callback);
     };
   }
 
-  emit(event, payload) {
-    if (this.listeners.has(event)) {
-      for (const cb of this.listeners.get(event)) {
-        try {
-          cb(payload, this.state);
-        } catch (err) {
-          console.error(`[StateStore] Listener error on "${event}":`, err);
-        }
+  emit(topic, payload, prevPayload) {
+    const handlers = this.listeners.get(topic);
+    if (!handlers) return;
+    handlers.forEach((fn) => {
+      try {
+        fn(payload, prevPayload);
+      } catch (err) {
+        console.error(`[OmniBoard State] Listener error on topic "${topic}":`, err);
       }
-    }
-    if (event !== 'telemetry:tick' && this.listeners.has('state:changed')) {
-      for (const cb of this.listeners.get('state:changed')) {
-        cb({ event, payload }, this.state);
-      }
-    }
+    });
   }
 
-  setTool(tool) {
-    if (this.state.activeTool === tool) return;
-    this.state.activeTool = tool;
-    this.emit('tool:changed', tool);
-  }
-
-  setTheme(themeId) {
-    if (!THEMES[themeId]) return;
-    this.state.theme = themeId;
-    const activePage = this.getActivePage();
-    if (activePage) activePage.theme = themeId;
-    this.emit('theme:changed', THEMES[themeId]);
-  }
-
-  setGrid(gridId) {
-    if (!GRIDS[gridId]) return;
-    this.state.grid = gridId;
-    const activePage = this.getActivePage();
-    if (activePage) activePage.grid = gridId;
-    this.emit('grid:changed', { grid: gridId, gridSize: this.state.gridSize });
-  }
-
-  setGridSize(size) {
-    const numericSize = Number(size) || 50;
-    this.state.gridSize = numericSize;
-    const activePage = this.getActivePage();
-    if (activePage) activePage.gridSize = numericSize;
-    this.emit('grid:changed', { grid: this.state.grid, gridSize: numericSize });
-  }
-
-  updateViewport(zoom, panX, panY) {
-    this.state.zoom = zoom;
-    this.state.pan = { x: Math.round(panX), y: Math.round(panY) };
-    const activePage = this.getActivePage();
-    if (activePage) {
-      activePage.viewportTransform = [zoom, 0, 0, zoom, panX, panY];
-    }
-    this.emit('viewport:changed', { zoom, panX, panY });
-  }
-
-  updateWorldBounds(bounds) {
-    this.state.worldBounds = { ...bounds };
-    const activePage = this.getActivePage();
-    if (activePage) {
-      activePage.worldBounds = { ...bounds };
-    }
-    this.emit('world:changed', this.state.worldBounds);
-  }
-
-  updateSelectionInfo(info) {
-    this.state.selectedObjectInfo = info;
-    this.emit('selection:changed', info);
-  }
-
-  updateHoldStatus(statusText) {
-    this.state.holdStatus = statusText;
-    this.emit('hold:changed', statusText);
-  }
-
-  updateObjectCount(count) {
-    this.state.objectCount = count;
-    this.emit('objects:count', count);
-  }
-
-  logRuntimeError(errorRecord) {
-    this.state.errors.unshift(errorRecord);
-    if (this.state.errors.length > 20) {
-      this.state.errors.pop();
-    }
-    this.emit('error:logged', errorRecord);
+  createPageDescriptor(index) {
+    return createInitialPage(index);
   }
 }
 
-export const store = new StateStore();
+export const store = new Store();
+export default store;

@@ -1,100 +1,147 @@
 /**
- * OmniBoard Phase 1 — Note 3 Press-and-Hold (400ms) Floating Object Context Menu (`js/ui/context-menu.js`)
- * Opens strictly when the user holds down on an object for 400ms or Right-Clicks (never on a normal click,
- * keeping Fabric's top rotation handle 100% unobstructed).
+ * OmniBoard PWA — Note 3 Press-and-Hold (400ms) & Right-Click Floating Context Menu (js/ui/context-menu.js)
+ * Allowed imports: state.js
  */
 
 import { store } from '../core/state.js';
 
-export class ContextMenuUI {
-  constructor(boardManager) {
+export class ContextMenu {
+  constructor(menuEl, boardManager) {
+    this.menuEl = menuEl;
     this.boardManager = boardManager;
+    this.titleEl = document.getElementById('context-menu-title');
+    this.badgesEl = document.getElementById('context-menu-badges');
+    this.lockBtn = document.getElementById('ctx-btn-lock');
+    this.clonerBtn = document.getElementById('ctx-btn-cloner');
+    this.contrastBtn = document.getElementById('ctx-btn-contrast');
 
-    this.menuEl = document.getElementById('note3-context-menu');
-    this.menuSubtitleEl = document.getElementById('ctx-menu-subtitle');
-    this.lockIconEl = document.getElementById('ctx-lock-icon');
-    this.lockLabelEl = document.getElementById('ctx-lock-label');
-    this.clonerLabelEl = document.getElementById('ctx-cloner-label');
-    this.clonerStateEl = document.getElementById('ctx-cloner-state');
-    this.contrastStateEl = document.getElementById('ctx-contrast-state');
-
-    this.init();
+    this.bindEvents();
   }
 
-  init() {
-    // Wire all context menu action buttons
-    this.menuEl.querySelectorAll('[data-action]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const action = btn.getAttribute('data-action');
-        this.boardManager.executeContextMenuAction(action);
-
-        const keepOpen =
-          action === 'toggle-lock' ||
-          action === 'toggle-infinite-cloner' ||
-          action === 'toggle-auto-contrast' ||
-          action === 'flip-h' ||
-          action === 'flip-v';
-
-        if (keepOpen) {
-          const active = this.boardManager.canvas.getActiveObject();
-          if (active) this.syncMenuToggleStates(active);
-        } else {
-          this.closeMenu();
-        }
-      });
+  bindEvents() {
+    this.menuEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      this.executeAction(action);
     });
 
-    store.subscribe('contextmenu:open', (payload) => {
-      this.openMenu(payload);
+    // Hide context menu when clicking outside or starting a transform/ink action
+    window.addEventListener('pointerdown', (e) => {
+      if (!this.menuEl.classList.contains('hidden') && !this.menuEl.contains(e.target)) {
+        this.hide();
+      }
     });
 
-    store.subscribe('contextmenu:close', () => {
-      this.closeMenu();
-    });
-
-    store.subscribe('selection:changed', (info) => {
-      if (!info) {
-        this.closeMenu();
+    store.on('selection:changed', (state) => {
+      if (state.selectedCount === 0) {
+        this.hide();
+      } else if (!this.menuEl.classList.contains('hidden')) {
+        this.syncButtonStates();
       }
     });
   }
 
-  openMenu({ target, clientX, clientY, trigger = '400ms Hold' }) {
-    if (!target) return;
-
-    this.syncMenuToggleStates(target, trigger);
+  open(targetObj, clientX, clientY) {
+    if (!targetObj) return;
+    this.syncButtonStates();
     this.menuEl.classList.remove('hidden');
 
-    const menuWidth = 266;
-    const menuHeight = 360;
-    const posX = Math.max(16, Math.min(window.innerWidth - menuWidth - 16, clientX + 14));
-    const posY = Math.max(60, Math.min(window.innerHeight - menuHeight - 80, clientY - 20));
+    const menuWidth = 256;
+    const menuHeight = 250;
+    const pad = 12;
 
-    this.menuEl.style.left = `${posX}px`;
-    this.menuEl.style.top = `${posY}px`;
-  }
+    let left = clientX + 14;
+    let top = clientY - 20;
 
-  syncMenuToggleStates(target, trigger) {
-    if (trigger) {
-      this.menuSubtitleEl.textContent = trigger;
+    if (left + menuWidth > window.innerWidth - pad) {
+      left = clientX - menuWidth - 14;
     }
+    if (top + menuHeight > window.innerHeight - pad) {
+      top = window.innerHeight - menuHeight - pad;
+    }
+    left = Math.max(pad, left);
+    top = Math.max(60, top);
 
-    const isLocked = Boolean(target.omniLocked);
-    this.lockIconEl.textContent = isLocked ? '🔓' : '🔒';
-    this.lockLabelEl.textContent = isLocked ? 'Unlock Object' : 'Lock Object';
-
-    const isCloner = Boolean(target.infiniteCloner);
-    this.clonerLabelEl.textContent = isCloner ? 'Disable Infinite Cloner' : 'Enable Infinite Cloner';
-    this.clonerStateEl.textContent = isCloner ? 'ON' : 'OFF';
-    this.clonerStateEl.classList.toggle('on', isCloner);
-
-    const isAutoContrast = target.autoContrast !== false;
-    this.contrastStateEl.textContent = isAutoContrast ? 'ON' : 'OFF';
-    this.contrastStateEl.classList.toggle('on', isAutoContrast);
+    this.menuEl.style.left = `${left}px`;
+    this.menuEl.style.top = `${top}px`;
   }
 
-  closeMenu() {
+  hide() {
     this.menuEl.classList.add('hidden');
   }
+
+  syncButtonStates() {
+    const state = store.getState();
+    const { omniLocked, infiniteCloner, autoContrast } = state.selectedFlags;
+
+    if (this.titleEl) {
+      this.titleEl.textContent =
+        state.selectedCount > 1
+          ? `${state.selectedCount} Objects Selected`
+          : 'Note 3 Object Menu';
+    }
+
+    const badges = [];
+    if (omniLocked) badges.push('🔒');
+    if (infiniteCloner) badges.push('∞');
+    if (autoContrast) badges.push('◑');
+    if (this.badgesEl) {
+      this.badgesEl.textContent = badges.join(' ');
+    }
+
+    if (this.lockBtn) {
+      this.lockBtn.classList.toggle('active', omniLocked);
+      this.lockBtn.querySelector('.ctx-label').textContent = omniLocked ? 'Unlock' : 'Lock';
+    }
+
+    if (this.clonerBtn) {
+      this.clonerBtn.classList.toggle('active', infiniteCloner);
+    }
+
+    if (this.contrastBtn) {
+      this.contrastBtn.classList.toggle('active', autoContrast);
+    }
+  }
+
+  executeAction(action) {
+    switch (action) {
+      case 'toggle-lock':
+        this.boardManager.toggleLockActive();
+        this.syncButtonStates();
+        break;
+      case 'clone':
+        this.boardManager.cloneActiveSelection();
+        this.hide();
+        break;
+      case 'toggle-cloner':
+        this.boardManager.toggleInfiniteClonerActive();
+        this.syncButtonStates();
+        break;
+      case 'toggle-autocontrast':
+        this.boardManager.toggleAutoContrastActive();
+        this.syncButtonStates();
+        break;
+      case 'bring-front':
+      case 'bring-forward':
+      case 'send-backward':
+      case 'send-back':
+        this.boardManager.reorderActiveLayer(action);
+        break;
+      case 'flip-h':
+        this.boardManager.flipActive('h');
+        break;
+      case 'flip-v':
+        this.boardManager.flipActive('v');
+        break;
+      case 'delete':
+        this.boardManager.deleteActiveSelection();
+        this.hide();
+        break;
+      default:
+        break;
+    }
+  }
 }
+
+export default ContextMenu;
