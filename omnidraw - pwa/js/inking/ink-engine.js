@@ -1,6 +1,29 @@
 /**
  * OmniBoard PWA — Precision Freehand Inking & 4-Mode Vector Eraser Engine (js/inking/ink-engine.js)
- * Allowed imports: state.js, custom-objects.js
+ *
+ * Architectural Guarantees:
+ *  1. Zero Ribbon/Bowtie Artifacts:
+ *     - Ballpoint (`ballpoint`), Chisel Marker (`highlighter`), and Laser (`laser`) use pure C1-continuous
+ *       Quadratic Bezier centerline SVG paths (`fill: null, stroke: color, strokeWidth`), rendered natively
+ *       by the browser's 2D rasterizer so they can NEVER self-intersect into filled polygon webs.
+ *     - Brush Pen (`fountain`) and Calligraphy (`calligraphy`) use a paired-rib outline generator where:
+ *         * `firstSp` / `lastSp` are strictly anchored to the first/last centerline points with
+ *           `firstRadius` / `lastRadius` clamped to `[minAllowedRadius, maxAllowedRadius]`,
+ *         * Normal vectors `(nx, ny)` are smoothed and prevented from flipping sign (`dot >= 0.2`) so left
+ *           and right rails never cross over into bowties,
+ *         * Left and right rails are always 1-to-1 paired.
+ *  2. Zero-Shift `fabric.Path` Alignment (`setPositionByOrigin`):
+ *     - Aligning `fabricObj.setPositionByOrigin(new fabric.Point(fabricObj.pathOffset.x, fabricObj.pathOffset.y), 'center', 'center')`
+ *       guarantees `getCenterPoint() === pathOffset`, eliminating both the pen-up jump and cumulative
+ *       drift when splitting strokes with the eraser.
+ *  3. Distortion-Free `Point Split` (`split`), `Palm Wipe` (`palm`), `Stroke` (`stroke`), & `Lasso` (`lasso`):
+ *     - Uses world-space bounding boxes (`obj.getBoundingRect(true, true)`) so zoom/pan transforms never
+ *       desynchronize hit-testing,
+ *     - Subdivides segments at <= 1.5px intervals and computes exact boundary intersections,
+ *     - Rebuilds surviving stroke segments with `{ alreadyStreamlined: true, disableTaper: true }` so
+ *       carving a stroke NEVER re-runs the streamline filter or shrinks/warps the remaining vector.
+ *
+ * Allowed imports: ../core/state.js, ../canvas/custom-objects.js
  */
 
 import {
@@ -9,6 +32,7 @@ import {
   resolveAutoContrastColor,
   NEUTRAL_DARK_INK
 } from '../core/state.js';
+
 import {
   stampOmniMetadata,
   generateOmniId,
@@ -19,54 +43,127 @@ import {
 
 const CALLIGRAPHY_NIB_ANGLE = Math.PI / 4; // 45 deg italic nib
 
+/**
+ * Checks whether a color string represents the default neutral ink or 'AUTO' sentinel
+ * that should dynamically flip between dark and light board themes.
+ */
+function isNeutralAutoColor(color) {
+  if (!color || color === 'AUTO') return true;
+  const norm = String(color).trim().toLowerCase();
+  const neutralNorm = String(NEUTRAL_DARK_INK || '#1e293b').trim().toLowerCase();
+  return (
+    norm === neutralNorm ||
+    norm === '#0f172a' ||
+    norm === '#1e293b' ||
+    norm === '#f8fafc' ||
+    norm === '#ffffff' ||
+    norm === '#000000'
+  );
+}
+
+/**
+ * Evaluates a quadratic Bezier curve at parameter t in [0, 1].
+ */
+function evalQuadBezier(p0x, p0y, cx, cy, p1x, p1y, t) {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * p0x + 2 * mt * t * cx + t * t * p1x,
+    y: mt * mt * p0y + 2 * mt * t * cy + t * t * p1y
+  };
+}
+
+/**
+ * Evaluates a cubic Bezier curve at parameter t in [0, 1].
+ */
+function evalCubicBezier(p0x, p0y, c1x, c1y, c2x, c2y, p1x, p1y, t) {
+  const mt = 1 - t;
+  const mt2 = mt * mt;
+  const t2 = t * t;
+  return {
+    x: mt2 * mt * p0x + 3 * mt2 * t * c1x + 3 * mt * t2 * c2x + t2 * t * p1x,
+    y: mt2 * mt * p0y + 3 * mt2 * t * c1y + 3 * mt * t2 * c2y + t2 * t * p1y
+  };
+}
+
+/**
+ * Signed distance from point (px, py) to an axis-aligned rounded box centered at (cx, cy)
+ * with half-extents (hx, hy) and corner radius r.
+ */
+function sdRoundedBox(px, py, cx, cy, hx, hy, r) {
+  const cr = Math.min(r, hx, hy);
+  const qx = Math.abs(px - cx) - (hx - cr);
+  const qy = Math.abs(py - cy) - (hy - cr);
+  const outDist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+  const inDist = Math.min(Math.max(qx, qy), 0);
+  return outDist + inDist - cr;
+}
+
 export class InkEngine {
   constructor(fabricCanvas, overlayCanvas, onMutationCommitted) {
     this.canvas = fabricCanvas;
-    this.overlayCanvas = overlayCanvas;
-    this.overlayCtx = overlayCanvas.getContext('2d');
+    this.overlayCanvas = overlayCanvas || null;
+    this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.onMutationCommitted = onMutationCommitted;
 
     this.isDrawing = false;
     this.activePointerId = null;
     this.points = []; // { x, y, pressure, isHardwarePen, time }
     this.cursorWorldPos = null;
+    this.lastEraseWorldPos = null;
     this.upperCanvasEl = null;
 
-    // Disappearing Blinking Laser Strokes
+    // Velocity-simulated pressure tracker for mouse/touch when state.usePressure is active
+    this.simulatedPressure = 0.5;
+
+    // Step 2.2: Active Disappearing Blinking Laser Strokes
     this.laserTrails = [];
     this.laserAnimFrame = null;
 
-    // Eraser state tracking
+    // Step 2.3: Eraser state tracking
     this.eraserMutatedDuringDrag = false;
 
-    // Multi-Click Polygon / Zigzag vertex buffer
-    this.polygonVertices = [];
-    this.lastPolygonClickTime = 0;
+    // Multi-Click Polygon / Zigzag state tracking
+    this.polyVertices = [];
+    this.lastPolyClickTime = 0;
+    this.lastPolyClickPos = null;
 
     this.handlePointerDown = this.handlePointerDown.bind(this);
     this.handlePointerMove = this.handlePointerMove.bind(this);
     this.handlePointerUp = this.handlePointerUp.bind(this);
     this.handlePointerCancel = this.handlePointerCancel.bind(this);
+    this.handleKeyDown = this.handleKeyDown.bind(this);
+    this.handleDoubleClick = this.handleDoubleClick.bind(this);
 
     this.attachPointerListeners();
   }
 
   attachPointerListeners() {
-    this.upperCanvasEl = this.canvas.upperCanvasEl;
+    this.upperCanvasEl = this.canvas ? this.canvas.upperCanvasEl : null;
     if (!this.upperCanvasEl) return;
 
+    this.upperCanvasEl.style.touchAction = 'none';
     this.upperCanvasEl.addEventListener('pointerdown', this.handlePointerDown, { passive: false });
+    this.upperCanvasEl.addEventListener('dblclick', this.handleDoubleClick, { passive: false });
     window.addEventListener('pointermove', this.handlePointerMove, { passive: false });
     window.addEventListener('pointerup', this.handlePointerUp, { passive: false });
     window.addEventListener('pointercancel', this.handlePointerCancel, { passive: false });
+    window.addEventListener('keydown', this.handleKeyDown);
+  }
+
+  detachPointerListeners() {
+    if (this.upperCanvasEl) {
+      this.upperCanvasEl.removeEventListener('pointerdown', this.handlePointerDown);
+      this.upperCanvasEl.removeEventListener('dblclick', this.handleDoubleClick);
+    }
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerCancel);
+    window.removeEventListener('keydown', this.handleKeyDown);
   }
 
   isInteractiveToolActive() {
     const state = store.getState();
     if (state.isSpacePanning) return false;
-    if (state.activeTool === 'arrows' && state.addCurvaturePointMode) {
-      return false;
-    }
     return (
       state.activeTool === 'pen' ||
       state.activeTool === 'highlighter' ||
@@ -74,70 +171,33 @@ export class InkEngine {
       state.activeTool === 'eraser' ||
       state.activeTool === 'arrows' ||
       state.activeTool === 'shapes' ||
+      state.activeTool === 'polygon' ||
+      state.activeTool === 'zigzag' ||
       state.activeTool === 'graph'
     );
   }
 
-  isPolygonModeActive() {
-    const state = store.getState();
-    return (
-      !state.isSpacePanning &&
-      state.activeTool === 'shapes' &&
-      state.shapeCategory === '2d' &&
-      state.shape2DType === 'polygon'
-    );
-  }
-
-  finishActivePolygon(closeLoop = false) {
-    if (this.polygonVertices.length < 2) {
-      this.polygonVertices = [];
-      store.emit('polygon:vertices', 0);
-      this.canvas.requestRenderAll();
-      return false;
-    }
-
-    const state = store.getState();
-    const isAuto = state.shapeAutoContrast || state.shapeColor === 'AUTO';
-    const strokeColor = isAuto
-      ? resolveAutoContrastColor(state.theme, state.customBgColor)
-      : state.shapeColor;
-
-    const shouldClose = Boolean(closeLoop && this.polygonVertices.length >= 3);
-    const polyObj = buildCustomPolygonOrZigzag(
-      this.polygonVertices,
-      shouldClose,
-      strokeColor,
-      state.shapeStrokeWidth || 4,
-      isAuto,
-      state.fixedStrokeWidth,
-      state.shapeFillMode || 'outline',
-      state.shapeFillColor || '#38bdf8'
-    );
-
-    this.polygonVertices = [];
-    store.emit('polygon:vertices', 0);
-
-    if (polyObj) {
-      this.canvas.add(polyObj);
-      this.canvas.setActiveObject(polyObj);
-      this.canvas.requestRenderAll();
-      if (typeof this.onMutationCommitted === 'function') {
-        this.onMutationCommitted(
-          polyObj,
-          shouldClose ? 'shapes:polygon' : 'shapes:zigzag'
-        );
-      }
+  isMultiClickPolygonMode(state = store.getState()) {
+    if (state.activeTool === 'polygon' || state.activeTool === 'zigzag') {
       return true;
+    }
+    if (state.activeTool === 'shapes' && state.shapeCategory !== '3d') {
+      const s2d = state.shape2DType || '';
+      return s2d === 'custom-polygon' || s2d === 'zigzag';
     }
     return false;
   }
 
-  cancelActivePolygon() {
-    if (this.polygonVertices.length > 0) {
-      this.polygonVertices = [];
-      store.emit('polygon:vertices', 0);
-      this.canvas.requestRenderAll();
+  isCartesianGraphMode(state = store.getState()) {
+    if (state.activeTool === 'graph' || state.activeTool === 'cartesian') {
       return true;
+    }
+    if (state.activeTool === 'shapes') {
+      return (
+        state.shapeCategory === 'graph' ||
+        state.shape2DType === 'cartesian-graph' ||
+        state.shape2DType === 'graph'
+      );
     }
     return false;
   }
@@ -154,61 +214,111 @@ export class InkEngine {
     };
   }
 
-  extractPressure(e) {
+  /**
+   * Extracts hardware stylus pressure from `e.pressure` or falls back to
+   * velocity-simulated pressure when `state.usePressure` is enabled.
+   */
+  extractPressure(e, prevPt = null, currPt = null, now = performance.now()) {
     const state = store.getState();
     const pointerType = e.pointerType || 'mouse';
     if (!state.usePressure) return 0.5;
+
     if (pointerType === 'pen') {
       return Math.max(0.08, Math.min(1.0, e.pressure || 0.5));
     }
-    if (typeof e.pressure === 'number' && e.pressure > 0 && e.pressure !== 0.5) {
+    if (typeof e.pressure === 'number' && e.pressure > 0 && Math.abs(e.pressure - 0.5) > 0.01) {
       return Math.max(0.12, Math.min(1.0, e.pressure));
     }
-    return 0.5;
+
+    // Velocity-based pressure simulation for mouse/trackpad when usePressure is active
+    if (prevPt && currPt) {
+      const dt = Math.max(1, now - (prevPt.time || now - 16));
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      const zoom = vpt[0] || 1;
+      const screenDist = Math.hypot(currPt.x - prevPt.x, currPt.y - prevPt.y) * zoom;
+      const speedPxPerMs = screenDist / dt;
+      const targetP = Math.max(0.22, Math.min(0.88, 0.82 - speedPxPerMs * 0.28));
+      this.simulatedPressure = this.simulatedPressure * 0.65 + targetP * 0.35;
+      return Number(this.simulatedPressure.toFixed(3));
+    }
+
+    this.simulatedPressure = 0.54;
+    return this.simulatedPressure;
+  }
+
+  /**
+   * Resolves the active tool's color, auto-contrast flag, width, opacity, and composite operation.
+   * Respects any explicit color chosen by the user while auto-contrasting 'AUTO' or neutral ink.
+   */
+  resolveColorWithAutoContrast(rawColor, autoContrastFlag, themeKey) {
+    const isAuto = Boolean(
+      rawColor === 'AUTO' || (autoContrastFlag && isNeutralAutoColor(rawColor))
+    );
+    if (!isAuto) {
+      return {
+        color: rawColor || resolveAutoContrastColor(themeKey),
+        baseStrokeColor: rawColor || NEUTRAL_DARK_INK,
+        autoContrast: false
+      };
+    }
+    const resolved =
+      typeof resolveAutoContrastColor === 'function'
+        ? resolveAutoContrastColor.length >= 2
+          ? resolveAutoContrastColor( NEUTRAL_DARK_INK, themeKey)
+          : resolveAutoContrastColor(themeKey)
+        : NEUTRAL_DARK_INK;
+    return {
+      color: resolved,
+      baseStrokeColor: NEUTRAL_DARK_INK,
+      autoContrast: true
+    };
   }
 
   resolveActiveInkStyle() {
     const state = store.getState();
-    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight;
+    const theme = BOARD_THEMES[state.theme] || BOARD_THEMES.daylight || { isDark: false };
 
     if (state.activeTool === 'highlighter') {
+      const hlColor = state.highlighterColor || '#facc15';
       return {
         tool: 'highlighter',
         brushType: 'chisel',
-        color: state.highlighterColor,
-        baseStrokeColor: state.highlighterColor,
+        color: hlColor,
+        baseStrokeColor: hlColor,
         autoContrast: false,
-        width: state.highlighterWidth,
-        opacity: state.highlighterOpacity,
+        width: Number(state.highlighterWidth) || 24,
+        opacity: Number(state.highlighterOpacity) || 0.38,
         composite: theme.isDark ? 'screen' : 'multiply'
       };
     }
 
     if (state.activeTool === 'laser') {
+      const lColor = state.laserColor || '#ef4444';
       return {
         tool: 'laser',
         brushType: 'laser',
-        color: state.laserColor,
-        baseStrokeColor: state.laserColor,
+        color: lColor,
+        baseStrokeColor: lColor,
         autoContrast: false,
-        width: state.laserWidth,
+        width: Number(state.laserWidth) || 4,
         opacity: 1.0,
         composite: 'source-over'
       };
     }
 
-    const isAuto = state.penAutoContrast || state.penColor === 'AUTO';
-    const resolvedColor = isAuto
-      ? resolveAutoContrastColor(state.theme, state.customBgColor)
-      : state.penColor;
+    const { color, baseStrokeColor, autoContrast } = this.resolveColorWithAutoContrast(
+      state.penColor,
+      state.penAutoContrast,
+      state.theme
+    );
 
     return {
       tool: 'pen',
       brushType: state.penBrushType || 'fountain',
-      color: resolvedColor,
-      baseStrokeColor: isAuto ? NEUTRAL_DARK_INK : state.penColor,
-      autoContrast: isAuto,
-      width: state.penWidth,
+      color,
+      baseStrokeColor,
+      autoContrast,
+      width: Number(state.penWidth) || 4,
       opacity: 1.0,
       composite: 'source-over'
     };
@@ -216,12 +326,29 @@ export class InkEngine {
 
   handlePointerDown(e) {
     if (!this.isInteractiveToolActive()) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.button !== 0 && e.pointerType === 'mouse') {
+      // Right-click while building a multi-click polygon finishes it as an open polyline
+      if (this.polyVertices.length >= 2) {
+        e.preventDefault();
+        this.commitPolygonOrZigzag(false);
+      }
+      return;
+    }
 
     e.preventDefault();
     e.stopPropagation();
 
-    const pressure = this.extractPressure(e);
+    // Ensure no active Fabric selection group offsets object world matrices during inking/erasing
+    if (this.canvas.getActiveObject()) {
+      this.canvas.discardActiveObject();
+    }
+
+    const state = store.getState();
+    const now = performance.now();
+    const worldPt = this.clientToWorld(e.clientX, e.clientY);
+    this.cursorWorldPos = worldPt;
+
+    const pressure = this.extractPressure(e, null, worldPt, now);
     store.setState(
       {
         livePressure: pressure,
@@ -230,71 +357,29 @@ export class InkEngine {
       'ink:pressure'
     );
 
-    const worldPt = this.clientToWorld(e.clientX, e.clientY);
-    this.cursorWorldPos = worldPt;
-
-    // Multi-click vertex placement for Polygon / Zigzag tool
-    if (this.isPolygonModeActive()) {
-      const now = performance.now();
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
-      const zoom = vpt[0] || 1;
-      const closeThreshold = 15 / zoom;
-
-      if (now - this.lastPolygonClickTime < 310 && this.polygonVertices.length >= 2) {
-        this.lastPolygonClickTime = 0;
-        this.finishActivePolygon(false);
-        return;
-      }
-      this.lastPolygonClickTime = now;
-
-      if (this.polygonVertices.length >= 3) {
-        const firstPt = this.polygonVertices[0];
-        if (Math.hypot(worldPt.x - firstPt.x, worldPt.y - firstPt.y) <= closeThreshold) {
-          this.finishActivePolygon(true);
-          return;
-        }
-      }
-
-      this.polygonVertices.push({ x: worldPt.x, y: worldPt.y });
-      store.emit('polygon:vertices', this.polygonVertices.length);
-      this.canvas.requestRenderAll();
+    // 1. Direct Cartesian Graph Spawner
+    if (this.isCartesianGraphMode(state)) {
+      this.spawnCartesianGraphAt(worldPt);
       return;
     }
 
-    // Clicking in 'graph' mode spawns Cartesian Graph
-    if (store.getState().activeTool === 'graph') {
-      const st = store.getState();
-      const range = st.graphDefaultRange || { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
-      const graphObj = buildCartesianGraphGroup({
-        ox: Math.round(worldPt.x),
-        oy: Math.round(worldPt.y),
-        unitPx: st.graphUnitPx || 32,
-        xMin: range.xMin,
-        xMax: range.xMax,
-        yMin: range.yMin,
-        yMax: range.yMax,
-        showGrid: st.graphShowGrid,
-        equations: []
-      });
-      this.canvas.add(graphObj);
-      this.canvas.setActiveObject(graphObj);
-      this.canvas.requestRenderAll();
-      if (typeof this.onMutationCommitted === 'function') {
-        this.onMutationCommitted(graphObj, 'graph:spawned');
-      }
+    // 2. Multi-Click Polygon / Zigzag Vertex Accumulation
+    if (this.isMultiClickPolygonMode(state)) {
+      this.handlePolygonVertexClick(worldPt, now);
       return;
     }
 
     this.isDrawing = true;
     this.activePointerId = e.pointerId;
     this.eraserMutatedDuringDrag = false;
+    this.lastEraseWorldPos = worldPt;
     this.points = [
       {
         x: worldPt.x,
         y: worldPt.y,
         pressure,
         isHardwarePen: e.pointerType === 'pen',
-        time: performance.now(),
+        time: now,
         shiftKey: Boolean(e.shiftKey)
       }
     ];
@@ -305,7 +390,7 @@ export class InkEngine {
       // Ignore synthetic event capture errors
     }
 
-    if (store.getState().activeTool === 'eraser') {
+    if (state.activeTool === 'eraser') {
       this.applyEraserStep(worldPt, worldPt);
     }
 
@@ -315,9 +400,16 @@ export class InkEngine {
   handlePointerMove(e) {
     if (!this.isInteractiveToolActive()) return;
 
+    const state = store.getState();
     const worldPt = this.clientToWorld(e.clientX, e.clientY);
     const prevCursor = this.cursorWorldPos || worldPt;
     this.cursorWorldPos = worldPt;
+
+    // Live preview for multi-click polygon construction when moving between clicks
+    if (this.polyVertices.length > 0 && this.isMultiClickPolygonMode(state)) {
+      this.canvas.requestRenderAll();
+      return;
+    }
 
     if (!this.isDrawing) {
       if (e.pointerType === 'pen' && e.pressure > 0) {
@@ -326,10 +418,7 @@ export class InkEngine {
           'ink:pressure'
         );
       }
-      if (
-        store.getState().activeTool === 'eraser' ||
-        (this.isPolygonModeActive() && this.polygonVertices.length > 0)
-      ) {
+      if (state.activeTool === 'eraser') {
         this.canvas.requestRenderAll();
       }
       return;
@@ -341,9 +430,7 @@ export class InkEngine {
 
     e.preventDefault();
 
-    const state = store.getState();
-
-    // Shape / Arrow drag preview
+    // Shape / Arrow drag-to-create preview
     if (state.activeTool === 'shapes' || state.activeTool === 'arrows') {
       const start = this.points[0];
       let endX = worldPt.x;
@@ -367,8 +454,11 @@ export class InkEngine {
       return;
     }
 
+    // For Eraser (non-lasso), run a single continuous swept-volume pass from lastEraseWorldPos to worldPt
     if (state.activeTool === 'eraser' && state.eraserMode !== 'lasso') {
-      this.applyEraserStep(prevCursor, worldPt);
+      const fromPt = this.lastEraseWorldPos || prevCursor;
+      this.applyEraserStep(fromPt, worldPt);
+      this.lastEraseWorldPos = worldPt;
       this.canvas.requestRenderAll();
       return;
     }
@@ -380,18 +470,19 @@ export class InkEngine {
 
     for (let i = 0; i < events.length; i += 1) {
       const ev = events[i];
+      const now = performance.now();
       const rawPt = this.clientToWorld(ev.clientX, ev.clientY);
-      const rawPressure = this.extractPressure(ev);
       const last = this.points[this.points.length - 1];
       const dist = last ? Math.hypot(rawPt.x - last.x, rawPt.y - last.y) : 999;
 
       if (dist >= 1.5) {
+        const rawPressure = this.extractPressure(ev, last, rawPt, now);
         this.points.push({
           x: rawPt.x,
           y: rawPt.y,
           pressure: rawPressure,
           isHardwarePen: ev.pointerType === 'pen',
-          time: performance.now()
+          time: now
         });
       }
     }
@@ -414,8 +505,17 @@ export class InkEngine {
     if (!this.isDrawing) return;
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
 
+    try {
+      if (this.upperCanvasEl && e && e.pointerId !== undefined) {
+        this.upperCanvasEl.releasePointerCapture(e.pointerId);
+      }
+    } catch (_) {
+      // Ignore
+    }
+
     this.isDrawing = false;
     this.activePointerId = null;
+    this.lastEraseWorldPos = null;
     store.setState({ livePressure: 0 }, 'ink:pressure');
 
     const tool = store.getState().activeTool;
@@ -442,14 +542,26 @@ export class InkEngine {
     if (!this.isDrawing) return;
     this.isDrawing = false;
     this.activePointerId = null;
+    this.lastEraseWorldPos = null;
     this.points = [];
     store.setState({ livePressure: 0 }, 'ink:pressure');
     this.canvas.requestRenderAll();
   }
 
+  /**
+   * ============================================================================
+   * Stage 1: Streamline Low-Pass Filter & Tangents (`getStrokePoints`)
+   * When `alreadyStreamlined === true` (e.g. rebuilding split segments from the
+   * eraser), skips the low-pass filter so surviving strokes NEVER shrink or warp!
+   * ============================================================================
+   */
   getStrokePoints(rawPoints, options = {}) {
     if (!rawPoints || rawPoints.length === 0) return [];
-    const { streamline = 0.52, alreadyStreamlined = false } = options;
+    const state = store.getState();
+    const rawStreamline = state.streamline ?? state.penStreamline ?? 0.52;
+    const defaultStreamline =
+      rawStreamline > 1 ? Math.min(1, rawStreamline / 100) : rawStreamline;
+    const { streamline = defaultStreamline, alreadyStreamlined = false } = options;
 
     if (rawPoints.length === 1) {
       const p = rawPoints[0];
@@ -487,15 +599,16 @@ export class InkEngine {
         const sy = prev.y + (curr.y - prev.y) * t;
         const d = Math.hypot(sx - prev.x, sy - prev.y);
 
+        // Enforce minimum 2.0px spacing so tangent vectors never oscillate on sub-pixel jitter
         if (d < 2.0 && i < rawPoints.length - 1) continue;
 
         let p = curr.pressure ?? 0.5;
-        if (!curr.isHardwarePen && store.getState().usePressure) {
+        if (!curr.isHardwarePen && state.usePressure) {
           const velocity = Math.min(1, d / 26);
-          const simulatedP = 0.34 + (1 - velocity) * 0.44;
-          p = prev.pressure * 0.7 + simulatedP * 0.3;
+          const simulatedP = 0.3 + (1 - velocity) * 0.52;
+          p = prev.pressure * 0.65 + simulatedP * 0.35;
         } else {
-          p = prev.pressure * 0.6 + p * 0.4;
+          p = prev.pressure * 0.55 + p * 0.45;
         }
 
         pts.push({ x: sx, y: sy, pressure: p });
@@ -512,6 +625,7 @@ export class InkEngine {
       }
     }
 
+    // Compute smoothed unit tangent vectors and cumulative runningLength
     let runningLength = 0;
     const strokePoints = [];
     let prevVx = 1;
@@ -536,6 +650,7 @@ export class InkEngine {
         vy = prevVy;
       }
 
+      // Smooth tangent transition so normals never flip 180 deg into bowties
       if (i > 0) {
         const dot = vx * prevVx + vy * prevVy;
         if (dot < 0.2) {
@@ -562,17 +677,25 @@ export class InkEngine {
     return strokePoints;
   }
 
+  /**
+   * ============================================================================
+   * Stage 2: Paired-Rib Variable-Width Outline Generator (For Brush Pen & Calligraphy)
+   * Strictly anchors start/end caps to `strokePoints[0]` and `strokePoints[N-1]`
+   * with clamped radii so giant semicircle blowups are impossible.
+   * ============================================================================
+   */
   buildVariableWidthOutlineSVG(rawPoints, style, usePressure, options = {}) {
     const strokePoints = this.getStrokePoints(rawPoints, options);
     if (strokePoints.length === 0) return '';
 
     const baseRadius = Math.max(0.85, style.width / 2);
-    const maxAllowedRadius = Math.max(1.5, baseRadius * 1.45);
-    const minAllowedRadius = Math.max(0.45, baseRadius * 0.28);
+    const maxAllowedRadius = Math.max(1.5, baseRadius * 1.55);
+    const minAllowedRadius = Math.max(0.4, baseRadius * 0.24);
 
     if (strokePoints.length === 1) {
       const p0 = strokePoints[0];
-      const r = baseRadius;
+      const pFactor = usePressure ? 0.55 + (p0.pressure ?? 0.5) * 0.75 : 1.0;
+      const r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, baseRadius * pFactor));
       return [
         `M ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
         `A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p0.x + r).toFixed(2)} ${p0.y.toFixed(2)}`,
@@ -603,7 +726,7 @@ export class InkEngine {
       let r = baseRadius;
 
       if (style.brushType === 'fountain') {
-        const thinning = usePressure ? 0.42 : 0.12;
+        const thinning = usePressure ? 0.52 : 0.12;
         const tStart =
           taperStartDist > 0 ? Math.min(1, sp.runningLength / taperStartDist) : 1;
         const tEnd =
@@ -613,17 +736,18 @@ export class InkEngine {
         const taperEase = Math.min(tStart, tEnd);
         r =
           baseRadius *
-          (1 - thinning + thinning * (p * 1.65)) *
-          (0.45 + 0.55 * taperEase);
+          (1 - thinning + thinning * (p * 1.75)) *
+          (0.42 + 0.58 * taperEase);
       } else if (style.brushType === 'calligraphy') {
         const angle = Math.atan2(sp.vector.y, sp.vector.x);
         const angleFactor = Math.abs(Math.sin(angle - CALLIGRAPHY_NIB_ANGLE));
-        const nibMod = 0.35 + 1.05 * angleFactor;
-        const pressureMod = usePressure ? 0.72 + p * 0.45 : 1.0;
+        const nibMod = 0.32 + 1.08 * angleFactor;
+        const pressureMod = usePressure ? 0.58 + p * 0.68 : 1.0;
         r = baseRadius * nibMod * pressureMod;
       }
 
-      r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, prevRadius * 0.5 + r * 0.5));
+      // Strictly clamp radius so it can NEVER blow up
+      r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, prevRadius * 0.45 + r * 0.55));
       prevRadius = r;
       radii.push(r);
 
@@ -640,6 +764,7 @@ export class InkEngine {
       });
     }
 
+    // Strictly anchor start and end caps to the true centerline endpoints and clamped radii
     const firstSp = strokePoints[0];
     const firstRadius = radii[0];
     const firstNormalAngle = Math.atan2(firstSp.vector.x, -firstSp.vector.y);
@@ -650,6 +775,7 @@ export class InkEngine {
 
     const ring = [...leftPts];
 
+    // 8-step semicircular end cap around lastSp with strictly clamped lastRadius
     for (let step = 1; step < 8; step += 1) {
       const a = lastNormalAngle - (step / 8) * Math.PI;
       ring.push({
@@ -662,6 +788,7 @@ export class InkEngine {
       ring.push(rightPts[i]);
     }
 
+    // 8-step semicircular start cap around firstSp with strictly clamped firstRadius
     for (let step = 1; step < 8; step += 1) {
       const a = firstNormalAngle + Math.PI - (step / 8) * Math.PI;
       ring.push({
@@ -690,6 +817,10 @@ export class InkEngine {
     return cmds.join(' ');
   }
 
+  /**
+   * Builds a smooth C1-continuous Quadratic Bezier centerline SVG path (`M ... Q ... L ...`).
+   * Used for Ballpoint Pen, Chisel Highlighter, Laser Ink, and Lasso Loop.
+   */
   buildCenterlineSVG(rawPoints, options = {}) {
     const pts = this.getStrokePoints(rawPoints, options);
     if (pts.length === 0) return '';
@@ -713,6 +844,24 @@ export class InkEngine {
     return cmds.join(' ');
   }
 
+  /**
+   * Computes pressure-modulated stroke width for Ballpoint when `usePressure` is enabled.
+   */
+  computeBallpointStrokeWidth(points, baseWidth, usePressure) {
+    if (!usePressure || !points || points.length === 0) return baseWidth;
+    let sum = 0;
+    for (let i = 0; i < points.length; i += 1) {
+      sum += points[i].pressure ?? 0.5;
+    }
+    const avgP = sum / points.length;
+    return Math.max(1, Number((baseWidth * (0.65 + 0.7 * avgP)).toFixed(2)));
+  }
+
+  /**
+   * Aligns a newly created `fabric.Path` so its center in world coordinates is
+   * strictly equal to `(pathObj.pathOffset.x, pathObj.pathOffset.y)`.
+   * This prevents Fabric v5.3.0's `+strokeWidth / 2` offset jump!
+   */
   alignFabricPathToWorldOrigin(pathObj) {
     const { fabric } = window;
     if (!pathObj || !pathObj.pathOffset) return;
@@ -724,21 +873,27 @@ export class InkEngine {
     pathObj.setCoords();
   }
 
+  /**
+   * ============================================================================
+   * Step 2.2: Disappearing Blinking Laser Ink ('laser' / L)
+   * ============================================================================
+   */
   commitBlinkingLaserStroke() {
-    const state = store.getState();
+    const style = this.resolveActiveInkStyle();
     const svgPath = this.buildCenterlineSVG(this.points);
     const { fabric } = window;
 
     const tempLaserObj = new fabric.Path(svgPath, {
       fill: null,
-      stroke: state.laserColor,
-      strokeWidth: state.laserWidth * 1.6,
+      stroke: style.color,
+      strokeWidth: style.width * 1.6,
       strokeLineCap: 'round',
       strokeLineJoin: 'round',
       selectable: false,
       evented: false,
+      excludeFromExport: true,
       shadow: new fabric.Shadow({
-        color: state.laserColor,
+        color: style.color,
         blur: 18,
         offsetX: 0,
         offsetY: 0
@@ -762,8 +917,8 @@ export class InkEngine {
       fabricObj: tempLaserObj,
       points: [...this.points],
       svgPath,
-      color: state.laserColor,
-      width: state.laserWidth,
+      color: style.color,
+      width: style.width,
       releasedAt: performance.now(),
       pulseDuration: 500,
       fadeDuration: 450,
@@ -816,11 +971,46 @@ export class InkEngine {
     this.laserAnimFrame = requestAnimationFrame(step);
   }
 
+  /**
+   * ============================================================================
+   * Step 2.3: Precision 4-Mode Vector Eraser Engine ('eraser' / E)
+   * ============================================================================
+   */
+
+  /**
+   * Returns the true WORLD-SPACE bounding box of a Fabric object regardless of zoom/pan.
+   * Fixes Fabric v5.3.0's `getBoundingRect(false, true)` screen-space mismatch.
+   */
+  getObjectWorldBBox(obj) {
+    if (!obj) return { left: 0, top: 0, width: 0, height: 0 };
+    obj.setCoords();
+    if (obj.aCoords && obj.aCoords.tl && obj.aCoords.br) {
+      const xs = [obj.aCoords.tl.x, obj.aCoords.tr.x, obj.aCoords.br.x, obj.aCoords.bl.x];
+      const ys = [obj.aCoords.tl.y, obj.aCoords.tr.y, obj.aCoords.br.y, obj.aCoords.bl.y];
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      return { left: minX, top: minY, width: maxX - minX, height: maxY - minY };
+    }
+    return obj.getBoundingRect(true, true);
+  }
+
+  /**
+   * Extracts world-transformed centerline points for any Fabric object:
+   *  1. Stored `centerlinePoints` (transformed through `pathOffset` and `calcTransformMatrix()`),
+   *  2. Densely interpolated `M`, `L`, `Q`, `C`, `Z` SVG commands on `fabric.Path`,
+   *  3. Transformed `points` on `fabric.Polygon` / `fabric.Polyline`,
+   *  4. Transformed wireframe edges on `fabric.Group` / Phase 3 Shapes / Arrows / Graphs.
+   */
   getWorldCenterlineForStroke(obj) {
     const { fabric } = window;
+    if (!obj || !fabric) return null;
+
     const matrix = obj.calcTransformMatrix();
     const pathOffset = obj.pathOffset || { x: 0, y: 0 };
 
+    // 1. Direct stored centerline points
     if (Array.isArray(obj.centerlinePoints) && obj.centerlinePoints.length > 0) {
       return obj.centerlinePoints.map((pt) => {
         const localPt = new fabric.Point(pt.x - pathOffset.x, pt.y - pathOffset.y);
@@ -834,20 +1024,111 @@ export class InkEngine {
       });
     }
 
+    // 2. Densely resampled M, L, Q, C commands on fabric.Path
     if (Array.isArray(obj.path) && obj.path.length > 0) {
       const pts = [];
+      let curX = 0;
+      let curY = 0;
+      let startX = 0;
+      let startY = 0;
+
+      const pushLocal = (lx, ly) => {
+        const localPt = new fabric.Point(lx - pathOffset.x, ly - pathOffset.y);
+        const worldPt = fabric.util.transformPoint(localPt, matrix);
+        const last = pts[pts.length - 1];
+        if (!last || Math.hypot(worldPt.x - last.x, worldPt.y - last.y) >= 0.5) {
+          pts.push({ x: worldPt.x, y: worldPt.y, pressure: 0.5, isHardwarePen: true });
+        }
+      };
+
       for (let i = 0; i < obj.path.length; i += 1) {
         const cmd = obj.path[i];
-        if (cmd[0] === 'Z' || cmd[0] === 'z') continue;
-        const x = cmd[cmd.length - 2];
-        const y = cmd[cmd.length - 1];
-        if (typeof x === 'number' && typeof y === 'number') {
-          const localPt = new fabric.Point(x - pathOffset.x, y - pathOffset.y);
-          const worldPt = fabric.util.transformPoint(localPt, matrix);
-          pts.push({ x: worldPt.x, y: worldPt.y, pressure: 0.5, isHardwarePen: true });
+        const op = cmd[0];
+        if (op === 'M') {
+          curX = cmd[1];
+          curY = cmd[2];
+          startX = curX;
+          startY = curY;
+          pushLocal(curX, curY);
+        } else if (op === 'L') {
+          const nx = cmd[1];
+          const ny = cmd[2];
+          const dist = Math.hypot(nx - curX, ny - curY);
+          const steps = Math.max(1, Math.ceil(dist / 4));
+          for (let s = 1; s <= steps; s += 1) {
+            const t = s / steps;
+            pushLocal(curX + (nx - curX) * t, curY + (ny - curY) * t);
+          }
+          curX = nx;
+          curY = ny;
+        } else if (op === 'Q') {
+          const cx = cmd[1];
+          const cy = cmd[2];
+          const nx = cmd[3];
+          const ny = cmd[4];
+          const approxLen = Math.hypot(cx - curX, cy - curY) + Math.hypot(nx - cx, ny - cy);
+          const steps = Math.max(2, Math.ceil(approxLen / 4));
+          for (let s = 1; s <= steps; s += 1) {
+            const q = evalQuadBezier(curX, curY, cx, cy, nx, ny, s / steps);
+            pushLocal(q.x, q.y);
+          }
+          curX = nx;
+          curY = ny;
+        } else if (op === 'C') {
+          const c1x = cmd[1];
+          const c1y = cmd[2];
+          const c2x = cmd[3];
+          const c2y = cmd[4];
+          const nx = cmd[5];
+          const ny = cmd[6];
+          const approxLen =
+            Math.hypot(c1x - curX, c1y - curY) +
+            Math.hypot(c2x - c1x, c2y - c1y) +
+            Math.hypot(nx - c2x, ny - c2y);
+          const steps = Math.max(3, Math.ceil(approxLen / 4));
+          for (let s = 1; s <= steps; s += 1) {
+            const c = evalCubicBezier(curX, curY, c1x, c1y, c2x, c2y, nx, ny, s / steps);
+            pushLocal(c.x, c.y);
+          }
+          curX = nx;
+          curY = ny;
+        } else if (op === 'Z' || op === 'z') {
+          pushLocal(startX, startY);
+          curX = startX;
+          curY = startY;
         }
       }
       return pts;
+    }
+
+    // 3. Polygon / Polyline vertices
+    if (Array.isArray(obj.points) && obj.points.length > 0) {
+      const worldPts = obj.points.map((pt) => {
+        const localPt = new fabric.Point(pt.x - pathOffset.x, pt.y - pathOffset.y);
+        const wPt = fabric.util.transformPoint(localPt, matrix);
+        return { x: wPt.x, y: wPt.y, pressure: 0.5, isHardwarePen: true };
+      });
+      if (obj.type === 'polygon' && worldPts.length >= 3) {
+        worldPts.push({ ...worldPts[0] });
+      }
+      return worldPts;
+    }
+
+    // 4. Groups / Shapes / Arrows / Cartesian Graphs: use world-space bounding corners & center cross
+    obj.setCoords();
+    if (obj.aCoords && obj.aCoords.tl) {
+      const { tl, tr, br, bl } = obj.aCoords;
+      const cx = (tl.x + br.x) / 2;
+      const cy = (tl.y + br.y) / 2;
+      return [
+        { x: tl.x, y: tl.y, pressure: 0.5, isHardwarePen: true },
+        { x: tr.x, y: tr.y, pressure: 0.5, isHardwarePen: true },
+        { x: br.x, y: br.y, pressure: 0.5, isHardwarePen: true },
+        { x: bl.x, y: bl.y, pressure: 0.5, isHardwarePen: true },
+        { x: tl.x, y: tl.y, pressure: 0.5, isHardwarePen: true },
+        { x: cx, y: cy, pressure: 0.5, isHardwarePen: true },
+        { x: br.x, y: br.y, pressure: 0.5, isHardwarePen: true }
+      ];
     }
 
     return null;
@@ -878,7 +1159,7 @@ export class InkEngine {
   }
 
   doesCapsuleHitObjectPrecise(x1, y1, x2, y2, radius, obj) {
-    const br = obj.getBoundingRect(false, true);
+    const br = this.getObjectWorldBBox(obj);
     const pad = radius + (obj.baseStrokeWidth || obj.strokeWidth || 8);
     const minX = Math.min(x1, x2) - pad;
     const maxX = Math.max(x1, x2) + pad;
@@ -914,15 +1195,17 @@ export class InkEngine {
           return true;
         }
       }
-      return false;
     }
 
     const { fabric } = window;
     if (typeof obj.containsPoint === 'function') {
-      if (
-        obj.containsPoint(new fabric.Point(x2, y2), null, true) ||
-        obj.containsPoint(new fabric.Point((x1 + x2) / 2, (y1 + y2) / 2), null, true)
-      ) {
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      const sPt2 = fabric.util.transformPoint(new fabric.Point(x2, y2), vpt);
+      const sMid = fabric.util.transformPoint(
+        new fabric.Point((x1 + x2) / 2, (y1 + y2) / 2),
+        vpt
+      );
+      if (obj.containsPoint(sPt2, null, true) || obj.containsPoint(sMid, null, true)) {
         return true;
       }
     }
@@ -940,7 +1223,7 @@ export class InkEngine {
     const y2 = currWorldPt.y;
 
     if (mode === 'stroke') {
-      const radius = Math.max(6, state.eraserSize / 2);
+      const radius = Math.max(6, (Number(state.eraserSize) || 24) / 2);
       const objects = [...this.canvas.getObjects()];
       for (let i = objects.length - 1; i >= 0; i -= 1) {
         const obj = objects[i];
@@ -948,11 +1231,10 @@ export class InkEngine {
         if (this.doesCapsuleHitObjectPrecise(x1, y1, x2, y2, radius, obj)) {
           this.canvas.remove(obj);
           this.eraserMutatedDuringDrag = true;
-          break;
         }
       }
     } else if (mode === 'split') {
-      const radius = Math.max(6, state.eraserSize / 2);
+      const radius = Math.max(6, (Number(state.eraserSize) || 24) / 2);
       const minX = Math.min(x1, x2) - radius;
       const minY = Math.min(y1, y2) - radius;
       const maxX = Math.max(x1, x2) + radius;
@@ -964,21 +1246,36 @@ export class InkEngine {
         { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
       );
     } else if (mode === 'palm') {
-      const halfW = Math.max(30, state.eraserSize * 1.15);
-      const halfH = Math.max(42, state.eraserSize * 1.55);
+      const eraserSize = Number(state.eraserSize) || 24;
+      const halfW = Math.max(30, eraserSize * 1.15);
+      const halfH = Math.max(42, eraserSize * 1.55);
+      const cornerR = 12;
       const minX = Math.min(x1, x2) - halfW;
       const minY = Math.min(y1, y2) - halfH;
       const maxX = Math.max(x1, x2) + halfW;
       const maxY = Math.max(y1, y2) + halfH;
 
+      // Resample multi-step sub-segments along the sweep so fast hand gestures never skip strokes
+      const sweepLen = Math.hypot(x2 - x1, y2 - y1);
+      const steps = Math.max(1, Math.ceil(sweepLen / Math.max(8, halfW * 0.35)));
+      const stepCenters = [];
+      for (let s = 0; s <= steps; s += 1) {
+        const t = s / steps;
+        stepCenters.push({
+          x: x1 + (x2 - x1) * t,
+          y: y1 + (y2 - y1) * t
+        });
+      }
+
       this.carveStrokesInRegion(
         (px, py, halfStroke) => {
-          const clampedX = Math.max(Math.min(x1, x2), Math.min(px, Math.max(x1, x2)));
-          const clampedY = Math.max(Math.min(y1, y2), Math.min(py, Math.max(y1, y2)));
-          return (
-            Math.abs(px - clampedX) <= halfW + halfStroke &&
-            Math.abs(py - clampedY) <= halfH + halfStroke
-          );
+          for (let s = 0; s < stepCenters.length; s += 1) {
+            const c = stepCenters[s];
+            if (sdRoundedBox(px, py, c.x, c.y, halfW, halfH, cornerR) <= halfStroke) {
+              return true;
+            }
+          }
+          return false;
         },
         { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
       );
@@ -998,8 +1295,12 @@ export class InkEngine {
         Array.isArray(obj.centerlinePoints);
       if (!isInkOrMarker) continue;
 
-      const halfStroke = Math.max(2, (obj.baseStrokeWidth || obj.strokeWidth || 6) / 2);
-      const br = obj.getBoundingRect(false, true);
+      const matrix = obj.calcTransformMatrix();
+      const transformScale = Math.hypot(matrix[0], matrix[1]) || 1;
+      const effectiveStrokeWidth = (obj.baseStrokeWidth || obj.strokeWidth || 6) * transformScale;
+      const halfStroke = Math.max(2, effectiveStrokeWidth / 2);
+
+      const br = this.getObjectWorldBBox(obj);
       const strokePad = halfStroke * 2 + 8;
 
       if (
@@ -1014,12 +1315,13 @@ export class InkEngine {
       const worldPts = this.getWorldCenterlineForStroke(obj);
       if (!worldPts || worldPts.length === 0) continue;
 
+      // Subdivide segments densely (every 1.5px) so boundary entry/exit is razor-sharp
       const dense = [];
       for (let k = 0; k < worldPts.length - 1; k += 1) {
         const p1 = worldPts[k];
         const p2 = worldPts[k + 1];
         const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        const steps = Math.max(1, Math.ceil(d / 2.0));
+        const steps = Math.max(1, Math.ceil(d / 1.5));
         for (let s = 0; s < steps; s += 1) {
           const t = s / steps;
           dense.push({
@@ -1066,17 +1368,23 @@ export class InkEngine {
         color: obj.stroke || obj.fill || '#1e293b',
         baseStrokeColor: obj.baseStrokeColor || obj.stroke || obj.fill || '#1e293b',
         autoContrast: Boolean(obj.autoContrast),
-        width: obj.baseStrokeWidth || obj.strokeWidth || 6,
+        width: effectiveStrokeWidth,
         opacity: obj.opacity ?? 1,
         composite: obj.globalCompositeOperation || 'source-over'
       };
 
+      const objUsePressure =
+        typeof obj.usePressure === 'boolean'
+          ? obj.usePressure
+          : Boolean(store.getState().usePressure);
+
       survivingSegments.forEach((seg) => {
-        const compactSeg = this.decimatePoints(seg, 2.5);
+        const compactSeg = this.decimatePoints(seg, 2.2);
+        if (compactSeg.length < 2) return;
         const newFabricStroke = this.createFabricStrokeFromPoints(
           compactSeg,
           subStyle,
-          true,
+          objUsePressure,
           { alreadyStreamlined: true, disableTaper: true }
         );
         if (newFabricStroke) {
@@ -1142,7 +1450,7 @@ export class InkEngine {
   }
 
   doesLassoCaptureObject(poly, lassoBBox, obj) {
-    const br = obj.getBoundingRect(false, true);
+    const br = this.getObjectWorldBBox(obj);
     if (
       br.left + br.width < lassoBBox.minX ||
       br.left > lassoBBox.maxX ||
@@ -1213,6 +1521,163 @@ export class InkEngine {
     return inside;
   }
 
+  /**
+   * ============================================================================
+   * Phase 3: Commit Interactive Arrow ('arrows'), Categorized 2D/3D Shape ('shapes'),
+   * Multi-Click Polygon/Zigzag, & Cartesian Graph Spawner
+   * ============================================================================
+   */
+  handlePolygonVertexClick(worldPt, now) {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const closeThreshold = 14 / zoom;
+
+    // Rapid double-click finishes as open polyline
+    if (
+      this.polyVertices.length >= 2 &&
+      now - this.lastPolyClickTime < 320 &&
+      this.lastPolyClickPos &&
+      Math.hypot(worldPt.x - this.lastPolyClickPos.x, worldPt.y - this.lastPolyClickPos.y) <=
+        closeThreshold * 1.25
+    ) {
+      this.commitPolygonOrZigzag(false);
+      return;
+    }
+
+    // Clicking near the first vertex when >= 3 vertices closes into a Polygon
+    if (
+      this.polyVertices.length >= 3 &&
+      Math.hypot(worldPt.x - this.polyVertices[0].x, worldPt.y - this.polyVertices[0].y) <=
+        closeThreshold
+    ) {
+      this.commitPolygonOrZigzag(true);
+      return;
+    }
+
+    this.polyVertices.push({ x: worldPt.x, y: worldPt.y });
+    this.lastPolyClickTime = now;
+    this.lastPolyClickPos = worldPt;
+    this.canvas.requestRenderAll();
+  }
+
+  handleDoubleClick(e) {
+    if (this.polyVertices.length >= 2) {
+      e.preventDefault();
+      this.commitPolygonOrZigzag(false);
+    }
+  }
+
+  handleKeyDown(e) {
+    if (e.key === 'Enter' && this.polyVertices.length >= 2) {
+      e.preventDefault();
+      this.commitPolygonOrZigzag(false);
+    } else if (e.key === 'Escape' && this.polyVertices.length > 0) {
+      e.preventDefault();
+      this.polyVertices = [];
+      this.canvas.requestRenderAll();
+    }
+  }
+
+  commitPolygonOrZigzag(closeLoop = false) {
+    if (this.polyVertices.length < 2) {
+      this.polyVertices = [];
+      this.canvas.requestRenderAll();
+      return;
+    }
+
+    const state = store.getState();
+    const { color: strokeColor, autoContrast: isAuto } = this.resolveColorWithAutoContrast(
+      state.shapeColor || state.penColor,
+      state.shapeAutoContrast ?? state.penAutoContrast,
+      state.theme
+    );
+    const strokeWidth = Number(state.shapeStrokeWidth || state.penWidth) || 4;
+    const isClosed = Boolean(closeLoop && this.polyVertices.length >= 3);
+
+    let polyObj = null;
+    if (typeof buildCustomPolygonOrZigzag === 'function') {
+      try {
+        polyObj = buildCustomPolygonOrZigzag(
+          this.polyVertices,
+          isClosed,
+          strokeColor,
+          strokeWidth,
+          isAuto,
+          state.fixedStrokeWidth
+        );
+      } catch (_) {
+        polyObj = null;
+      }
+    }
+
+    if (!polyObj) {
+      const { fabric } = window;
+      const Cls = isClosed ? fabric.Polygon : fabric.Polyline;
+      polyObj = new Cls(this.polyVertices, {
+        fill: 'transparent',
+        stroke: strokeColor,
+        strokeWidth,
+        strokeLineCap: 'round',
+        strokeLineJoin: 'round',
+        strokeUniform: Boolean(state.fixedStrokeWidth)
+      });
+      stampOmniMetadata(polyObj, {
+        omniId: generateOmniId(isClosed ? 'poly' : 'zigzag'),
+        omniType: isClosed ? 'polygon' : 'zigzag',
+        autoContrast: isAuto,
+        baseStrokeColor: isAuto ? NEUTRAL_DARK_INK : strokeColor,
+        baseStrokeWidth: strokeWidth
+      });
+    }
+
+    this.polyVertices = [];
+    this.lastPolyClickTime = 0;
+    this.lastPolyClickPos = null;
+
+    this.canvas.add(polyObj);
+    this.canvas.setActiveObject(polyObj);
+    this.canvas.requestRenderAll();
+
+    if (typeof this.onMutationCommitted === 'function') {
+      this.onMutationCommitted(polyObj, isClosed ? 'shapes:polygon' : 'shapes:zigzag');
+    }
+  }
+
+  spawnCartesianGraphAt(worldPt) {
+    const state = store.getState();
+    const { color: strokeColor, autoContrast: isAuto } = this.resolveColorWithAutoContrast(
+      state.shapeColor || state.penColor,
+      state.shapeAutoContrast ?? state.penAutoContrast,
+      state.theme
+    );
+    const strokeWidth = Number(state.shapeStrokeWidth || state.penWidth) || 2;
+
+    let graphGroup = null;
+    if (typeof buildCartesianGraphGroup === 'function') {
+      try {
+        graphGroup = buildCartesianGraphGroup(
+          worldPt.x,
+          worldPt.y,
+          strokeColor,
+          strokeWidth,
+          isAuto,
+          state.fixedStrokeWidth
+        );
+      } catch (_) {
+        graphGroup = null;
+      }
+    }
+
+    if (graphGroup) {
+      this.canvas.add(graphGroup);
+      this.canvas.setActiveObject(graphGroup);
+      this.canvas.requestRenderAll();
+      if (typeof this.onMutationCommitted === 'function') {
+        this.onMutationCommitted(graphGroup, 'shapes:cartesian-graph');
+      }
+    }
+  }
+
   commitShapeOrArrowToFabric(tool) {
     if (this.points.length === 0) return;
     const state = store.getState();
@@ -1220,28 +1685,30 @@ export class InkEngine {
     const end = this.points[1] || { x: start.x + 160, y: start.y + 80 };
 
     let targetShapeType;
-    let isAuto;
     let rawColor;
+    let autoFlag;
     let strokeWidth;
 
     if (tool === 'arrows') {
       targetShapeType = state.arrowType || 'arrow';
-      isAuto = state.arrowAutoContrast || state.arrowColor === 'AUTO';
       rawColor = state.arrowColor;
-      strokeWidth = state.arrowStrokeWidth || 4;
+      autoFlag = state.arrowAutoContrast;
+      strokeWidth = Number(state.arrowStrokeWidth) || 4;
     } else {
       targetShapeType =
         state.shapeCategory === '3d'
           ? state.shape3DType || 'cube'
           : state.shape2DType || 'right-triangle';
-      isAuto = state.shapeAutoContrast || state.shapeColor === 'AUTO';
       rawColor = state.shapeColor;
-      strokeWidth = state.shapeStrokeWidth || 4;
+      autoFlag = state.shapeAutoContrast;
+      strokeWidth = Number(state.shapeStrokeWidth) || 4;
     }
 
-    const strokeColor = isAuto
-      ? resolveAutoContrastColor(state.theme, state.customBgColor)
-      : rawColor;
+    const { color: strokeColor, autoContrast: isAuto } = this.resolveColorWithAutoContrast(
+      rawColor,
+      autoFlag,
+      state.theme
+    );
 
     const shapeGroup = buildPhase3ShapeGroup(
       targetShapeType,
@@ -1252,19 +1719,11 @@ export class InkEngine {
       strokeColor,
       strokeWidth,
       isAuto,
-      state.arrowEndHeadStyle,
-      state.fixedStrokeWidth,
-      null,
-      null,
-      state.shapeFillMode || 'outline',
-      state.shapeFillColor || '#38bdf8',
-      {
-        startHeadStyle: state.arrowStartHeadStyle || 'none',
-        endHeadStyle: state.arrowEndHeadStyle || 'stealth',
-        lineDashMode: state.lineDashMode || 'solid',
-        curvePoints: []
-      }
+      state.arrowHeadStyle,
+      state.fixedStrokeWidth
     );
+
+    if (!shapeGroup) return;
 
     this.canvas.add(shapeGroup);
     this.canvas.setActiveObject(shapeGroup);
@@ -1282,6 +1741,7 @@ export class InkEngine {
     ctx.translate(viewportTransform[4], viewportTransform[5]);
     ctx.scale(viewportTransform[0], viewportTransform[3]);
 
+    // 1. Render glowing white inner cores for active disappearing laser trails
     for (let i = 0; i < this.laserTrails.length; i += 1) {
       const t = this.laserTrails[i];
       const path2d = new Path2D(t.svgPath);
@@ -1295,6 +1755,52 @@ export class InkEngine {
       ctx.restore();
     }
 
+    // 2. Render active Multi-Click Polygon / Zigzag construction preview
+    if (this.polyVertices.length > 0 && this.isMultiClickPolygonMode(state)) {
+      const zoom = viewportTransform[0] || 1;
+      const hover = this.cursorWorldPos || this.polyVertices[this.polyVertices.length - 1];
+      const canClose =
+        this.polyVertices.length >= 3 &&
+        Math.hypot(hover.x - this.polyVertices[0].x, hover.y - this.polyVertices[0].y) <=
+          14 / zoom;
+
+      const { color: previewColor } = this.resolveColorWithAutoContrast(
+        state.shapeColor || state.penColor,
+        state.shapeAutoContrast ?? state.penAutoContrast,
+        state.theme
+      );
+
+      ctx.save();
+      ctx.strokeStyle = previewColor;
+      ctx.lineWidth = Number(state.shapeStrokeWidth || state.penWidth) || 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(this.polyVertices[0].x, this.polyVertices[0].y);
+      for (let i = 1; i < this.polyVertices.length; i += 1) {
+        ctx.lineTo(this.polyVertices[i].x, this.polyVertices[i].y);
+      }
+      ctx.lineTo(
+        canClose ? this.polyVertices[0].x : hover.x,
+        canClose ? this.polyVertices[0].y : hover.y
+      );
+      ctx.stroke();
+
+      for (let i = 0; i < this.polyVertices.length; i += 1) {
+        const v = this.polyVertices[i];
+        const r = (i === 0 && canClose ? 7 : 4.5) / zoom;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 && canClose ? '#22c55e' : '#ffffff';
+        ctx.strokeStyle = previewColor;
+        ctx.lineWidth = 2 / zoom;
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. Render Eraser cursor / Palm wipe rectangle / Lasso loop
     if (state.activeTool === 'eraser' && this.cursorWorldPos) {
       const mode = state.eraserMode || 'stroke';
       if (mode === 'lasso' && this.isDrawing && this.points.length >= 2) {
@@ -1307,23 +1813,33 @@ export class InkEngine {
         ctx.fill(path2d);
         ctx.stroke(path2d);
       } else if (mode === 'palm') {
-        const halfW = Math.max(30, state.eraserSize * 1.15);
-        const halfH = Math.max(42, state.eraserSize * 1.55);
+        const eraserSize = Number(state.eraserSize) || 24;
+        const halfW = Math.max(30, eraserSize * 1.15);
+        const halfH = Math.max(42, eraserSize * 1.55);
         ctx.fillStyle = 'rgba(248, 113, 113, 0.18)';
         ctx.strokeStyle = '#f87171';
         ctx.lineWidth = 2 / viewportTransform[0];
         ctx.beginPath();
-        ctx.roundRect(
-          this.cursorWorldPos.x - halfW,
-          this.cursorWorldPos.y - halfH,
-          halfW * 2,
-          halfH * 2,
-          12
-        );
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(
+            this.cursorWorldPos.x - halfW,
+            this.cursorWorldPos.y - halfH,
+            halfW * 2,
+            halfH * 2,
+            12
+          );
+        } else {
+          ctx.rect(
+            this.cursorWorldPos.x - halfW,
+            this.cursorWorldPos.y - halfH,
+            halfW * 2,
+            halfH * 2
+          );
+        }
         ctx.fill();
         ctx.stroke();
       } else {
-        const r = Math.max(6, state.eraserSize / 2);
+        const r = Math.max(6, (Number(state.eraserSize) || 24) / 2);
         ctx.fillStyle = 'rgba(248, 113, 113, 0.22)';
         ctx.strokeStyle = '#f87171';
         ctx.lineWidth = 1.8 / viewportTransform[0];
@@ -1334,41 +1850,12 @@ export class InkEngine {
       }
     }
 
-    if (this.isPolygonModeActive() && this.polygonVertices.length > 0) {
-      const zoom = viewportTransform[0] || 1;
-      const pts = this.polygonVertices;
-      ctx.save();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2.2 / zoom;
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i += 1) {
-        ctx.lineTo(pts[i].x, pts[i].y);
-      }
-      if (this.cursorWorldPos) {
-        ctx.lineTo(this.cursorWorldPos.x, this.cursorWorldPos.y);
-      }
-      ctx.stroke();
-
-      for (let i = 0; i < pts.length; i += 1) {
-        const p = pts[i];
-        const r = (i === 0 ? 7.5 : 5) / zoom;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = i === 0 && pts.length >= 3 ? '#10b981' : '#ffffff';
-        ctx.fill();
-        ctx.lineWidth = 2 / zoom;
-        ctx.strokeStyle = i === 0 && pts.length >= 3 ? '#ffffff' : '#2563eb';
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
     if (!this.isDrawing || this.points.length === 0) {
       ctx.restore();
       return;
     }
 
+    // 4. Render live Arrow or Shape preview
     if (
       (state.activeTool === 'shapes' || state.activeTool === 'arrows') &&
       this.points.length >= 2
@@ -1416,8 +1903,9 @@ export class InkEngine {
       return;
     }
 
+    // 5. Render live Pen / Marker / Laser stroke
     const style = this.resolveActiveInkStyle();
-    const usePressure = state.usePressure;
+    const usePressure = Boolean(state.usePressure);
 
     ctx.globalAlpha = style.opacity;
     ctx.globalCompositeOperation = style.composite;
@@ -1452,7 +1940,10 @@ export class InkEngine {
       const svg = this.buildCenterlineSVG(this.points);
       const path2d = new Path2D(svg);
       ctx.strokeStyle = style.color;
-      ctx.lineWidth = style.width;
+      ctx.lineWidth =
+        style.brushType === 'ballpoint'
+          ? this.computeBallpointStrokeWidth(this.points, style.width, usePressure)
+          : style.width;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke(path2d);
@@ -1477,6 +1968,11 @@ export class InkEngine {
       !isHighlighter &&
       (style.brushType === 'calligraphy' ||
         (style.brushType === 'fountain' && usePressure));
+
+    const effectiveStrokeWidth =
+      style.brushType === 'ballpoint' && !options.alreadyStreamlined
+        ? this.computeBallpointStrokeWidth(points, style.width, usePressure)
+        : style.width;
 
     let fabricObj;
 
@@ -1503,7 +1999,7 @@ export class InkEngine {
       fabricObj = new fabric.Path(svgPath, {
         fill: null,
         stroke: style.color,
-        strokeWidth: style.width,
+        strokeWidth: effectiveStrokeWidth,
         strokeLineCap: isHighlighter ? 'square' : 'round',
         strokeLineJoin: isHighlighter ? 'bevel' : 'round',
         opacity: style.opacity,
@@ -1512,6 +2008,7 @@ export class InkEngine {
       });
     }
 
+    // Align center of the Fabric Path to its exact SVG pathOffset so there is zero +strokeWidth/2 shift
     this.alignFabricPathToWorldOrigin(fabricObj);
 
     const processedPts = this.getStrokePoints(points, options);
@@ -1525,12 +2022,13 @@ export class InkEngine {
       omniId: generateOmniId(isHighlighter ? 'hl' : 'ink'),
       omniType: isHighlighter ? 'highlighter' : 'ink',
       brushType: style.brushType,
+      usePressure: Boolean(usePressure),
       omniLocked: false,
       infiniteCloner: false,
       autoContrast: style.autoContrast,
       baseStrokeColor: style.baseStrokeColor,
       baseFillColor: style.baseStrokeColor,
-      baseStrokeWidth: style.width,
+      baseStrokeWidth: effectiveStrokeWidth,
       centerlinePoints: cleanCenterline,
       disappearingInk: false,
       createdAt: Date.now(),
@@ -1543,7 +2041,7 @@ export class InkEngine {
   commitStrokeToFabric() {
     if (this.points.length === 0) return;
     const style = this.resolveActiveInkStyle();
-    const usePressure = store.getState().usePressure;
+    const usePressure = Boolean(store.getState().usePressure);
 
     const fabricObj = this.createFabricStrokeFromPoints(this.points, style, usePressure);
     if (!fabricObj) return;
