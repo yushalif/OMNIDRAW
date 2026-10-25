@@ -1,0 +1,2204 @@
+/**
+ * OmniBoard PWA — Elastic Board Manager, Interactive Arrow Anchor Controller & File Persistence Engine (js/canvas/board-manager.js)
+ * Allowed imports: state.js, history.js, custom-objects.js, grid-renderer.js, ink-engine.js
+ */
+
+import { store } from '../core/state.js';
+import { historyManager } from '../core/history.js';
+import {
+  CUSTOM_FABRIC_PROPS,
+  configureFabricDefaults,
+  stampOmniMetadata,
+  applyObjectInteractionState,
+  applyThemeContrastToCanvas,
+  cloneCanvasObject,
+  seedDemoObjects,
+  generateOmniId,
+  isArrowObject,
+  isGraphObject,
+  isTableObject,
+  getGraphAxisEndpointsWorld,
+  buildCartesianGraphGroup,
+  buildInteractiveTableGroup,
+  rebuildCartesianGraph,
+  rebuildArrowFromAnchors,
+  rebakeScaledShapeGroup
+} from './custom-objects.js';
+import { GridRenderer } from './grid-renderer.js';
+import { InkEngine } from '../inking/ink-engine.js';
+
+export const MIN_ZOOM = 0.15;
+export const MAX_ZOOM = 5.0;
+export const ELASTIC_MARGIN_PX = 220;
+export const ELASTIC_EXPAND_STEP_PX = 900;
+export const HOLD_DURATION_MS = 400;
+export const HOLD_MOVE_TOLERANCE_PX = 8;
+const LOCAL_STORAGE_BACKUP_KEY = 'omniboard_files_backup_v3';
+
+export class BoardManager {
+  constructor({
+    boardCanvasEl,
+    gridCanvasEl,
+    overlayCanvasEl,
+    workspaceEl,
+    onContextMenuRequest,
+    onToast
+  }) {
+    this.boardCanvasEl = boardCanvasEl;
+    this.gridCanvasEl = gridCanvasEl;
+    this.overlayCanvasEl = overlayCanvasEl;
+    this.overlayCtx = overlayCanvasEl.getContext('2d');
+    this.workspaceEl = workspaceEl;
+    this.onContextMenuRequest = onContextMenuRequest;
+    this.onToast = onToast;
+
+    configureFabricDefaults();
+
+    this.gridRenderer = new GridRenderer(this.gridCanvasEl);
+
+    const rect = this.workspaceEl.getBoundingClientRect();
+    const initW = Math.max(400, rect.width || window.innerWidth - 196);
+    const initH = Math.max(300, rect.height || window.innerHeight - 48);
+
+    const { fabric } = window;
+    this.canvas = new fabric.Canvas(this.boardCanvasEl, {
+      width: initW,
+      height: initH,
+      selection: true,
+      preserveObjectStacking: true,
+      stopContextMenu: true,
+      fireRightClick: true,
+      fireMiddleClick: true,
+      enableRetinaScaling: true,
+      perPixelTargetFind: false,
+      targetFindTolerance: 6
+    });
+
+    historyManager.attachCanvas(this.canvas);
+
+    this.inkEngine = new InkEngine(this.canvas, this.overlayCanvasEl, (createdObj, reason) => {
+      if (createdObj) {
+        this.checkElasticBoundsForObject(createdObj);
+      }
+      this.updateSelectionTelemetry();
+      historyManager.saveState(reason || 'ink:mutation');
+      this.scheduleThumbnailUpdate();
+    });
+
+    this.isPanning = false;
+    this.lastPanClientX = 0;
+    this.lastPanClientY = 0;
+    this.touchCache = new Map();
+    this.lastPinchDist = null;
+
+    this.holdTimer = null;
+    this.holdStartPos = null;
+    this.holdTarget = null;
+
+    this.isSpawningCloner = false;
+    this.clonerOrigin = null;
+    this.thumbTimer = null;
+
+    // Interactive Arrow Anchor dragging state ('tail' | 'head' | 'curve' | 'curvePoint:idx' | null)
+    this.activeArrowAnchor = null;
+    this.activeArrowObject = null;
+    this.arrowMoveStartLeft = null;
+    this.arrowMoveStartTop = null;
+    this.hoverLineCurveCandidate = null; // { arrowObj, x, y, insertIndex }
+
+    // Section C: Interactive Cartesian Graph Axis Handle state ('xMax' | 'xMin' | 'yMax' | 'yMin')
+    this.activeGraphAxisHandle = null;
+    this.activeGraphObject = null;
+    this.graphAxisWasDragged = false;
+    this.graphMoveStartLeft = null;
+    this.graphMoveStartTop = null;
+
+    // Section D: Magnetic Alignment Snapping Smart Guides
+    this.activeMagneticGuides = [];
+
+    // Guard flag to prevent thumbnail export from corrupting GridRenderer viewportTransform
+    this.isExportingThumbnail = false;
+
+    // Phase 4: Dexie.js IndexedDB + localStorage mirror
+    this.db = null;
+
+    this.resizeAllCanvases();
+    this.bindCanvasEvents();
+    this.bindViewportEvents();
+    this.bindStoreSubscriptions();
+
+    this.bootstrapFilesStorage();
+  }
+
+  async bootstrapFilesStorage() {
+    if (window.Dexie) {
+      try {
+        this.db = new window.Dexie('OmniBoardFilesDB');
+        this.db.version(1).stores({
+          files: 'id, title, courseFolder, updatedAt'
+        });
+      } catch (err) {
+        console.warn('[OmniBoard Files] IndexedDB unavailable, using localStorage mirror:', err);
+      }
+    }
+
+    const restored = await this.tryRestoreMostRecentFile();
+    if (!restored) {
+      this.canvas.setViewportTransform([1, 0, 0, 1, 47, 62]);
+      this.syncViewportToStore();
+      seedDemoObjects(this.canvas);
+      historyManager.recordInitialState(store.getCurrentPage().id);
+      this.updateSelectionTelemetry();
+      this.captureCurrentPageSnapshot();
+      await this.persistFileDelta();
+    }
+  }
+
+  readLocalStorageFiles() {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_BACKUP_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  writeLocalStorageFiles(filesArray) {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_BACKUP_KEY, JSON.stringify(filesArray));
+    } catch (_) {
+      // Ignore quota errors
+    }
+  }
+
+  async tryRestoreMostRecentFile() {
+    try {
+      let allFiles = [];
+      if (this.db) {
+        allFiles = await this.db.files.orderBy('updatedAt').reverse().toArray();
+      }
+      if (!allFiles || allFiles.length === 0) {
+        allFiles = this.readLocalStorageFiles();
+      }
+      if (allFiles && allFiles.length > 0) {
+        store.setState({ filesList: allFiles }, 'library:updated');
+        const latest = allFiles[0];
+        if (latest && Array.isArray(latest.pages) && latest.pages.length > 0) {
+          await this.applyLoadedFileRecord(latest, false);
+          return true;
+        }
+      }
+    } catch (err) {
+      console.warn('[OmniBoard Files] Auto-restore skipped:', err);
+    }
+    return false;
+  }
+
+  async persistFileDelta() {
+    const state = store.getState();
+    if (state.isPageSwitching) return;
+
+    const currentPage = store.getCurrentPage();
+    if (currentPage && this.canvas) {
+      currentPage.fabricJSON = historyManager.serializeCleanCanvas();
+      currentPage.worldBounds = { ...state.worldBounds };
+      currentPage.viewportTransform = [...(this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62])];
+    }
+
+    store.setState({ autosaveStatus: 'Saving...' }, 'autosave:status');
+
+    const record = {
+      id: state.currentFileId,
+      title: state.currentFileTitle,
+      courseFolder: state.currentCourseFolder,
+      theme: state.theme,
+      customBgColor: state.customBgColor,
+      grid: state.grid,
+      gridSize: state.gridSize,
+      currentPageIndex: state.currentPageIndex,
+      pages: JSON.parse(JSON.stringify(state.pages)),
+      updatedAt: Date.now()
+    };
+
+    try {
+      if (this.db) {
+        await this.db.files.put(record);
+      }
+    } catch (err) {
+      console.warn('[OmniBoard Files] Dexie put warning:', err);
+    }
+
+    await this.refreshFilesList(record);
+    store.setState(
+      { autosaveStatus: 'Saved', lastSavedAt: record.updatedAt },
+      'autosave:status'
+    );
+  }
+
+  async refreshFilesList(upsertedRecord = null) {
+    let all = [];
+    try {
+      if (this.db) {
+        all = await this.db.files.orderBy('updatedAt').reverse().toArray();
+      }
+    } catch (_) {
+      // Fallback to localStorage
+    }
+
+    if (!all || all.length === 0) {
+      all = this.readLocalStorageFiles();
+    }
+
+    if (upsertedRecord) {
+      const idx = all.findIndex((f) => f.id === upsertedRecord.id);
+      if (idx >= 0) {
+        all[idx] = upsertedRecord;
+      } else {
+        all.unshift(upsertedRecord);
+      }
+      all.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+
+    this.writeLocalStorageFiles(all);
+    store.setState({ filesList: all }, 'library:updated');
+    return all;
+  }
+
+  async applyLoadedFileRecord(rec, showToast = true) {
+    if (!rec || !Array.isArray(rec.pages) || rec.pages.length === 0) return;
+
+    const normalizedPages = rec.pages.map((p, idx) => {
+      const rawTheme = p.theme || rec.theme || 'daylight';
+      return {
+        id: p.id || `page_${Date.now()}_${idx}`,
+        name: p.name || `Page ${idx + 1}`,
+        theme: rawTheme === 'sepia' ? 'pureblack' : rawTheme,
+        customBgColor: p.customBgColor || rec.customBgColor || '#1e1b4b',
+        grid: p.grid || rec.grid || 'square',
+        gridSize: Number(p.gridSize || rec.gridSize || 50),
+        fabricJSON:
+          typeof p.fabricJSON === 'object' && p.fabricJSON !== null
+            ? JSON.stringify(p.fabricJSON)
+            : p.fabricJSON || null,
+        thumbnail: p.thumbnail || null,
+        worldBounds: p.worldBounds || { minX: -600, minY: -500, maxX: 2520, maxY: 1580 },
+        viewportTransform: Array.isArray(p.viewportTransform)
+          ? p.viewportTransform
+          : [1, 0, 0, 1, 47, 62]
+      };
+    });
+
+    const targetPageIdx = Math.max(
+      0,
+      Math.min(Number(rec.currentPageIndex) || 0, normalizedPages.length - 1)
+    );
+
+    store.setState(
+      {
+        currentFileId: rec.id || rec.fileId || rec.sessionId || `file_${Date.now()}`,
+        currentFileTitle: rec.title || 'Untitled File',
+        currentCourseFolder: rec.courseFolder || 'STEM Classroom',
+        pages: normalizedPages,
+        currentPageIndex: targetPageIdx
+      },
+      'pages:updated'
+    );
+
+    this.switchToPage(targetPageIdx, true);
+
+    if (showToast && this.onToast) {
+      this.onToast(`📂 Opened File: ${store.getState().currentFileTitle}`);
+    }
+  }
+
+  async loadFileFromDB(fileId) {
+    const all = await this.refreshFilesList();
+    const match = all.find((f) => f.id === fileId);
+    if (match) {
+      await this.applyLoadedFileRecord(match, true);
+    }
+  }
+
+  async createNewFile(title, courseFolder) {
+    this.captureCurrentPageSnapshot();
+    await this.persistFileDelta();
+
+    const firstPage = store.createPageDescriptor(1);
+    const newId = `file_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const cleanTitle =
+      title ||
+      `Board File ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+    store.setState(
+      {
+        currentFileId: newId,
+        currentFileTitle: cleanTitle,
+        currentCourseFolder: courseFolder || 'STEM Classroom',
+        pages: [firstPage],
+        currentPageIndex: 0
+      },
+      'pages:updated'
+    );
+
+    this.switchToPage(0, true);
+    await this.persistFileDelta();
+    if (this.onToast) {
+      this.onToast(`✨ Created New File: ${cleanTitle}`);
+    }
+  }
+
+  async deleteFileFromDB(fileId) {
+    let all = await this.refreshFilesList();
+    if (all.length <= 1) {
+      this.clearCurrentPage();
+      if (this.onToast) this.onToast('🧹 Cleared current file');
+      return;
+    }
+
+    try {
+      if (this.db) {
+        await this.db.files.delete(fileId);
+      }
+    } catch (_) {
+      // Ignore
+    }
+
+    all = all.filter((f) => f.id !== fileId);
+    this.writeLocalStorageFiles(all);
+    store.setState({ filesList: all }, 'library:updated');
+
+    if (store.getState().currentFileId === fileId && all.length > 0) {
+      await this.applyLoadedFileRecord(all[0], true);
+    }
+  }
+
+  exportCurrentFileJSON() {
+    const currentPage = store.getCurrentPage();
+    if (currentPage) {
+      currentPage.fabricJSON = historyManager.serializeCleanCanvas();
+      currentPage.worldBounds = { ...store.getState().worldBounds };
+      currentPage.viewportTransform = [...(this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62])];
+    }
+
+    const state = store.getState();
+    const payload = {
+      app: 'OmniBoard PWA',
+      version: '3.2',
+      fileId: state.currentFileId,
+      title: state.currentFileTitle,
+      courseFolder: state.currentCourseFolder,
+      theme: state.theme,
+      customBgColor: state.customBgColor,
+      grid: state.grid,
+      gridSize: state.gridSize,
+      currentPageIndex: state.currentPageIndex,
+      exportedAt: new Date().toISOString(),
+      pages: state.pages.map((p) => ({
+        ...p,
+        fabricJSON:
+          typeof p.fabricJSON === 'string' ? JSON.parse(p.fabricJSON) : p.fabricJSON
+      }))
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.currentFileTitle.replace(/[^a-z0-9_-]+/gi, '_')}.omniboard.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    if (this.onToast) this.onToast('⬇️ Exported .omniboard.json file');
+  }
+
+  importFileJSON(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const parsed = JSON.parse(String(e.target.result));
+        let pagesToLoad = parsed.pages;
+
+        if (!Array.isArray(pagesToLoad) && Array.isArray(parsed.objects)) {
+          pagesToLoad = [
+            {
+              id: `page_${Date.now()}_1`,
+              name: 'Page 1',
+              theme: parsed.theme === 'sepia' ? 'pureblack' : parsed.theme || 'daylight',
+              customBgColor: '#1e1b4b',
+              grid: parsed.grid || 'square',
+              gridSize: 50,
+              fabricJSON: JSON.stringify(parsed),
+              worldBounds: { minX: -600, minY: -500, maxX: 2520, maxY: 1580 },
+              viewportTransform: [1, 0, 0, 1, 47, 62]
+            }
+          ];
+        }
+
+        if (!Array.isArray(pagesToLoad) || pagesToLoad.length === 0) {
+          throw new Error('JSON file does not contain valid OmniBoard pages.');
+        }
+
+        const record = {
+          id: parsed.fileId || parsed.sessionId || `file_${Date.now()}`,
+          title: parsed.title || file.name.replace(/\.omniboard\.json$|\.json$/i, ''),
+          courseFolder: parsed.courseFolder || 'Imported Files',
+          theme:
+            parsed.theme === 'sepia'
+              ? 'pureblack'
+              : parsed.theme || pagesToLoad[0].theme || 'daylight',
+          customBgColor: parsed.customBgColor || '#1e1b4b',
+          grid: parsed.grid || pagesToLoad[0].grid || 'square',
+          gridSize: Number(parsed.gridSize || pagesToLoad[0].gridSize || 50),
+          currentPageIndex: Number(parsed.currentPageIndex) || 0,
+          pages: pagesToLoad,
+          updatedAt: Date.now()
+        };
+
+        await this.applyLoadedFileRecord(record, false);
+        await this.persistFileDelta();
+        if (this.onToast) {
+          this.onToast(`⬆️ Imported File: ${record.title} (${pagesToLoad.length} page(s))`);
+        }
+      } catch (err) {
+        if (this.onToast) this.onToast(`⚠️ Import failed: ${err.message}`);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  resizeAllCanvases() {
+    const rect = this.workspaceEl.getBoundingClientRect();
+    const w = Math.max(200, Math.floor(rect.width || window.innerWidth));
+    const h = Math.max(200, Math.floor(rect.height || window.innerHeight - 48));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.canvas.setDimensions({ width: w, height: h });
+    this.gridRenderer.resize(w, h);
+
+    this.overlayCanvasEl.width = Math.floor(w * dpr);
+    this.overlayCanvasEl.height = Math.floor(h * dpr);
+    this.overlayCanvasEl.style.width = `${w}px`;
+    this.overlayCanvasEl.style.height = `${h}px`;
+    this.overlayDpr = dpr;
+    this.canvas.requestRenderAll();
+  }
+
+  bindStoreSubscriptions() {
+    store.on('theme:changed', (state) => {
+      document.body.className = `theme-${state.theme}`;
+      if (state.theme === 'custom') {
+        document.documentElement.style.setProperty('--bg-board', state.customBgColor);
+      } else {
+        document.documentElement.style.removeProperty('--bg-board');
+      }
+      const currentPage = store.getCurrentPage();
+      if (currentPage) {
+        currentPage.theme = state.theme;
+        currentPage.customBgColor = state.customBgColor;
+      }
+      applyThemeContrastToCanvas(this.canvas, state.theme);
+      this.gridRenderer.render(this.canvas.viewportTransform);
+      this.scheduleThumbnailUpdate();
+    });
+
+    store.on('grid:changed', (state) => {
+      const currentPage = store.getCurrentPage();
+      if (currentPage) {
+        currentPage.grid = state.grid;
+        currentPage.gridSize = state.gridSize;
+      }
+      this.gridRenderer.render(this.canvas.viewportTransform);
+      this.scheduleThumbnailUpdate();
+    });
+
+    store.on('tool:changed', (state) => {
+      this.applyActiveToolMode(state.activeTool, state.isSpacePanning);
+    });
+
+    store.on('drawer:toggled', () => {
+      setTimeout(() => this.resizeAllCanvases(), 20);
+    });
+  }
+
+  applyActiveToolMode(tool, isSpacePanning = false) {
+    const effectiveTool = isSpacePanning ? 'pan' : tool;
+    this.workspaceEl.classList.remove('cursor-grab', 'cursor-grabbing', 'cursor-crosshair');
+
+    if (effectiveTool === 'pan') {
+      this.canvas.selection = false;
+      this.canvas.skipTargetFind = true;
+      this.canvas.discardActiveObject();
+      this.workspaceEl.classList.add('cursor-grab');
+    } else if (
+      effectiveTool === 'pen' ||
+      effectiveTool === 'highlighter' ||
+      effectiveTool === 'laser' ||
+      effectiveTool === 'eraser' ||
+      (effectiveTool === 'arrows' && !store.getState().addCurvaturePointMode) ||
+      effectiveTool === 'shapes'
+    ) {
+      this.canvas.selection = false;
+      this.canvas.skipTargetFind = true;
+      this.canvas.discardActiveObject();
+      this.workspaceEl.classList.add('cursor-crosshair');
+    } else {
+      this.canvas.selection = true;
+      this.canvas.skipTargetFind = false;
+    }
+
+    this.updateSelectionTelemetry();
+    this.canvas.requestRenderAll();
+  }
+
+  hitTestArrowAnchor(arrowObj, clientX, clientY) {
+    if (!arrowObj || !isArrowObject(arrowObj) || arrowObj.omniLocked || !arrowObj.shapeMeta) {
+      return null;
+    }
+    const rect = this.boardCanvasEl.getBoundingClientRect();
+    const screenX = clientX - rect.left;
+    const screenY = clientY - rect.top;
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const worldX = (screenX - vpt[4]) / zoom;
+    const worldY = (screenY - vpt[5]) / zoom;
+
+    const meta = arrowObj.shapeMeta;
+    const hitRadius = 13 / zoom;
+
+    if (Array.isArray(meta.curvePoints)) {
+      for (let i = 0; i < meta.curvePoints.length; i += 1) {
+        const cp = meta.curvePoints[i];
+        if (Math.hypot(worldX - cp.x, worldY - cp.y) <= hitRadius) {
+          return `curvePoint:${i}`;
+        }
+      }
+    }
+
+    if (Math.hypot(worldX - meta.x2, worldY - meta.y2) <= hitRadius) {
+      return 'head';
+    }
+    if (Math.hypot(worldX - meta.x1, worldY - meta.y1) <= hitRadius) {
+      return 'tail';
+    }
+    if (
+      (meta.shapeType === 'curved-arrow' || meta.shapeType === 'elbow-arrow') &&
+      typeof meta.cx === 'number' &&
+      Math.hypot(worldX - meta.cx, worldY - meta.cy) <= hitRadius
+    ) {
+      return 'curve';
+    }
+    return null;
+  }
+
+  findClosestLinePointForCurvature(clientX, clientY) {
+    const rect = this.boardCanvasEl.getBoundingClientRect();
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const wx = (clientX - rect.left - vpt[4]) / zoom;
+    const wy = (clientY - rect.top - vpt[5]) / zoom;
+    const maxDist = 18 / zoom;
+
+    let best = null;
+    const objects = this.canvas.getObjects();
+
+    for (let i = objects.length - 1; i >= 0; i -= 1) {
+      const obj = objects[i];
+      if (!isArrowObject(obj) || obj.omniLocked || !obj.shapeMeta) continue;
+      const meta = obj.shapeMeta;
+      const chain = [
+        { x: meta.x1, y: meta.y1 },
+        ...(Array.isArray(meta.curvePoints) ? meta.curvePoints : []),
+        { x: meta.x2, y: meta.y2 }
+      ];
+
+      const nearExistingNode = chain.some(
+        (pt) => Math.hypot(wx - pt.x, wy - pt.y) <= 13 / zoom
+      );
+      if (nearExistingNode) continue;
+
+      for (let s = 0; s < chain.length - 1; s += 1) {
+        const a = chain[s];
+        const b = chain[s + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 1) continue;
+        let t = ((wx - a.x) * dx + (wy - a.y) * dy) / lenSq;
+        t = Math.max(0.08, Math.min(0.92, t));
+        const projX = a.x + t * dx;
+        const projY = a.y + t * dy;
+        const d = Math.hypot(wx - projX, wy - projY);
+        if (d <= maxDist && (!best || d < best.dist)) {
+          best = {
+            arrowObj: obj,
+            x: projX,
+            y: projY,
+            insertIndex: s,
+            dist: d
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  hitTestGraphAxisHandle(graphObj, clientX, clientY) {
+    if (!graphObj || !isGraphObject(graphObj) || graphObj.omniLocked || !graphObj.graphMeta) {
+      return null;
+    }
+    const rect = this.boardCanvasEl.getBoundingClientRect();
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const wx = (clientX - rect.left - vpt[4]) / zoom;
+    const wy = (clientY - rect.top - vpt[5]) / zoom;
+
+    const pts = getGraphAxisEndpointsWorld(graphObj.graphMeta);
+    const hitRadius = 16 / zoom;
+
+    if (Math.hypot(wx - pts.rightX, wy - pts.oy) <= hitRadius) return 'xMax';
+    if (Math.hypot(wx - pts.leftX, wy - pts.oy) <= hitRadius) return 'xMin';
+    if (Math.hypot(wx - pts.ox, wy - pts.topY) <= hitRadius) return 'yMax';
+    if (Math.hypot(wx - pts.ox, wy - pts.bottomY) <= hitRadius) return 'yMin';
+    return null;
+  }
+
+  spawnDefaultCartesianGraph() {
+    const state = store.getState();
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const range = state.graphDefaultRange || { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
+
+    const graphObj = buildCartesianGraphGroup({
+      ox: centerWorldX,
+      oy: centerWorldY,
+      unitPx: state.graphUnitPx || 32,
+      xMin: range.xMin,
+      xMax: range.xMax,
+      yMin: range.yMin,
+      yMax: range.yMax,
+      showGrid: state.graphShowGrid,
+      equations: []
+    });
+
+    this.canvas.add(graphObj);
+    this.canvas.setActiveObject(graphObj);
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.requestRenderAll();
+    this.checkElasticBoundsForObject(graphObj);
+    this.updateSelectionTelemetry();
+    historyManager.saveState('graph:spawned');
+    this.scheduleThumbnailUpdate();
+    if (this.onToast) {
+      this.onToast('📈 Spawned Cartesian Axes — Click or drag +X, −X, +Y, −Y arrows to extend!');
+    }
+    return graphObj;
+  }
+
+  spawnDefaultText() {
+    const { fabric } = window;
+    const state = store.getState();
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+
+    const textObj = new fabric.IText('Double-click to edit rich text...', {
+      left: cx - 120,
+      top: cy - 20,
+      fontFamily: 'Inter, sans-serif',
+      fontSize: 24,
+      fontWeight: '600',
+      fill: resolveAutoContrastColor(state.theme, state.customBgColor),
+      editable: true
+    });
+
+    stampOmniMetadata(textObj, {
+      omniType: 'rich-text',
+      autoContrast: true,
+      baseStrokeColor: resolveAutoContrastColor(state.theme, state.customBgColor)
+    });
+
+    this.canvas.add(textObj);
+    this.canvas.setActiveObject(textObj);
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.requestRenderAll();
+    historyManager.saveState('text:spawned');
+    if (this.onToast) this.onToast('T Spawned Rich Text Box');
+    return textObj;
+  }
+
+  spawnDefaultTable() {
+    const state = store.getState();
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+
+    const tableObj = buildInteractiveTableGroup({
+      rows: 3,
+      cols: 3,
+      cellWidth: 120,
+      cellHeight: 40
+    });
+    tableObj.set({
+      left: cx - 180,
+      top: cy - 60
+    });
+    tableObj.setCoords();
+
+    this.canvas.add(tableObj);
+    this.canvas.setActiveObject(tableObj);
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.requestRenderAll();
+    historyManager.saveState('table:spawned');
+    if (this.onToast) this.onToast('⊞ Spawned Interactive Table (3×3)');
+    return tableObj;
+  }
+
+  getActiveOrLatestGraph() {
+    const active = this.canvas.getActiveObject();
+    if (active && isGraphObject(active)) return active;
+    const objs = this.canvas.getObjects();
+    for (let i = objs.length - 1; i >= 0; i -= 1) {
+      if (isGraphObject(objs[i])) return objs[i];
+    }
+    return null;
+  }
+
+  bindCanvasEvents() {
+    this.canvas.on('after:render', () => {
+      if (this.isExportingThumbnail) return;
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      this.gridRenderer.render(vpt);
+      this.renderScreenSpaceOverlay(vpt);
+      store.emit('canvas:rendered', { viewportTransform: vpt });
+    });
+
+    const onSelectionChange = () => this.updateSelectionTelemetry();
+    this.canvas.on('selection:created', onSelectionChange);
+    this.canvas.on('selection:updated', onSelectionChange);
+    this.canvas.on('selection:cleared', onSelectionChange);
+
+    this.canvas.on('mouse:down', (opt) => {
+      const evt = opt.e;
+      this.clearHoldTimer();
+
+      const state = store.getState();
+      const canInteractWithLines =
+        state.activeTool === 'select' ||
+        state.activeTool === 'graph' ||
+        state.activeTool === 'text' ||
+        state.activeTool === 'table' ||
+        (state.activeTool === 'arrows' && state.addCurvaturePointMode);
+      if (!canInteractWithLines || state.isSpacePanning) {
+        return;
+      }
+
+      if (state.activeTool === 'text' && evt.button === 0 && !opt.target) {
+        this.spawnDefaultText();
+        return;
+      }
+      if (state.activeTool === 'table' && evt.button === 0 && !opt.target) {
+        this.spawnDefaultTable();
+        return;
+      }
+
+      const activeOrTargetGraph =
+        (this.canvas.getActiveObject() && isGraphObject(this.canvas.getActiveObject())
+          ? this.canvas.getActiveObject()
+          : null) || (opt.target && isGraphObject(opt.target) ? opt.target : null);
+
+      if (activeOrTargetGraph && evt.button === 0) {
+        const hitAxis = this.hitTestGraphAxisHandle(
+          activeOrTargetGraph,
+          evt.clientX,
+          evt.clientY
+        );
+        if (hitAxis) {
+          this.canvas.setActiveObject(activeOrTargetGraph);
+          this.activeGraphAxisHandle = hitAxis;
+          this.activeGraphObject = activeOrTargetGraph;
+          this.graphAxisWasDragged = false;
+          this.canvas.selection = false;
+          return;
+        }
+        if (opt.target && isGraphObject(opt.target)) {
+          this.graphMoveStartLeft = opt.target.left;
+          this.graphMoveStartTop = opt.target.top;
+          if (state.activeTool === 'graph') {
+            store.setState({ activeTool: 'select' }, 'tool:changed');
+          }
+        }
+      }
+
+      const currentActive = this.canvas.getActiveObject();
+      if (currentActive && isArrowObject(currentActive) && evt.button === 0) {
+        const hitAnchor = this.hitTestArrowAnchor(currentActive, evt.clientX, evt.clientY);
+        if (hitAnchor) {
+          if (evt.shiftKey && hitAnchor.startsWith('curvePoint:')) {
+            const removeIdx = Number(hitAnchor.split(':')[1]);
+            const nextPts = [...(currentActive.shapeMeta.curvePoints || [])];
+            nextPts.splice(removeIdx, 1);
+            rebuildArrowFromAnchors(this.canvas, currentActive, {
+              ...currentActive.shapeMeta,
+              curvePoints: nextPts
+            });
+            this.canvas.requestRenderAll();
+            historyManager.saveState('arrow:curve-point-removed');
+            return;
+          }
+          this.activeArrowAnchor = hitAnchor;
+          this.activeArrowObject = currentActive;
+          this.canvas.selection = false;
+          return;
+        }
+      }
+
+      if ((state.addCurvaturePointMode || evt.altKey) && evt.button === 0) {
+        const candidate =
+          this.hoverLineCurveCandidate ||
+          this.findClosestLinePointForCurvature(evt.clientX, evt.clientY);
+        if (candidate && candidate.arrowObj) {
+          const targetArrow = candidate.arrowObj;
+          const meta = { ...targetArrow.shapeMeta };
+          if (meta.shapeType !== 'arrow') {
+            meta.shapeType = 'arrow';
+          }
+          const nextCurvePts = Array.isArray(meta.curvePoints)
+            ? [...meta.curvePoints]
+            : [];
+          nextCurvePts.splice(candidate.insertIndex, 0, {
+            x: candidate.x,
+            y: candidate.y
+          });
+          meta.curvePoints = nextCurvePts;
+
+          const rebuilt = rebuildArrowFromAnchors(this.canvas, targetArrow, meta);
+          this.activeArrowObject = rebuilt;
+          this.activeArrowAnchor = `curvePoint:${candidate.insertIndex}`;
+          this.hoverLineCurveCandidate = null;
+          this.canvas.selection = false;
+          this.canvas.requestRenderAll();
+          if (this.onToast) {
+            this.onToast('➕ Curvature Point Added — Drag to bend line (Shift+Click node to remove)');
+          }
+          return;
+        }
+      }
+
+      const target = opt.target;
+      if (!target) {
+        store.setState(
+          { holdMenuStatus: 'Idle (Hold object 400ms or Right-Click)' },
+          'hud:hold'
+        );
+        return;
+      }
+
+      if (isArrowObject(target) && evt.button === 0) {
+        const hitAnchor = this.hitTestArrowAnchor(target, evt.clientX, evt.clientY);
+        if (hitAnchor) {
+          this.canvas.setActiveObject(target);
+          this.activeArrowAnchor = hitAnchor;
+          this.activeArrowObject = target;
+          this.canvas.selection = false;
+          return;
+        }
+        this.arrowMoveStartLeft = target.left;
+        this.arrowMoveStartTop = target.top;
+      }
+
+      if (target.__corner) return;
+
+      if (opt.button === 3 || evt.button === 2) {
+        this.canvas.setActiveObject(target);
+        this.canvas.requestRenderAll();
+        this.updateSelectionTelemetry();
+        store.setState(
+          { holdMenuStatus: `Opened via Right-Click (${target.omniType || target.type})` },
+          'hud:hold'
+        );
+        if (this.onContextMenuRequest) {
+          this.onContextMenuRequest(target, evt.clientX, evt.clientY);
+        }
+        return;
+      }
+
+      if (target.infiniteCloner && !target.omniLocked) {
+        this.clonerOrigin = {
+          target,
+          left: target.left,
+          top: target.top,
+          spawned: false
+        };
+      } else {
+        this.clonerOrigin = null;
+      }
+
+      const startX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
+      const startY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
+      this.holdStartPos = { x: startX, y: startY };
+      this.holdTarget = target;
+
+      store.setState(
+        { holdMenuStatus: 'Holding... (400ms timer active)' },
+        'hud:hold'
+      );
+
+      this.holdTimer = window.setTimeout(() => {
+        if (!this.holdTarget) return;
+        this.canvas.setActiveObject(this.holdTarget);
+        this.canvas.requestRenderAll();
+        this.updateSelectionTelemetry();
+        store.setState(
+          { holdMenuStatus: `Opened via 400ms Hold (${this.holdTarget.omniType || 'obj'})` },
+          'hud:hold'
+        );
+        if (this.onContextMenuRequest) {
+          this.onContextMenuRequest(this.holdTarget, this.holdStartPos.x, this.holdStartPos.y);
+        }
+        this.clearHoldTimer(true);
+      }, HOLD_DURATION_MS);
+    });
+
+    this.canvas.on('mouse:move', (opt) => {
+      const evt = opt.e;
+
+      if (this.activeGraphAxisHandle && this.activeGraphObject) {
+        const rect = this.boardCanvasEl.getBoundingClientRect();
+        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+        const zoom = vpt[0] || 1;
+        const wx = (evt.clientX - rect.left - vpt[4]) / zoom;
+        const wy = (evt.clientY - rect.top - vpt[5]) / zoom;
+
+        const meta = { ...this.activeGraphObject.graphMeta };
+        const unitPx = Math.max(16, meta.unitPx || 32);
+
+        if (this.activeGraphAxisHandle === 'xMax') {
+          const nextMax = Math.max(2, Math.min(60, Math.round((wx - meta.ox) / unitPx)));
+          if (nextMax !== meta.xMax) {
+            meta.xMax = nextMax;
+            this.graphAxisWasDragged = true;
+          }
+        } else if (this.activeGraphAxisHandle === 'xMin') {
+          const nextMin = Math.min(-2, Math.max(-60, Math.round((wx - meta.ox) / unitPx)));
+          if (nextMin !== meta.xMin) {
+            meta.xMin = nextMin;
+            this.graphAxisWasDragged = true;
+          }
+        } else if (this.activeGraphAxisHandle === 'yMax') {
+          const nextMax = Math.max(2, Math.min(60, Math.round((meta.oy - wy) / unitPx)));
+          if (nextMax !== meta.yMax) {
+            meta.yMax = nextMax;
+            this.graphAxisWasDragged = true;
+          }
+        } else if (this.activeGraphAxisHandle === 'yMin') {
+          const nextMin = Math.min(-2, Math.max(-60, Math.round((meta.oy - wy) / unitPx)));
+          if (nextMin !== meta.yMin) {
+            meta.yMin = nextMin;
+            this.graphAxisWasDragged = true;
+          }
+        }
+
+        if (this.graphAxisWasDragged) {
+          this.activeGraphObject = rebuildCartesianGraph(
+            this.canvas,
+            this.activeGraphObject,
+            meta
+          );
+          this.canvas.requestRenderAll();
+        }
+        return;
+      }
+
+      if (this.activeArrowAnchor && this.activeArrowObject) {
+        const rect = this.boardCanvasEl.getBoundingClientRect();
+        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+        const zoom = vpt[0] || 1;
+        let wx = (evt.clientX - rect.left - vpt[4]) / zoom;
+        let wy = (evt.clientY - rect.top - vpt[5]) / zoom;
+
+        const meta = { ...this.activeArrowObject.shapeMeta };
+        const oldDx = meta.x2 - meta.x1;
+        const oldDy = meta.y2 - meta.y1;
+
+        if (this.activeArrowAnchor === 'head') {
+          if (evt.shiftKey) {
+            const angle = Math.atan2(wy - meta.y1, wx - meta.x1);
+            const snap = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+            const d = Math.hypot(wx - meta.x1, wy - meta.y1);
+            wx = meta.x1 + Math.cos(snap) * d;
+            wy = meta.y1 + Math.sin(snap) * d;
+          }
+          const newDx = wx - meta.x1;
+          const newDy = wy - meta.y1;
+          if (meta.shapeType === 'curved-arrow' && Math.hypot(oldDx, oldDy) > 8) {
+            const oldAngle = Math.atan2(oldDy, oldDx);
+            const newAngle = Math.atan2(newDy, newDx);
+            const scaleRatio = Math.hypot(newDx, newDy) / Math.hypot(oldDx, oldDy);
+            const relX = meta.cx - meta.x1;
+            const relY = meta.cy - meta.y1;
+            const rot = newAngle - oldAngle;
+            meta.cx =
+              meta.x1 + (relX * Math.cos(rot) - relY * Math.sin(rot)) * scaleRatio;
+            meta.cy =
+              meta.y1 + (relX * Math.sin(rot) + relY * Math.cos(rot)) * scaleRatio;
+          } else {
+            meta.cx = (meta.x1 + wx) / 2;
+            meta.cy = (meta.y1 + wy) / 2;
+          }
+          meta.x2 = wx;
+          meta.y2 = wy;
+        } else if (this.activeArrowAnchor === 'tail') {
+          meta.x1 = wx;
+          meta.y1 = wy;
+          if (meta.shapeType !== 'curved-arrow') {
+            meta.cx = (wx + meta.x2) / 2;
+            meta.cy = (wy + meta.y2) / 2;
+          }
+        } else if (this.activeArrowAnchor === 'curve') {
+          meta.cx = wx;
+          meta.cy = wy;
+        } else if (this.activeArrowAnchor.startsWith('curvePoint:')) {
+          const cpIdx = Number(this.activeArrowAnchor.split(':')[1]);
+          const nextCurvePts = Array.isArray(meta.curvePoints)
+            ? [...meta.curvePoints]
+            : [];
+          if (nextCurvePts[cpIdx]) {
+            nextCurvePts[cpIdx] = { x: wx, y: wy };
+            meta.curvePoints = nextCurvePts;
+          }
+        }
+
+        this.activeArrowObject = rebuildArrowFromAnchors(
+          this.canvas,
+          this.activeArrowObject,
+          meta
+        );
+        this.canvas.requestRenderAll();
+        return;
+      }
+
+      const st = store.getState();
+      if (st.addCurvaturePointMode || evt.altKey) {
+        const cand = this.findClosestLinePointForCurvature(evt.clientX, evt.clientY);
+        if (cand !== this.hoverLineCurveCandidate) {
+          this.hoverLineCurveCandidate = cand;
+          this.canvas.requestRenderAll();
+        }
+      } else if (this.hoverLineCurveCandidate) {
+        this.hoverLineCurveCandidate = null;
+        this.canvas.requestRenderAll();
+      }
+
+      if (!this.holdTimer || !this.holdStartPos) return;
+      const currX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
+      const currY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
+      const moved = Math.hypot(currX - this.holdStartPos.x, currY - this.holdStartPos.y);
+      if (moved > HOLD_MOVE_TOLERANCE_PX) {
+        this.clearHoldTimer();
+      }
+    });
+
+    this.canvas.on('mouse:up', () => {
+      if (this.activeGraphAxisHandle && this.activeGraphObject) {
+        let modifiedGraph = this.activeGraphObject;
+        if (!this.graphAxisWasDragged && modifiedGraph.graphMeta) {
+          const meta = { ...modifiedGraph.graphMeta };
+          if (this.activeGraphAxisHandle === 'xMax') meta.xMax = Math.min(60, meta.xMax + 2);
+          if (this.activeGraphAxisHandle === 'xMin') meta.xMin = Math.max(-60, meta.xMin - 2);
+          if (this.activeGraphAxisHandle === 'yMax') meta.yMax = Math.min(60, meta.yMax + 2);
+          if (this.activeGraphAxisHandle === 'yMin') meta.yMin = Math.max(-60, meta.yMin - 2);
+          modifiedGraph = rebuildCartesianGraph(this.canvas, modifiedGraph, meta);
+          this.canvas.requestRenderAll();
+        }
+        this.activeGraphAxisHandle = null;
+        this.activeGraphObject = null;
+        this.graphAxisWasDragged = false;
+        if (store.getState().activeTool === 'select') {
+          this.canvas.selection = true;
+        }
+        this.checkElasticBoundsForObject(modifiedGraph);
+        this.updateSelectionTelemetry();
+        historyManager.saveState('graph:axis-extended');
+        this.scheduleThumbnailUpdate();
+      }
+
+      if (this.activeArrowAnchor && this.activeArrowObject) {
+        const modifiedArrow = this.activeArrowObject;
+        this.activeArrowAnchor = null;
+        this.activeArrowObject = null;
+        if (store.getState().activeTool === 'select') {
+          this.canvas.selection = true;
+        }
+        this.checkElasticBoundsForObject(modifiedArrow);
+        this.updateSelectionTelemetry();
+        historyManager.saveState('arrow:anchor-modified');
+        this.scheduleThumbnailUpdate();
+      }
+
+      this.activeMagneticGuides = [];
+      this.clearHoldTimer();
+      this.clonerOrigin = null;
+    });
+
+    this.canvas.on('object:moving', (opt) => {
+      this.clearHoldTimer();
+      const target = opt.target;
+      if (!target) return;
+
+      if (isArrowObject(target) && target.shapeMeta) {
+        const initL =
+          typeof target.shapeMeta.initLeft === 'number'
+            ? target.shapeMeta.initLeft
+            : this.arrowMoveStartLeft ?? target.left;
+        const initT =
+          typeof target.shapeMeta.initTop === 'number'
+            ? target.shapeMeta.initTop
+            : this.arrowMoveStartTop ?? target.top;
+        const dx = (target.left || 0) - initL;
+        const dy = (target.top || 0) - initT;
+        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+          target.shapeMeta = {
+            ...target.shapeMeta,
+            x1: target.shapeMeta.x1 + dx,
+            y1: target.shapeMeta.y1 + dy,
+            x2: target.shapeMeta.x2 + dx,
+            y2: target.shapeMeta.y2 + dy,
+            cx: target.shapeMeta.cx !== undefined ? target.shapeMeta.cx + dx : undefined,
+            cy: target.shapeMeta.cy !== undefined ? target.shapeMeta.cy + dy : undefined,
+            curvePoints: Array.isArray(target.shapeMeta.curvePoints)
+              ? target.shapeMeta.curvePoints.map((pt) => ({
+                  x: pt.x + dx,
+                  y: pt.y + dy
+                }))
+              : [],
+            initLeft: target.left,
+            initTop: target.top
+          };
+          this.arrowMoveStartLeft = target.left;
+          this.arrowMoveStartTop = target.top;
+        }
+      }
+
+      if (isGraphObject(target) && target.graphMeta) {
+        const initL =
+          typeof target.graphMeta.initLeft === 'number'
+            ? target.graphMeta.initLeft
+            : this.graphMoveStartLeft ?? target.left;
+        const initT =
+          typeof target.graphMeta.initTop === 'number'
+            ? target.graphMeta.initTop
+            : this.graphMoveStartTop ?? target.top;
+        const dx = (target.left || 0) - initL;
+        const dy = (target.top || 0) - initT;
+        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+          target.graphMeta = {
+            ...target.graphMeta,
+            ox: target.graphMeta.ox + dx,
+            oy: target.graphMeta.oy + dy,
+            initLeft: target.left,
+            initTop: target.top
+          };
+          this.graphMoveStartLeft = target.left;
+          this.graphMoveStartTop = target.top;
+        }
+      }
+
+      this.activeMagneticGuides = [];
+      const magneticSnapOn = store.getState().magneticSnapOn !== false;
+      if (magneticSnapOn && target) {
+        target.setCoords();
+        const tBr = target.getBoundingRect(false, true);
+        const tCenterX = tBr.left + tBr.width / 2;
+        const tCenterY = tBr.top + tBr.height / 2;
+        const snapThreshold = 7;
+
+        const objects = this.canvas.getObjects();
+        for (let i = 0; i < objects.length; i += 1) {
+          const other = objects[i];
+          if (other === target || !other.visible || other.disappearingInk) continue;
+          other.setCoords();
+          const oBr = other.getBoundingRect(false, true);
+          const oCenterX = oBr.left + oBr.width / 2;
+          const oCenterY = oBr.top + oBr.height / 2;
+
+          if (Math.abs(tCenterX - oCenterX) <= snapThreshold) {
+            target.set('left', target.left + (oCenterX - tCenterX));
+            this.activeMagneticGuides.push({
+              x1: oCenterX,
+              y1: Math.min(tBr.top, oBr.top) - 20,
+              x2: oCenterX,
+              y2: Math.max(tBr.top + tBr.height, oBr.top + oBr.height) + 20,
+              color: '#0ea5e9'
+            });
+            break;
+          }
+          if (Math.abs(tCenterY - oCenterY) <= snapThreshold) {
+            target.set('top', target.top + (oCenterY - tCenterY));
+            this.activeMagneticGuides.push({
+              x1: Math.min(tBr.left, oBr.left) - 20,
+              y1: oCenterY,
+              x2: Math.max(tBr.left + tBr.width, oBr.left + oBr.width) + 20,
+              y2: oCenterY,
+              color: '#ec4899'
+            });
+            break;
+          }
+        }
+      }
+
+      if (
+        this.clonerOrigin &&
+        this.clonerOrigin.target === target &&
+        !this.clonerOrigin.spawned &&
+        !this.isSpawningCloner
+      ) {
+        const dx = Math.abs((target.left || 0) - this.clonerOrigin.left);
+        const dy = Math.abs((target.top || 0) - this.clonerOrigin.top);
+
+        if (dx > 4 || dy > 4) {
+          this.clonerOrigin.spawned = true;
+          this.isSpawningCloner = true;
+          const origLeft = this.clonerOrigin.left;
+          const origTop = this.clonerOrigin.top;
+
+          target.clone((anchoredCopy) => {
+            stampOmniMetadata(anchoredCopy, {
+              omniId: generateOmniId(target.omniType || 'cloner'),
+              omniType: target.omniType,
+              brushType: target.brushType,
+              omniLocked: false,
+              infiniteCloner: true,
+              autoContrast: target.autoContrast,
+              baseStrokeColor: target.baseStrokeColor,
+              baseFillColor: target.baseFillColor,
+              disappearingInk: false,
+              perPixelTargetFind: target.perPixelTargetFind,
+              fixedStrokeWidth: target.fixedStrokeWidth,
+              arrowHeadStyle: target.arrowHeadStyle,
+              shapeMeta: target.shapeMeta ? { ...target.shapeMeta } : null,
+              graphMeta: target.graphMeta ? { ...target.graphMeta } : null,
+              tableMeta: target.tableMeta ? { ...target.tableMeta } : null
+            });
+            anchoredCopy.set({
+              left: origLeft,
+              top: origTop,
+              evented: true
+            });
+
+            target.set({
+              omniId: generateOmniId(target.omniType || 'clone'),
+              infiniteCloner: false
+            });
+            applyObjectInteractionState(target);
+
+            this.canvas.add(anchoredCopy);
+            this.canvas.sendBackwards(anchoredCopy);
+            this.isSpawningCloner = false;
+            this.updateSelectionTelemetry();
+            this.canvas.requestRenderAll();
+          }, CUSTOM_FABRIC_PROPS);
+        }
+      }
+    });
+
+    this.canvas.on('object:modified', (opt) => {
+      let target = opt.target;
+      if (target && target.shapeMeta && target.fixedStrokeWidth && !isArrowObject(target)) {
+        target = rebakeScaledShapeGroup(this.canvas, target);
+      }
+      if (target) {
+        this.checkElasticBoundsForObject(target);
+      }
+      this.activeMagneticGuides = [];
+      this.updateSelectionTelemetry();
+      historyManager.saveState('object:modified');
+      this.scheduleThumbnailUpdate();
+    });
+  }
+
+  clearHoldTimer(keepStatus = false) {
+    if (this.holdTimer) {
+      clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+      if (!keepStatus) {
+        store.setState(
+          { holdMenuStatus: 'Idle (Hold object 400ms or Right-Click)' },
+          'hud:hold'
+        );
+      }
+    }
+    this.holdStartPos = null;
+    this.holdTarget = null;
+  }
+
+  renderScreenSpaceOverlay(vpt) {
+    const ctx = this.overlayCtx;
+    if (!ctx) return;
+
+    const dpr = this.overlayDpr || 1;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, this.overlayCanvasEl.width / dpr, this.overlayCanvasEl.height / dpr);
+
+    this.inkEngine.renderLiveStroke(ctx, vpt);
+
+    const activeObj = this.canvas.getActiveObject();
+    if (activeObj && isArrowObject(activeObj) && activeObj.shapeMeta && !activeObj.omniLocked) {
+      this.drawArrowAnchorsOverlay(ctx, activeObj.shapeMeta, vpt);
+    }
+
+    if (activeObj && isGraphObject(activeObj) && activeObj.graphMeta && !activeObj.omniLocked) {
+      this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
+    }
+
+    if (Array.isArray(this.activeMagneticGuides) && this.activeMagneticGuides.length > 0) {
+      const zoom = vpt[0] || 1;
+      const toScreen = (wx, wy) => ({
+        x: wx * zoom + vpt[4],
+        y: wy * zoom + vpt[5]
+      });
+
+      ctx.save();
+      this.activeMagneticGuides.forEach((g) => {
+        const p1 = toScreen(g.x1, g.y1);
+        const p2 = toScreen(g.x2, g.y2);
+        ctx.beginPath();
+        ctx.strokeStyle = g.color || '#0ea5e9';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    if (this.hoverLineCurveCandidate) {
+      const zoom = vpt[0] || 1;
+      const hx = this.hoverLineCurveCandidate.x * zoom + vpt[4];
+      const hy = this.hoverLineCurveCandidate.y * zoom + vpt[5];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hy, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#10b981';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 12px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', hx, hy + 0.5);
+      ctx.restore();
+    }
+
+    const objects = this.canvas.getObjects();
+    for (let i = 0; i < objects.length; i += 1) {
+      const obj = objects[i];
+      if (!obj.visible || obj.disappearingInk || (!obj.omniLocked && !obj.infiniteCloner)) {
+        continue;
+      }
+
+      const br = obj.getBoundingRect(true, true);
+      const badgeX = br.left + br.width - 6;
+      const badgeY = br.top - 6;
+
+      if (obj.omniLocked) {
+        this.drawScreenBadge(ctx, badgeX, badgeY, '🔒', '#f59e0b', '#ffffff');
+      } else if (obj.infiniteCloner) {
+        this.drawScreenBadge(ctx, badgeX, badgeY, '∞', '#10b981', '#ffffff');
+      }
+    }
+
+    ctx.restore();
+  }
+
+  drawArrowAnchorsOverlay(ctx, meta, vpt) {
+    const zoom = vpt[0] || 1;
+    const toScreen = (wx, wy) => ({
+      x: wx * zoom + vpt[4],
+      y: wy * zoom + vpt[5]
+    });
+
+    const tailPt = toScreen(meta.x1, meta.y1);
+    const headPt = toScreen(meta.x2, meta.y2);
+
+    ctx.save();
+
+    if (
+      (meta.shapeType === 'curved-arrow' || meta.shapeType === 'elbow-arrow') &&
+      typeof meta.cx === 'number'
+    ) {
+      const curvePt = toScreen(meta.cx, meta.cy);
+      ctx.beginPath();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.moveTo(tailPt.x, tailPt.y);
+      ctx.lineTo(curvePt.x, curvePt.y);
+      ctx.lineTo(headPt.x, headPt.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(curvePt.x, curvePt.y, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    }
+
+    if (Array.isArray(meta.curvePoints) && meta.curvePoints.length > 0) {
+      ctx.beginPath();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.moveTo(tailPt.x, tailPt.y);
+      meta.curvePoints.forEach((cp) => {
+        const sp = toScreen(cp.x, cp.y);
+        ctx.lineTo(sp.x, sp.y);
+      });
+      ctx.lineTo(headPt.x, headPt.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      meta.curvePoints.forEach((cp) => {
+        const sp = toScreen(cp.x, cp.y);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      });
+    }
+
+    ctx.beginPath();
+    ctx.arc(tailPt.x, tailPt.y, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#2563eb';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(headPt.x, headPt.y, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#2563eb';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  drawGraphAxisHandlesOverlay(ctx, graphMeta, vpt) {
+    const zoom = vpt[0] || 1;
+    const toScreen = (wx, wy) => ({
+      x: wx * zoom + vpt[4],
+      y: wy * zoom + vpt[5]
+    });
+
+    const pts = getGraphAxisEndpointsWorld(graphMeta);
+    const handles = [
+      { pt: toScreen(pts.rightX, pts.oy), label: '+' },
+      { pt: toScreen(pts.leftX, pts.oy), label: '+' },
+      { pt: toScreen(pts.ox, pts.topY), label: '+' },
+      { pt: toScreen(pts.ox, pts.bottomY), label: '+' }
+    ];
+
+    ctx.save();
+    handles.forEach((h) => {
+      ctx.beginPath();
+      ctx.arc(h.pt.x, h.pt.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(h.label, h.pt.x, h.pt.y + 0.5);
+    });
+    ctx.restore();
+  }
+
+  drawScreenBadge(ctx, x, y, symbol, bgColor, textColor) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.font = '700 10px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(symbol, x, y + 0.5);
+    ctx.restore();
+  }
+
+  checkElasticBoundsForObject(obj) {
+    if (!obj || obj.disappearingInk) return;
+
+    const state = store.getState();
+    const wb = { ...state.worldBounds };
+    let expanded = false;
+
+    obj.setCoords();
+    const rect = obj.getBoundingRect(false, true);
+
+    if (rect.left - wb.minX < ELASTIC_MARGIN_PX) {
+      wb.minX -= ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+    if (rect.top - wb.minY < ELASTIC_MARGIN_PX) {
+      wb.minY -= ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+    if (wb.maxX - (rect.left + rect.width) < ELASTIC_MARGIN_PX) {
+      wb.maxX += ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+    if (wb.maxY - (rect.top + rect.height) < ELASTIC_MARGIN_PX) {
+      wb.maxY += ELASTIC_EXPAND_STEP_PX;
+      expanded = true;
+    }
+
+    if (expanded) {
+      const currentPage = store.getCurrentPage();
+      if (currentPage) {
+        currentPage.worldBounds = { ...wb };
+      }
+      store.setState({ worldBounds: wb }, 'world:expanded');
+      this.gridRenderer.render(this.canvas.viewportTransform);
+      if (this.onToast) {
+        this.onToast(
+          `Elastic Canvas Expanded (${wb.maxX - wb.minX}×${wb.maxY - wb.minY}px)`
+        );
+      }
+    }
+  }
+
+  expandCanvasManually() {
+    const state = store.getState();
+    const wb = {
+      minX: state.worldBounds.minX,
+      minY: state.worldBounds.minY,
+      maxX: state.worldBounds.maxX + ELASTIC_EXPAND_STEP_PX,
+      maxY: state.worldBounds.maxY + ELASTIC_EXPAND_STEP_PX
+    };
+    const currentPage = store.getCurrentPage();
+    if (currentPage) {
+      currentPage.worldBounds = { ...wb };
+    }
+    store.setState({ worldBounds: wb }, 'world:expanded');
+    this.gridRenderer.render(this.canvas.viewportTransform);
+    if (this.onToast) {
+      this.onToast(
+        `Canvas Expanded to ${wb.maxX - wb.minX}×${wb.maxY - wb.minY}px`
+      );
+    }
+  }
+
+  bindViewportEvents() {
+    window.addEventListener('resize', () => {
+      this.resizeAllCanvases();
+    });
+
+    this.workspaceEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
+    this.workspaceEl.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const delta = e.deltaY;
+        let zoom = this.canvas.getZoom();
+        zoom *= Math.pow(0.9985, delta);
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+
+        const rect = this.boardCanvasEl.getBoundingClientRect();
+        const point = new window.fabric.Point(e.clientX - rect.left, e.clientY - rect.top);
+        this.canvas.zoomToPoint(point, zoom);
+        this.syncViewportToStore();
+      },
+      { passive: false }
+    );
+
+    const upperEl = this.canvas.upperCanvasEl;
+
+    upperEl.addEventListener('pointerdown', (e) => {
+      this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.touchCache.size === 2) {
+        const pts = Array.from(this.touchCache.values());
+        this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        return;
+      }
+
+      const state = store.getState();
+      const isMiddleClick = e.button === 1;
+      const shouldPan =
+        state.activeTool === 'pan' || state.isSpacePanning || isMiddleClick;
+
+      if (shouldPan) {
+        this.isPanning = true;
+        this.lastPanClientX = e.clientX;
+        this.lastPanClientY = e.clientY;
+        this.workspaceEl.classList.add('cursor-grabbing');
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (this.touchCache.has(e.pointerId)) {
+        this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (this.touchCache.size === 2) {
+        const pts = Array.from(this.touchCache.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+
+        if (this.lastPinchDist && dist > 10) {
+          const scaleFactor = dist / this.lastPinchDist;
+          const nextZoom = Math.max(
+            MIN_ZOOM,
+            Math.min(MAX_ZOOM, this.canvas.getZoom() * scaleFactor)
+          );
+          const rect = this.boardCanvasEl.getBoundingClientRect();
+          this.canvas.zoomToPoint(
+            new window.fabric.Point(midX - rect.left, midY - rect.top),
+            nextZoom
+          );
+          this.syncViewportToStore();
+        }
+        this.lastPinchDist = dist;
+        return;
+      }
+
+      if (!this.isPanning) return;
+      const dx = e.clientX - this.lastPanClientX;
+      const dy = e.clientY - this.lastPanClientY;
+      this.lastPanClientX = e.clientX;
+      this.lastPanClientY = e.clientY;
+
+      const vpt = this.canvas.viewportTransform;
+      vpt[4] += dx;
+      vpt[5] += dy;
+      this.canvas.setViewportTransform(vpt);
+      this.syncViewportToStore();
+    });
+
+    const endPanOrTouch = (e) => {
+      this.touchCache.delete(e.pointerId);
+      if (this.touchCache.size < 2) {
+        this.lastPinchDist = null;
+      }
+      if (this.isPanning) {
+        this.isPanning = false;
+        this.workspaceEl.classList.remove('cursor-grabbing');
+      }
+    };
+
+    window.addEventListener('pointerup', endPanOrTouch);
+    window.addEventListener('pointercancel', endPanOrTouch);
+  }
+
+  syncViewportToStore() {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const currentPage = store.getCurrentPage();
+    if (currentPage) {
+      currentPage.viewportTransform = [...vpt];
+    }
+    store.setState(
+      {
+        zoom: vpt[0],
+        panX: Math.round(vpt[4]),
+        panY: Math.round(vpt[5])
+      },
+      'viewport:changed'
+    );
+    this.canvas.requestRenderAll();
+  }
+
+  setZoomLevel(targetZoom) {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
+    const center = new window.fabric.Point(this.canvas.getWidth() / 2, this.canvas.getHeight() / 2);
+    this.canvas.zoomToPoint(center, clamped);
+    this.syncViewportToStore();
+  }
+
+  fitReferenceFrame(animate = false) {
+    const w = this.canvas.getWidth();
+    const h = this.canvas.getHeight();
+    const refW = 1920;
+    const refH = 1080;
+    const pad = 48;
+
+    const scaleX = (w - pad * 2) / refW;
+    const scaleY = (h - pad * 2) / refH;
+    const zoom = Math.max(MIN_ZOOM, Math.min(1.0, Math.min(scaleX, scaleY)));
+
+    const panX = (w - refW * zoom) / 2;
+    const panY = (h - refH * zoom) / 2;
+
+    this.canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
+    this.syncViewportToStore();
+    if (animate && this.onToast) {
+      this.onToast('Centered 1920×1080 Standard Frame');
+    }
+  }
+
+  panWorldCenterTo(worldX, worldY) {
+    const zoom = this.canvas.getZoom();
+    const w = this.canvas.getWidth();
+    const h = this.canvas.getHeight();
+    const panX = w / 2 - worldX * zoom;
+    const panY = h / 2 - worldY * zoom;
+    this.canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
+    this.syncViewportToStore();
+  }
+
+  updateSelectionTelemetry() {
+    const active = this.canvas.getActiveObject();
+    const cleanCount = this.canvas.getObjects().filter((o) => !o.disappearingInk).length;
+
+    if (!active) {
+      store.setState(
+        {
+          selectedCount: 0,
+          selectedSummary: 'None',
+          selectedFlags: {
+            omniLocked: false,
+            infiniteCloner: false,
+            autoContrast: false,
+            fixedStrokeWidth: true
+          },
+          objectCount: cleanCount
+        },
+        'selection:changed'
+      );
+      return;
+    }
+
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const omniLocked = items.every((i) => Boolean(i.omniLocked));
+    const infiniteCloner = items.every((i) => Boolean(i.infiniteCloner));
+    const autoContrast = items.every((i) => Boolean(i.autoContrast));
+    const fixedStrokeWidth = items.every((i) => i.fixedStrokeWidth !== false);
+
+    const labelType =
+      items.length > 1
+        ? `${items.length} objects`
+        : items[0].omniType || items[0].type || 'object';
+
+    const flagTokens = [];
+    flagTokens.push(omniLocked ? '🔒LOCKED' : '🔓open');
+    if (infiniteCloner) flagTokens.push('∞CLONER');
+    if (autoContrast) flagTokens.push('◑AUTO');
+    flagTokens.push(fixedStrokeWidth ? '📏FixedW' : '📐ScaleW');
+
+    store.setState(
+      {
+        selectedCount: items.length,
+        selectedSummary: `${labelType} [${flagTokens.join(' ')}]`,
+        selectedFlags: {
+          omniLocked,
+          infiniteCloner,
+          autoContrast,
+          fixedStrokeWidth
+        },
+        objectCount: cleanCount
+      },
+      'selection:changed'
+    );
+  }
+
+  deleteActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return false;
+
+    const targets = active.type === 'activeSelection' ? [...active.getObjects()] : [active];
+    const unlockedTargets = targets.filter((obj) => !obj.omniLocked);
+    if (unlockedTargets.length === 0) {
+      if (this.onToast) this.onToast('Object is locked (🔒). Hold 400ms to unlock first.');
+      return false;
+    }
+
+    this.canvas.discardActiveObject();
+    unlockedTargets.forEach((obj) => {
+      this.canvas.remove(obj);
+    });
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:deleted');
+    this.scheduleThumbnailUpdate();
+    return true;
+  }
+
+  cloneActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    cloneCanvasObject(this.canvas, active, 28, () => {
+      this.updateSelectionTelemetry();
+      historyManager.saveState('object:cloned');
+      this.scheduleThumbnailUpdate();
+    });
+  }
+
+  toggleLockActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextLocked = !items.every((i) => Boolean(i.omniLocked));
+
+    items.forEach((obj) => {
+      obj.set('omniLocked', nextLocked);
+      if (nextLocked) {
+        obj.set('infiniteCloner', false);
+      }
+      applyObjectInteractionState(obj);
+    });
+
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:lock-toggled');
+  }
+
+  toggleInfiniteClonerActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextCloner = !items.every((i) => Boolean(i.infiniteCloner));
+
+    items.forEach((obj) => {
+      obj.set('infiniteCloner', nextCloner);
+      if (nextCloner) {
+        obj.set('omniLocked', false);
+      }
+      applyObjectInteractionState(obj);
+    });
+
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:cloner-toggled');
+  }
+
+  toggleAutoContrastActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextContrast = !items.every((i) => Boolean(i.autoContrast));
+
+    items.forEach((obj) => {
+      obj.set('autoContrast', nextContrast);
+    });
+
+    applyThemeContrastToCanvas(this.canvas, store.getState().theme);
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:contrast-toggled');
+  }
+
+  toggleFixedStrokeWidthActive() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    const nextFixed = !items.every((i) => i.fixedStrokeWidth !== false);
+
+    items.forEach((obj) => {
+      obj.set({
+        fixedStrokeWidth: nextFixed,
+        strokeUniform: nextFixed
+      });
+      if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+        obj.getObjects().forEach((child) => {
+          child.set('strokeUniform', nextFixed);
+        });
+      }
+      if (isArrowObject(obj) && obj.shapeMeta) {
+        rebuildArrowFromAnchors(this.canvas, obj, obj.shapeMeta);
+      }
+    });
+
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:fixed-width-toggled');
+    if (this.onToast) {
+      this.onToast(
+        nextFixed
+          ? '🔒 Fixed Width ON (Arrow/Shape thickness stays fixed when extended)'
+          : '📐 Scale Width ON (Arrow/Shape thickness scales proportionally when extended)'
+      );
+    }
+  }
+
+  reorderActiveLayer(direction) {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+
+    if (direction === 'bring-front') {
+      this.canvas.bringToFront(active);
+    } else if (direction === 'bring-forward') {
+      this.canvas.bringForward(active);
+    } else if (direction === 'send-backward') {
+      this.canvas.sendBackwards(active);
+    } else if (direction === 'send-back') {
+      this.canvas.sendToBack(active);
+    }
+
+    this.canvas.requestRenderAll();
+    historyManager.saveState(`layer:${direction}`);
+    this.scheduleThumbnailUpdate();
+  }
+
+  flipActive(axis) {
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    if (axis === 'h') {
+      active.set('flipX', !active.flipX);
+    } else if (axis === 'v') {
+      active.set('flipY', !active.flipY);
+    }
+    this.canvas.requestRenderAll();
+    historyManager.saveState(`flip:${axis}`);
+    this.scheduleThumbnailUpdate();
+  }
+
+  spawnTestShapes() {
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    seedDemoObjects(this.canvas);
+    this.updateSelectionTelemetry();
+    historyManager.saveState('seed:test-shapes');
+    this.scheduleThumbnailUpdate();
+    if (this.onToast) {
+      this.onToast('✨ Spawned 5 Interactive QA Test Shapes');
+    }
+  }
+
+  clearCurrentPage() {
+    this.canvas.discardActiveObject();
+    this.canvas.clear();
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('page:cleared');
+    this.scheduleThumbnailUpdate();
+  }
+
+  scheduleThumbnailUpdate() {
+    if (this.thumbTimer) clearTimeout(this.thumbTimer);
+    this.thumbTimer = window.setTimeout(() => {
+      this.captureCurrentPageSnapshot();
+      this.persistFileDelta();
+    }, 180);
+  }
+
+  captureCurrentPageSnapshot() {
+    const currentPage = store.getCurrentPage();
+    if (!currentPage || store.getState().isPageSwitching) return;
+
+    currentPage.fabricJSON = historyManager.serializeCleanCanvas();
+    currentPage.worldBounds = { ...store.getState().worldBounds };
+    currentPage.viewportTransform = [...(this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62])];
+
+    const savedVpt = this.canvas.viewportTransform
+      ? [...this.canvas.viewportTransform]
+      : [1, 0, 0, 1, 47, 62];
+
+    try {
+      this.isExportingThumbnail = true;
+      const dataUrl = this.canvas.toDataURL({
+        format: 'png',
+        multiplier: 0.16,
+        enableRetinaScaling: false
+      });
+      this.isExportingThumbnail = false;
+      this.canvas.setViewportTransform(savedVpt);
+      this.gridRenderer.render(savedVpt);
+      this.renderScreenSpaceOverlay(savedVpt);
+
+      currentPage.thumbnail = dataUrl;
+      store.emit('pages:updated', store.getState().pages);
+    } catch (_) {
+      this.isExportingThumbnail = false;
+      this.canvas.setViewportTransform(savedVpt);
+    }
+  }
+
+  switchToPage(targetIndex, forceReload = false) {
+    const state = store.getState();
+    if (targetIndex < 0 || targetIndex >= state.pages.length) {
+      return;
+    }
+    if (!forceReload && targetIndex === state.currentPageIndex) {
+      return;
+    }
+
+    if (!forceReload) {
+      this.captureCurrentPageSnapshot();
+    }
+    store.setState({ isPageSwitching: true, currentPageIndex: targetIndex }, 'page:switching');
+
+    const targetPage = state.pages[targetIndex];
+    const finishSwitch = () => {
+      const vpt = targetPage.viewportTransform || [1, 0, 0, 1, 47, 62];
+      const pageTheme =
+        targetPage.theme === 'sepia' ? 'pureblack' : targetPage.theme || state.theme;
+      const pageCustomBg = targetPage.customBgColor || state.customBgColor || '#1e1b4b';
+      const pageGrid = targetPage.grid || state.grid;
+      const pageGridSize = targetPage.gridSize || state.gridSize;
+
+      document.body.className = `theme-${pageTheme}`;
+      if (pageTheme === 'custom') {
+        document.documentElement.style.setProperty('--bg-board', pageCustomBg);
+      } else {
+        document.documentElement.style.removeProperty('--bg-board');
+      }
+      store.state.customBgColor = pageCustomBg;
+      this.canvas.setViewportTransform(vpt);
+      this.canvas.getObjects().forEach((obj) => applyObjectInteractionState(obj));
+      applyThemeContrastToCanvas(this.canvas, pageTheme);
+      this.canvas.discardActiveObject();
+
+      store.setState(
+        {
+          isPageSwitching: false,
+          theme: pageTheme,
+          customBgColor: pageCustomBg,
+          grid: pageGrid,
+          gridSize: pageGridSize,
+          worldBounds: { ...(targetPage.worldBounds || { minX: -600, minY: -500, maxX: 2520, maxY: 1580 }) },
+          zoom: vpt[0],
+          panX: Math.round(vpt[4]),
+          panY: Math.round(vpt[5])
+        },
+        'page:switched'
+      );
+
+      historyManager.ensurePageStack(targetPage.id);
+      historyManager.recordInitialState(targetPage.id);
+      this.updateSelectionTelemetry();
+      this.canvas.requestRenderAll();
+      this.scheduleThumbnailUpdate();
+    };
+
+    if (targetPage.fabricJSON) {
+      const jsonPayload =
+        typeof targetPage.fabricJSON === 'object'
+          ? JSON.stringify(targetPage.fabricJSON)
+          : targetPage.fabricJSON;
+      this.canvas.loadFromJSON(jsonPayload, finishSwitch);
+    } else {
+      this.canvas.clear();
+      finishSwitch();
+    }
+  }
+
+  addNewPage() {
+    this.captureCurrentPageSnapshot();
+    const state = store.getState();
+    const newPage = store.createPageDescriptor(state.pages.length + 1);
+    const updatedPages = [...state.pages, newPage];
+    store.setState({ pages: updatedPages }, 'pages:updated');
+    this.switchToPage(updatedPages.length - 1, true);
+  }
+
+  duplicatePage(index = store.getState().currentPageIndex) {
+    this.captureCurrentPageSnapshot();
+    const state = store.getState();
+    const sourcePage = state.pages[index];
+    if (!sourcePage) return;
+
+    const dupPage = store.createPageDescriptor(state.pages.length + 1);
+    dupPage.name = `${sourcePage.name} (Copy)`;
+    dupPage.theme = sourcePage.theme;
+    dupPage.customBgColor = sourcePage.customBgColor;
+    dupPage.grid = sourcePage.grid;
+    dupPage.gridSize = sourcePage.gridSize;
+    dupPage.fabricJSON = sourcePage.fabricJSON;
+    dupPage.thumbnail = sourcePage.thumbnail;
+    dupPage.worldBounds = { ...sourcePage.worldBounds };
+    dupPage.viewportTransform = [...(sourcePage.viewportTransform || [1, 0, 0, 1, 47, 62])];
+
+    historyManager.clonePageStack(sourcePage.id, dupPage.id, dupPage.fabricJSON);
+
+    const updatedPages = [...state.pages];
+    updatedPages.splice(index + 1, 0, dupPage);
+    store.setState({ pages: updatedPages }, 'pages:updated');
+    this.switchToPage(index + 1, true);
+  }
+
+  movePage(index, direction) {
+    const state = store.getState();
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= state.pages.length) return;
+
+    const updatedPages = [...state.pages];
+    const [moved] = updatedPages.splice(index, 1);
+    updatedPages.splice(targetIndex, 0, moved);
+
+    let nextCurrent = state.currentPageIndex;
+    if (state.currentPageIndex === index) {
+      nextCurrent = targetIndex;
+    } else if (index < state.currentPageIndex && targetIndex >= state.currentPageIndex) {
+      nextCurrent -= 1;
+    } else if (index > state.currentPageIndex && targetIndex <= state.currentPageIndex) {
+      nextCurrent += 1;
+    }
+
+    store.setState(
+      {
+        pages: updatedPages,
+        currentPageIndex: nextCurrent
+      },
+      'pages:updated'
+    );
+    this.persistFileDelta();
+  }
+
+  deletePage(index) {
+    const state = store.getState();
+    if (state.pages.length <= 1) {
+      this.clearCurrentPage();
+      return;
+    }
+
+    const pageToDelete = state.pages[index];
+    if (pageToDelete) {
+      historyManager.deletePageStack(pageToDelete.id);
+    }
+
+    const updatedPages = state.pages.filter((_, idx) => idx !== index);
+    const nextIndex = Math.min(state.currentPageIndex, updatedPages.length - 1);
+
+    store.setState(
+      {
+        pages: updatedPages,
+        currentPageIndex: nextIndex
+      },
+      'pages:updated'
+    );
+    this.switchToPage(nextIndex, true);
+  }
+}
+
+export default BoardManager;
