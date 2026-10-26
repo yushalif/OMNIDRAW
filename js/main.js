@@ -1,6 +1,6 @@
 /**
  * OmniBoard PWA — Main Bootstrap, Global Visual QA Error Trap, Plugin Registry & Keyboard Shortcuts (js/main.js)
- * Allowed imports: All core/, canvas/, inking/, ui/ modules
+ * Allowed imports: All core/, canvas/, inking/, ui/, features/ modules
  */
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
@@ -9,6 +9,7 @@ import { ToolbarController } from './ui/toolbar.js';
 import { ContextMenu } from './ui/context-menu.js';
 import { MinimapRadar } from './ui/minimap.js';
 import { DebugHud } from './ui/debug-hud.js';
+import { initLatexMathAndFonts } from './features/latex-math-and-fonts.js';
 
 let debugHudInstance = null;
 let toastTimer = null;
@@ -187,11 +188,9 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         boardManager.setZoomLevel(boardManager.canvas.getZoom() / 1.2);
         return;
       }
-      // Crucial Guard (Fixes BUG-03): Never intercept Ctrl+R, Ctrl+Shift+R, Ctrl+V, Ctrl+C, etc.
       return;
     }
 
-    // Do not trigger single-letter tool shortcuts if Alt is held
     if (e.altKey) return;
 
     switch (e.key.toLowerCase()) {
@@ -325,10 +324,6 @@ function registerServiceWorker() {
   }
 }
 
-/**
- * Automated Pre-Flight Startup Integrity Assertion (Pillar 4)
- * Immediately verifies critical method contracts so missing methods are caught at startup.
- */
 function runStartupIntegrityCheck(boardManager) {
   const requiredBoardMethods = [
     'openTableCellEditor',
@@ -411,6 +406,9 @@ function bootstrapOmniBoard() {
       return null;
     }
   };
+
+  // Register Section I: Font Family Selector + Interactive Visual LaTeX Math Editor
+  window.__OMNIBOARD__.registerFeature('latex-math-and-fonts', initLatexMathAndFonts);
 }
 
 if (document.readyState === 'loading') {
