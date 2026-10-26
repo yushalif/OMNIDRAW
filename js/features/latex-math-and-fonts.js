@@ -156,7 +156,9 @@ function loadScriptOnce(id, src) {
 }
 
 function injectSectionIStyles() {
-  if (document.getElementById('omniboard-section-i-styles')) return;
+  const existing = document.getElementById('omniboard-section-i-styles');
+  if (existing) existing.remove();
+
   const style = document.createElement('style');
   style.id = 'omniboard-section-i-styles';
   style.textContent = `
@@ -245,30 +247,50 @@ function injectSectionIStyles() {
       justify-content: space-between;
     }
     .latex-visual-field-wrap {
-      background: #0f172a;
+      background: #0b1120;
       border: 2px solid #38bdf8;
       border-radius: 12px;
-      padding: 10px 14px;
-      min-height: 76px;
+      padding: 12px 16px;
+      min-height: 82px;
       display: flex;
       align-items: center;
-      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.45);
+      box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.6);
     }
+    /* High-Contrast Dark Theme Overrides for MathLive <math-field> Shadow DOM */
     .latex-visual-field-wrap math-field {
       width: 100%;
-      font-size: 24px;
-      color: #f8fafc;
-      background: transparent;
+      font-size: 25px;
+      color: #f8fafc !important;
+      background: transparent !important;
       border: none;
       outline: none;
+      --hue: 199;
       --caret-color: #38bdf8;
-      --selection-background-color: rgba(56, 189, 248, 0.28);
+      --text-font-family: 'Cambria', 'Times New Roman', serif;
+      /* Fix white-on-white active fraction/sub-expression highlight box */
+      --contains-highlight-background-color: rgba(56, 189, 248, 0.16);
+      --highlight-background-color: rgba(37, 99, 235, 0.38);
+      --selection-background-color: rgba(56, 189, 248, 0.35);
       --selection-color: #ffffff;
+      --placeholder-color: #38bdf8;
+      --placeholder-opacity: 0.85;
+      --smart-fence-color: #93c5fd;
+      --smart-fence-opacity: 0.8;
+      --latex-color: #38bdf8;
       user-select: text;
       -webkit-user-select: text;
     }
+    .latex-visual-field-wrap math-field:focus,
+    .latex-visual-field-wrap math-field:focus-within {
+      outline: none;
+      --contains-highlight-background-color: rgba(56, 189, 248, 0.18);
+      --highlight-background-color: rgba(37, 99, 235, 0.42);
+    }
     .latex-visual-field-wrap math-field::part(virtual-keyboard-toggle) {
       color: #38bdf8;
+    }
+    .latex-visual-field-wrap math-field::part(menu-toggle) {
+      color: #94a3b8;
     }
     .latex-raw-textarea {
       width: 100%;
@@ -376,7 +398,7 @@ export class LatexMathAndFontsFeature {
     this.onToast = omniApp.showStatusToast;
 
     this.currentFontFamily = CLASSROOM_FONTS[0].id;
-    this.editingMathTarget = null; // Non-null when double-clicking an existing math equation to edit in place
+    this.editingMathTarget = null;
     this.isSyncingFields = false;
     this.cdnLoaded = false;
 
@@ -525,7 +547,6 @@ export class LatexMathAndFontsFeature {
   }
 
   patchDefaultTextAndTableSpawners() {
-    // Wrap spawnDefaultText so newly created Rich Text boxes inherit the selected Font Family
     const origSpawnText = this.boardManager.spawnDefaultText.bind(this.boardManager);
     this.boardManager.spawnDefaultText = (worldX = null, worldY = null) => {
       const textObj = origSpawnText(worldX, worldY);
@@ -536,7 +557,6 @@ export class LatexMathAndFontsFeature {
       return textObj;
     };
 
-    // Wrap spawnDefaultTable so newly created Tables inherit the selected Font Family
     const origSpawnTable = this.boardManager.spawnDefaultTable.bind(this.boardManager);
     this.boardManager.spawnDefaultTable = (worldX = null, worldY = null) => {
       const tableObj = origSpawnTable(worldX, worldY);
@@ -547,7 +567,6 @@ export class LatexMathAndFontsFeature {
       return tableObj;
     };
 
-    // Also keep table font family preserved whenever table cells are edited
     const origCloseCellEditor = this.boardManager.closeTableCellEditor.bind(this.boardManager);
     this.boardManager.closeTableCellEditor = (commit = true) => {
       const resultTable = origCloseCellEditor(commit);
@@ -795,7 +814,6 @@ export class LatexMathAndFontsFeature {
       });
     }
 
-    // Two-way real-time synchronization between Visual <math-field> and Raw LaTeX <textarea>
     if (this.mathFieldEl) {
       this.mathFieldEl.addEventListener('input', () => {
         if (this.isSyncingFields) return;
@@ -908,10 +926,6 @@ export class LatexMathAndFontsFeature {
     this.editingMathTarget = null;
   }
 
-  /**
-   * Renders a LaTeX equation + optional problem prompt into a crisp High-DPI
-   * transparent PNG dataURL using KaTeX + html2canvas (or SVG canvas fallback).
-   */
   async renderLatexToDataURL({ latex, problemPrompt, fontSize, color }) {
     const stage = document.getElementById('omni-katex-render-stage');
     stage.innerHTML = '';
@@ -936,7 +950,6 @@ export class LatexMathAndFontsFeature {
         color: color || '#1e293b'
       });
 
-      // Render inline $...$ math inside problem statement if KaTeX is loaded
       if (window.katex && problemPrompt.includes('$')) {
         const parts = problemPrompt.split(/(\$[^$]+\$)/g);
         parts.forEach((part) => {
@@ -1136,10 +1149,6 @@ export class LatexMathAndFontsFeature {
     }
   }
 
-  /**
-   * Automatically re-renders all `autoContrast: true` LaTeX Math objects on the board
-   * whenever the user switches board themes (e.g. Daylight White <-> Pure Black).
-   */
   async refreshAllBoardMathContrast() {
     const state = store.getState();
     const targetColor = resolveAutoContrastColor(state.theme, state.customBgColor);
@@ -1171,7 +1180,6 @@ export class LatexMathAndFontsFeature {
   }
 
   bindCanvasAndThemeEvents() {
-    // 1. Sync Font Family dropdown whenever user selects a Rich Text or Table object
     const syncFontSelectFromActive = () => {
       if (!this.fontSelectEl) return;
       const active = this.canvas.getActiveObject();
@@ -1191,7 +1199,6 @@ export class LatexMathAndFontsFeature {
     this.canvas.on('selection:created', syncFontSelectFromActive);
     this.canvas.on('selection:updated', syncFontSelectFromActive);
 
-    // 2. Double-clicking any placed LaTeX Math object on the board opens the Visual Editor in place
     this.canvas.on('mouse:dblclick', (opt) => {
       const target = opt.target;
       if (target && isLatexMathObject(target) && !target.omniLocked) {
@@ -1199,7 +1206,6 @@ export class LatexMathAndFontsFeature {
       }
     });
 
-    // 3. Re-apply Auto-Contrast to LaTeX equations when board theme changes
     store.on('theme:changed', () => {
       this.refreshAllBoardMathContrast();
     });
