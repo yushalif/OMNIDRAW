@@ -1,8 +1,7 @@
 /**
- * OmniBoard PWA — Main Bootstrap, Global Visual QA Error Trap & Keyboard Shortcuts (js/main.js)
+ * OmniBoard PWA — Main Bootstrap, Global Visual QA Error Trap, Plugin Registry & Keyboard Shortcuts (js/main.js)
  * Allowed imports: All core/, canvas/, inking/, ui/ modules
  */
-
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
 import { BoardManager } from './canvas/board-manager.js';
@@ -59,7 +58,7 @@ function installVisualQAErrorTrap() {
 
   triggerSyntheticErrorTrap = () => {
     displayErrorTrap(
-      'QA Test Error Trap Verification (Triggered via ⚡ Test Error Trap button)',
+      'QA Test Error Trap Verification (Triggered via 🧪 Test Error Trap button)',
       new Error('Simulated QA Diagnostic Exception — Visual Error Catcher is active and operational.'),
       { source: 'js/ui/debug-hud.js', testVerification: true }
     );
@@ -125,7 +124,12 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     const activeCanvasObj = boardManager.canvas.getActiveObject();
     const isEditingText = Boolean(activeCanvasObj && activeCanvasObj.isEditing);
     const tag = (e.target && e.target.tagName) || '';
-    const isFormInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+    const isFormInput =
+      tag === 'INPUT' ||
+      tag === 'SELECT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'MATH-FIELD' ||
+      Boolean(e.target && e.target.isContentEditable);
 
     if (isEditingText || isFormInput) {
       if (e.key === 'Escape' && isEditingText) {
@@ -151,7 +155,6 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     }
 
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
-
     if (ctrlOrMeta) {
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) {
@@ -174,7 +177,22 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         boardManager.setZoomLevel(1.0);
         return;
       }
+      if (key === '=' || key === '+') {
+        e.preventDefault();
+        boardManager.setZoomLevel(boardManager.canvas.getZoom() * 1.2);
+        return;
+      }
+      if (key === '-') {
+        e.preventDefault();
+        boardManager.setZoomLevel(boardManager.canvas.getZoom() / 1.2);
+        return;
+      }
+      // Crucial Guard (Fixes BUG-03): Never intercept Ctrl+R, Ctrl+Shift+R, Ctrl+V, Ctrl+C, etc.
+      return;
     }
+
+    // Do not trigger single-letter tool shortcuts if Alt is held
+    if (e.altKey) return;
 
     switch (e.key.toLowerCase()) {
       case 'v':
@@ -206,7 +224,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'a':
         e.preventDefault();
         store.setState({ activeTool: 'arrows' }, 'tool:changed');
-        showStatusToast('╱↗ Switched to Lines & Arrows Tool (A)');
+        showStatusToast('↗ Switched to Lines & Arrows Tool (A)');
         break;
       case 's':
         e.preventDefault();
@@ -235,10 +253,6 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'f9':
         e.preventDefault();
         toolbar.togglePresentationMode();
-        break;
-      case 'r':
-        e.preventDefault();
-        store.setState({ minimapVisible: !store.getState().minimapVisible }, 'minimap:visibility');
         break;
       case 'd':
         e.preventDefault();
@@ -301,11 +315,44 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
 }
 
 function registerServiceWorker() {
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost')
+  ) {
     navigator.serviceWorker.register('./sw.js').catch((err) => {
       console.warn('[OmniBoard PWA] Service Worker registration skipped:', err);
     });
   }
+}
+
+/**
+ * Automated Pre-Flight Startup Integrity Assertion (Pillar 4)
+ * Immediately verifies critical method contracts so missing methods are caught at startup.
+ */
+function runStartupIntegrityCheck(boardManager) {
+  const requiredBoardMethods = [
+    'openTableCellEditor',
+    'closeTableCellEditor',
+    'spawnDefaultCartesianGraph',
+    'spawnDefaultText',
+    'spawnDefaultTable'
+  ];
+  requiredBoardMethods.forEach((methodName) => {
+    if (typeof boardManager[methodName] !== 'function') {
+      throw new Error(`[Startup Integrity Check] Missing BoardManager.${methodName}()`);
+    }
+  });
+
+  const requiredInkMethods = [
+    'spawnCartesianGraphAt',
+    'finishActivePolygon',
+    'cancelActivePolygon'
+  ];
+  requiredInkMethods.forEach((methodName) => {
+    if (typeof boardManager.inkEngine?.[methodName] !== 'function') {
+      throw new Error(`[Startup Integrity Check] Missing InkEngine.${methodName}()`);
+    }
+  });
 }
 
 function bootstrapOmniBoard() {
@@ -342,7 +389,9 @@ function bootstrapOmniBoard() {
 
   registerKeyboardShortcuts(boardManager, toolbar, contextMenu);
   registerServiceWorker();
+  runStartupIntegrityCheck(boardManager);
 
+  const features = new Map();
   window.__OMNIBOARD__ = {
     store,
     historyManager,
@@ -350,7 +399,17 @@ function bootstrapOmniBoard() {
     toolbar,
     contextMenu,
     minimap,
-    debugHud: debugHudInstance
+    debugHud: debugHudInstance,
+    showStatusToast,
+    features,
+    registerFeature(name, initFn) {
+      if (typeof initFn === 'function') {
+        const instance = initFn(window.__OMNIBOARD__);
+        features.set(name, instance);
+        return instance;
+      }
+      return null;
+    }
   };
 }
 

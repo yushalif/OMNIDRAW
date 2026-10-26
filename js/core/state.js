@@ -28,60 +28,60 @@ export const BOARD_THEMES = {
     label: 'Daylight White',
     background: '#f8fafc',
     isDark: false,
-    gridMajor: 'rgba(15, 23, 42, 0.11)',
-    gridMinor: 'rgba(15, 23, 42, 0.05)',
-    marginLine: 'rgba(239, 68, 68, 0.38)',
-    frameBorder: 'rgba(100, 116, 139, 0.35)'
+    gridMajor: 'rgba(15, 23, 42, 0.22)',
+    gridMinor: 'rgba(15, 23, 42, 0.10)',
+    marginLine: 'rgba(239, 68, 68, 0.48)',
+    frameBorder: 'rgba(100, 116, 139, 0.45)'
   },
   pureblack: {
     id: 'pureblack',
     label: 'Pure Black',
     background: '#000000',
     isDark: true,
-    gridMajor: 'rgba(248, 250, 252, 0.16)',
-    gridMinor: 'rgba(248, 250, 252, 0.07)',
-    marginLine: 'rgba(244, 63, 94, 0.50)',
-    frameBorder: 'rgba(56, 189, 248, 0.48)'
+    gridMajor: 'rgba(248, 250, 252, 0.26)',
+    gridMinor: 'rgba(248, 250, 252, 0.12)',
+    marginLine: 'rgba(244, 63, 94, 0.55)',
+    frameBorder: 'rgba(56, 189, 248, 0.52)'
   },
   chalkboard: {
     id: 'chalkboard',
     label: 'Chalkboard Slate',
     background: '#1e293b',
     isDark: true,
-    gridMajor: 'rgba(248, 250, 252, 0.14)',
-    gridMinor: 'rgba(248, 250, 252, 0.06)',
-    marginLine: 'rgba(244, 63, 94, 0.45)',
-    frameBorder: 'rgba(56, 189, 248, 0.42)'
+    gridMajor: 'rgba(248, 250, 252, 0.24)',
+    gridMinor: 'rgba(248, 250, 252, 0.11)',
+    marginLine: 'rgba(244, 63, 94, 0.50)',
+    frameBorder: 'rgba(56, 189, 248, 0.48)'
   },
   greenboard: {
     id: 'greenboard',
     label: 'Classroom Green',
     background: '#143628',
     isDark: true,
-    gridMajor: 'rgba(240, 253, 244, 0.14)',
-    gridMinor: 'rgba(240, 253, 244, 0.06)',
-    marginLine: 'rgba(251, 191, 36, 0.42)',
-    frameBorder: 'rgba(52, 211, 153, 0.45)'
+    gridMajor: 'rgba(240, 253, 244, 0.24)',
+    gridMinor: 'rgba(240, 253, 244, 0.11)',
+    marginLine: 'rgba(251, 191, 36, 0.48)',
+    frameBorder: 'rgba(52, 211, 153, 0.50)'
   },
   blueprint: {
     id: 'blueprint',
     label: 'Engineering Blue',
     background: '#0f294a',
     isDark: true,
-    gridMajor: 'rgba(125, 211, 252, 0.18)',
-    gridMinor: 'rgba(125, 211, 252, 0.08)',
-    marginLine: 'rgba(251, 113, 133, 0.45)',
-    frameBorder: 'rgba(56, 189, 248, 0.55)'
+    gridMajor: 'rgba(125, 211, 252, 0.28)',
+    gridMinor: 'rgba(125, 211, 252, 0.13)',
+    marginLine: 'rgba(251, 113, 133, 0.52)',
+    frameBorder: 'rgba(56, 189, 248, 0.60)'
   },
   custom: {
     id: 'custom',
     label: 'Custom Color',
     background: '#1e1b4b',
     isDark: true,
-    gridMajor: 'rgba(248, 250, 252, 0.15)',
-    gridMinor: 'rgba(248, 250, 252, 0.06)',
-    marginLine: 'rgba(244, 63, 94, 0.45)',
-    frameBorder: 'rgba(56, 189, 248, 0.45)'
+    gridMajor: 'rgba(248, 250, 252, 0.24)',
+    gridMinor: 'rgba(248, 250, 252, 0.11)',
+    marginLine: 'rgba(244, 63, 94, 0.50)',
+    frameBorder: 'rgba(56, 189, 248, 0.50)'
   }
 };
 
@@ -135,11 +135,11 @@ export function resolveBoardTheme(themeId, customBgColor = null) {
     BOARD_THEMES.custom.background = bg;
     BOARD_THEMES.custom.isDark = dark;
     BOARD_THEMES.custom.gridMajor = dark
-      ? 'rgba(248, 250, 252, 0.15)'
-      : 'rgba(15, 23, 42, 0.12)';
+      ? 'rgba(248, 250, 252, 0.24)'
+      : 'rgba(15, 23, 42, 0.22)';
     BOARD_THEMES.custom.gridMinor = dark
-      ? 'rgba(248, 250, 252, 0.06)'
-      : 'rgba(15, 23, 42, 0.05)';
+      ? 'rgba(248, 250, 252, 0.11)'
+      : 'rgba(15, 23, 42, 0.10)';
     BOARD_THEMES.custom.frameBorder = dark
       ? 'rgba(56, 189, 248, 0.45)'
       : 'rgba(100, 116, 139, 0.38)';
@@ -231,6 +231,7 @@ function createInitialPage(index = 1) {
     customBgColor: '#1e1b4b',
     grid: 'square',
     gridSize: 50,
+    gridThickness: 1.8,
     fabricJSON: null,
     thumbnail: null,
     worldBounds: {
@@ -252,6 +253,7 @@ class Store {
       customBgColor: '#1e1b4b',
       grid: 'square',
       gridSize: 50, // 25 | 50 | 100
+      gridThickness: 1.8, // 1 | 1.8 | 2.6 | 3.6
 
       // App UI Chrome Theme
       uiTheme: 'charcoal',

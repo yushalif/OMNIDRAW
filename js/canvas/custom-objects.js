@@ -2067,58 +2067,88 @@ export function buildInteractiveTableGroup(rawMeta = {}) {
 
   const rows = Math.max(1, Number(rawMeta.rows) || 3);
   const cols = Math.max(1, Number(rawMeta.cols) || 3);
-  const cellWidth = Math.max(70, Number(rawMeta.cellWidth) || 120);
-  const cellHeight = Math.max(32, Number(rawMeta.cellHeight) || 40);
-  const cellsData =
-    Array.isArray(rawMeta.cellsData) && rawMeta.cellsData.length === rows * cols
-      ? rawMeta.cellsData
-      : Array(rows * cols).fill('');
+  const cellWidth = Math.max(70, Number(rawMeta.cellWidth) || 130);
+  const cellHeight = Math.max(32, Number(rawMeta.cellHeight) || 42);
+  const fontSize = Math.max(10, Number(rawMeta.fontSize) || 15);
+  const fontWeight = rawMeta.fontWeight || 'normal';
+  const fontStyle = rawMeta.fontStyle || 'normal';
+  const textAlign = rawMeta.textAlign || 'left';
+  const autoContrast = rawMeta.autoContrast !== undefined ? Boolean(rawMeta.autoContrast) : true;
+  const textColor = autoContrast ? contrastInk : rawMeta.textColor || contrastInk;
+
+  const totalCells = rows * cols;
+  const cellsData = Array.from({ length: totalCells }, (_, i) =>
+    Array.isArray(rawMeta.cellsData) && typeof rawMeta.cellsData[i] === 'string'
+      ? rawMeta.cellsData[i]
+      : ''
+  );
 
   const tableWidth = cols * cellWidth;
   const tableHeight = rows * cellHeight;
   const items = [];
 
+  const borderStroke = isDarkTheme
+    ? 'rgba(148, 163, 184, 0.48)'
+    : 'rgba(71, 85, 105, 0.42)';
+
+  // 1. Render individual cell rectangles with clean grid borders
   for (let r = 0; r < rows; r += 1) {
     const rowBgColor =
       r === 0
         ? isDarkTheme
-          ? 'rgba(30, 41, 59, 0.92)'
-          : 'rgba(226, 232, 240, 0.85)'
+          ? 'rgba(30, 41, 59, 0.78)'
+          : 'rgba(226, 232, 240, 0.75)'
         : r % 2 === 0
         ? isDarkTheme
-          ? 'rgba(15, 23, 42, 0.65)'
-          : 'rgba(248, 250, 252, 0.70)'
+          ? 'rgba(15, 23, 42, 0.55)'
+          : 'rgba(248, 250, 252, 0.72)'
         : isDarkTheme
-        ? 'rgba(30, 41, 59, 0.40)'
+        ? 'rgba(30, 41, 59, 0.35)'
         : 'rgba(255, 255, 255, 0.85)';
 
-    items.push(
-      new fabric.Rect({
-        left: 0,
-        top: r * cellHeight,
-        width: tableWidth,
-        height: cellHeight,
-        fill: rowBgColor,
-        stroke: isDarkTheme ? 'rgba(148, 163, 184, 0.35)' : 'rgba(100, 116, 139, 0.28)',
-        strokeWidth: 1.2
-      })
-    );
+    for (let c = 0; c < cols; c += 1) {
+      items.push(
+        new fabric.Rect({
+          left: c * cellWidth,
+          top: r * cellHeight,
+          width: cellWidth,
+          height: cellHeight,
+          fill: rowBgColor,
+          stroke: borderStroke,
+          strokeWidth: 1.25,
+          strokeUniform: true
+        })
+      );
+    }
   }
 
+  // 2. Render only non-empty user-entered cell text (starts 100% blank)
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       const idx = r * cols + c;
-      const textVal = cellsData[idx] || (r === 0 ? `Header ${c + 1}` : `Cell ${r},${c + 1}`);
+      const textVal = cellsData[idx];
+      if (!textVal || !textVal.trim()) continue;
+
+      let textLeft = c * cellWidth + 10;
+      let originX = 'left';
+      if (textAlign === 'center') {
+        textLeft = c * cellWidth + cellWidth / 2;
+        originX = 'center';
+      } else if (textAlign === 'right') {
+        textLeft = (c + 1) * cellWidth - 10;
+        originX = 'right';
+      }
 
       items.push(
         new fabric.Text(textVal, {
-          left: c * cellWidth + 10,
+          left: textLeft,
           top: r * cellHeight + cellHeight / 2,
           fontFamily: 'Inter, sans-serif',
-          fontSize: r === 0 ? 13 : 12,
-          fontWeight: r === 0 ? '700' : '500',
-          fill: contrastInk,
-          originX: 'left',
+          fontSize,
+          fontWeight: r === 0 && fontWeight === 'normal' ? '600' : fontWeight,
+          fontStyle,
+          fill: textColor,
+          originX,
           originY: 'center'
         })
       );
@@ -2128,7 +2158,8 @@ export function buildInteractiveTableGroup(rawMeta = {}) {
   const group = new fabric.Group(items, {
     hasControls: true,
     hasBorders: true,
-    lockRotation: true
+    lockRotation: true,
+    subTargetCheck: false
   });
 
   const tableMeta = {
@@ -2136,6 +2167,12 @@ export function buildInteractiveTableGroup(rawMeta = {}) {
     cols,
     cellWidth,
     cellHeight,
+    fontSize,
+    fontWeight,
+    fontStyle,
+    textAlign,
+    autoContrast,
+    textColor,
     cellsData,
     initLeft: group.left,
     initTop: group.top
@@ -2143,9 +2180,10 @@ export function buildInteractiveTableGroup(rawMeta = {}) {
 
   stampOmniMetadata(group, {
     omniType: 'interactive-table',
-    autoContrast: true,
+    autoContrast,
     fixedStrokeWidth: true,
-    baseStrokeColor: contrastInk,
+    baseStrokeColor: textColor,
+    baseFillColor: textColor,
     tableMeta
   });
 

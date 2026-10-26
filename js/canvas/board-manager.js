@@ -2,8 +2,7 @@
  * OmniBoard PWA — Elastic Board Manager, Interactive Arrow Anchor Controller & File Persistence Engine (js/canvas/board-manager.js)
  * Allowed imports: state.js, history.js, custom-objects.js, grid-renderer.js, ink-engine.js
  */
-
-import { store } from '../core/state.js';
+import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import {
   CUSTOM_FABRIC_PROPS,
@@ -33,6 +32,7 @@ export const ELASTIC_MARGIN_PX = 220;
 export const ELASTIC_EXPAND_STEP_PX = 900;
 export const HOLD_DURATION_MS = 400;
 export const HOLD_MOVE_TOLERANCE_PX = 8;
+
 const LOCAL_STORAGE_BACKUP_KEY = 'omniboard_files_backup_v3';
 
 export class BoardManager {
@@ -113,8 +113,11 @@ export class BoardManager {
     this.graphMoveStartLeft = null;
     this.graphMoveStartTop = null;
 
-    // Section D: Magnetic Alignment Snapping Smart Guides
+    // Section D: Magnetic Alignment Snapping Smart Guides & Inline Table Cell Editor
     this.activeMagneticGuides = [];
+    this.activeTableEditorEl = null;
+    this.activeTableEditingTarget = null;
+    this.activeTableEditingCell = null;
 
     // Guard flag to prevent thumbnail export from corrupting GridRenderer viewportTransform
     this.isExportingThumbnail = false;
@@ -126,7 +129,6 @@ export class BoardManager {
     this.bindCanvasEvents();
     this.bindViewportEvents();
     this.bindStoreSubscriptions();
-
     this.bootstrapFilesStorage();
   }
 
@@ -231,6 +233,7 @@ export class BoardManager {
     }
 
     await this.refreshFilesList(record);
+
     store.setState(
       { autosaveStatus: 'Saved', lastSavedAt: record.updatedAt },
       'autosave:status'
@@ -246,11 +249,9 @@ export class BoardManager {
     } catch (_) {
       // Fallback to localStorage
     }
-
     if (!all || all.length === 0) {
       all = this.readLocalStorageFiles();
     }
-
     if (upsertedRecord) {
       const idx = all.findIndex((f) => f.id === upsertedRecord.id);
       if (idx >= 0) {
@@ -260,7 +261,6 @@ export class BoardManager {
       }
       all.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     }
-
     this.writeLocalStorageFiles(all);
     store.setState({ filesList: all }, 'library:updated');
     return all;
@@ -307,7 +307,6 @@ export class BoardManager {
     );
 
     this.switchToPage(targetPageIdx, true);
-
     if (showToast && this.onToast) {
       this.onToast(`📂 Opened File: ${store.getState().currentFileTitle}`);
     }
@@ -353,10 +352,9 @@ export class BoardManager {
     let all = await this.refreshFilesList();
     if (all.length <= 1) {
       this.clearCurrentPage();
-      if (this.onToast) this.onToast('🧹 Cleared current file');
+      if (this.onToast) this.onToast('🗑 Cleared current file');
       return;
     }
-
     try {
       if (this.db) {
         await this.db.files.delete(fileId);
@@ -364,7 +362,6 @@ export class BoardManager {
     } catch (_) {
       // Ignore
     }
-
     all = all.filter((f) => f.id !== fileId);
     this.writeLocalStorageFiles(all);
     store.setState({ filesList: all }, 'library:updated');
@@ -411,7 +408,8 @@ export class BoardManager {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    if (this.onToast) this.onToast('⬇️ Exported .omniboard.json file');
+
+    if (this.onToast) this.onToast('⬇ Exported .omniboard.json file');
   }
 
   importFileJSON(file) {
@@ -461,10 +459,10 @@ export class BoardManager {
         await this.applyLoadedFileRecord(record, false);
         await this.persistFileDelta();
         if (this.onToast) {
-          this.onToast(`⬆️ Imported File: ${record.title} (${pagesToLoad.length} page(s))`);
+          this.onToast(`⬆ Imported File: ${record.title} (${pagesToLoad.length} page(s))`);
         }
       } catch (err) {
-        if (this.onToast) this.onToast(`⚠️ Import failed: ${err.message}`);
+        if (this.onToast) this.onToast(`⚠ Import failed: ${err.message}`);
       }
     };
     reader.readAsText(file);
@@ -484,6 +482,7 @@ export class BoardManager {
     this.overlayCanvasEl.style.width = `${w}px`;
     this.overlayCanvasEl.style.height = `${h}px`;
     this.overlayDpr = dpr;
+
     this.canvas.requestRenderAll();
   }
 
@@ -510,6 +509,7 @@ export class BoardManager {
       if (currentPage) {
         currentPage.grid = state.grid;
         currentPage.gridSize = state.gridSize;
+        currentPage.gridThickness = state.gridThickness;
       }
       this.gridRenderer.render(this.canvas.viewportTransform);
       this.scheduleThumbnailUpdate();
@@ -524,9 +524,169 @@ export class BoardManager {
     });
   }
 
+  /**
+   * Inline Table Cell Editor (Fixes BUG-01: openTableCellEditor & closeTableCellEditor)
+   */
+  openTableCellEditor(tableObj, row, col) {
+    this.closeTableCellEditor(true);
+    if (!tableObj || !isTableObject(tableObj) || !tableObj.tableMeta || tableObj.omniLocked) {
+      return;
+    }
+
+    const meta = tableObj.tableMeta;
+    const totalCols = Math.max(1, meta.cols || 3);
+    const totalRows = Math.max(1, meta.rows || 3);
+    const safeRow = Math.max(0, Math.min(totalRows - 1, row));
+    const safeCol = Math.max(0, Math.min(totalCols - 1, col));
+    const cellIdx = safeRow * totalCols + safeCol;
+
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const scaleX = tableObj.scaleX || 1;
+    const scaleY = tableObj.scaleY || 1;
+
+    const cellWorldLeft = (tableObj.left || 0) + safeCol * meta.cellWidth * scaleX;
+    const cellWorldTop = (tableObj.top || 0) + safeRow * meta.cellHeight * scaleY;
+    const cellScreenLeft = cellWorldLeft * zoom + vpt[4];
+    const cellScreenTop = cellWorldTop * zoom + vpt[5];
+    const cellScreenW = meta.cellWidth * scaleX * zoom;
+    const cellScreenH = meta.cellHeight * scaleY * zoom;
+
+    const state = store.getState();
+    const contrastColor = resolveAutoContrastColor(state.theme, state.customBgColor);
+
+    const inputEl = document.createElement('input');
+    inputEl.type = 'text';
+    inputEl.className = 'omni-table-cell-input';
+    inputEl.value =
+      Array.isArray(meta.cellsData) && typeof meta.cellsData[cellIdx] === 'string'
+        ? meta.cellsData[cellIdx]
+        : '';
+
+    Object.assign(inputEl.style, {
+      position: 'absolute',
+      left: `${Math.round(cellScreenLeft)}px`,
+      top: `${Math.round(cellScreenTop)}px`,
+      width: `${Math.max(40, Math.round(cellScreenW))}px`,
+      height: `${Math.max(24, Math.round(cellScreenH))}px`,
+      fontSize: `${Math.max(11, Math.round((meta.fontSize || 15) * zoom))}px`,
+      fontFamily: meta.fontFamily || 'Inter, sans-serif',
+      fontWeight: meta.fontWeight || (safeRow === 0 ? '600' : 'normal'),
+      fontStyle: meta.fontStyle || 'normal',
+      textAlign: meta.textAlign || 'left',
+      color: meta.autoContrast ? contrastColor : meta.textColor || contrastColor,
+      background: 'rgba(15, 23, 42, 0.85)',
+      border: '2px solid #38bdf8',
+      borderRadius: '4px',
+      zIndex: '850',
+      boxSizing: 'border-box',
+      padding: '2px 8px'
+    });
+
+    this.activeTableEditorEl = inputEl;
+    this.activeTableEditingTarget = tableObj;
+    this.activeTableEditingCell = { row: safeRow, col: safeCol, index: cellIdx };
+
+    inputEl.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.closeTableCellEditor(true);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const nextIdx = e.shiftKey
+          ? Math.max(0, cellIdx - 1)
+          : (cellIdx + 1) % (totalRows * totalCols);
+        const nextR = Math.floor(nextIdx / totalCols);
+        const nextC = nextIdx % totalCols;
+        const updatedTable = this.closeTableCellEditor(true) || tableObj;
+        this.openTableCellEditor(updatedTable, nextR, nextC);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeTableCellEditor(false);
+      }
+    });
+
+    inputEl.addEventListener('blur', () => {
+      this.closeTableCellEditor(true);
+    });
+
+    this.workspaceEl.appendChild(inputEl);
+    setTimeout(() => {
+      inputEl.focus();
+      inputEl.select();
+    }, 10);
+  }
+
+  closeTableCellEditor(commit = true) {
+    if (!this.activeTableEditorEl) return null;
+
+    const inputEl = this.activeTableEditorEl;
+    const targetTable = this.activeTableEditingTarget;
+    const cellInfo = this.activeTableEditingCell;
+
+    this.activeTableEditorEl = null;
+    this.activeTableEditingTarget = null;
+    this.activeTableEditingCell = null;
+
+    const newValue = inputEl.value;
+    if (inputEl.parentNode) {
+      inputEl.parentNode.removeChild(inputEl);
+    }
+
+    if (
+      commit &&
+      targetTable &&
+      targetTable.tableMeta &&
+      cellInfo &&
+      this.canvas.getObjects().includes(targetTable)
+    ) {
+      const meta = { ...targetTable.tableMeta };
+      const totalCells = meta.rows * meta.cols;
+      const cellsData = Array.from({ length: totalCells }, (_, i) =>
+        Array.isArray(meta.cellsData) && typeof meta.cellsData[i] === 'string'
+          ? meta.cellsData[i]
+          : ''
+      );
+      if (cellsData[cellInfo.index] !== newValue) {
+        cellsData[cellInfo.index] = newValue;
+        meta.cellsData = cellsData;
+        const rebuilt = buildInteractiveTableGroup(meta);
+        rebuilt.set({
+          left: targetTable.left,
+          top: targetTable.top,
+          scaleX: targetTable.scaleX,
+          scaleY: targetTable.scaleY,
+          omniId: targetTable.omniId,
+          omniLocked: targetTable.omniLocked,
+          infiniteCloner: targetTable.infiniteCloner
+        });
+        rebuilt.setCoords();
+
+        const idx = this.canvas.getObjects().indexOf(targetTable);
+        this.canvas.remove(targetTable);
+        if (idx >= 0) {
+          this.canvas.insertAt(rebuilt, idx, false);
+        } else {
+          this.canvas.add(rebuilt);
+        }
+        this.canvas.setActiveObject(rebuilt);
+        this.canvas.requestRenderAll();
+        historyManager.saveState('table:cell-edited');
+        this.scheduleThumbnailUpdate();
+        return rebuilt;
+      }
+    }
+    return targetTable;
+  }
+
   applyActiveToolMode(tool, isSpacePanning = false) {
     const effectiveTool = isSpacePanning ? 'pan' : tool;
     this.workspaceEl.classList.remove('cursor-grab', 'cursor-grabbing', 'cursor-crosshair');
+
+    // Clear any residual Fabric drag-selection marquee so it can never stick to the cursor
+    this.canvas._groupSelector = null;
+    this.closeTableCellEditor();
 
     if (effectiveTool === 'pan') {
       this.canvas.selection = false;
@@ -545,11 +705,15 @@ export class BoardManager {
       this.canvas.skipTargetFind = true;
       this.canvas.discardActiveObject();
       this.workspaceEl.classList.add('cursor-crosshair');
+    } else if (effectiveTool === 'text' || effectiveTool === 'table') {
+      // Allow clicking existing objects without starting a marquee selection box
+      this.canvas.selection = false;
+      this.canvas.skipTargetFind = false;
+      this.workspaceEl.classList.add('cursor-crosshair');
     } else {
       this.canvas.selection = true;
       this.canvas.skipTargetFind = false;
     }
-
     this.updateSelectionTelemetry();
     this.canvas.requestRenderAll();
   }
@@ -577,7 +741,6 @@ export class BoardManager {
         }
       }
     }
-
     if (Math.hypot(worldX - meta.x2, worldY - meta.y2) <= hitRadius) {
       return 'head';
     }
@@ -604,7 +767,6 @@ export class BoardManager {
 
     let best = null;
     const objects = this.canvas.getObjects();
-
     for (let i = objects.length - 1; i >= 0; i -= 1) {
       const obj = objects[i];
       if (!isArrowObject(obj) || obj.omniLocked || !obj.shapeMeta) continue;
@@ -655,7 +817,6 @@ export class BoardManager {
     const zoom = vpt[0] || 1;
     const wx = (clientX - rect.left - vpt[4]) / zoom;
     const wy = (clientY - rect.top - vpt[5]) / zoom;
-
     const pts = getGraphAxisEndpointsWorld(graphObj.graphMeta);
     const hitRadius = 16 / zoom;
 
@@ -666,12 +827,18 @@ export class BoardManager {
     return null;
   }
 
-  spawnDefaultCartesianGraph() {
+  spawnDefaultCartesianGraph(worldX = null, worldY = null) {
     const state = store.getState();
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const centerWorldX =
+      typeof worldX === 'number'
+        ? Math.round(worldX)
+        : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const centerWorldY =
+      typeof worldY === 'number'
+        ? Math.round(worldY)
+        : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
     const range = state.graphDefaultRange || { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
 
     const graphObj = buildCartesianGraphGroup({
@@ -694,23 +861,30 @@ export class BoardManager {
     this.updateSelectionTelemetry();
     historyManager.saveState('graph:spawned');
     this.scheduleThumbnailUpdate();
+
     if (this.onToast) {
       this.onToast('📈 Spawned Cartesian Axes — Click or drag +X, −X, +Y, −Y arrows to extend!');
     }
     return graphObj;
   }
 
-  spawnDefaultText() {
+  spawnDefaultText(worldX = null, worldY = null) {
     const { fabric } = window;
     const state = store.getState();
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
-    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const cx =
+      typeof worldX === 'number'
+        ? Math.round(worldX)
+        : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const cy =
+      typeof worldY === 'number'
+        ? Math.round(worldY)
+        : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
 
-    const textObj = new fabric.IText('Double-click to edit rich text...', {
-      left: cx - 120,
-      top: cy - 20,
+    const textObj = new fabric.IText('Type something...', {
+      left: typeof worldX === 'number' ? cx : cx - 100,
+      top: typeof worldY === 'number' ? cy - 14 : cy - 20,
       fontFamily: 'Inter, sans-serif',
       fontSize: 24,
       fontWeight: '600',
@@ -727,18 +901,25 @@ export class BoardManager {
     this.canvas.add(textObj);
     this.canvas.setActiveObject(textObj);
     store.setState({ activeTool: 'select' }, 'tool:changed');
+    textObj.enterEditing();
+    textObj.selectAll();
     this.canvas.requestRenderAll();
     historyManager.saveState('text:spawned');
     if (this.onToast) this.onToast('T Spawned Rich Text Box');
     return textObj;
   }
 
-  spawnDefaultTable() {
-    const state = store.getState();
+  spawnDefaultTable(worldX = null, worldY = null) {
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
-    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const cx =
+      typeof worldX === 'number'
+        ? Math.round(worldX)
+        : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const cy =
+      typeof worldY === 'number'
+        ? Math.round(worldY)
+        : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
 
     const tableObj = buildInteractiveTableGroup({
       rows: 3,
@@ -747,8 +928,8 @@ export class BoardManager {
       cellHeight: 40
     });
     tableObj.set({
-      left: cx - 180,
-      top: cy - 60
+      left: typeof worldX === 'number' ? cx : cx - 180,
+      top: typeof worldY === 'number' ? cy : cy - 60
     });
     tableObj.setCoords();
 
@@ -757,7 +938,7 @@ export class BoardManager {
     store.setState({ activeTool: 'select' }, 'tool:changed');
     this.canvas.requestRenderAll();
     historyManager.saveState('table:spawned');
-    if (this.onToast) this.onToast('⊞ Spawned Interactive Table (3×3)');
+    if (this.onToast) this.onToast('⊞ Spawned Interactive Table (3×3) — Double-click any cell to edit');
     return tableObj;
   }
 
@@ -785,6 +966,22 @@ export class BoardManager {
     this.canvas.on('selection:updated', onSelectionChange);
     this.canvas.on('selection:cleared', onSelectionChange);
 
+    this.canvas.on('mouse:dblclick', (opt) => {
+      const target = opt.target;
+      if (target && isTableObject(target) && target.tableMeta && !target.omniLocked) {
+        const evt = opt.e;
+        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        const meta = target.tableMeta;
+        const scaleX = target.scaleX || 1;
+        const scaleY = target.scaleY || 1;
+        const relX = (pt.x - (target.left || 0)) / scaleX;
+        const relY = (pt.y - (target.top || 0)) / scaleY;
+        const col = Math.max(0, Math.min(meta.cols - 1, Math.floor(relX / meta.cellWidth)));
+        const row = Math.max(0, Math.min(meta.rows - 1, Math.floor(relY / meta.cellHeight)));
+        this.openTableCellEditor(target, row, col);
+      }
+    });
+
     this.canvas.on('mouse:down', (opt) => {
       const evt = opt.e;
       this.clearHoldTimer();
@@ -800,12 +997,24 @@ export class BoardManager {
         return;
       }
 
-      if (state.activeTool === 'text' && evt.button === 0 && !opt.target) {
-        this.spawnDefaultText();
+      this.closeTableCellEditor();
+
+      if (state.activeTool === 'text' && evt.button === 0) {
+        if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) {
+          this.canvas.setActiveObject(opt.target);
+          store.setState({ activeTool: 'select' }, 'tool:changed');
+          opt.target.enterEditing();
+          this.canvas.requestRenderAll();
+          return;
+        }
+        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        this.spawnDefaultText(pt.x, pt.y);
         return;
       }
-      if (state.activeTool === 'table' && evt.button === 0 && !opt.target) {
-        this.spawnDefaultTable();
+
+      if (state.activeTool === 'table' && evt.button === 0) {
+        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        this.spawnDefaultTable(pt.x, pt.y);
         return;
       }
 
@@ -878,7 +1087,6 @@ export class BoardManager {
             y: candidate.y
           });
           meta.curvePoints = nextCurvePts;
-
           const rebuilt = rebuildArrowFromAnchors(this.canvas, targetArrow, meta);
           this.activeArrowObject = rebuilt;
           this.activeArrowAnchor = `curvePoint:${candidate.insertIndex}`;
@@ -976,7 +1184,6 @@ export class BoardManager {
         const zoom = vpt[0] || 1;
         const wx = (evt.clientX - rect.left - vpt[4]) / zoom;
         const wy = (evt.clientY - rect.top - vpt[5]) / zoom;
-
         const meta = { ...this.activeGraphObject.graphMeta };
         const unitPx = Math.max(16, meta.unitPx || 32);
 
@@ -1142,7 +1349,10 @@ export class BoardManager {
         historyManager.saveState('arrow:anchor-modified');
         this.scheduleThumbnailUpdate();
       }
-
+      if (this.canvas._groupSelector) {
+        this.canvas._groupSelector = null;
+        this.canvas.requestRenderAll();
+      }
       this.activeMagneticGuides = [];
       this.clearHoldTimer();
       this.clonerOrigin = null;
@@ -1164,6 +1374,7 @@ export class BoardManager {
             : this.arrowMoveStartTop ?? target.top;
         const dx = (target.left || 0) - initL;
         const dy = (target.top || 0) - initT;
+
         if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
           target.shapeMeta = {
             ...target.shapeMeta,
@@ -1198,6 +1409,7 @@ export class BoardManager {
             : this.graphMoveStartTop ?? target.top;
         const dx = (target.left || 0) - initL;
         const dy = (target.top || 0) - initT;
+
         if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
           target.graphMeta = {
             ...target.graphMeta,
@@ -1262,7 +1474,6 @@ export class BoardManager {
       ) {
         const dx = Math.abs((target.left || 0) - this.clonerOrigin.left);
         const dy = Math.abs((target.top || 0) - this.clonerOrigin.top);
-
         if (dx > 4 || dy > 4) {
           this.clonerOrigin.spawned = true;
           this.isSpawningCloner = true;
@@ -1354,7 +1565,6 @@ export class BoardManager {
     if (activeObj && isArrowObject(activeObj) && activeObj.shapeMeta && !activeObj.omniLocked) {
       this.drawArrowAnchorsOverlay(ctx, activeObj.shapeMeta, vpt);
     }
-
     if (activeObj && isGraphObject(activeObj) && activeObj.graphMeta && !activeObj.omniLocked) {
       this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
     }
@@ -1365,7 +1575,6 @@ export class BoardManager {
         x: wx * zoom + vpt[4],
         y: wy * zoom + vpt[5]
       });
-
       ctx.save();
       this.activeMagneticGuides.forEach((g) => {
         const p1 = toScreen(g.x1, g.y1);
@@ -1407,7 +1616,6 @@ export class BoardManager {
       if (!obj.visible || obj.disappearingInk || (!obj.omniLocked && !obj.infiniteCloner)) {
         continue;
       }
-
       const br = obj.getBoundingRect(true, true);
       const badgeX = br.left + br.width - 6;
       const badgeY = br.top - 6;
@@ -1415,7 +1623,7 @@ export class BoardManager {
       if (obj.omniLocked) {
         this.drawScreenBadge(ctx, badgeX, badgeY, '🔒', '#f59e0b', '#ffffff');
       } else if (obj.infiniteCloner) {
-        this.drawScreenBadge(ctx, badgeX, badgeY, '∞', '#10b981', '#ffffff');
+        this.drawScreenBadge(ctx, badgeX, badgeY, '♾', '#10b981', '#ffffff');
       }
     }
 
@@ -1509,7 +1717,6 @@ export class BoardManager {
       x: wx * zoom + vpt[4],
       y: wy * zoom + vpt[5]
     });
-
     const pts = getGraphAxisEndpointsWorld(graphMeta);
     const handles = [
       { pt: toScreen(pts.rightX, pts.oy), label: '+' },
@@ -1527,7 +1734,6 @@ export class BoardManager {
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
-
       ctx.fillStyle = '#ffffff';
       ctx.font = '800 10px Inter, sans-serif';
       ctx.textAlign = 'center';
@@ -1557,7 +1763,6 @@ export class BoardManager {
 
   checkElasticBoundsForObject(obj) {
     if (!obj || obj.disappearingInk) return;
-
     const state = store.getState();
     const wb = { ...state.worldBounds };
     let expanded = false;
@@ -1631,6 +1836,7 @@ export class BoardManager {
       'wheel',
       (e) => {
         e.preventDefault();
+        this.closeTableCellEditor();
         const delta = e.deltaY;
         let zoom = this.canvas.getZoom();
         zoom *= Math.pow(0.9985, delta);
@@ -1754,11 +1960,9 @@ export class BoardManager {
     const refW = 1920;
     const refH = 1080;
     const pad = 48;
-
     const scaleX = (w - pad * 2) / refW;
     const scaleY = (h - pad * 2) / refH;
     const zoom = Math.max(MIN_ZOOM, Math.min(1.0, Math.min(scaleX, scaleY)));
-
     const panX = (w - refW * zoom) / 2;
     const panY = (h - refH * zoom) / 2;
 
@@ -1814,8 +2018,8 @@ export class BoardManager {
 
     const flagTokens = [];
     flagTokens.push(omniLocked ? '🔒LOCKED' : '🔓open');
-    if (infiniteCloner) flagTokens.push('∞CLONER');
-    if (autoContrast) flagTokens.push('◑AUTO');
+    if (infiniteCloner) flagTokens.push('♾CLONER');
+    if (autoContrast) flagTokens.push('◐AUTO');
     flagTokens.push(fixedStrokeWidth ? '📏FixedW' : '📐ScaleW');
 
     store.setState(
@@ -1840,6 +2044,7 @@ export class BoardManager {
 
     const targets = active.type === 'activeSelection' ? [...active.getObjects()] : [active];
     const unlockedTargets = targets.filter((obj) => !obj.omniLocked);
+
     if (unlockedTargets.length === 0) {
       if (this.onToast) this.onToast('Object is locked (🔒). Hold 400ms to unlock first.');
       return false;
@@ -1946,7 +2151,7 @@ export class BoardManager {
     if (this.onToast) {
       this.onToast(
         nextFixed
-          ? '🔒 Fixed Width ON (Arrow/Shape thickness stays fixed when extended)'
+          ? '📏 Fixed Width ON (Arrow/Shape thickness stays fixed when extended)'
           : '📐 Scale Width ON (Arrow/Shape thickness scales proportionally when extended)'
       );
     }
@@ -1974,11 +2179,13 @@ export class BoardManager {
   flipActive(axis) {
     const active = this.canvas.getActiveObject();
     if (!active) return;
+
     if (axis === 'h') {
       active.set('flipX', !active.flipX);
     } else if (axis === 'v') {
       active.set('flipY', !active.flipY);
     }
+
     this.canvas.requestRenderAll();
     historyManager.saveState(`flip:${axis}`);
     this.scheduleThumbnailUpdate();
@@ -1996,6 +2203,7 @@ export class BoardManager {
   }
 
   clearCurrentPage() {
+    this.closeTableCellEditor(false);
     this.canvas.discardActiveObject();
     this.canvas.clear();
     this.canvas.requestRenderAll();
@@ -2023,7 +2231,6 @@ export class BoardManager {
     const savedVpt = this.canvas.viewportTransform
       ? [...this.canvas.viewportTransform]
       : [1, 0, 0, 1, 47, 62];
-
     try {
       this.isExportingThumbnail = true;
       const dataUrl = this.canvas.toDataURL({
@@ -2053,12 +2260,16 @@ export class BoardManager {
       return;
     }
 
+    this.closeTableCellEditor(true);
+
     if (!forceReload) {
       this.captureCurrentPageSnapshot();
     }
+
     store.setState({ isPageSwitching: true, currentPageIndex: targetIndex }, 'page:switching');
 
     const targetPage = state.pages[targetIndex];
+
     const finishSwitch = () => {
       const vpt = targetPage.viewportTransform || [1, 0, 0, 1, 47, 62];
       const pageTheme =
@@ -2066,6 +2277,7 @@ export class BoardManager {
       const pageCustomBg = targetPage.customBgColor || state.customBgColor || '#1e1b4b';
       const pageGrid = targetPage.grid || state.grid;
       const pageGridSize = targetPage.gridSize || state.gridSize;
+      const pageGridThickness = Number(targetPage.gridThickness || state.gridThickness || 1.8);
 
       document.body.className = `theme-${pageTheme}`;
       if (pageTheme === 'custom') {
@@ -2074,6 +2286,7 @@ export class BoardManager {
         document.documentElement.style.removeProperty('--bg-board');
       }
       store.state.customBgColor = pageCustomBg;
+
       this.canvas.setViewportTransform(vpt);
       this.canvas.getObjects().forEach((obj) => applyObjectInteractionState(obj));
       applyThemeContrastToCanvas(this.canvas, pageTheme);
@@ -2086,7 +2299,10 @@ export class BoardManager {
           customBgColor: pageCustomBg,
           grid: pageGrid,
           gridSize: pageGridSize,
-          worldBounds: { ...(targetPage.worldBounds || { minX: -600, minY: -500, maxX: 2520, maxY: 1580 }) },
+          gridThickness: pageGridThickness,
+          worldBounds: {
+            ...(targetPage.worldBounds || { minX: -600, minY: -500, maxX: 2520, maxY: 1580 })
+          },
           zoom: vpt[0],
           panX: Math.round(vpt[4]),
           panY: Math.round(vpt[5])

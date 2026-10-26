@@ -1,6 +1,6 @@
 /* ============================================================================
  * OmniBoard PWA — Master Stylesheet (css/styles.css)
- * Complete production stylesheet covering Phases 1–4 & Sections A–D
+ * Complete production stylesheet covering Phases 1–4 & Sections A–F + Bugfix 04
  * ============================================================================ */
 
 :root {
@@ -807,7 +807,7 @@ body.theme-blueprint {
 }
 
 /* ============================================================================
- * 8. Bottom Classroom Dock & Contextual Popover Bar
+ * 8. Bottom Classroom Dock & Contextual Popover Bar (Fixes BUG-04)
  * ============================================================================ */
 .bottom-dock-container {
   position: absolute;
@@ -818,17 +818,23 @@ body.theme-blueprint {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
   max-width: 96%;
 }
 
 .bottom-dock-container.custom-pos {
   position: fixed;
+  bottom: auto;
   transform: none;
 }
 
-/* Tool Options Popover Card */
+/* Tool Options Popover Card — Floats strictly above #main-dock without shifting dock coordinates */
 .tool-options-bar {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(94vw, 1180px);
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
   border-radius: 24px;
@@ -839,6 +845,7 @@ body.theme-blueprint {
   gap: 8px;
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(14px);
+  z-index: 605;
 }
 
 .options-row {
@@ -1474,7 +1481,7 @@ body.presentation-mode .app-body {
   top: 50%;
   bottom: auto;
   transform: translateY(-50%);
-  flex-direction: row-reverse;
+  flex-direction: row;
   align-items: center;
   max-height: calc(100vh - 76px);
   max-width: none;
@@ -1533,7 +1540,13 @@ body.presentation-mode .app-body {
   padding: 2px 0;
 }
 
+/* In vertical mode, float options bar to the right of the vertical dock without shifting dock position */
 .bottom-dock-container.dock-vertical .tool-options-bar {
+  position: absolute;
+  bottom: auto;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
   max-height: calc(100vh - 96px);
   overflow-y: auto;
   border-radius: 26px;
@@ -1569,7 +1582,6 @@ body.presentation-mode .app-body {
     padding: 0 8px;
     gap: 6px;
   }
-
   .top-bar::-webkit-scrollbar {
     display: none;
   }
@@ -1582,7 +1594,6 @@ body.presentation-mode .app-body {
     z-index: 750;
     box-shadow: 12px 0 32px rgba(0, 0, 0, 0.55);
   }
-
   .app-body.sidebar-right .page-sidebar {
     left: auto;
     right: 0;
@@ -1600,7 +1611,6 @@ body.presentation-mode .app-body {
     right: 8px;
     bottom: 76px;
   }
-
   .minimap-canvas-wrap {
     width: 158px;
     height: 92px;
@@ -1610,7 +1620,6 @@ body.presentation-mode .app-body {
     width: 98vw;
     bottom: 8px;
   }
-
   .bottom-dock-container:not(.dock-vertical) .main-dock {
     width: 100%;
     overflow-x: auto;
@@ -1618,11 +1627,9 @@ body.presentation-mode .app-body {
     padding: 6px 10px;
     scrollbar-width: none;
   }
-
   .bottom-dock-container:not(.dock-vertical) .main-dock::-webkit-scrollbar {
     display: none;
   }
-
   .bottom-dock-container:not(.dock-vertical) .tool-options-bar {
     max-width: 96vw;
     max-height: 36vh;

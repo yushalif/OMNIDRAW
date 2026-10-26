@@ -48,6 +48,7 @@ export class ToolbarController {
     this.uiChromeColorInput = document.getElementById('input-ui-chrome-color');
     this.gridSelect = document.getElementById('select-grid');
     this.gridSizeSelect = document.getElementById('select-grid-size');
+    this.gridThicknessSelect = document.getElementById('select-grid-thickness');
     this.expandCanvasBtn = document.getElementById('btn-expand-canvas');
     this.presentationModeBtn = document.getElementById('btn-presentation-mode');
     this.exitPresentationBtn = document.getElementById('btn-exit-presentation');
@@ -241,6 +242,12 @@ export class ToolbarController {
     this.gridSizeSelect.addEventListener('change', (e) => {
       store.setState({ gridSize: Number(e.target.value) }, 'grid:changed');
     });
+
+    if (this.gridThicknessSelect) {
+      this.gridThicknessSelect.addEventListener('change', (e) => {
+        store.setState({ gridThickness: Number(e.target.value) }, 'grid:changed');
+      });
+    }
 
     this.expandCanvasBtn.addEventListener('click', () => {
       this.boardManager.expandCanvasManually();
@@ -834,6 +841,29 @@ export class ToolbarController {
       });
     }
 
+    const rebuildSelectedTableWithPatch = (patch) => {
+      const active = this.boardManager.canvas.getActiveObject();
+      if (active && isTableObject(active) && active.tableMeta) {
+        const nextMeta = { ...active.tableMeta, ...patch };
+        const rebuilt = buildInteractiveTableGroup(nextMeta);
+        rebuilt.set({
+          left: active.left,
+          top: active.top,
+          scaleX: active.scaleX,
+          scaleY: active.scaleY,
+          omniId: active.omniId,
+          omniLocked: active.omniLocked,
+          infiniteCloner: active.infiniteCloner
+        });
+        const idx = this.boardManager.canvas.getObjects().indexOf(active);
+        this.boardManager.canvas.remove(active);
+        this.boardManager.canvas.insertAt(rebuilt, idx, false);
+        this.boardManager.canvas.setActiveObject(rebuilt);
+        this.boardManager.canvas.requestRenderAll();
+        historyManager.saveState('table:style-modified');
+      }
+    };
+
     if (this.fontSizeSlider) {
       this.fontSizeSlider.addEventListener('input', (e) => {
         const sz = Number(e.target.value);
@@ -843,6 +873,8 @@ export class ToolbarController {
           active.set('fontSize', sz);
           this.boardManager.canvas.requestRenderAll();
           historyManager.saveState('text:fontsize');
+        } else if (active && isTableObject(active)) {
+          rebuildSelectedTableWithPatch({ fontSize: sz });
         }
       });
     }
@@ -851,11 +883,18 @@ export class ToolbarController {
       this.textBoldBtn.addEventListener('click', () => {
         const active = this.boardManager.canvas.getActiveObject();
         if (active && (active.type === 'i-text' || active.type === 'textbox')) {
-          const nextWeight = active.fontWeight === 'bold' || active.fontWeight === 700 ? 'normal' : 'bold';
+          const nextWeight =
+            active.fontWeight === 'bold' || active.fontWeight === '700' || active.fontWeight === 700
+              ? 'normal'
+              : 'bold';
           active.set('fontWeight', nextWeight);
           this.textBoldBtn.classList.toggle('active', nextWeight === 'bold');
           this.boardManager.canvas.requestRenderAll();
           historyManager.saveState('text:bold');
+        } else if (active && isTableObject(active) && active.tableMeta) {
+          const nextWeight = active.tableMeta.fontWeight === 'bold' ? 'normal' : 'bold';
+          this.textBoldBtn.classList.toggle('active', nextWeight === 'bold');
+          rebuildSelectedTableWithPatch({ fontWeight: nextWeight });
         }
       });
     }
@@ -869,6 +908,10 @@ export class ToolbarController {
           this.textItalicBtn.classList.toggle('active', nextStyle === 'italic');
           this.boardManager.canvas.requestRenderAll();
           historyManager.saveState('text:italic');
+        } else if (active && isTableObject(active) && active.tableMeta) {
+          const nextStyle = active.tableMeta.fontStyle === 'italic' ? 'normal' : 'italic';
+          this.textItalicBtn.classList.toggle('active', nextStyle === 'italic');
+          rebuildSelectedTableWithPatch({ fontStyle: nextStyle });
         }
       });
     }
@@ -884,6 +927,8 @@ export class ToolbarController {
           active.set('textAlign', align);
           this.boardManager.canvas.requestRenderAll();
           historyManager.saveState('text:align');
+        } else if (active && isTableObject(active)) {
+          rebuildSelectedTableWithPatch({ textAlign: align });
         }
       });
     });
@@ -1246,10 +1291,46 @@ export class ToolbarController {
           } else {
             store.setState({ shapeColor: sw.color, shapeAutoContrast: false }, 'ink:config');
           }
-        } else if (sw.autoContrast) {
-          store.setState({ penColor: 'AUTO', penAutoContrast: true }, 'ink:config');
         } else {
-          store.setState({ penColor: sw.color, penAutoContrast: false }, 'ink:config');
+          if (sw.autoContrast) {
+            store.setState({ penColor: 'AUTO', penAutoContrast: true }, 'ink:config');
+          } else {
+            store.setState({ penColor: sw.color, penAutoContrast: false }, 'ink:config');
+          }
+          const activeObj = this.boardManager.canvas.getActiveObject();
+          const stateNow = store.getState();
+          const resolvedCol = sw.autoContrast
+            ? resolveAutoContrastColor(stateNow.theme, stateNow.customBgColor)
+            : sw.color;
+          if (activeObj && (activeObj.type === 'i-text' || activeObj.type === 'textbox')) {
+            activeObj.set({
+              fill: resolvedCol,
+              autoContrast: Boolean(sw.autoContrast),
+              baseFillColor: sw.autoContrast ? '#1e293b' : sw.color
+            });
+            this.boardManager.canvas.requestRenderAll();
+            historyManager.saveState('text:color');
+          } else if (activeObj && isTableObject(activeObj) && activeObj.tableMeta) {
+            const nextMeta = {
+              ...activeObj.tableMeta,
+              autoContrast: Boolean(sw.autoContrast),
+              textColor: resolvedCol
+            };
+            const rebuilt = buildInteractiveTableGroup(nextMeta);
+            rebuilt.set({
+              left: activeObj.left,
+              top: activeObj.top,
+              scaleX: activeObj.scaleX,
+              scaleY: activeObj.scaleY,
+              omniId: activeObj.omniId
+            });
+            const idx = this.boardManager.canvas.getObjects().indexOf(activeObj);
+            this.boardManager.canvas.remove(activeObj);
+            this.boardManager.canvas.insertAt(rebuilt, idx, false);
+            this.boardManager.canvas.setActiveObject(rebuilt);
+            this.boardManager.canvas.requestRenderAll();
+            historyManager.saveState('table:color');
+          }
         }
         this.syncToolbarUI();
       });
@@ -1337,6 +1418,12 @@ export class ToolbarController {
     }
     if (this.gridSizeSelect.value !== String(state.gridSize)) {
       this.gridSizeSelect.value = String(state.gridSize);
+    }
+    if (
+      this.gridThicknessSelect &&
+      this.gridThicknessSelect.value !== String(state.gridThickness || 1.8)
+    ) {
+      this.gridThicknessSelect.value = String(state.gridThickness || 1.8);
     }
 
     if (this.labelActiveFile) {
@@ -1443,9 +1530,35 @@ export class ToolbarController {
 
       this.swatchesDividerLeft.classList.toggle(
         'hidden',
-        isEraser || isHighlighter || isLaser || isGraphMode || isTextOrTableMode
+        isEraser || isHighlighter || isLaser || isGraphMode
       );
-      this.swatchesSection.classList.toggle('hidden', isEraser || isGraphMode || isTextOrTableMode);
+      this.swatchesSection.classList.toggle('hidden', isEraser || isGraphMode);
+
+      if (isTextOrTableMode && activeCanvasObj) {
+        const curSize = isTableSelected
+          ? activeCanvasObj.tableMeta?.fontSize || 15
+          : activeCanvasObj.fontSize || 28;
+        if (this.fontSizeSlider) this.fontSizeSlider.value = String(curSize);
+        if (this.fontSizeLabel) this.fontSizeLabel.textContent = `${curSize}px`;
+        if (this.textBoldBtn) {
+          const isBold = isTableSelected
+            ? activeCanvasObj.tableMeta?.fontWeight === 'bold'
+            : activeCanvasObj.fontWeight === 'bold' || activeCanvasObj.fontWeight === 700;
+          this.textBoldBtn.classList.toggle('active', Boolean(isBold));
+        }
+        if (this.textItalicBtn) {
+          const isItalic = isTableSelected
+            ? activeCanvasObj.tableMeta?.fontStyle === 'italic'
+            : activeCanvasObj.fontStyle === 'italic';
+          this.textItalicBtn.classList.toggle('active', Boolean(isItalic));
+        }
+        const curAlign = isTableSelected
+          ? activeCanvasObj.tableMeta?.textAlign || 'left'
+          : activeCanvasObj.textAlign || 'left';
+        document.querySelectorAll('.seg-pill-btn[data-text-align]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-text-align') === curAlign);
+        });
+      }
 
       if (isGraphMode && this.graphGridToggleBtn) {
         const targetG = this.boardManager.getActiveOrLatestGraph();
@@ -1600,7 +1713,7 @@ export class ToolbarController {
         }
       }
 
-      if (!isEraser && !isGraphMode && !isTextOrTableMode) {
+      if (!isEraser && !isGraphMode) {
         this.renderSwatches();
       }
     }
