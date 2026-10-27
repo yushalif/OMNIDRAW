@@ -10,6 +10,9 @@ import { ContextMenu } from './ui/context-menu.js';
 import { MinimapRadar } from './ui/minimap.js';
 import { DebugHud } from './ui/debug-hud.js';
 import { initLatexMathAndFonts } from './features/latex-math-and-fonts.js';
+import { initZoomMagnifier } from './features/zoom-magnifier.js';
+import { initWebYoutubeEmbeds } from './features/web-youtube-embeds.js';
+import { initPdfImportExport } from './features/pdf-import-export.js';
 
 let debugHudInstance = null;
 let toastTimer = null;
@@ -201,6 +204,11 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'h':
         e.preventDefault();
         store.setState({ activeTool: 'pan' }, 'tool:changed');
+        break;
+      case 'z':
+        e.preventDefault();
+        store.setState({ activeTool: 'zoom' }, 'tool:changed');
+        showStatusToast('🔍 Switched to Zoom / Magnifier Tool (Z — Click, Alt+Click, or Drag Box)');
         break;
       case 'p':
         e.preventDefault();
@@ -409,6 +417,15 @@ function bootstrapOmniBoard() {
 
   // Register Section I: Font Family Selector + Interactive Visual LaTeX Math Editor
   window.__OMNIBOARD__.registerFeature('latex-math-and-fonts', initLatexMathAndFonts);
+
+  // Register Section J: Dedicated Zoom / Magnifier Tool (Z)
+  window.__OMNIBOARD__.registerFeature('zoom-magnifier', initZoomMagnifier);
+
+  // Register Section L: Pasteable Interactive Website & YouTube Embeds with Draw-Over Mode
+  window.__OMNIBOARD__.registerFeature('web-youtube-embeds', initWebYoutubeEmbeds);
+
+  // Register Sections G & H: Multi-Page PDF Document Import + Uniform 1920x1080 PDF Export
+  window.__OMNIBOARD__.registerFeature('pdf-import-export', initPdfImportExport);
 }
 
 if (document.readyState === 'loading') {
