@@ -1,0 +1,895 @@
+/**
+ * OmniBoard PWA — Section N Feature Plugin:
+ * 1. Crisp Vector SVG Icon System (Replaces all UI emojis with 1.75px stroke SVGs)
+ * 2. Consolidated Top-Bar "Appearance & Grid" Theme-Adaptive Popover Menu
+ *    (Merges Board Theme, UI Theme, Grid Pattern, Grid Spacing & Line Thickness into 1 button)
+ * 3. Custom Theme-Adaptive Popover Dropdowns for Line Start/End Arrowheads & Fonts
+ * 4. Streamlined Main Dock + "+ More Tools" Overflow Popover Tray
+ *    (Moves Graph, Table, Math, Web/YT, and Test Shapes into a clean Miro-style "+" tray)
+ */
+import { store } from '../core/state.js';
+
+export const SVG_ICONS = {
+  select: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="m13 13 6 6"/></svg>`,
+  pan: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>`,
+  zoom: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
+  pen: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>`,
+  ballpoint: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
+  calligraphy: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>`,
+  highlighter: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>`,
+  laser: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><path d="m4.93 4.93 2.12 2.12"/><path d="m16.95 16.95 2.12 2.12"/><path d="m19.07 4.93-2.12 2.12"/><path d="m7.05 16.95-2.12 2.12"/></svg>`,
+  eraser: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`,
+  arrows: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg>`,
+  shapes: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><circle cx="17.5" cy="6.5" r="3.5"/><polygon points="6.5 14 10 21 3 21"/><path d="M14 14h7v7h-7z"/></svg>`,
+  text: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>`,
+  table: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>`,
+  graph: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="21"/><path d="M4 17c3-8 5-8 8 0s5 8 8 0"/></svg>`,
+  math: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
+  web: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+  sparkles: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>`,
+  morePlus: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
+  undo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
+  redo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>`,
+  fitPage: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
+  grip: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/></svg>`,
+  lock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  unlock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`,
+  orientation: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  chevronDown: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+  pages: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>`,
+  folder: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+  pdfImport: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>`,
+  pdfExport: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  magnet: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/></svg>`,
+  paletteGrid: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`,
+  expand: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+  present: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+  trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+  hud: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+  clone: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  infinite: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg>`,
+  contrast: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0 0 20z" fill="currentColor"/></svg>`,
+  ruler: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>`
+};
+
+function injectVectorUIStyles() {
+  if (document.getElementById('omniboard-section-n-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'omniboard-section-n-styles';
+  style.textContent = `
+    .dock-tool-btn .tool-icon,
+    .dock-ctrl-btn,
+    .top-pill-btn span:first-child,
+    .ctx-btn .ctx-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Hide the 5 cluttered individual select wrappers in the top bar (now unified inside #omni-appearance-popover) */
+    #top-bar .top-bar-center .top-pill-select-wrap {
+      display: none !important;
+    }
+
+    /* Hide #btn-seed-demo from top bar since it lives in the + More Tools dock tray */
+    #btn-seed-demo {
+      display: none !important;
+    }
+
+    /* Consolidated Appearance & Grid Popover Card */
+    .omni-appearance-popover {
+      position: fixed;
+      top: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(480px, 95vw);
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 14px 16px;
+      z-index: 9300;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+    }
+
+    .omni-pop-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .omni-pop-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .omni-pop-grid-chips {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .omni-pop-grid-chips.cols-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .omni-pop-chip {
+      background: var(--bg-pill);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .omni-pop-chip:hover {
+      color: var(--text-primary);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .omni-pop-chip.active {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+    }
+
+    .omni-theme-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      flex-shrink: 0;
+    }
+
+    /* + More Tools Overflow Tray above Bottom Dock */
+    .omni-more-tools-tray {
+      position: absolute;
+      bottom: calc(100% + 12px);
+      right: 120px;
+      width: 224px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 8px;
+      z-index: 625;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(16px);
+    }
+
+    .bottom-dock-container.dock-vertical .omni-more-tools-tray {
+      bottom: auto;
+      right: auto;
+      left: calc(100% + 12px);
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    .omni-more-tray-header {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 4px 8px 2px;
+    }
+
+    .omni-more-tray-item {
+      background: transparent;
+      color: var(--text-primary);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.12s ease;
+    }
+
+    .omni-more-tray-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--border-subtle);
+    }
+
+    .omni-more-tray-item.active {
+      background: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    .omni-more-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .omni-more-shortcut {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      background: rgba(0, 0, 0, 0.28);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Custom Theme-Adaptive Replacement for Native <select> Menus inside Toolbars */
+    .omni-custom-select-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .omni-custom-select-btn {
+      background: var(--bg-pill);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      height: 30px;
+      padding: 0 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: all 0.12s ease;
+    }
+
+    .omni-custom-select-btn:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+
+    .omni-custom-select-menu {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 0;
+      min-width: 170px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 5px;
+      z-index: 950;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(14px);
+    }
+
+    .omni-custom-select-option {
+      background: transparent;
+      color: var(--text-primary);
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .omni-custom-select-option:hover {
+      background: rgba(56, 189, 248, 0.16);
+    }
+
+    .omni-custom-select-option.active {
+      background: var(--accent-blue);
+      color: #ffffff;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+export class VectorUIAndMenusFeature {
+  constructor(omniApp) {
+    this.app = omniApp;
+    this.boardManager = omniApp.boardManager;
+    this.toolbar = omniApp.toolbar;
+    this.onToast = omniApp.showStatusToast;
+
+    injectVectorUIStyles();
+    this.replaceAllEmojisWithVectorSVGs();
+    this.buildConsolidatedAppearancePopover();
+    this.buildMoreToolsDockOverflowTray();
+    this.upgradeToolbarNativeSelectsToCustomMenus();
+    this.bindReactiveIconSync();
+  }
+
+  /**
+   * 1. Replaces emojis across Top Bar, Main Dock, Submenus, and Context Menu with crisp 1.75px SVGs
+   */
+  replaceAllEmojisWithVectorSVGs() {
+    // Top bar icon replacements
+    const topIconMap = [
+      ['#btn-toggle-pages span:first-child', SVG_ICONS.pages],
+      ['#btn-open-library span:first-child', SVG_ICONS.folder],
+      ['#btn-top-import-pdf span:first-child', SVG_ICONS.pdfImport],
+      ['#btn-top-export-pdf span:first-child', SVG_ICONS.pdfExport],
+      ['#btn-toggle-magnetic-snap span:first-child', SVG_ICONS.magnet],
+      ['#btn-expand-canvas span:first-child', SVG_ICONS.expand],
+      ['#btn-presentation-mode span:first-child', SVG_ICONS.present],
+      ['#btn-clear-page span:first-child', SVG_ICONS.trash],
+      ['#btn-toggle-hud span:first-child', SVG_ICONS.hud]
+    ];
+
+    topIconMap.forEach(([selector, svg]) => {
+      const el = document.querySelector(selector);
+      if (el) el.innerHTML = svg;
+    });
+
+    // Main Dock left control buttons
+    const dragBtn = document.getElementById('btn-dock-drag');
+    if (dragBtn) dragBtn.innerHTML = SVG_ICONS.grip;
+
+    const orientBtn = document.getElementById('btn-dock-orientation');
+    if (orientBtn) orientBtn.innerHTML = SVG_ICONS.orientation;
+
+    const hideBtn = document.getElementById('btn-dock-hide');
+    if (hideBtn) hideBtn.innerHTML = SVG_ICONS.chevronDown;
+
+    this.syncDockLockVectorIcon();
+
+    // Main Dock tool buttons
+    const dockToolIconMap = {
+      select: SVG_ICONS.select,
+      pan: SVG_ICONS.pan,
+      zoom: SVG_ICONS.zoom,
+      pen: SVG_ICONS.pen,
+      highlighter: SVG_ICONS.highlighter,
+      laser: SVG_ICONS.laser,
+      eraser: SVG_ICONS.eraser,
+      arrows: SVG_ICONS.arrows,
+      shapes: SVG_ICONS.shapes,
+      graph: SVG_ICONS.graph,
+      text: SVG_ICONS.text,
+      table: SVG_ICONS.table,
+      math: SVG_ICONS.math,
+      'web-embed': SVG_ICONS.web
+    };
+
+    Object.entries(dockToolIconMap).forEach(([toolId, svg]) => {
+      const iconEl = document.querySelector(`.dock-tool-btn[data-tool="${toolId}"] .tool-icon`);
+      if (iconEl) iconEl.innerHTML = svg;
+    });
+
+    const testShapesIcon = document.querySelector('#btn-dock-test-shapes .tool-icon');
+    if (testShapesIcon) testShapesIcon.innerHTML = SVG_ICONS.sparkles;
+
+    const undoIcon = document.querySelector('#btn-undo .tool-icon');
+    if (undoIcon) undoIcon.innerHTML = SVG_ICONS.undo;
+
+    const redoIcon = document.querySelector('#btn-redo .tool-icon');
+    if (redoIcon) redoIcon.innerHTML = SVG_ICONS.redo;
+
+    const fitIcon = document.querySelector('#btn-zoom-fit .tool-icon');
+    if (fitIcon) fitIcon.innerHTML = SVG_ICONS.fitPage;
+
+    // Context Menu (Note 3 400ms Hold Menu) icons
+    const ctxIconMap = [
+      ['#ctx-btn-lock .ctx-icon', SVG_ICONS.lock],
+      ['[data-action="clone"] .ctx-icon', SVG_ICONS.clone],
+      ['#ctx-btn-cloner .ctx-icon', SVG_ICONS.infinite],
+      ['#ctx-btn-contrast .ctx-icon', SVG_ICONS.contrast],
+      ['#ctx-btn-fixed-width .ctx-icon', SVG_ICONS.ruler],
+      ['[data-action="delete"] .ctx-icon', SVG_ICONS.trash]
+    ];
+    ctxIconMap.forEach(([sel, svg]) => {
+      const el = document.querySelector(sel);
+      if (el) el.innerHTML = svg;
+    });
+  }
+
+  syncDockLockVectorIcon() {
+    const lockBtn = document.getElementById('btn-dock-lock');
+    if (!lockBtn) return;
+    const isLocked = store.getState().dockLocked;
+    lockBtn.innerHTML = isLocked ? SVG_ICONS.lock : SVG_ICONS.unlock;
+  }
+
+  syncPenBrushVectorIcon() {
+    const penIconEl = document.getElementById('dock-pen-icon');
+    const penLabelEl = document.getElementById('dock-pen-label');
+    if (!penIconEl) return;
+    const brush = store.getState().penBrushType || 'fountain';
+    if (brush === 'ballpoint') {
+      penIconEl.innerHTML = SVG_ICONS.ballpoint;
+      if (penLabelEl) penLabelEl.textContent = 'Ballpoint';
+    } else if (brush === 'calligraphy') {
+      penIconEl.innerHTML = SVG_ICONS.calligraphy;
+      if (penLabelEl) penLabelEl.textContent = 'Calligraphy';
+    } else {
+      penIconEl.innerHTML = SVG_ICONS.pen;
+      if (penLabelEl) penLabelEl.textContent = 'Brush Pen';
+    }
+  }
+
+  /**
+   * 2. Consolidates Board Theme, UI Theme, Grid Pattern, Grid Size & Grid Line Thickness
+   *    into ONE sleek Top-Bar button ("Board & Grid") with a theme-adaptive popover card.
+   */
+  buildConsolidatedAppearancePopover() {
+    const topBarCenter = document.querySelector('#top-bar .top-bar-center');
+    if (!topBarCenter || document.getElementById('btn-top-appearance-menu')) return;
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    triggerBtn.id = 'btn-top-appearance-menu';
+    triggerBtn.className = 'top-pill-btn';
+    triggerBtn.title = 'Customize Board Theme, App UI Theme, and Background Grid Settings';
+    triggerBtn.innerHTML = `
+      <span>${SVG_ICONS.paletteGrid}</span>
+      <span id="label-appearance-summary">Board &amp; Grid</span>
+      <span style="opacity:0.7;display:inline-flex;">${SVG_ICONS.chevronDown}</span>
+    `;
+
+    topBarCenter.insertBefore(triggerBtn, topBarCenter.firstChild);
+
+    const popover = document.createElement('div');
+    popover.id = 'omni-appearance-popover';
+    popover.className = 'omni-appearance-popover hidden';
+
+    popover.innerHTML = `
+      <!-- 1. Board Surface Theme -->
+      <div class="omni-pop-section">
+        <div class="omni-pop-label-row">
+          <span>Board Surface Theme</span>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <span style="font-size:10px;color:var(--text-secondary);">Custom BG:</span>
+            <input id="pop-custom-bg-picker" type="color" value="#1e1b4b" class="top-inline-color-input" />
+          </label>
+        </div>
+        <div class="omni-pop-grid-chips" id="pop-board-theme-chips">
+          <button type="button" class="omni-pop-chip" data-board-theme="daylight"><span class="omni-theme-dot" style="background:#f8fafc"></span>Daylight</button>
+          <button type="button" class="omni-pop-chip" data-board-theme="pureblack"><span class="omni-theme-dot" style="background:#000000"></span>Pure Black</button>
+          <button type="button" class="omni-pop-chip" data-board-theme="chalkboard"><span class="omni-theme-dot" style="background:#1e293b"></span>Chalkboard</button>
+          <button type="button" class="omni-pop-chip" data-board-theme="greenboard"><span class="omni-theme-dot" style="background:#143628"></span>Greenboard</button>
+          <button type="button" class="omni-pop-chip" data-board-theme="blueprint"><span class="omni-theme-dot" style="background:#0f294a"></span>Blueprint</button>
+          <button type="button" class="omni-pop-chip" data-board-theme="custom"><span class="omni-theme-dot" style="background:linear-gradient(135deg,#ec4899,#3b82f6)"></span>Custom</button>
+        </div>
+      </div>
+
+      <!-- 2. App UI Chrome Theme -->
+      <div class="omni-pop-section">
+        <div class="omni-pop-label-row">
+          <span>App Bar &amp; Dock Theme</span>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <span style="font-size:10px;color:var(--text-secondary);">Accent:</span>
+            <input id="pop-ui-accent-picker" type="color" value="#2563eb" class="top-inline-color-input" />
+          </label>
+        </div>
+        <div class="omni-pop-grid-chips" id="pop-ui-theme-chips">
+          <button type="button" class="omni-pop-chip" data-ui-theme="charcoal"><span class="omni-theme-dot" style="background:#232428"></span>Charcoal</button>
+          <button type="button" class="omni-pop-chip" data-ui-theme="navy"><span class="omni-theme-dot" style="background:#0b1120"></span>Midnight</button>
+          <button type="button" class="omni-pop-chip" data-ui-theme="slate"><span class="omni-theme-dot" style="background:#18181b"></span>Graphite</button>
+          <button type="button" class="omni-pop-chip" data-ui-theme="emerald"><span class="omni-theme-dot" style="background:#062019"></span>Emerald</button>
+        </div>
+      </div>
+
+      <!-- 3. Procedural Background Grid Pattern -->
+      <div class="omni-pop-section">
+        <div class="omni-pop-label-row">
+          <span>Background Grid Pattern</span>
+        </div>
+        <div class="omni-pop-grid-chips" id="pop-grid-mode-chips">
+          <button type="button" class="omni-pop-chip" data-grid-mode="none">None</button>
+          <button type="button" class="omni-pop-chip" data-grid-mode="square">Square Grid</button>
+          <button type="button" class="omni-pop-chip" data-grid-mode="dot">Dot Matrix</button>
+          <button type="button" class="omni-pop-chip" data-grid-mode="ruled">Ruled + Margin</button>
+          <button type="button" class="omni-pop-chip" data-grid-mode="isometric">Isometric</button>
+          <button type="button" class="omni-pop-chip" data-grid-mode="music">Music Staff</button>
+        </div>
+      </div>
+
+      <!-- 4. Grid Spacing Size & Line Thickness -->
+      <div class="omni-pop-section">
+        <div class="omni-pop-label-row">
+          <span>Grid Cell Size &amp; Line Weight</span>
+        </div>
+        <div class="omni-pop-grid-chips" id="pop-grid-size-chips">
+          <button type="button" class="omni-pop-chip" data-grid-size="25">25px (Fine)</button>
+          <button type="button" class="omni-pop-chip" data-grid-size="50">50px (Std)</button>
+          <button type="button" class="omni-pop-chip" data-grid-size="100">100px (Wide)</button>
+        </div>
+        <div class="omni-pop-grid-chips cols-4" id="pop-grid-thick-chips" style="margin-top:4px;">
+          <button type="button" class="omni-pop-chip" data-grid-thick="1">1.0px Thin</button>
+          <button type="button" class="omni-pop-chip" data-grid-thick="1.8">1.8px Std</button>
+          <button type="button" class="omni-pop-chip" data-grid-thick="2.6">2.6px Med</button>
+          <button type="button" class="omni-pop-chip" data-grid-thick="3.6">3.6px Bold</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(popover);
+    this.appearancePopoverEl = popover;
+    this.appearanceBtnEl = triggerBtn;
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = popover.classList.contains('hidden');
+      this.closeAllCustomMenus();
+      if (willOpen) {
+        this.syncAppearancePopoverState();
+        popover.classList.remove('hidden');
+        triggerBtn.classList.add('active');
+      }
+    });
+
+    // Wire popover buttons directly to the existing hidden native <select> / <input> controls so all ToolbarController logic fires cleanly
+    popover.querySelectorAll('[data-board-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-board-theme');
+        const sel = document.getElementById('select-theme');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    const popBgPicker = document.getElementById('pop-custom-bg-picker');
+    if (popBgPicker) {
+      popBgPicker.addEventListener('input', (e) => {
+        const nativePicker = document.getElementById('input-custom-bg-color');
+        if (nativePicker) {
+          nativePicker.value = e.target.value;
+          nativePicker.dispatchEvent(new Event('input'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    }
+
+    popover.querySelectorAll('[data-ui-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-ui-theme');
+        const sel = document.getElementById('select-ui-theme');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    const popAccentPicker = document.getElementById('pop-ui-accent-picker');
+    if (popAccentPicker) {
+      popAccentPicker.addEventListener('input', (e) => {
+        const nativeAccent = document.getElementById('input-ui-accent-color');
+        if (nativeAccent) {
+          nativeAccent.value = e.target.value;
+          nativeAccent.dispatchEvent(new Event('input'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    }
+
+    popover.querySelectorAll('[data-grid-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-grid-mode');
+        const sel = document.getElementById('select-grid');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    popover.querySelectorAll('[data-grid-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-grid-size');
+        const sel = document.getElementById('select-grid-size');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    popover.querySelectorAll('[data-grid-thick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.getAttribute('data-grid-thick');
+        const sel = document.getElementById('select-grid-thickness');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    this.syncAppearancePopoverState();
+  }
+
+  syncAppearancePopoverState() {
+    if (!this.appearancePopoverEl) return;
+    const state = store.getState();
+
+    this.appearancePopoverEl.querySelectorAll('[data-board-theme]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-board-theme') === state.theme);
+    });
+    this.appearancePopoverEl.querySelectorAll('[data-ui-theme]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-ui-theme') === state.uiTheme);
+    });
+    this.appearancePopoverEl.querySelectorAll('[data-grid-mode]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-grid-mode') === state.grid);
+    });
+    this.appearancePopoverEl.querySelectorAll('[data-grid-size]').forEach((b) => {
+      b.classList.toggle('active', Number(b.getAttribute('data-grid-size')) === Number(state.gridSize));
+    });
+    this.appearancePopoverEl.querySelectorAll('[data-grid-thick]').forEach((b) => {
+      b.classList.toggle(
+        'active',
+        Math.abs(Number(b.getAttribute('data-grid-thick')) - Number(state.gridThickness || 1.8)) < 0.05
+      );
+    });
+
+    const popBgPicker = document.getElementById('pop-custom-bg-picker');
+    if (popBgPicker && state.customBgColor) {
+      popBgPicker.value = state.customBgColor;
+    }
+    const popAccentPicker = document.getElementById('pop-ui-accent-picker');
+    if (popAccentPicker && state.uiAccentColor) {
+      popAccentPicker.value = state.uiAccentColor;
+    }
+  }
+
+  /**
+   * 3. Declutters the Main Dock by moving secondary tools (Table, Graph, Math, Web/YT, Test Shapes)
+   *    into a clean "+ More" popover tray on the dock.
+   */
+  buildMoreToolsDockOverflowTray() {
+    const dockTools = document.querySelector('#main-dock .dock-tools');
+    const dockContainer = document.getElementById('bottom-dock-container');
+    if (!dockTools || !dockContainer || document.getElementById('btn-dock-more-tools')) return;
+
+    // Hide secondary buttons from the primary horizontal row while keeping them in DOM so their click handlers stay wired
+    const overflowSelectors = [
+      '.dock-tool-btn[data-tool="table"]',
+      '.dock-tool-btn[data-tool="graph"]',
+      '#btn-dock-latex-math',
+      '#btn-dock-web-embed',
+      '#btn-dock-test-shapes'
+    ];
+
+    overflowSelectors.forEach((sel) => {
+      const btn = dockTools.querySelector(sel);
+      if (btn) btn.classList.add('hidden');
+    });
+
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.id = 'btn-dock-more-tools';
+    moreBtn.className = 'dock-tool-btn';
+    moreBtn.title = 'More Classroom & STEM Tools (Table, Cartesian Graph, LaTeX Math, Web/YouTube Embed, QA Shapes)';
+    moreBtn.innerHTML = `
+      <span class="tool-icon">${SVG_ICONS.morePlus}</span>
+      <span class="tool-name">More</span>
+    `;
+    dockTools.appendChild(moreBtn);
+    this.moreToolsBtn = moreBtn;
+
+    const tray = document.createElement('div');
+    tray.id = 'omni-more-tools-tray';
+    tray.className = 'omni-more-tools-tray hidden';
+    tray.innerHTML = `
+      <div class="omni-more-tray-header">STEM &amp; Media Tools</div>
+      <button type="button" class="omni-more-tray-item" data-more-target='[data-tool="table"]' data-more-tool="table">
+        <span class="omni-more-item-left">${SVG_ICONS.table}<span>Interactive Table</span></span>
+        <span class="omni-more-shortcut">B</span>
+      </button>
+      <button type="button" class="omni-more-tray-item" data-more-target='[data-tool="graph"]' data-more-tool="graph">
+        <span class="omni-more-item-left">${SVG_ICONS.graph}<span>Cartesian Graph</span></span>
+        <span class="omni-more-shortcut">G</span>
+      </button>
+      <button type="button" class="omni-more-tray-item" data-more-target="#btn-dock-latex-math" data-more-tool="math">
+        <span class="omni-more-item-left">${SVG_ICONS.math}<span>LaTeX Math Editor</span></span>
+        <span class="omni-more-shortcut">∑</span>
+      </button>
+      <button type="button" class="omni-more-tray-item" data-more-target="#btn-dock-web-embed" data-more-tool="web-embed">
+        <span class="omni-more-item-left">${SVG_ICONS.web}<span>Web / YouTube Embed</span></span>
+        <span class="omni-more-shortcut">Ctrl+V</span>
+      </button>
+      <div class="ctx-divider" style="margin:3px 0;"></div>
+      <button type="button" class="omni-more-tray-item" data-more-target="#btn-dock-test-shapes">
+        <span class="omni-more-item-left" style="color:#fde047;">${SVG_ICONS.sparkles}<span>Spawn Test Shapes</span></span>
+        <span class="omni-more-shortcut">QA</span>
+      </button>
+    `;
+
+    dockContainer.appendChild(tray);
+    this.moreToolsTrayEl = tray;
+
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = tray.classList.contains('hidden');
+      this.closeAllCustomMenus();
+      if (willOpen) {
+        this.syncMoreTrayActiveTool();
+        tray.classList.remove('hidden');
+      }
+    });
+
+    tray.querySelectorAll('[data-more-target]').forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const targetSel = item.getAttribute('data-more-target');
+        const hiddenOriginalBtn = document.querySelector(targetSel);
+        tray.classList.add('hidden');
+        if (hiddenOriginalBtn) {
+          hiddenOriginalBtn.click();
+        }
+        this.syncMoreTrayActiveTool();
+      });
+    });
+  }
+
+  syncMoreTrayActiveTool() {
+    if (!this.moreToolsBtn || !this.moreToolsTrayEl) return;
+    const activeTool = store.getState().activeTool;
+    const isOverflowToolActive =
+      activeTool === 'table' || activeTool === 'graph' || activeTool === 'math' || activeTool === 'web-embed';
+    this.moreToolsBtn.classList.toggle('active', isOverflowToolActive);
+
+    this.moreToolsTrayEl.querySelectorAll('[data-more-tool]').forEach((item) => {
+      item.classList.toggle('active', item.getAttribute('data-more-tool') === activeTool);
+    });
+  }
+
+  /**
+   * 4. Replaces native OS <select> dropdowns inside the contextual toolbars
+   *    (#select-arrow-start, #select-arrow-end, #select-text-font-family) with theme-adaptive custom menus.
+   */
+  upgradeToolbarNativeSelectsToCustomMenus() {
+    const selectIds = ['select-arrow-start', 'select-arrow-end', 'select-text-font-family'];
+    selectIds.forEach((id) => {
+      const nativeSelect = document.getElementById(id);
+      if (!nativeSelect || nativeSelect.dataset.customUpgraded === 'true') return;
+      nativeSelect.dataset.customUpgraded = 'true';
+
+      const parentWrap = nativeSelect.closest('.top-pill-select-wrap, .omni-font-select-wrap');
+      if (!parentWrap) return;
+
+      const prefixText =
+        parentWrap.querySelector('.pill-prefix, .omni-font-select-label')?.textContent || '';
+
+      // Hide the native select while keeping it in DOM so existing change listeners work
+      nativeSelect.classList.add('hidden');
+      const prefixEl = parentWrap.querySelector('.pill-prefix, .omni-font-select-label');
+      if (prefixEl) prefixEl.classList.add('hidden');
+
+      parentWrap.style.background = 'transparent';
+      parentWrap.style.border = 'none';
+      parentWrap.style.padding = '0';
+
+      const customWrap = document.createElement('div');
+      customWrap.className = 'omni-custom-select-wrap';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'omni-custom-select-btn';
+
+      const menu = document.createElement('div');
+      menu.className = 'omni-custom-select-menu hidden';
+
+      const updateButtonLabel = () => {
+        const selectedOpt =
+          nativeSelect.options[nativeSelect.selectedIndex] || nativeSelect.options[0];
+        const cleanText = (selectedOpt?.textContent || '').trim();
+        btn.innerHTML = `
+          <span style="color:var(--text-secondary);font-weight:600;">${prefixText}:</span>
+          <span>${cleanText}</span>
+          <span style="opacity:0.7;display:inline-flex;">${SVG_ICONS.chevronDown}</span>
+        `;
+        menu.querySelectorAll('.omni-custom-select-option').forEach((optBtn) => {
+          optBtn.classList.toggle('active', optBtn.dataset.val === nativeSelect.value);
+        });
+      };
+
+      Array.from(nativeSelect.options).forEach((opt) => {
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = 'omni-custom-select-option';
+        optBtn.dataset.val = opt.value;
+        if (opt.style.fontFamily) {
+          optBtn.style.fontFamily = opt.style.fontFamily;
+        }
+        optBtn.innerHTML = `<span>${opt.textContent}</span>`;
+        optBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          nativeSelect.value = opt.value;
+          nativeSelect.dispatchEvent(new Event('change'));
+          updateButtonLabel();
+          menu.classList.add('hidden');
+        });
+        menu.appendChild(optBtn);
+      });
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = menu.classList.contains('hidden');
+        this.closeAllCustomMenus();
+        if (willOpen) {
+          updateButtonLabel();
+          menu.classList.remove('hidden');
+        }
+      });
+
+      nativeSelect.addEventListener('change', updateButtonLabel);
+      updateButtonLabel();
+
+      customWrap.append(btn, menu);
+      parentWrap.appendChild(customWrap);
+    });
+  }
+
+  closeAllCustomMenus() {
+    if (this.appearancePopoverEl) {
+      this.appearancePopoverEl.classList.add('hidden');
+    }
+    if (this.appearanceBtnEl) {
+      this.appearanceBtnEl.classList.remove('active');
+    }
+    if (this.moreToolsTrayEl) {
+      this.moreToolsTrayEl.classList.add('hidden');
+    }
+    document.querySelectorAll('.omni-custom-select-menu').forEach((m) => {
+      m.classList.add('hidden');
+    });
+  }
+
+  bindReactiveIconSync() {
+    window.addEventListener('pointerdown', (e) => {
+      if (
+        !e.target.closest('#omni-appearance-popover') &&
+        !e.target.closest('#btn-top-appearance-menu') &&
+        !e.target.closest('#omni-more-tools-tray') &&
+        !e.target.closest('#btn-dock-more-tools') &&
+        !e.target.closest('.omni-custom-select-wrap')
+      ) {
+        this.closeAllCustomMenus();
+      }
+    });
+
+    store.on('state:changed', () => {
+      this.syncDockLockVectorIcon();
+      this.syncPenBrushVectorIcon();
+      this.syncMoreTrayActiveTool();
+      this.syncAppearancePopoverState();
+    });
+  }
+}
+
+export function initVectorUIAndMenus(omniApp) {
+  return new VectorUIAndMenusFeature(omniApp);
+}
+
+export default initVectorUIAndMenus;

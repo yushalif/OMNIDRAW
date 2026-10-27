@@ -13,6 +13,8 @@ import { initLatexMathAndFonts } from './features/latex-math-and-fonts.js';
 import { initZoomMagnifier } from './features/zoom-magnifier.js';
 import { initWebYoutubeEmbeds } from './features/web-youtube-embeds.js';
 import { initPdfImportExport } from './features/pdf-import-export.js';
+import { initVectorUIAndMenus } from './features/vector-ui-and-menus.js';
+import { initPerformanceAndInvert } from './features/performance-and-invert.js';
 
 let debugHudInstance = null;
 let toastTimer = null;
@@ -426,6 +428,9 @@ function bootstrapOmniBoard() {
 
   // Register Sections G & H: Multi-Page PDF Document Import + Uniform 1920x1080 PDF Export
   window.__OMNIBOARD__.registerFeature('pdf-import-export', initPdfImportExport);
+
+  // Register Section N: Vector SVG Icons, Consolidated Board/Grid Popover & + More Tools Dock Tray
+  window.__OMNIBOARD__.registerFeature('vector-ui-and-menus', initVectorUIAndMenus);
 }
 
 if (document.readyState === 'loading') {
