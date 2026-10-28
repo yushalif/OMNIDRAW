@@ -472,7 +472,10 @@ export class BoardManager {
     const rect = this.workspaceEl.getBoundingClientRect();
     const w = Math.max(200, Math.floor(rect.width || window.innerWidth));
     const h = Math.max(200, Math.floor(rect.height || window.innerHeight - 48));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (window.fabric) {
+      window.fabric.devicePixelRatio = dpr;
+    }
 
     this.canvas.setDimensions({ width: w, height: h });
     this.gridRenderer.resize(w, h);

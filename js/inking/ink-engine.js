@@ -632,10 +632,13 @@ export class InkEngine {
       const p0 = strokePoints[0];
       const pFactor = usePressure ? 0.55 + (p0.pressure ?? 0.5) * 0.75 : 1.0;
       const r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, baseRadius * pFactor));
+      const k = r * 0.55228475;
       return [
         `M ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
-        `A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p0.x + r).toFixed(2)} ${p0.y.toFixed(2)}`,
-        `A ${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
+        `C ${(p0.x - r).toFixed(2)} ${(p0.y - k).toFixed(2)}, ${(p0.x - k).toFixed(2)} ${(p0.y - r).toFixed(2)}, ${p0.x.toFixed(2)} ${(p0.y - r).toFixed(2)}`,
+        `C ${(p0.x + k).toFixed(2)} ${(p0.y - r).toFixed(2)}, ${(p0.x + r).toFixed(2)} ${(p0.y - k).toFixed(2)}, ${(p0.x + r).toFixed(2)} ${p0.y.toFixed(2)}`,
+        `C ${(p0.x + r).toFixed(2)} ${(p0.y + k).toFixed(2)}, ${(p0.x + k).toFixed(2)} ${(p0.y + r).toFixed(2)}, ${p0.x.toFixed(2)} ${(p0.y + r).toFixed(2)}`,
+        `C ${(p0.x - k).toFixed(2)} ${(p0.y + r).toFixed(2)}, ${(p0.x - r).toFixed(2)} ${(p0.y + k).toFixed(2)}, ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
         'Z'
       ].join(' ');
     }
@@ -1836,6 +1839,8 @@ export class InkEngine {
         strokeLineCap: 'round',
         strokeLineJoin: 'round',
         opacity: style.opacity,
+        objectCaching: false,
+        noScaleCache: true,
         perPixelTargetFind: true
       });
     } else {
@@ -1849,6 +1854,8 @@ export class InkEngine {
         strokeLineJoin: isHighlighter ? 'bevel' : 'round',
         opacity: style.opacity,
         globalCompositeOperation: style.composite,
+        objectCaching: false,
+        noScaleCache: true,
         perPixelTargetFind: true
       });
     }

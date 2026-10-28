@@ -97,6 +97,9 @@ export function configureFabricDefaults() {
   }
 
   fabric.Object.prototype.set({
+    objectCaching: false,
+    noScaleCache: true,
+    statefullCache: false,
     transparentCorners: false,
     cornerColor: '#2563eb',
     cornerStrokeColor: '#ffffff',
