@@ -2213,14 +2213,71 @@ export class BoardManager {
   }
 
   scheduleThumbnailUpdate() {
+    // Update in-memory page JSON immediately (zero lag), but batch disk/IndexedDB/thumbnail save to 5 minutes (300,000ms)
+    const currentPage = store.getCurrentPage();
+    if (currentPage && this.canvas && !store.getState().isPageSwitching) {
+      currentPage.fabricJSON = historyManager.serializeCleanCanvas();
+    }
+    store.setState({ autosaveStatus: 'Unsaved (5m)' }, 'autosave:status');
+
     if (this.thumbTimer) clearTimeout(this.thumbTimer);
     this.thumbTimer = window.setTimeout(() => {
-      this.captureCurrentPageSnapshot();
+      this.captureCurrentPageSnapshot(true);
       this.persistFileDelta();
-    }, 180);
+    }, 300000); // 5 minutes
   }
 
-  captureCurrentPageSnapshot() {
+  async manualSaveNow() {
+    if (this.thumbTimer) {
+      clearTimeout(this.thumbTimer);
+      this.thumbTimer = null;
+    }
+    this.captureCurrentPageSnapshot(true);
+    await this.persistFileDelta();
+    if (this.onToast) {
+      this.onToast('💾 Saved File & Thumbnails (Ctrl+Shift+S)');
+    }
+  }
+
+  toggleInvertActiveOrPageSlides() {
+    const active = this.canvas.getActiveObject();
+    const allTargets = active
+      ? active.type === 'activeSelection'
+        ? active.getObjects()
+        : [active]
+      : this.canvas.getObjects();
+
+    const imageTargets = allTargets.filter(
+      (o) => o && (o.type === 'image' || o.omniType === 'pdf-slide')
+    );
+
+    if (imageTargets.length === 0) {
+      if (this.onToast) {
+        this.onToast('ℹ️ Select or import a PDF Slide / Book Page / Image to invert its colors');
+      }
+      return;
+    }
+
+    const nextInverted = !imageTargets.every((img) => Boolean(img.omniInverted));
+    imageTargets.forEach((img) => {
+      img.set('omniInverted', nextInverted);
+      img.dirty = true;
+    });
+
+    this.canvas.requestRenderAll();
+    historyManager.saveState('slide:invert-toggled');
+    this.scheduleThumbnailUpdate();
+
+    if (this.onToast) {
+      this.onToast(
+        nextInverted
+          ? '◐ Inverted Book / Slide Colors for Dark Mode (Ctrl+Shift+I)'
+          : '☀ Restored Original Book / Slide Colors'
+      );
+    }
+  }
+
+  captureCurrentPageSnapshot(includeThumbnail = false) {
     const currentPage = store.getCurrentPage();
     if (!currentPage || store.getState().isPageSwitching) return;
 
@@ -2228,14 +2285,20 @@ export class BoardManager {
     currentPage.worldBounds = { ...store.getState().worldBounds };
     currentPage.viewportTransform = [...(this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62])];
 
+    if (!includeThumbnail) {
+      store.emit('pages:updated', store.getState().pages);
+      return;
+    }
+
     const savedVpt = this.canvas.viewportTransform
       ? [...this.canvas.viewportTransform]
       : [1, 0, 0, 1, 47, 62];
     try {
       this.isExportingThumbnail = true;
       const dataUrl = this.canvas.toDataURL({
-        format: 'png',
-        multiplier: 0.16,
+        format: 'jpeg',
+        quality: 0.65,
+        multiplier: 0.12,
         enableRetinaScaling: false
       });
       this.isExportingThumbnail = false;
@@ -2314,7 +2377,6 @@ export class BoardManager {
       historyManager.recordInitialState(targetPage.id);
       this.updateSelectionTelemetry();
       this.canvas.requestRenderAll();
-      this.scheduleThumbnailUpdate();
     };
 
     if (targetPage.fabricJSON) {

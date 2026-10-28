@@ -66,7 +66,14 @@ export class MinimapRadar {
       });
     }
 
-    store.on('canvas:rendered', () => this.render());
+    let lastMinimapTick = 0;
+    store.on('canvas:rendered', () => {
+      if (this.boardManager.inkEngine?.isDrawing || this.boardManager.isPanning) return;
+      const now = performance.now();
+      if (now - lastMinimapTick < 150) return;
+      lastMinimapTick = now;
+      this.render();
+    });
     store.on('world:expanded', () => this.render());
     store.on('minimap:visibility', (state) => {
       this.panelEl.classList.toggle('hidden', !state.minimapVisible);

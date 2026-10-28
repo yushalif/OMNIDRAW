@@ -14,7 +14,6 @@ import { initZoomMagnifier } from './features/zoom-magnifier.js';
 import { initWebYoutubeEmbeds } from './features/web-youtube-embeds.js';
 import { initPdfImportExport } from './features/pdf-import-export.js';
 import { initVectorUIAndMenus } from './features/vector-ui-and-menus.js';
-import { initPerformanceAndInvert } from './features/performance-and-invert.js';
 
 let debugHudInstance = null;
 let toastTimer = null;
@@ -163,6 +162,16 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
     if (ctrlOrMeta) {
       const key = e.key.toLowerCase();
+      if (key === 's' && e.shiftKey) {
+        e.preventDefault();
+        boardManager.manualSaveNow();
+        return;
+      }
+      if (key === 'i' && e.shiftKey) {
+        e.preventDefault();
+        boardManager.toggleInvertActiveOrPageSlides();
+        return;
+      }
       if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         historyManager.undo(() => boardManager.scheduleThumbnailUpdate());

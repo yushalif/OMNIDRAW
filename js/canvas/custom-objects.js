@@ -34,7 +34,8 @@ export const CUSTOM_FABRIC_PROPS = [
   'fillMode',
   'shapeMeta',
   'graphMeta',
-  'tableMeta'
+  'tableMeta',
+  'omniInverted'
 ];
 
 export function generateOmniId(prefix = 'omni') {
@@ -79,6 +80,21 @@ export function configureFabricDefaults() {
     );
     return originalToObject.call(this, mergedProps);
   };
+
+  if (fabric.Image && !fabric.Image.prototype.__omniInvertPatched) {
+    const origImageRender = fabric.Image.prototype._render;
+    fabric.Image.prototype._render = function (ctx) {
+      if (this.omniInverted) {
+        ctx.save();
+        ctx.filter = 'invert(1) hue-rotate(180deg) contrast(0.96)';
+        origImageRender.call(this, ctx);
+        ctx.restore();
+      } else {
+        origImageRender.call(this, ctx);
+      }
+    };
+    fabric.Image.prototype.__omniInvertPatched = true;
+  }
 
   fabric.Object.prototype.set({
     transparentCorners: false,

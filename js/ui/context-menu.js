@@ -128,6 +128,7 @@ export class ContextMenu {
         break;
       case 'toggle-autocontrast':
         this.boardManager.toggleAutoContrastActive();
+        this.boardManager.toggleInvertActiveOrPageSlides();
         this.syncButtonStates();
         break;
       case 'toggle-fixed-width':

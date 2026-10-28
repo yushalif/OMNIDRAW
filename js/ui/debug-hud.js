@@ -69,7 +69,7 @@ export class DebugHud {
       this.frameCount += 1;
       const elapsed = now - this.lastFpsTick;
       if (elapsed >= 500) {
-        const fps = Math.min(120, Math.round((this.frameCount * 1000) / elapsed));
+        const fps = Math.round((this.frameCount * 1000) / elapsed);
         this.frameCount = 0;
         this.lastFpsTick = now;
         if (this.fpsEl) {
