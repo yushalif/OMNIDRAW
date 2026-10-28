@@ -1,16 +1,11 @@
 /**
- * OmniBoard PWA — Section L Feature Plugin:
- * Pasteable Interactive Website & YouTube Embeds with Draw-Over Mode (js/features/web-youtube-embeds.js)
- *
- * Capabilities:
- *  - Paste any YouTube link or Website URL directly on the board (Ctrl+V) or click the Dock "Web" tool
- *  - Automatically converts YouTube watch/shorts/youtu.be links into interactive embed players
- *  - Creates a movable, resizable Fabric.js frame synchronized with a live DOM <iframe>
- *  - Dual Interaction Toggle on every card:
- *      1. "✏️ Draw Over" (pointer-events pass straight to Fabric.js so you can ink/highlight/annotate over the video/site)
- *      2. "🖱 Browse Web" (interact directly with the YouTube player or scroll/click inside the embedded website)
- *  - Persists across Undo/Redo, Multi-Page switching, and .omniboard.json exports
+ * OmniBoard PWA — Section L + Selection & Screen Upgrade:
+ * 1. Borderless, Zero-Reload YouTube & Website Embeds with Draw-Over Mode & ★ Saved Bookmarks
+ *    (Fixes YouTube resetting on Draw-Over toggle & removes distracting frame/selection borders)
+ * 2. Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso) + Ctrl+Shift+A Select All + Clear Whole Screen
+ * (`js/features/web-youtube-embeds.js`)
  */
+
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import {
@@ -20,368 +15,355 @@ import {
   generateOmniId
 } from '../canvas/custom-objects.js';
 
+const BOOKMARKS_STORAGE_KEY = 'omniboard_saved_web_bookmarks_v1';
+
+const DEFAULT_BOOKMARKS = [
+  {
+    id: 'bm_3b1b_nn',
+    title: '🎬 3Blue1Brown: Neural Networks',
+    url: 'https://www.youtube.com/watch?v=aircAruvnKk'
+  },
+  {
+    id: 'bm_desmos',
+    title: '📈 Desmos Graphing Calculator',
+    url: 'https://www.desmos.com/calculator'
+  },
+  {
+    id: 'bm_phet',
+    title: '⚛️ PhET Circuit Construction',
+    url: 'https://phet.colorado.edu/sims/html/circuit-construction-kit-dc/latest/circuit-construction-kit-dc_en.html'
+  },
+  {
+    id: 'bm_wiki_chem',
+    title: '🧪 Wikipedia: Aromaticity & Benzene',
+    url: 'https://en.m.wikipedia.org/wiki/Aromaticity'
+  }
+];
+
 export function isWebEmbedObject(obj) {
   if (!obj) return false;
-  return obj.omniType === 'web-embed' || Boolean(obj.embedMeta);
+  return obj.omniType === 'web-embed' || Boolean(obj.webEmbedMeta);
 }
 
-function ensureEmbedPropsRegistered() {
-  if (!CUSTOM_FABRIC_PROPS.includes('embedMeta')) {
-    CUSTOM_FABRIC_PROPS.push('embedMeta');
+function ensureWebEmbedPropsRegistered() {
+  if (!CUSTOM_FABRIC_PROPS.includes('webEmbedMeta')) {
+    CUSTOM_FABRIC_PROPS.push('webEmbedMeta');
   }
 }
 
-/**
- * Parses and normalizes raw pasted URLs into embed-friendly URLs (YouTube, Vimeo, Desmos, etc.)
- */
-export function parseAndNormalizeEmbedUrl(rawInput) {
+export function normalizeEmbedUrl(rawInput) {
   if (!rawInput || typeof rawInput !== 'string') return null;
-  let trimmed = rawInput.trim();
+  let urlStr = rawInput.trim();
+  if (!urlStr) return null;
 
-  // Extract URL if user pasted an <iframe src="..."> snippet
-  const iframeSrcMatch = trimmed.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-  if (iframeSrcMatch && iframeSrcMatch[1]) {
-    trimmed = iframeSrcMatch[1].trim();
-  }
-
-  // Add https:// if user typed e.g. "youtube.com/watch?v=..." or "wikipedia.org"
-  if (!/^https?:\/\//i.test(trimmed)) {
-    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(trimmed) || /^www\./i.test(trimmed)) {
-      trimmed = `https://${trimmed}`;
+  if (!/^https?:\/\//i.test(urlStr)) {
+    if (/^(www\.|youtube\.com|youtu\.be|en\.wikipedia\.org|desmos\.com|phet\.colorado\.edu)/i.test(urlStr)) {
+      urlStr = `https://${urlStr}`;
     } else {
       return null;
     }
   }
 
-  let parsedUrl;
+  let parsed;
   try {
-    parsedUrl = new URL(trimmed);
+    parsed = new URL(urlStr);
   } catch (_) {
     return null;
   }
 
-  const host = parsedUrl.hostname.replace(/^www\./i, '').toLowerCase();
-  let embedUrl = parsedUrl.href;
-  let kind = 'website';
-  let title = host;
+  const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
 
-  // 1. YouTube (watch?v=, youtu.be/, shorts/, embed/, live/)
-  if (
-    host === 'youtube.com' ||
-    host === 'm.youtube.com' ||
-    host === 'youtu.be' ||
-    host === 'youtube-nocookie.com'
-  ) {
+  // Convert standard YouTube Watch / Shorts / Share links to clean nocookie embed URLs with JS API enabled
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
     let videoId = null;
     if (host === 'youtu.be') {
-      videoId = parsedUrl.pathname.slice(1).split('/')[0];
-    } else if (parsedUrl.pathname.startsWith('/watch')) {
-      videoId = parsedUrl.searchParams.get('v');
-    } else if (
-      parsedUrl.pathname.startsWith('/shorts/') ||
-      parsedUrl.pathname.startsWith('/embed/') ||
-      parsedUrl.pathname.startsWith('/live/')
-    ) {
-      const parts = parsedUrl.pathname.split('/').filter(Boolean);
-      videoId = parts[1] || null;
+      videoId = parsed.pathname.slice(1).split('/')[0];
+    } else if (parsed.pathname === '/watch') {
+      videoId = parsed.searchParams.get('v');
+    } else if (parsed.pathname.startsWith('/shorts/')) {
+      videoId = parsed.pathname.split('/shorts/')[1]?.split('/')[0];
+    } else if (parsed.pathname.startsWith('/embed/')) {
+      videoId = parsed.pathname.split('/embed/')[1]?.split('/')[0];
     }
 
-    if (videoId) {
-      videoId = videoId.replace(/[^a-zA-Z0-9_-]/g, '');
-      embedUrl = `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`;
-      kind = 'youtube';
-      title = `YouTube Video (${videoId})`;
+    if (videoId && /^[a-zA-Z0-9_-]{6,15}$/.test(videoId)) {
+      return {
+        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`,
+        originalUrl: urlStr,
+        title: `YouTube Video (${videoId})`,
+        kind: 'youtube',
+        videoId
+      };
     }
-  } else if (host === 'vimeo.com') {
-    const vimeoMatch = parsedUrl.pathname.match(/\/(\d+)/);
-    if (vimeoMatch && vimeoMatch[1]) {
-      embedUrl = `https://player.vimeo.com/video/${vimeoMatch[1]}`;
-      kind = 'video';
-      title = `Vimeo (${vimeoMatch[1]})`;
-    }
-  } else {
-    title = `${host}${parsedUrl.pathname !== '/' ? parsedUrl.pathname.slice(0, 24) : ''}`;
   }
 
   return {
-    originalUrl: parsedUrl.href,
-    embedUrl,
-    kind,
-    title
+    embedUrl: parsed.href,
+    originalUrl: parsed.href,
+    title: parsed.hostname.replace(/^www\./i, ''),
+    kind: 'website',
+    videoId: null
   };
 }
 
-function injectWebEmbedStyles() {
-  if (document.getElementById('omniboard-section-l-styles')) return;
+function pointInPolygon(x, y, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x;
+    const yi = polygon[i].y;
+    const xj = polygon[j].x;
+    const yj = polygon[j].y;
+    const intersect =
+      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function injectWebEmbedAndLassoStyles() {
+  if (document.getElementById('omniboard-section-l-styles')) {
+    document.getElementById('omniboard-section-l-styles').remove();
+  }
   const style = document.createElement('style');
   style.id = 'omniboard-section-l-styles';
   style.textContent = `
-    /* Layering:
-     * When a card is in "Draw Over" mode, its iframe sits at z-index: 1 (above #grid-canvas, below #board-canvas)
-     * so freehand strokes on #board-canvas render directly on top of the live video/website!
-     * When a card is switched to "Browse Web" mode, its wrapper elevates to z-index: 350 with pointer-events: auto.
-     */
-    #workspace-container .canvas-wrapper {
-      z-index: 2;
-    }
-    .omni-embed-layer {
+    /* Persistent Under-Canvas Iframe Layer (z-index: 1 sits above #grid-canvas and below #board-canvas) */
+    .omni-web-embed-layer {
       position: absolute;
       inset: 0;
       pointer-events: none;
+      z-index: 1;
       overflow: hidden;
     }
-    .omni-embed-layer.layer-under-canvas {
-      z-index: 1;
-    }
-    .omni-embed-layer.layer-interactive-top {
-      z-index: 350;
-    }
-    .omni-embed-dom-card {
+
+    /* Borderless, Distraction-Free Video/Web Card */
+    .omni-web-card {
       position: absolute;
       left: 0;
       top: 0;
-      transform-origin: 0 0;
-      border-radius: 12px;
+      background: #000000;
+      border: none !important;
+      border-radius: 10px;
       overflow: hidden;
-      background: #0f172a;
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
-      display: flex;
-      flex-direction: column;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
       pointer-events: none;
+      transform-origin: top left;
     }
-    .omni-embed-header {
-      height: 34px;
-      background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
-      border-bottom: 1px solid rgba(56, 189, 248, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 10px;
-      gap: 8px;
-      color: #f8fafc;
-      font-size: 11.5px;
-      font-weight: 700;
-      flex-shrink: 0;
+    .omni-web-card.browsing-active {
+      pointer-events: auto !important;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
     }
-    .omni-embed-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      overflow: hidden;
-    }
-    .omni-embed-badge {
-      background: rgba(239, 68, 68, 0.22);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.5);
-      border-radius: 5px;
-      padding: 1px 6px;
-      font-size: 9.5px;
-      font-weight: 800;
-      text-transform: uppercase;
-      flex-shrink: 0;
-    }
-    .omni-embed-badge.badge-web {
-      background: rgba(56, 189, 248, 0.2);
-      color: #7dd3fc;
-      border-color: rgba(56, 189, 248, 0.48);
-    }
-    .omni-embed-title-text {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: #e2e8f0;
-    }
-    .omni-embed-iframe-wrap {
-      position: relative;
-      flex: 1;
-      width: 100%;
-      background: #ffffff;
-    }
-    .omni-embed-iframe {
+    .omni-web-card iframe {
       width: 100%;
       height: 100%;
       border: none;
       display: block;
-      background: #ffffff;
+      background: #000000;
     }
-    /* Floating HUD Control Pill anchored at the top-right of each embed card (always clickable) */
-    .omni-embed-hud-controls {
+
+    /* Top-Z Floating Pill Controls Layer (Always clickable above #overlay-canvas) */
+    .omni-web-hud-layer {
       position: absolute;
-      left: 0;
-      top: 0;
-      transform-origin: 0 0;
-      z-index: 380;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      overflow: hidden;
+    }
+    .omni-web-floating-bar {
+      position: absolute;
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 999px;
-      padding: 3px 8px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      padding: 4px 7px;
       pointer-events: auto;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
       backdrop-filter: blur(8px);
+      transition: opacity 0.16s ease;
     }
-    .omni-embed-mode-btn {
-      background: #2563eb;
-      color: #ffffff;
+    .omni-web-pill-btn {
       border: none;
       border-radius: 999px;
-      padding: 3px 9px;
-      font-size: 10.5px;
+      padding: 4px 10px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+      color: #f8fafc;
+      background: rgba(51, 65, 85, 0.85);
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
       white-space: nowrap;
       transition: all 0.12s ease;
     }
-    .omni-embed-mode-btn.mode-browse {
-      background: #10b981;
+    .omni-web-pill-btn:hover {
+      background: rgba(71, 85, 105, 0.95);
     }
-    .omni-embed-mode-btn:hover {
-      filter: brightness(1.12);
-    }
-    .omni-embed-mini-link {
-      background: rgba(255, 255, 255, 0.1);
-      color: #cbd5e1;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 999px;
-      padding: 2px 7px;
-      font-size: 10px;
-      font-weight: 700;
-      text-decoration: none;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .omni-embed-mini-link:hover {
+    .omni-web-pill-btn.mode-draw {
+      background: #2563eb;
       color: #ffffff;
-      border-color: #38bdf8;
+    }
+    .omni-web-pill-btn.mode-browse {
+      background: #10b981;
+      color: #ffffff;
+    }
+    .omni-web-pill-btn.danger:hover {
+      background: #ef4444;
+      color: #ffffff;
     }
 
-    /* Embed URL Input Modal */
-    .web-embed-modal {
+    /* When any embed card is in Browse Web mode, let clicks pass through Fabric canvas into the iframe */
+    #workspace-container.web-browse-pass-through #canvas-wrapper,
+    #workspace-container.web-browse-pass-through .canvas-container,
+    #workspace-container.web-browse-pass-through .upper-canvas,
+    #workspace-container.web-browse-pass-through .lower-canvas {
+      pointer-events: none !important;
+    }
+
+    /* Web / YouTube Embed & Saved Bookmarks Modal */
+    .omni-web-modal {
       position: fixed;
       left: 50%;
       top: 50%;
       transform: translate(-50%, -50%);
-      width: min(540px, 94vw);
+      width: min(620px, 95vw);
+      max-height: 86vh;
       background: var(--bg-panel);
-      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      border: 1.5px solid rgba(56, 189, 248, 0.5);
       border-radius: 18px;
       padding: 16px 18px;
-      z-index: 9450;
+      z-index: 9420;
       display: flex;
       flex-direction: column;
       gap: 12px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68);
       backdrop-filter: blur(16px);
+      overflow-y: auto;
     }
-    .web-embed-input-row {
+    .omni-web-input-row {
       display: flex;
       align-items: center;
       gap: 8px;
     }
-    .web-embed-url-input {
+    .omni-web-url-input {
       flex: 1;
       background: rgba(15, 23, 42, 0.85);
       color: #f8fafc;
-      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.38);
       border-radius: 10px;
-      padding: 9px 12px;
-      font-family: var(--font-mono);
+      padding: 8px 12px;
       font-size: 12.5px;
       outline: none;
       user-select: text;
       -webkit-user-select: text;
     }
-    .web-embed-url-input:focus {
+    .omni-web-url-input:focus {
       border-color: #38bdf8;
     }
-    .web-embed-presets {
+    .omni-bookmarks-section {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 12px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .omni-bookmarks-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fde047;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .omni-bookmark-save-row {
+      display: flex;
+      align-items: center;
       gap: 6px;
+    }
+    .omni-bookmarks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .omni-bookmark-card {
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 6px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .omni-bookmark-card:hover {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .omni-bookmark-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+    .omni-bookmark-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .omni-bookmark-url {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .omni-bookmark-del {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .omni-bookmark-del:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fca5a5;
+    }
+
+    /* Floating Select Mode Bar (Box Select vs Freehand Lasso Select + Select All) */
+    .omni-select-mode-pillbar {
+      position: fixed;
+      left: 50%;
+      bottom: 78px;
+      transform: translateX(-50%);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 5px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 602;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(12px);
     }
   `;
   document.head.appendChild(style);
-}
-
-/**
- * Builds the Fabric.js frame object that represents the resizable/movable Web/YouTube card on the board.
- * Its interior is 100% transparent so the synchronized DOM <iframe> underneath shines through while
- * allowing freehand strokes on #board-canvas to be drawn directly over the video/website!
- */
-export function buildWebEmbedFabricFrame(rawMeta = {}) {
-  const { fabric } = window;
-  const width = Math.max(240, Number(rawMeta.width) || 560);
-  const height = Math.max(160, Number(rawMeta.height) || 349);
-  const headerH = 34;
-
-  // Transparent hit & frame border rect
-  const frameRect = new fabric.Rect({
-    left: 0,
-    top: 0,
-    width,
-    height,
-    rx: 12,
-    ry: 12,
-    fill: 'rgba(15, 23, 42, 0.01)', // Nearly 100% transparent so iframe shows through, yet selectable in Select mode
-    stroke: '#38bdf8',
-    strokeWidth: 2.5,
-    strokeUniform: true
-  });
-
-  // Top drag handle bar visual outline
-  const headerBar = new fabric.Rect({
-    left: 0,
-    top: 0,
-    width,
-    height: headerH,
-    rx: 12,
-    ry: 12,
-    fill: 'rgba(15, 23, 42, 0.18)',
-    stroke: 'rgba(56, 189, 248, 0.45)',
-    strokeWidth: 1,
-    strokeUniform: true
-  });
-
-  const group = new fabric.Group([frameRect, headerBar], {
-    left: Number(rawMeta.left) || 360,
-    top: Number(rawMeta.top) || 200,
-    scaleX: Number(rawMeta.scaleX) || 1,
-    scaleY: Number(rawMeta.scaleY) || 1,
-    angle: Number(rawMeta.angle) || 0,
-    subTargetCheck: false,
-    perPixelTargetFind: false
-  });
-
-  const embedMeta = {
-    embedId: rawMeta.embedId || generateOmniId('embed'),
-    originalUrl: rawMeta.originalUrl || 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    embedUrl:
-      rawMeta.embedUrl ||
-      'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1&playsinline=1',
-    kind: rawMeta.kind || 'youtube',
-    title: rawMeta.title || 'Embedded Media',
-    width,
-    height,
-    interactiveMode: Boolean(rawMeta.interactiveMode ?? false) // false = Draw Over, true = Browse Web
-  };
-
-  stampOmniMetadata(group, {
-    omniId: embedMeta.embedId,
-    omniType: 'web-embed',
-    autoContrast: false,
-    fixedStrokeWidth: true,
-    baseStrokeColor: '#38bdf8'
-  });
-  group.set('embedMeta', embedMeta);
-  applyObjectInteractionState(group);
-
-  return group;
 }
 
 export class WebYoutubeEmbedsFeature {
@@ -392,496 +374,832 @@ export class WebYoutubeEmbedsFeature {
     this.workspaceEl = omniApp.boardManager.workspaceEl;
     this.onToast = omniApp.showStatusToast;
 
-    this.domRecords = new Map(); // omniId -> { cardEl, hudEl, iframeEl, modeBtnEl, currentUrl }
+    // Persistent DOM maps keyed by omniId so iframes are NEVER recreated/reloaded on mode switch
+    this.embedDomMap = new Map(); // omniId -> { cardEl, hudBarEl, modeBtnEl, iframeEl, browseMode }
+    this.bookmarks = this.loadBookmarksFromStorage();
 
-    ensureEmbedPropsRegistered();
-    injectWebEmbedStyles();
-    this.createEmbedLayersAndModal();
-    this.injectDockButton();
-    this.bindClipboardPasteEvent();
-    this.bindCanvasSyncEvents();
+    // Freehand Lasso Selection state
+    this.selectionSubMode = 'box'; // 'box' | 'lasso'
+    this.isLassoDrawing = false;
+    this.lassoPointsWorld = [];
+    this.lassoPointsScreen = [];
+
+    ensureWebEmbedPropsRegistered();
+    injectWebEmbedAndLassoStyles();
+    this.ensureOverlayContainers();
+    this.injectDockButtonAndModal();
+    this.injectSelectModeBarAndUpgradeClearScreen();
+    this.bindPasteAndCanvasEvents();
+    this.bindLassoAndSelectAllEvents();
   }
 
-  createEmbedLayersAndModal() {
-    // 1. Under-canvas layer (z-index: 1, between #grid-canvas and #board-canvas) for Draw-Over mode
-    if (!document.getElementById('omni-embed-layer-under')) {
-      const underLayer = document.createElement('div');
-      underLayer.id = 'omni-embed-layer-under';
-      underLayer.className = 'omni-embed-layer layer-under-canvas';
-      const canvasWrapper = document.getElementById('canvas-wrapper');
-      if (canvasWrapper && canvasWrapper.parentNode === this.workspaceEl) {
-        this.workspaceEl.insertBefore(underLayer, canvasWrapper);
+  loadBookmarksFromStorage() {
+    try {
+      const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+      if (!raw) return [...DEFAULT_BOOKMARKS];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...DEFAULT_BOOKMARKS];
+    } catch (_) {
+      return [...DEFAULT_BOOKMARKS];
+    }
+  }
+
+  saveBookmarksToStorage() {
+    try {
+      localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(this.bookmarks));
+    } catch (_) {
+      // Ignore storage quota errors
+    }
+  }
+
+  ensureOverlayContainers() {
+    if (!this.workspaceEl) return;
+
+    // 1. Iframe layer placed right after #grid-canvas (z-index: 1) so Fabric ink (#canvas-wrapper z-index: 2) draws right over videos!
+    let embedLayer = document.getElementById('omni-web-embed-layer');
+    if (!embedLayer) {
+      embedLayer = document.createElement('div');
+      embedLayer.id = 'omni-web-embed-layer';
+      embedLayer.className = 'omni-web-embed-layer';
+      const gridCanvas = document.getElementById('grid-canvas');
+      if (gridCanvas && gridCanvas.nextSibling) {
+        this.workspaceEl.insertBefore(embedLayer, gridCanvas.nextSibling);
       } else {
-        this.workspaceEl.appendChild(underLayer);
+        this.workspaceEl.appendChild(embedLayer);
       }
-      this.underLayerEl = underLayer;
+    }
+    this.embedLayerEl = embedLayer;
+
+    // 2. Floating pill controls layer at z-index: 18 so toggle buttons are always clickable
+    let hudLayer = document.getElementById('omni-web-hud-layer');
+    if (!hudLayer) {
+      hudLayer = document.createElement('div');
+      hudLayer.id = 'omni-web-hud-layer';
+      hudLayer.className = 'omni-web-hud-layer';
+      this.workspaceEl.appendChild(hudLayer);
+    }
+    this.hudLayerEl = hudLayer;
+  }
+
+  injectDockButtonAndModal() {
+    const dockTools = document.querySelector('#main-dock .dock-tools');
+    if (dockTools && !document.getElementById('btn-dock-web-embed')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'btn-dock-web-embed';
+      btn.className = 'dock-tool-btn';
+      btn.setAttribute('data-tool', 'web-embed');
+      btn.title = 'Embed Interactive YouTube Video or Website + Saved Bookmarks (Ctrl+V any link)';
+      btn.innerHTML = `
+        <span class="tool-icon">🌐</span>
+        <span class="tool-name">Web / YT</span>
+      `;
+      dockTools.appendChild(btn);
+      btn.addEventListener('click', () => {
+        this.openWebModal();
+      });
     }
 
-    // 2. Interactive top layer (z-index: 350) for Browse-Web mode & floating mode toggle pills
-    if (!document.getElementById('omni-embed-layer-top')) {
-      const topLayer = document.createElement('div');
-      topLayer.id = 'omni-embed-layer-top';
-      topLayer.className = 'omni-embed-layer layer-interactive-top';
-      this.workspaceEl.appendChild(topLayer);
-      this.topLayerEl = topLayer;
+    if (document.getElementById('omni-web-modal')) {
+      document.getElementById('omni-web-modal').remove();
     }
 
-    // 3. Modal for pasting/typing Website or YouTube URLs
-    if (!document.getElementById('web-embed-modal')) {
-      const modal = document.createElement('div');
-      modal.id = 'web-embed-modal';
-      modal.className = 'web-embed-modal hidden';
-      modal.setAttribute('role', 'dialog');
-      modal.setAttribute('aria-labelledby', 'web-embed-modal-title');
-      modal.innerHTML = `
-        <div class="latex-modal-header">
-          <div>
-            <h3 id="web-embed-modal-title" class="latex-modal-title">
-              <span>🌐</span>
-              <span>Embed Live Website or YouTube Video</span>
-            </h3>
-            <p class="latex-modal-subtitle">
-              Paste any YouTube URL or website link (or press <b>Ctrl+V</b> anytime directly on the board). Switch between <b>✏️ Draw Over</b> to annotate on top of the video/site and <b>🖱 Browse Web</b> to click/play inside it!
-            </p>
-          </div>
-          <button id="btn-close-web-embed-modal" type="button" class="qa-btn qa-btn-dismiss" title="Close">✕</button>
+    const modal = document.createElement('div');
+    modal.id = 'omni-web-modal';
+    modal.className = 'omni-web-modal hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.innerHTML = `
+      <div class="latex-modal-header">
+        <div>
+          <h3 class="latex-modal-title">🌐 Embed YouTube Video or Live Website &amp; Bookmarks</h3>
+          <p class="latex-modal-subtitle">
+            Paste any YouTube URL or website link below (or press <b>Ctrl+V</b> anytime on the board). Videos never reset when toggling between <b>✏️ Draw Over</b> and <b>🖱 Browse</b>!
+          </p>
         </div>
+        <button id="btn-close-web-modal" type="button" class="qa-btn qa-btn-dismiss">✕</button>
+      </div>
 
-        <div class="web-embed-input-row">
+      <div class="omni-web-input-row">
+        <input
+          id="input-web-embed-url"
+          type="url"
+          class="omni-web-url-input"
+          value="https://www.youtube.com/watch?v=aircAruvnKk"
+          placeholder="https://www.youtube.com/watch?v=... or https://..."
+          autocomplete="off"
+        />
+        <button id="btn-spawn-web-embed" type="button" class="top-pill-btn top-pill-blue">
+          + Embed on Board
+        </button>
+      </div>
+
+      <!-- ★ Saved Bookmarks Section -->
+      <div class="omni-bookmarks-section">
+        <div class="omni-bookmarks-header">
+          <span>★ Saved Classroom Bookmarks (Click any bookmark to spawn on board)</span>
+          <span id="badge-bookmarks-count" style="color:var(--text-secondary);font-size:10px;"></span>
+        </div>
+        <div class="omni-bookmark-save-row">
           <input
-            id="input-web-embed-url"
-            type="url"
-            class="web-embed-url-input"
-            placeholder="https://www.youtube.com/watch?v=... or https://en.wikipedia.org/..."
-            autocomplete="off"
-            spellcheck="false"
+            id="input-bookmark-title"
+            type="text"
+            class="omni-web-url-input"
+            style="padding:6px 10px;font-size:11.5px;"
+            placeholder="Bookmark Name (e.g. Organic Chemistry Playlist, PhET Sim...)"
           />
-          <button id="btn-commit-web-embed" type="button" class="top-pill-btn top-pill-blue">
-            + Embed on Board
+          <button id="btn-save-web-bookmark" type="button" class="top-pill-btn" style="height:32px;">
+            ★ Save Current Link
           </button>
         </div>
+        <div id="omni-bookmarks-grid" class="omni-bookmarks-grid"></div>
+      </div>
+    `;
 
-        <div>
-          <div class="latex-section-label" style="margin-bottom:6px;">
-            <span>Quick Classroom &amp; STEM Embed Presets</span>
-          </div>
-          <div class="web-embed-presets">
-            <button type="button" class="eq-preset-chip" data-embed-preset="https://www.youtube.com/watch?v=aircAruvnKk">▶ 3Blue1Brown Neural Networks (YouTube)</button>
-            <button type="button" class="eq-preset-chip" data-embed-preset="https://en.wikipedia.org/wiki/Fourier_transform">📖 Wikipedia: Fourier Transform</button>
-            <button type="button" class="eq-preset-chip" data-embed-preset="https://www.desmos.com/scientific">🧮 Desmos Calculator</button>
-            <button type="button" class="eq-preset-chip" data-embed-preset="https://phet.colorado.edu/sims/html/pendulum-lab/latest/pendulum-lab_en.html">🔬 PhET Pendulum Lab Simulation</button>
-          </div>
+    document.body.appendChild(modal);
+    this.modalEl = modal;
+    this.urlInputEl = document.getElementById('input-web-embed-url');
+    this.bmTitleInputEl = document.getElementById('input-bookmark-title');
+    this.bmGridEl = document.getElementById('omni-bookmarks-grid');
+    this.bmCountEl = document.getElementById('badge-bookmarks-count');
+
+    document.getElementById('btn-close-web-modal')?.addEventListener('click', () => {
+      this.modalEl.classList.add('hidden');
+    });
+
+    document.getElementById('btn-spawn-web-embed')?.addEventListener('click', () => {
+      const raw = this.urlInputEl?.value || '';
+      if (this.spawnWebEmbedFromUrl(raw)) {
+        this.modalEl.classList.add('hidden');
+      }
+    });
+
+    this.urlInputEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (this.spawnWebEmbedFromUrl(this.urlInputEl.value)) {
+          this.modalEl.classList.add('hidden');
+        }
+      }
+    });
+
+    document.getElementById('btn-save-web-bookmark')?.addEventListener('click', () => {
+      this.saveCurrentUrlAsBookmark();
+    });
+
+    this.renderBookmarksGrid();
+  }
+
+  saveCurrentUrlAsBookmark() {
+    const rawUrl = (this.urlInputEl?.value || '').trim();
+    const info = normalizeEmbedUrl(rawUrl);
+    if (!info) {
+      if (this.onToast) this.onToast('⚠️ Enter a valid URL above before saving a bookmark');
+      return;
+    }
+    const customTitle = (this.bmTitleInputEl?.value || '').trim() || info.title;
+    const newBm = {
+      id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: customTitle.startsWith('★') ? customTitle : `★ ${customTitle}`,
+      url: info.originalUrl
+    };
+    this.bookmarks.unshift(newBm);
+    this.saveBookmarksToStorage();
+    if (this.bmTitleInputEl) this.bmTitleInputEl.value = '';
+    this.renderBookmarksGrid();
+    if (this.onToast) this.onToast(`★ Saved Bookmark: ${customTitle}`);
+  }
+
+  renderBookmarksGrid() {
+    if (!this.bmGridEl) return;
+    this.bmGridEl.innerHTML = '';
+    if (this.bmCountEl) {
+      this.bmCountEl.textContent = `${this.bookmarks.length} saved`;
+    }
+
+    this.bookmarks.forEach((bm) => {
+      const card = document.createElement('div');
+      card.className = 'omni-bookmark-card';
+      card.title = `Click to embed: ${bm.url}`;
+      card.innerHTML = `
+        <div class="omni-bookmark-info">
+          <span class="omni-bookmark-title">${bm.title}</span>
+          <span class="omni-bookmark-url">${bm.url}</span>
         </div>
+        <button type="button" class="omni-bookmark-del" title="Remove Bookmark">✕</button>
       `;
-      document.body.appendChild(modal);
-      this.modalEl = modal;
-      this.urlInputEl = document.getElementById('input-web-embed-url');
 
-      document
-        .getElementById('btn-close-web-embed-modal')
-        ?.addEventListener('click', () => this.closeModal());
-
-      document
-        .getElementById('btn-commit-web-embed')
-        ?.addEventListener('click', () => {
-          this.spawnEmbedFromInput();
-        });
-
-      this.urlInputEl?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this.spawnEmbedFromInput();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          this.closeModal();
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.omni-bookmark-del')) return;
+        if (this.urlInputEl) this.urlInputEl.value = bm.url;
+        if (this.spawnWebEmbedFromUrl(bm.url)) {
+          this.modalEl.classList.add('hidden');
         }
       });
 
-      modal.querySelectorAll('[data-embed-preset]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          const url = chip.getAttribute('data-embed-preset');
-          if (this.urlInputEl) this.urlInputEl.value = url;
-          this.spawnEmbedFromUrlString(url);
-          this.closeModal();
-        });
+      card.querySelector('.omni-bookmark-del')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.bookmarks = this.bookmarks.filter((item) => item.id !== bm.id);
+        this.saveBookmarksToStorage();
+        this.renderBookmarksGrid();
       });
-    }
-  }
 
-  injectDockButton() {
-    const dockTools = document.querySelector('#main-dock .dock-tools');
-    if (!dockTools || document.getElementById('btn-dock-web-embed')) return;
-
-    const webBtn = document.createElement('button');
-    webBtn.type = 'button';
-    webBtn.id = 'btn-dock-web-embed';
-    webBtn.className = 'dock-tool-btn';
-    webBtn.setAttribute('data-tool', 'web-embed');
-    webBtn.title =
-      'Embed Website or YouTube Video (Paste any URL with Ctrl+V on board, or click to open URL dialog)';
-    webBtn.innerHTML = `
-      <span class="tool-icon">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="2" y1="12" x2="22" y2="12"></line>
-          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-        </svg>
-      </span>
-      <span class="tool-name">Web / YT</span>
-    `;
-
-    const mathBtn = document.getElementById('btn-dock-latex-math');
-    const tableBtn = dockTools.querySelector('[data-tool="table"]');
-    const anchor = mathBtn || tableBtn;
-    if (anchor && anchor.nextSibling) {
-      dockTools.insertBefore(webBtn, anchor.nextSibling);
-    } else {
-      dockTools.appendChild(webBtn);
-    }
-
-    webBtn.addEventListener('click', () => {
-      this.openModal();
+      this.bmGridEl.appendChild(card);
     });
   }
 
-  openModal() {
+  openWebModal() {
     if (!this.modalEl) return;
+    this.renderBookmarksGrid();
     this.modalEl.classList.remove('hidden');
     setTimeout(() => {
-      if (this.urlInputEl) {
-        this.urlInputEl.focus();
-        this.urlInputEl.select();
-      }
-    }, 20);
+      this.urlInputEl?.focus();
+      this.urlInputEl?.select();
+    }, 25);
   }
 
-  closeModal() {
-    if (!this.modalEl) return;
-    this.modalEl.classList.add('hidden');
-  }
-
-  spawnEmbedFromInput() {
-    const raw = this.urlInputEl?.value || '';
-    const created = this.spawnEmbedFromUrlString(raw);
-    if (created) {
-      if (this.urlInputEl) this.urlInputEl.value = '';
-      this.closeModal();
-    } else if (this.onToast) {
-      this.onToast('⚠ Please enter a valid https:// website or YouTube URL');
+  spawnWebEmbedFromUrl(rawUrl, worldX = null, worldY = null) {
+    const info = normalizeEmbedUrl(rawUrl);
+    if (!info) {
+      if (this.onToast) this.onToast('⚠️ Please enter a valid YouTube or https:// website URL');
+      return false;
     }
-  }
 
-  /**
-   * Listens for Ctrl+V / Cmd+V anywhere on the board (when not typing inside an input/text editor)
-   * and automatically spawns a resizable Website or YouTube embed card if clipboard text is a URL!
-   */
-  bindClipboardPasteEvent() {
-    window.addEventListener('paste', (e) => {
-      const activeCanvasObj = this.canvas.getActiveObject();
-      const isEditingText = Boolean(activeCanvasObj && activeCanvasObj.isEditing);
-      const tag = (e.target && e.target.tagName) || '';
-      const isFormInput =
-        tag === 'INPUT' ||
-        tag === 'SELECT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'MATH-FIELD' ||
-        Boolean(e.target && e.target.isContentEditable);
-
-      if (isEditingText || isFormInput) return;
-
-      const pastedText = (e.clipboardData || window.clipboardData)?.getData('text/plain') || '';
-      const parsed = parseAndNormalizeEmbedUrl(pastedText);
-      if (!parsed) return;
-
-      e.preventDefault();
-      this.spawnEmbedFromUrlString(pastedText);
-    });
-  }
-
-  spawnEmbedFromUrlString(rawUrl) {
-    const parsed = parseAndNormalizeEmbedUrl(rawUrl);
-    if (!parsed) return null;
-
+    const { fabric } = window;
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const w = 640;
+    const h = 360;
+    const cx =
+      typeof worldX === 'number'
+        ? Math.round(worldX)
+        : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - w / 2);
+    const cy =
+      typeof worldY === 'number'
+        ? Math.round(worldY)
+        : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - h / 2);
 
-    const defaultW = parsed.kind === 'youtube' ? 560 : 640;
-    const defaultH = parsed.kind === 'youtube' ? 349 : 434;
+    const omniId = generateOmniId('web-embed');
 
-    const existingEmbedsCount = this.canvas
-      .getObjects()
-      .filter((o) => isWebEmbedObject(o)).length;
-    const offset = (existingEmbedsCount % 5) * 26;
-
-    const embedGroup = buildWebEmbedFabricFrame({
-      embedId: generateOmniId('embed'),
-      originalUrl: parsed.originalUrl,
-      embedUrl: parsed.embedUrl,
-      kind: parsed.kind,
-      title: parsed.title,
-      width: defaultW,
-      height: defaultH,
-      left: centerWorldX - defaultW / 2 + offset,
-      top: centerWorldY - defaultH / 2 + offset,
-      interactiveMode: false // Start in Draw-Over + Move/Scale mode so user can position or draw over immediately
+    // Invisible/borderless Fabric proxy Rect: no distracting blue box line (`hasBorders: false`), only clean corner grips when selected
+    const proxyRect = new fabric.Rect({
+      left: cx,
+      top: cy,
+      width: w,
+      height: h,
+      fill: 'rgba(0, 0, 0, 0.001)',
+      stroke: 'transparent',
+      strokeWidth: 0,
+      hasBorders: false,
+      cornerColor: '#38bdf8',
+      cornerStrokeColor: '#0f172a',
+      cornerSize: 9,
+      transparentCorners: false,
+      lockRotation: true,
+      perPixelTargetFind: false
     });
 
-    this.canvas.add(embedGroup);
-    // Keep embed frame at the bottom of the object stack so any existing or new ink strokes appear on top of it
-    this.canvas.sendToBack(embedGroup);
-    this.canvas.setActiveObject(embedGroup);
-    store.setState({ activeTool: 'select' }, 'tool:changed');
+    stampOmniMetadata(proxyRect, {
+      omniId,
+      omniType: 'web-embed',
+      autoContrast: false
+    });
 
-    this.syncAllEmbedDOMElements();
+    proxyRect.set({
+      hasBorders: false,
+      stroke: 'transparent',
+      strokeWidth: 0,
+      webEmbedMeta: {
+        embedUrl: info.embedUrl,
+        originalUrl: info.originalUrl,
+        title: info.title,
+        kind: info.kind,
+        videoId: info.videoId,
+        width: w,
+        height: h
+      }
+    });
+
+    this.canvas.add(proxyRect);
+    this.canvas.sendToBack(proxyRect);
+    this.canvas.discardActiveObject();
     this.canvas.requestRenderAll();
-    this.boardManager.checkElasticBoundsForObject(embedGroup);
-    this.boardManager.updateSelectionTelemetry();
-    historyManager.saveState('embed:spawned');
+
+    // Mount DOM card in Browse Mode initially so user can click Play on YouTube right away
+    this.ensureDomCardMounted(proxyRect, true);
+
+    historyManager.saveState('web-embed:spawned');
     this.boardManager.scheduleThumbnailUpdate();
 
     if (this.onToast) {
       this.onToast(
-        `🌐 Embedded ${parsed.title} — Drag corners to resize, draw over it, or click "🖱 Browse Web" to interact!`
+        `🎬 Embedded ${info.title} — Click Play, then click "✏️ Draw Over" to annotate without resetting!`
       );
     }
-    return embedGroup;
+    return true;
   }
 
-  ensureDOMRecordForEmbed(fabricObj) {
-    const meta = fabricObj.embedMeta;
-    const id = fabricObj.omniId || meta.embedId;
-    if (this.domRecords.has(id)) {
-      return this.domRecords.get(id);
-    }
+  ensureDomCardMounted(proxyObj, initialBrowseMode = false) {
+    if (!proxyObj || !proxyObj.webEmbedMeta) return;
+    this.ensureOverlayContainers();
 
-    const cardEl = document.createElement('div');
-    cardEl.className = 'omni-embed-dom-card';
-    cardEl.setAttribute('data-embed-id', id);
+    const omniId = proxyObj.omniId;
+    const meta = proxyObj.webEmbedMeta;
 
-    const badgeClass = meta.kind === 'youtube' ? 'omni-embed-badge' : 'omni-embed-badge badge-web';
-    const badgeLabel = meta.kind === 'youtube' ? '▶ YouTube' : '🌐 Web';
-
-    cardEl.innerHTML = `
-      <div class="omni-embed-header">
-        <div class="omni-embed-title-wrap">
-          <span class="${badgeClass}">${badgeLabel}</span>
-          <span class="omni-embed-title-text"></span>
-        </div>
-      </div>
-      <div class="omni-embed-iframe-wrap">
-        <iframe
-          class="omni-embed-iframe"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowfullscreen
-          referrerpolicy="no-referrer-when-downgrade"
-        ></iframe>
-      </div>
-    `;
-
-    const titleTextEl = cardEl.querySelector('.omni-embed-title-text');
-    if (titleTextEl) titleTextEl.textContent = meta.title || meta.originalUrl;
-
-    const iframeEl = cardEl.querySelector('.omni-embed-iframe');
-    iframeEl.src = meta.embedUrl;
-
-    // Floating control pill (always in topLayerEl so user can toggle Browse vs. Draw Over at any time)
-    const hudEl = document.createElement('div');
-    hudEl.className = 'omni-embed-hud-controls';
-    hudEl.innerHTML = `
-      <button type="button" class="omni-embed-mode-btn" title="Switch between Drawing Over this embed vs. Browsing/Playing inside it">
-        ✏️ Draw Over
-      </button>
-      <a class="omni-embed-mini-link" target="_blank" rel="noopener noreferrer" title="Open link in new browser tab">
-        ↗ Open
-      </a>
-    `;
-
-    const modeBtnEl = hudEl.querySelector('.omni-embed-mode-btn');
-    const openLinkEl = hudEl.querySelector('.omni-embed-mini-link');
-    openLinkEl.href = meta.originalUrl;
-
-    modeBtnEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const nextInteractive = !fabricObj.embedMeta.interactiveMode;
-      fabricObj.embedMeta = {
-        ...fabricObj.embedMeta,
-        interactiveMode: nextInteractive
-      };
-      if (nextInteractive) {
-        this.canvas.discardActiveObject();
-      } else {
-        // Send embed frame behind freehand strokes so all annotations remain visible above the site/video
-        this.canvas.sendToBack(fabricObj);
-      }
-      this.syncAllEmbedDOMElements();
-      this.canvas.requestRenderAll();
-      if (this.onToast) {
-        this.onToast(
-          nextInteractive
-            ? '🖱 Browse Mode ON: Click, play video, or scroll inside the embed (Click "✏️ Draw Over" to annotate)'
-            : '✏️ Draw-Over Mode ON: Select pen/marker/shapes to draw over the embed, or drag corners to resize!'
-        );
-      }
+    // Enforce borderless proxy styling even after Undo/Redo or JSON reload
+    proxyObj.set({
+      fill: 'rgba(0, 0, 0, 0.001)',
+      stroke: 'transparent',
+      strokeWidth: 0,
+      hasBorders: false,
+      lockRotation: true
     });
 
-    this.underLayerEl.appendChild(cardEl);
-    this.topLayerEl.appendChild(hudEl);
+    let entry = this.embedDomMap.get(omniId);
+    if (!entry) {
+      const cardEl = document.createElement('div');
+      cardEl.className = 'omni-web-card';
+      cardEl.dataset.omniId = omniId;
 
-    const record = {
-      id,
-      cardEl,
-      hudEl,
-      iframeEl,
-      modeBtnEl,
-      currentUrl: meta.embedUrl
-    };
-    this.domRecords.set(id, record);
-    return record;
+      const iframeEl = document.createElement('iframe');
+      iframeEl.src = meta.embedUrl;
+      iframeEl.allow =
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
+      iframeEl.allowFullscreen = true;
+      cardEl.appendChild(iframeEl);
+      this.embedLayerEl.appendChild(cardEl);
+
+      // Floating pill control bar in top HUD layer (never reparents the iframe!)
+      const hudBarEl = document.createElement('div');
+      hudBarEl.className = 'omni-web-floating-bar';
+      hudBarEl.innerHTML = `
+        <button type="button" class="omni-web-pill-btn btn-toggle-mode"></button>
+        <button type="button" class="omni-web-pill-btn btn-select-frame" title="Select frame to move or resize corners">✥ Move</button>
+        <button type="button" class="omni-web-pill-btn btn-bookmark-this" title="Save this link to ★ Bookmarks">★</button>
+        <button type="button" class="omni-web-pill-btn btn-open-ext" title="Open link in new browser tab">↗</button>
+        <button type="button" class="omni-web-pill-btn danger btn-delete-embed" title="Remove Embed">✕</button>
+      `;
+      this.hudLayerEl.appendChild(hudBarEl);
+
+      const modeBtnEl = hudBarEl.querySelector('.btn-toggle-mode');
+
+      entry = {
+        cardEl,
+        hudBarEl,
+        modeBtnEl,
+        iframeEl,
+        browseMode: Boolean(initialBrowseMode)
+      };
+      this.embedDomMap.set(omniId, entry);
+
+      modeBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setCardBrowseMode(omniId, !entry.browseMode);
+      });
+
+      hudBarEl.querySelector('.btn-select-frame').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setCardBrowseMode(omniId, false);
+        store.setState({ activeTool: 'select' }, 'tool:changed');
+        const target = this.canvas.getObjects().find((o) => o.omniId === omniId);
+        if (target) {
+          this.canvas.setActiveObject(target);
+          this.canvas.requestRenderAll();
+        }
+      });
+
+      hudBarEl.querySelector('.btn-bookmark-this').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const exists = this.bookmarks.some((b) => b.url === meta.originalUrl);
+        if (!exists) {
+          this.bookmarks.unshift({
+            id: `bm_${Date.now()}`,
+            title: `★ ${meta.title}`,
+            url: meta.originalUrl
+          });
+          this.saveBookmarksToStorage();
+        }
+        if (this.onToast) this.onToast(`★ Bookmarked: ${meta.title}`);
+      });
+
+      hudBarEl.querySelector('.btn-open-ext').addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.open(meta.originalUrl || meta.embedUrl, '_blank', 'noopener,noreferrer');
+      });
+
+      hudBarEl.querySelector('.btn-delete-embed').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.removeEmbedById(omniId, true);
+      });
+
+      this.setCardBrowseMode(omniId, entry.browseMode, false);
+    }
+
+    this.syncSingleCardTransform(proxyObj, entry);
   }
 
   /**
-   * Synchronizes all DOM <iframe> cards and floating HUD controls with the exact
-   * world-to-screen transform matrix of their corresponding Fabric.js objects.
+   * Switches between Draw-Over Mode and Browse Web Mode solely via CSS pointer-events
+   * WITHOUT touching or reparenting the <iframe> so YouTube videos never reload or reset!
    */
-  syncAllEmbedDOMElements() {
-    if (!this.underLayerEl || !this.topLayerEl) return;
+  setCardBrowseMode(omniId, browseMode, showNotification = true) {
+    const entry = this.embedDomMap.get(omniId);
+    if (!entry) return;
 
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    entry.browseMode = Boolean(browseMode);
+    entry.cardEl.classList.toggle('browsing-active', entry.browseMode);
+
+    if (entry.browseMode) {
+      entry.modeBtnEl.className = 'omni-web-pill-btn mode-browse';
+      entry.modeBtnEl.textContent = '🖱 Browsing Video (Click to Draw Over)';
+      this.canvas.discardActiveObject();
+      this.canvas.requestRenderAll();
+    } else {
+      entry.modeBtnEl.className = 'omni-web-pill-btn mode-draw';
+      entry.modeBtnEl.textContent = '✏️ Draw Over (Click to Browse)';
+    }
+
+    const anyBrowsing = Array.from(this.embedDomMap.values()).some((item) => item.browseMode);
+    this.workspaceEl.classList.toggle('web-browse-pass-through', anyBrowsing);
+
+    if (showNotification && this.onToast) {
+      this.onToast(
+        entry.browseMode
+          ? '🖱 Browse Mode — Click Play/Pause or scrub video (annotations stay visible!)'
+          : '✏️ Draw-Over Mode — Sketch with Pen, Marker, Laser, or Arrows right over the video!'
+      );
+    }
+  }
+
+  removeEmbedById(omniId, recordHistory = true) {
+    const entry = this.embedDomMap.get(omniId);
+    if (entry) {
+      entry.cardEl.remove();
+      entry.hudBarEl.remove();
+      this.embedDomMap.delete(omniId);
+    }
+    const target = this.canvas.getObjects().find((o) => o.omniId === omniId);
+    if (target) {
+      this.canvas.remove(target);
+      this.canvas.requestRenderAll();
+    }
+    const anyBrowsing = Array.from(this.embedDomMap.values()).some((item) => item.browseMode);
+    this.workspaceEl.classList.toggle('web-browse-pass-through', anyBrowsing);
+
+    if (recordHistory) {
+      historyManager.saveState('web-embed:removed');
+      this.boardManager.scheduleThumbnailUpdate();
+    }
+  }
+
+  syncSingleCardTransform(proxyObj, entry) {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
     const panX = vpt[4] || 0;
     const panY = vpt[5] || 0;
 
-    const activeTool = store.getState().activeTool;
-    const isDrawingToolActive =
-      activeTool === 'pen' ||
-      activeTool === 'highlighter' ||
-      activeTool === 'laser' ||
-      activeTool === 'eraser' ||
-      activeTool === 'arrows' ||
-      activeTool === 'shapes';
+    const worldW = (proxyObj.width || 640) * (proxyObj.scaleX || 1);
+    const worldH = (proxyObj.height || 360) * (proxyObj.scaleY || 1);
+    const screenLeft = (proxyObj.left || 0) * zoom + panX;
+    const screenTop = (proxyObj.top || 0) * zoom + panY;
+    const screenW = Math.max(160, worldW * zoom);
+    const screenH = Math.max(90, worldH * zoom);
 
-    const liveIds = new Set();
+    Object.assign(entry.cardEl.style, {
+      left: `${screenLeft.toFixed(1)}px`,
+      top: `${screenTop.toFixed(1)}px`,
+      width: `${screenW.toFixed(1)}px`,
+      height: `${screenH.toFixed(1)}px`
+    });
+
+    // Position the compact floating control pill at the bottom-right corner of the video
+    Object.assign(entry.hudBarEl.style, {
+      left: `${Math.max(8, screenLeft + screenW - entry.hudBarEl.offsetWidth - 8).toFixed(1)}px`,
+      top: `${(screenTop + screenH - 36).toFixed(1)}px`
+    });
+  }
+
+  reconcileAllDomCardsWithCanvas() {
     const objects = this.canvas.getObjects();
+    const activeIds = new Set();
 
-    for (let i = 0; i < objects.length; i += 1) {
-      const obj = objects[i];
-      if (!isWebEmbedObject(obj) || !obj.visible || !obj.embedMeta) continue;
-
-      const meta = obj.embedMeta;
-      const id = obj.omniId || meta.embedId;
-      liveIds.add(id);
-
-      const rec = this.ensureDOMRecordForEmbed(obj);
-
-      if (rec.currentUrl !== meta.embedUrl) {
-        rec.currentUrl = meta.embedUrl;
-        rec.iframeEl.src = meta.embedUrl;
+    objects.forEach((obj) => {
+      if (isWebEmbedObject(obj) && obj.visible) {
+        activeIds.add(obj.omniId);
+        this.ensureDomCardMounted(obj, false);
       }
+    });
 
-      const baseW = Number(meta.width) || obj.width || 560;
-      const baseH = Number(meta.height) || obj.height || 349;
-      const scaledW = baseW * (obj.scaleX || 1);
-      const scaledH = baseH * (obj.scaleY || 1);
-      const angle = obj.angle || 0;
-
-      const screenX = (obj.left || 0) * zoom + panX;
-      const screenY = (obj.top || 0) * zoom + panY;
-
-      // Apply exact CSS transform so iframe scales and pans smoothly with the board viewport
-      Object.assign(rec.cardEl.style, {
-        width: `${Math.round(scaledW)}px`,
-        height: `${Math.round(scaledH)}px`,
-        transform: `translate(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px) scale(${zoom.toFixed(4)}) rotate(${angle.toFixed(2)}deg)`
-      });
-
-      // Position the floating Mode Toggle Pill at the top-right of the card's header bar
-      const rad = (angle * Math.PI) / 180;
-      const hudWorldX = (obj.left || 0) + (scaledW - 14) * Math.cos(rad);
-      const hudWorldY = (obj.top || 0) + (scaledW - 14) * Math.sin(rad);
-      const hudScreenX = hudWorldX * zoom + panX;
-      const hudScreenY = hudWorldY * zoom + panY;
-
-      Object.assign(rec.hudEl.style, {
-        transform: `translate(${Math.round(hudScreenX - 155)}px, ${Math.round(hudScreenY + 4)}px)`
-      });
-
-      // Determine whether this card should capture mouse/touch clicks ("Browse Web") or pass them to Fabric ("Draw Over")
-      const effectiveBrowseMode = Boolean(meta.interactiveMode && !isDrawingToolActive);
-
-      if (effectiveBrowseMode) {
-        if (rec.cardEl.parentNode !== this.topLayerEl) {
-          this.topLayerEl.insertBefore(rec.cardEl, rec.hudEl);
+    // Remove DOM cards that belong to another page or were deleted via Undo/Clear
+    Array.from(this.embedDomMap.keys()).forEach((id) => {
+      if (!activeIds.has(id)) {
+        const entry = this.embedDomMap.get(id);
+        if (entry) {
+          entry.cardEl.remove();
+          entry.hudBarEl.remove();
         }
-        rec.cardEl.style.pointerEvents = 'auto';
-        rec.iframeEl.style.pointerEvents = 'auto';
-        rec.modeBtnEl.classList.add('mode-browse');
-        rec.modeBtnEl.textContent = '🖱 Browsing (Click to Draw Over)';
-      } else {
-        if (rec.cardEl.parentNode !== this.underLayerEl) {
-          this.underLayerEl.appendChild(rec.cardEl);
-        }
-        rec.cardEl.style.pointerEvents = 'none';
-        rec.iframeEl.style.pointerEvents = 'none';
-        rec.modeBtnEl.classList.remove('mode-browse');
-        rec.modeBtnEl.textContent = '✏️ Draw Over (Click to Browse)';
+        this.embedDomMap.delete(id);
       }
+    });
+
+    const anyBrowsing = Array.from(this.embedDomMap.values()).some((item) => item.browseMode);
+    this.workspaceEl.classList.toggle('web-browse-pass-through', anyBrowsing);
+  }
+
+  bindPasteAndCanvasEvents() {
+    this.canvas.on('after:render', () => {
+      this.reconcileAllDomCardsWithCanvas();
+      if (this.isLassoDrawing && this.lassoPointsScreen.length > 1) {
+        this.drawLassoOverlay();
+      }
+    });
+
+    // Automatically switch any browsing video to Draw-Over mode when user selects an inking/drawing tool
+    store.on('tool:changed', (state) => {
+      if (state.activeTool !== 'web-embed') {
+        this.embedDomMap.forEach((entry, id) => {
+          if (entry.browseMode) {
+            this.setCardBrowseMode(id, false, false);
+          }
+        });
+      }
+      this.syncSelectModeBarVisibility();
+    });
+
+    // Global Ctrl+V URL paste handler
+    window.addEventListener('paste', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'MATH-FIELD' ||
+        e.target?.isContentEditable
+      ) {
+        return;
+      }
+      const text = e.clipboardData?.getData('text/plain')?.trim();
+      if (!text) return;
+      const info = normalizeEmbedUrl(text);
+      if (info) {
+        e.preventDefault();
+        this.spawnWebEmbedFromUrl(text);
+      }
+    });
+  }
+
+  /**
+   * ============================================================================
+   * Freehand Lasso Selection (➰ Lasso), Ctrl+Shift+A Select All & Clear Screen
+   * ============================================================================
+   */
+  injectSelectModeBarAndUpgradeClearScreen() {
+    // 1. Upgrade Top-Bar Clear Screen button (#btn-clear-page)
+    const clearBtn = document.getElementById('btn-clear-page');
+    if (clearBtn) {
+      const labelSpan = clearBtn.querySelector('span:last-child');
+      if (labelSpan) labelSpan.textContent = 'Clear Screen';
+      clearBtn.title = 'Clear everything on the current screen (Ink, Shapes, Embeds & Media)';
     }
 
-    // Remove DOM elements for any embeds that were deleted or belong to another page
-    for (const [id, rec] of this.domRecords.entries()) {
-      if (!liveIds.has(id)) {
-        rec.cardEl.remove();
-        rec.hudEl.remove();
-        this.domRecords.delete(id);
-      }
+    // Wrap boardManager.clearCurrentPage so it also removes any active DOM embeds/media on the screen
+    const origClearPage = this.boardManager.clearCurrentPage.bind(this.boardManager);
+    this.boardManager.clearCurrentPage = () => {
+      this.embedDomMap.forEach((entry) => {
+        entry.cardEl.remove();
+        entry.hudBarEl.remove();
+      });
+      this.embedDomMap.clear();
+      this.workspaceEl.classList.remove('web-browse-pass-through');
+      document.querySelectorAll('.media-card-wrapper').forEach((el) => el.remove());
+      origClearPage();
+      if (this.onToast) this.onToast('🗑 Cleared Whole Screen (Press Ctrl+Z to Undo)');
+    };
+
+    // 2. Inject Floating Select Sub-Mode Bar (Box Select vs Freehand Lasso Select + Select All)
+    if (document.getElementById('omni-select-mode-pillbar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'omni-select-mode-pillbar';
+    bar.className = 'omni-select-mode-pillbar';
+    bar.innerHTML = `
+      <div class="segmented-pill-group">
+        <button type="button" class="seg-pill-btn active" data-sel-mode="box" title="Standard Rectangular Marquee Selection">
+          ⬚ Box Select
+        </button>
+        <button type="button" class="seg-pill-btn" data-sel-mode="lasso" title="Draw a freehand loop around objects to select them">
+          ➰ Lasso Select
+        </button>
+      </div>
+      <button type="button" id="btn-pill-select-all" class="eraser-mode-btn" title="Select all unlocked objects on screen (Ctrl+Shift+A)">
+        ☑️ Select All (Ctrl+Shift+A)
+      </button>
+    `;
+    document.body.appendChild(bar);
+    this.selectModeBarEl = bar;
+
+    bar.querySelectorAll('[data-sel-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setSelectionSubMode(btn.getAttribute('data-sel-mode'));
+      });
+    });
+
+    document.getElementById('btn-pill-select-all')?.addEventListener('click', () => {
+      this.selectAllObjectsOnScreen();
+    });
+
+    this.syncSelectModeBarVisibility();
+  }
+
+  setSelectionSubMode(mode) {
+    this.selectionSubMode = mode === 'lasso' ? 'lasso' : 'box';
+    if (this.selectModeBarEl) {
+      this.selectModeBarEl.querySelectorAll('[data-sel-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-sel-mode') === this.selectionSubMode);
+      });
+    }
+    if (store.getState().activeTool === 'select') {
+      this.canvas.selection = this.selectionSubMode === 'box';
+    }
+    if (this.onToast) {
+      this.onToast(
+        this.selectionSubMode === 'lasso'
+          ? '➰ Freehand Lasso Selection Active — Draw a loop around objects to select!'
+          : '⬚ Rectangular Box Selection Active'
+      );
     }
   }
 
-  bindCanvasSyncEvents() {
-    store.on('canvas:rendered', () => {
-      this.syncAllEmbedDOMElements();
-    });
+  syncSelectModeBarVisibility() {
+    if (!this.selectModeBarEl) return;
+    const state = store.getState();
+    const show = state.activeTool === 'select' && !state.presentationMode && !state.dockHidden;
+    this.selectModeBarEl.classList.toggle('hidden', !show);
+    if (state.activeTool === 'select') {
+      this.canvas.selection = this.selectionSubMode === 'box';
+    }
+  }
 
-    store.on('tool:changed', (state) => {
-      const tool = state.activeTool;
-      // When switching to any drawing tool, ensure embed frames sit at the back of the canvas stack
-      // so newly drawn ink strokes always appear on top of the embedded video/website
-      if (
-        tool === 'pen' ||
-        tool === 'highlighter' ||
-        tool === 'laser' ||
-        tool === 'arrows' ||
-        tool === 'shapes'
-      ) {
-        const embeds = this.canvas.getObjects().filter((o) => isWebEmbedObject(o));
-        embeds.forEach((emb) => this.canvas.sendToBack(emb));
-      }
-      this.syncAllEmbedDOMElements();
-    });
+  selectAllObjectsOnScreen() {
+    const { fabric } = window;
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    const selectableObjs = this.canvas
+      .getObjects()
+      .filter((o) => o.visible && !o.disappearingInk && !o.omniLocked);
 
-    store.on('page:switched', () => {
-      this.syncAllEmbedDOMElements();
-    });
+    if (selectableObjs.length === 0) {
+      if (this.onToast) this.onToast('ℹ️ No unlocked objects on screen to select');
+      return;
+    }
 
-    // Double-clicking the header/frame of an embed card in Select mode toggles Browse vs Draw-Over mode
-    this.canvas.on('mouse:dblclick', (opt) => {
-      const target = opt.target;
-      if (target && isWebEmbedObject(target) && target.embedMeta) {
-        target.embedMeta = {
-          ...target.embedMeta,
-          interactiveMode: !target.embedMeta.interactiveMode
-        };
-        if (target.embedMeta.interactiveMode) {
-          this.canvas.discardActiveObject();
-        } else {
-          this.canvas.sendToBack(target);
+    this.canvas.discardActiveObject();
+    if (selectableObjs.length === 1) {
+      this.canvas.setActiveObject(selectableObjs[0]);
+    } else {
+      const activeSel = new fabric.ActiveSelection(selectableObjs, {
+        canvas: this.canvas
+      });
+      this.canvas.setActiveObject(activeSel);
+    }
+    this.canvas.requestRenderAll();
+    this.boardManager.updateSelectionTelemetry();
+    if (this.onToast) {
+      this.onToast(`☑️ Selected All ${selectableObjs.length} Object(s) on Screen (Ctrl+Shift+A)`);
+    }
+  }
+
+  bindLassoAndSelectAllEvents() {
+    // Ctrl + Shift + A global shortcut to select everything on screen
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'MATH-FIELD' ||
+          e.target?.isContentEditable
+        ) {
+          return;
         }
-        this.syncAllEmbedDOMElements();
-        this.canvas.requestRenderAll();
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.selectAllObjectsOnScreen();
+        }
+      },
+      true
+    );
+
+    const upperEl = this.canvas.upperCanvasEl;
+    upperEl.addEventListener('pointerdown', (e) => {
+      const state = store.getState();
+      if (
+        state.activeTool !== 'select' ||
+        this.selectionSubMode !== 'lasso' ||
+        state.isSpacePanning ||
+        e.button !== 0
+      ) {
+        return;
       }
+
+      // If user clicked directly on an already-selected object handle/body to drag it, let Fabric move it
+      const target = this.canvas.findTarget(e, false);
+      if (target) return;
+
+      this.isLassoDrawing = true;
+      this.canvas.selection = false;
+      this.canvas.discardActiveObject();
+
+      const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      const zoom = vpt[0] || 1;
+      const wx = (sx - vpt[4]) / zoom;
+      const wy = (sy - vpt[5]) / zoom;
+
+      this.lassoPointsScreen = [{ x: sx, y: sy }];
+      this.lassoPointsWorld = [{ x: wx, y: wy }];
+      this.canvas.requestRenderAll();
     });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isLassoDrawing) return;
+      const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const last = this.lassoPointsScreen[this.lassoPointsScreen.length - 1];
+      if (last && Math.hypot(sx - last.x, sy - last.y) < 3) return;
+
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      const zoom = vpt[0] || 1;
+      const wx = (sx - vpt[4]) / zoom;
+      const wy = (sy - vpt[5]) / zoom;
+
+      this.lassoPointsScreen.push({ x: sx, y: sy });
+      this.lassoPointsWorld.push({ x: wx, y: wy });
+      this.canvas.requestRenderAll();
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!this.isLassoDrawing) return;
+      this.isLassoDrawing = false;
+
+      const poly = this.lassoPointsWorld;
+      this.lassoPointsScreen = [];
+      this.lassoPointsWorld = [];
+
+      if (poly.length >= 3) {
+        const { fabric } = window;
+        const matched = this.canvas.getObjects().filter((obj) => {
+          if (!obj.visible || obj.disappearingInk || obj.omniLocked) return false;
+          obj.setCoords();
+          const br = obj.getBoundingRect(false, true);
+          const cx = br.left + br.width / 2;
+          const cy = br.top + br.height / 2;
+          // Match if object center or any corner is inside the freehand lasso loop
+          return (
+            pointInPolygon(cx, cy, poly) ||
+            pointInPolygon(br.left, br.top, poly) ||
+            pointInPolygon(br.left + br.width, br.top, poly) ||
+            pointInPolygon(br.left, br.top + br.height, poly) ||
+            pointInPolygon(br.left + br.width, br.top + br.height, poly)
+          );
+        });
+
+        if (matched.length === 1) {
+          this.canvas.setActiveObject(matched[0]);
+        } else if (matched.length > 1) {
+          const sel = new fabric.ActiveSelection(matched, { canvas: this.canvas });
+          this.canvas.setActiveObject(sel);
+        }
+        this.boardManager.updateSelectionTelemetry();
+        if (matched.length > 0 && this.onToast) {
+          this.onToast(`➰ Lasso Selected ${matched.length} Object(s)`);
+        }
+      }
+      this.canvas.requestRenderAll();
+    });
+  }
+
+  drawLassoOverlay() {
+    const ctx = this.boardManager.overlayCtx;
+    if (!ctx || this.lassoPointsScreen.length < 2) return;
+    const dpr = this.boardManager.overlayDpr || 1;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath();
+    ctx.moveTo(this.lassoPointsScreen[0].x, this.lassoPointsScreen[0].y);
+    for (let i = 1; i < this.lassoPointsScreen.length; i += 1) {
+      ctx.lineTo(this.lassoPointsScreen[i].x, this.lassoPointsScreen[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 

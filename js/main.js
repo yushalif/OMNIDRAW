@@ -9,11 +9,7 @@ import { ToolbarController } from './ui/toolbar.js';
 import { ContextMenu } from './ui/context-menu.js';
 import { MinimapRadar } from './ui/minimap.js';
 import { DebugHud } from './ui/debug-hud.js';
-import { initLatexMathAndFonts } from './features/latex-math-and-fonts.js';
-import { initZoomMagnifier } from './features/zoom-magnifier.js';
-import { initWebYoutubeEmbeds } from './features/web-youtube-embeds.js';
-import { initPdfImportExport } from './features/pdf-import-export.js';
-import { initVectorUIAndMenus } from './features/vector-ui-and-menus.js';
+
 
 let debugHudInstance = null;
 let toastTimer = null;
@@ -369,7 +365,7 @@ function runStartupIntegrityCheck(boardManager) {
   });
 }
 
-function bootstrapOmniBoard() {
+async function bootstrapOmniBoard() {
   installVisualQAErrorTrap();
 
   const boardCanvasEl = document.getElementById('board-canvas');
@@ -423,23 +419,41 @@ function bootstrapOmniBoard() {
         return instance;
       }
       return null;
+    },
+    async loadFeaturePlugin(name, modulePath) {
+      try {
+        const mod = await import(modulePath);
+        const initFn = mod.default || Object.values(mod).find((v) => typeof v === 'function');
+        if (typeof initFn === 'function') {
+          const instance = initFn(window.__OMNIBOARD__);
+          features.set(name, instance);
+          return instance;
+        }
+      } catch (err) {
+        console.warn(`[OmniBoard Plugin Loader] Skipped "${name}" (${modulePath}):`, err.message || err);
+      }
+      return null;
     }
   };
 
-  // Register Section I: Font Family Selector + Interactive Visual LaTeX Math Editor
-  window.__OMNIBOARD__.registerFeature('latex-math-and-fonts', initLatexMathAndFonts);
+  // Sequential Plugin Registry:
+  // 1-4 load base tools, 5 builds the Vector UI & "+ More" tray, 6+ mount into the dock/tray automatically
+  const pluginRegistry = [
+    ['latex-math-and-fonts', './features/latex-math-and-fonts.js'],
+    ['zoom-magnifier', './features/zoom-magnifier.js'],
+    ['web-youtube-embeds', './features/web-youtube-embeds.js'],
+    ['pdf-import-export', './features/pdf-import-export.js'],
+    ['vector-ui-and-menus', './features/vector-ui-and-menus.js'],
+    ['chemical-equations', './features/chemical-equations.js'],
+    ['local-media-drop', './features/local-media-drop.js'],
+    ['mindmap-flowchart', './features/mindmap-flowchart.js'],
+    ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js'],
+    ['mobile-performance', './features/mobile-performance.js']
+  ];
 
-  // Register Section J: Dedicated Zoom / Magnifier Tool (Z)
-  window.__OMNIBOARD__.registerFeature('zoom-magnifier', initZoomMagnifier);
-
-  // Register Section L: Pasteable Interactive Website & YouTube Embeds with Draw-Over Mode
-  window.__OMNIBOARD__.registerFeature('web-youtube-embeds', initWebYoutubeEmbeds);
-
-  // Register Sections G & H: Multi-Page PDF Document Import + Uniform 1920x1080 PDF Export
-  window.__OMNIBOARD__.registerFeature('pdf-import-export', initPdfImportExport);
-
-  // Register Section N: Vector SVG Icons, Consolidated Board/Grid Popover & + More Tools Dock Tray
-  window.__OMNIBOARD__.registerFeature('vector-ui-and-menus', initVectorUIAndMenus);
+  for (const [name, path] of pluginRegistry) {
+    await window.__OMNIBOARD__.loadFeaturePlugin(name, path);
+  }
 }
 
 if (document.readyState === 'loading') {
