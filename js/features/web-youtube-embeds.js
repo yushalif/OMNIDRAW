@@ -1,7 +1,7 @@
 /**
  * OmniBoard PWA — Section L + Selection & Screen Upgrade:
  * 1. Borderless, Zero-Reload YouTube & Website Embeds with Draw-Over Mode & ★ Saved Bookmarks
- *    (Fixes YouTube resetting on Draw-Over toggle & removes distracting frame/selection borders)
+ *    (Automatically purges legacy cyan-bordered web-embed shapes saved in IndexedDB)
  * 2. Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso) + Ctrl+Shift+A Select All + Clear Whole Screen
  * (`js/features/web-youtube-embeds.js`)
  */
@@ -11,7 +11,6 @@ import { historyManager } from '../core/history.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
-  applyObjectInteractionState,
   generateOmniId
 } from '../canvas/custom-objects.js';
 
@@ -73,7 +72,6 @@ export function normalizeEmbedUrl(rawInput) {
 
   const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
 
-  // Convert standard YouTube Watch / Shorts / Share links to clean nocookie embed URLs with JS API enabled
   if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
     let videoId = null;
     if (host === 'youtu.be') {
@@ -121,13 +119,12 @@ function pointInPolygon(x, y, polygon) {
 }
 
 function injectWebEmbedAndLassoStyles() {
-  if (document.getElementById('omniboard-section-l-styles')) {
-    document.getElementById('omniboard-section-l-styles').remove();
-  }
+  const old = document.getElementById('omniboard-section-l-styles');
+  if (old) old.remove();
+
   const style = document.createElement('style');
   style.id = 'omniboard-section-l-styles';
   style.textContent = `
-    /* Persistent Under-Canvas Iframe Layer (z-index: 1 sits above #grid-canvas and below #board-canvas) */
     .omni-web-embed-layer {
       position: absolute;
       inset: 0;
@@ -135,8 +132,6 @@ function injectWebEmbedAndLassoStyles() {
       z-index: 1;
       overflow: hidden;
     }
-
-    /* Borderless, Distraction-Free Video/Web Card */
     .omni-web-card {
       position: absolute;
       left: 0;
@@ -160,8 +155,6 @@ function injectWebEmbedAndLassoStyles() {
       display: block;
       background: #000000;
     }
-
-    /* Top-Z Floating Pill Controls Layer (Always clickable above #overlay-canvas) */
     .omni-web-hud-layer {
       position: absolute;
       inset: 0;
@@ -174,14 +167,13 @@ function injectWebEmbedAndLassoStyles() {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: rgba(15, 23, 42, 0.86);
+      background: rgba(15, 23, 42, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 999px;
       padding: 4px 7px;
       pointer-events: auto;
       box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
       backdrop-filter: blur(8px);
-      transition: opacity 0.16s ease;
     }
     .omni-web-pill-btn {
       border: none;
@@ -213,23 +205,19 @@ function injectWebEmbedAndLassoStyles() {
       background: #ef4444;
       color: #ffffff;
     }
-
-    /* When any embed card is in Browse Web mode, let clicks pass through Fabric canvas into the iframe */
     #workspace-container.web-browse-pass-through #canvas-wrapper,
     #workspace-container.web-browse-pass-through .canvas-container,
     #workspace-container.web-browse-pass-through .upper-canvas,
     #workspace-container.web-browse-pass-through .lower-canvas {
       pointer-events: none !important;
     }
-
-    /* Web / YouTube Embed & Saved Bookmarks Modal */
     .omni-web-modal {
       position: fixed;
       left: 50%;
       top: 50%;
       transform: translate(-50%, -50%);
-      width: min(620px, 95vw);
-      max-height: 86vh;
+      width: min(600px, 95vw);
+      max-height: 85vh;
       background: var(--bg-panel);
       border: 1.5px solid rgba(56, 189, 248, 0.5);
       border-radius: 18px;
@@ -288,7 +276,7 @@ function injectWebEmbedAndLassoStyles() {
     }
     .omni-bookmarks-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
       gap: 6px;
       max-height: 170px;
       overflow-y: auto;
@@ -344,8 +332,6 @@ function injectWebEmbedAndLassoStyles() {
       background: rgba(239, 68, 68, 0.25);
       color: #fca5a5;
     }
-
-    /* Floating Select Mode Bar (Box Select vs Freehand Lasso Select + Select All) */
     .omni-select-mode-pillbar {
       position: fixed;
       left: 50%;
@@ -374,12 +360,10 @@ export class WebYoutubeEmbedsFeature {
     this.workspaceEl = omniApp.boardManager.workspaceEl;
     this.onToast = omniApp.showStatusToast;
 
-    // Persistent DOM maps keyed by omniId so iframes are NEVER recreated/reloaded on mode switch
-    this.embedDomMap = new Map(); // omniId -> { cardEl, hudBarEl, modeBtnEl, iframeEl, browseMode }
+    this.embedDomMap = new Map();
     this.bookmarks = this.loadBookmarksFromStorage();
 
-    // Freehand Lasso Selection state
-    this.selectionSubMode = 'box'; // 'box' | 'lasso'
+    this.selectionSubMode = 'box';
     this.isLassoDrawing = false;
     this.lassoPointsWorld = [];
     this.lassoPointsScreen = [];
@@ -391,6 +375,42 @@ export class WebYoutubeEmbedsFeature {
     this.injectSelectModeBarAndUpgradeClearScreen();
     this.bindPasteAndCanvasEvents();
     this.bindLassoAndSelectAllEvents();
+
+    // Immediately purge any legacy/ghost cyan rectangle shapes that were saved into IndexedDB previously
+    setTimeout(() => this.purgeLegacyGhostEmbedShapes(), 120);
+  }
+
+  /**
+   * Detects and removes any legacy cyan-bordered `web-embed` Group shapes left over in IndexedDB
+   */
+  purgeLegacyGhostEmbedShapes() {
+    const objs = [...this.canvas.getObjects()];
+    let removedAny = false;
+
+    objs.forEach((obj) => {
+      // 1. Any legacy web-embed that is a Group (with cyan header bar) or lacks embedUrl
+      if (
+        (obj.omniType === 'web-embed' && (obj.type === 'group' || !obj.webEmbedMeta?.embedUrl)) ||
+        (obj.type === 'group' &&
+          !obj.shapeMeta &&
+          !obj.graphMeta &&
+          !obj.tableMeta &&
+          !obj.chemMeta &&
+          typeof obj.getObjects === 'function' &&
+          obj.getObjects().length === 2 &&
+          obj.getObjects()[0]?.type === 'rect' &&
+          obj.getObjects()[0]?.rx === 14)
+      ) {
+        this.canvas.remove(obj);
+        removedAny = true;
+      }
+    });
+
+    if (removedAny) {
+      this.canvas.requestRenderAll();
+      historyManager.saveState('web-embed:purged-legacy-ghost');
+      this.boardManager.scheduleThumbnailUpdate();
+    }
   }
 
   loadBookmarksFromStorage() {
@@ -408,14 +428,13 @@ export class WebYoutubeEmbedsFeature {
     try {
       localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(this.bookmarks));
     } catch (_) {
-      // Ignore storage quota errors
+      // Ignore quota
     }
   }
 
   ensureOverlayContainers() {
     if (!this.workspaceEl) return;
 
-    // 1. Iframe layer placed right after #grid-canvas (z-index: 1) so Fabric ink (#canvas-wrapper z-index: 2) draws right over videos!
     let embedLayer = document.getElementById('omni-web-embed-layer');
     if (!embedLayer) {
       embedLayer = document.createElement('div');
@@ -430,7 +449,6 @@ export class WebYoutubeEmbedsFeature {
     }
     this.embedLayerEl = embedLayer;
 
-    // 2. Floating pill controls layer at z-index: 18 so toggle buttons are always clickable
     let hudLayer = document.getElementById('omni-web-hud-layer');
     if (!hudLayer) {
       hudLayer = document.createElement('div');
@@ -460,9 +478,8 @@ export class WebYoutubeEmbedsFeature {
       });
     }
 
-    if (document.getElementById('omni-web-modal')) {
-      document.getElementById('omni-web-modal').remove();
-    }
+    const oldModal = document.getElementById('omni-web-modal');
+    if (oldModal) oldModal.remove();
 
     const modal = document.createElement('div');
     modal.id = 'omni-web-modal';
@@ -493,7 +510,6 @@ export class WebYoutubeEmbedsFeature {
         </button>
       </div>
 
-      <!-- ★ Saved Bookmarks Section -->
       <div class="omni-bookmarks-section">
         <div class="omni-bookmarks-header">
           <span>★ Saved Classroom Bookmarks (Click any bookmark to spawn on board)</span>
@@ -640,15 +656,16 @@ export class WebYoutubeEmbedsFeature {
 
     const omniId = generateOmniId('web-embed');
 
-    // Invisible/borderless Fabric proxy Rect: no distracting blue box line (`hasBorders: false`), only clean corner grips when selected
+    // 100% invisible on canvas (`opacity: 0`) so it NEVER draws any outline or box on the board or minimap
     const proxyRect = new fabric.Rect({
       left: cx,
       top: cy,
       width: w,
       height: h,
-      fill: 'rgba(0, 0, 0, 0.001)',
+      fill: 'transparent',
       stroke: 'transparent',
       strokeWidth: 0,
+      opacity: 0,
       hasBorders: false,
       cornerColor: '#38bdf8',
       cornerStrokeColor: '#0f172a',
@@ -665,8 +682,10 @@ export class WebYoutubeEmbedsFeature {
     });
 
     proxyRect.set({
+      opacity: 0,
       hasBorders: false,
       stroke: 'transparent',
+      fill: 'transparent',
       strokeWidth: 0,
       webEmbedMeta: {
         embedUrl: info.embedUrl,
@@ -684,7 +703,6 @@ export class WebYoutubeEmbedsFeature {
     this.canvas.discardActiveObject();
     this.canvas.requestRenderAll();
 
-    // Mount DOM card in Browse Mode initially so user can click Play on YouTube right away
     this.ensureDomCardMounted(proxyRect, true);
 
     historyManager.saveState('web-embed:spawned');
@@ -699,15 +717,15 @@ export class WebYoutubeEmbedsFeature {
   }
 
   ensureDomCardMounted(proxyObj, initialBrowseMode = false) {
-    if (!proxyObj || !proxyObj.webEmbedMeta) return;
+    if (!proxyObj || !proxyObj.webEmbedMeta?.embedUrl) return;
     this.ensureOverlayContainers();
 
     const omniId = proxyObj.omniId;
     const meta = proxyObj.webEmbedMeta;
 
-    // Enforce borderless proxy styling even after Undo/Redo or JSON reload
     proxyObj.set({
-      fill: 'rgba(0, 0, 0, 0.001)',
+      opacity: 0,
+      fill: 'transparent',
       stroke: 'transparent',
       strokeWidth: 0,
       hasBorders: false,
@@ -728,7 +746,6 @@ export class WebYoutubeEmbedsFeature {
       cardEl.appendChild(iframeEl);
       this.embedLayerEl.appendChild(cardEl);
 
-      // Floating pill control bar in top HUD layer (never reparents the iframe!)
       const hudBarEl = document.createElement('div');
       hudBarEl.className = 'omni-web-floating-bar';
       hudBarEl.innerHTML = `
@@ -797,10 +814,6 @@ export class WebYoutubeEmbedsFeature {
     this.syncSingleCardTransform(proxyObj, entry);
   }
 
-  /**
-   * Switches between Draw-Over Mode and Browse Web Mode solely via CSS pointer-events
-   * WITHOUT touching or reparenting the <iframe> so YouTube videos never reload or reset!
-   */
   setCardBrowseMode(omniId, browseMode, showNotification = true) {
     const entry = this.embedDomMap.get(omniId);
     if (!entry) return;
@@ -871,7 +884,6 @@ export class WebYoutubeEmbedsFeature {
       height: `${screenH.toFixed(1)}px`
     });
 
-    // Position the compact floating control pill at the bottom-right corner of the video
     Object.assign(entry.hudBarEl.style, {
       left: `${Math.max(8, screenLeft + screenW - entry.hudBarEl.offsetWidth - 8).toFixed(1)}px`,
       top: `${(screenTop + screenH - 36).toFixed(1)}px`
@@ -882,14 +894,21 @@ export class WebYoutubeEmbedsFeature {
     const objects = this.canvas.getObjects();
     const activeIds = new Set();
 
-    objects.forEach((obj) => {
-      if (isWebEmbedObject(obj) && obj.visible) {
-        activeIds.add(obj.omniId);
-        this.ensureDomCardMounted(obj, false);
+    for (let i = objects.length - 1; i >= 0; i -= 1) {
+      const obj = objects[i];
+      if (isWebEmbedObject(obj)) {
+        // Automatically delete legacy/orphaned web-embed group shapes that lack a valid embedUrl
+        if (obj.type === 'group' || !obj.webEmbedMeta?.embedUrl) {
+          this.canvas.remove(obj);
+          continue;
+        }
+        if (obj.visible) {
+          activeIds.add(obj.omniId);
+          this.ensureDomCardMounted(obj, false);
+        }
       }
-    });
+    }
 
-    // Remove DOM cards that belong to another page or were deleted via Undo/Clear
     Array.from(this.embedDomMap.keys()).forEach((id) => {
       if (!activeIds.has(id)) {
         const entry = this.embedDomMap.get(id);
@@ -913,7 +932,10 @@ export class WebYoutubeEmbedsFeature {
       }
     });
 
-    // Automatically switch any browsing video to Draw-Over mode when user selects an inking/drawing tool
+    store.on('page:switched', () => {
+      setTimeout(() => this.purgeLegacyGhostEmbedShapes(), 50);
+    });
+
     store.on('tool:changed', (state) => {
       if (state.activeTool !== 'web-embed') {
         this.embedDomMap.forEach((entry, id) => {
@@ -925,7 +947,6 @@ export class WebYoutubeEmbedsFeature {
       this.syncSelectModeBarVisibility();
     });
 
-    // Global Ctrl+V URL paste handler
     window.addEventListener('paste', (e) => {
       const tag = (e.target && e.target.tagName) || '';
       if (
@@ -946,13 +967,7 @@ export class WebYoutubeEmbedsFeature {
     });
   }
 
-  /**
-   * ============================================================================
-   * Freehand Lasso Selection (➰ Lasso), Ctrl+Shift+A Select All & Clear Screen
-   * ============================================================================
-   */
   injectSelectModeBarAndUpgradeClearScreen() {
-    // 1. Upgrade Top-Bar Clear Screen button (#btn-clear-page)
     const clearBtn = document.getElementById('btn-clear-page');
     if (clearBtn) {
       const labelSpan = clearBtn.querySelector('span:last-child');
@@ -960,7 +975,6 @@ export class WebYoutubeEmbedsFeature {
       clearBtn.title = 'Clear everything on the current screen (Ink, Shapes, Embeds & Media)';
     }
 
-    // Wrap boardManager.clearCurrentPage so it also removes any active DOM embeds/media on the screen
     const origClearPage = this.boardManager.clearCurrentPage.bind(this.boardManager);
     this.boardManager.clearCurrentPage = () => {
       this.embedDomMap.forEach((entry) => {
@@ -969,13 +983,14 @@ export class WebYoutubeEmbedsFeature {
       });
       this.embedDomMap.clear();
       this.workspaceEl.classList.remove('web-browse-pass-through');
-      document.querySelectorAll('.media-card-wrapper').forEach((el) => el.remove());
+      document.querySelectorAll('.omni-local-video-card, .omni-video-transport-bar').forEach((el) => el.remove());
       origClearPage();
       if (this.onToast) this.onToast('🗑 Cleared Whole Screen (Press Ctrl+Z to Undo)');
     };
 
-    // 2. Inject Floating Select Sub-Mode Bar (Box Select vs Freehand Lasso Select + Select All)
-    if (document.getElementById('omni-select-mode-pillbar')) return;
+    const oldBar = document.getElementById('omni-select-mode-pillbar');
+    if (oldBar) oldBar.remove();
+
     const bar = document.createElement('div');
     bar.id = 'omni-select-mode-pillbar';
     bar.className = 'omni-select-mode-pillbar';
@@ -1042,7 +1057,7 @@ export class WebYoutubeEmbedsFeature {
     store.setState({ activeTool: 'select' }, 'tool:changed');
     const selectableObjs = this.canvas
       .getObjects()
-      .filter((o) => o.visible && !o.disappearingInk && !o.omniLocked);
+      .filter((o) => o.visible && !o.disappearingInk && !o.omniLocked && !isWebEmbedObject(o));
 
     if (selectableObjs.length === 0) {
       if (this.onToast) this.onToast('ℹ️ No unlocked objects on screen to select');
@@ -1066,7 +1081,6 @@ export class WebYoutubeEmbedsFeature {
   }
 
   bindLassoAndSelectAllEvents() {
-    // Ctrl + Shift + A global shortcut to select everything on screen
     window.addEventListener(
       'keydown',
       (e) => {
@@ -1100,7 +1114,6 @@ export class WebYoutubeEmbedsFeature {
         return;
       }
 
-      // If user clicked directly on an already-selected object handle/body to drag it, let Fabric move it
       const target = this.canvas.findTarget(e, false);
       if (target) return;
 
@@ -1150,12 +1163,13 @@ export class WebYoutubeEmbedsFeature {
       if (poly.length >= 3) {
         const { fabric } = window;
         const matched = this.canvas.getObjects().filter((obj) => {
-          if (!obj.visible || obj.disappearingInk || obj.omniLocked) return false;
+          if (!obj.visible || obj.disappearingInk || obj.omniLocked || isWebEmbedObject(obj)) {
+            return false;
+          }
           obj.setCoords();
           const br = obj.getBoundingRect(false, true);
           const cx = br.left + br.width / 2;
           const cy = br.top + br.height / 2;
-          // Match if object center or any corner is inside the freehand lasso loop
           return (
             pointInPolygon(cx, cy, poly) ||
             pointInPolygon(br.left, br.top, poly) ||
