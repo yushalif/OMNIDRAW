@@ -1,13 +1,21 @@
 /**
- * OmniBoard PWA — Task 2 Feature Plugin (100% Native Fabric.js Vector Engine Edition):
- * Organic & General Chemistry Teaching Studio (`js/features/chemical-equations.js`)
+ * OmniBoard PWA — Task A Overhaul:
+ * Ribbon-Style Chemical Formula, Reaction & Skeletal Studio (`js/features/chemical-equations.js`)
  *
- * Architecture:
- *  - Zero cross-plugin imports & zero async image/html2canvas dependencies.
- *  - Builds all chemical equations, independent parts (Reactants / Arrow / Products),
- *    lone pairs (••), curly electron-jump arrows (↷), catalyst/condition/ΔH boxes,
- *    upper-right oxidation numbers, aromatic rings, and skeletal hydrocarbon chains
- *    as 100% Native Fabric.js Vector Groups (`fabric.Group` of `fabric.Text`, `fabric.Path`, `fabric.Rect`, `fabric.Circle`).
+ * Key Upgrades:
+ *  1. Clean Tabbed Ribbon Interface modeled after MS Word / Smartboard Chemistry Ribbon:
+ *     - Tabs: [H₂O Chemistry] [→⋅⋅ Arrows & Conditions] [aᵇ Scripts & Isotopes] [( ) Brackets & Bonds] [⛓ Skeletal & Rings] [⚗️ Presets]
+ *     - Visual template buttons with green placeholder boxes (⬚) for conditions above/below arrows & isotope/ion scripts.
+ *  2. True Mouse-Click Caret Placement:
+ *     - Removed capture-phase `stopPropagation()` blocker so native mouse clicks & drag-selections work
+ *       inside `<math-field>` at any character, subscript, superscript, or arrow condition box.
+ *  3. 1:1 Font Parity (`Latin Modern Math` Default):
+ *     - Both the WYSIWYG editor and the Native Fabric.js Vector Group on the board use the exact same
+ *       `Latin Modern Math` serif typography (plus user-selectable font dropdown in the ribbon).
+ *  4. Standalone Chemical Formulas & Modular Freedom:
+ *     - Type and insert any standalone chemical formula (`H₂SO₄`, `[Cu(NH₃)₄]²⁺`) OR full reaction equation.
+ *     - Insert Combined, or independently spawn Reactants Only, Arrow + Conditions Only, Products Only,
+ *       or 3 Separate Movable Vector Pieces.
  */
 
 import {
@@ -23,204 +31,92 @@ import {
   generateOmniId
 } from '../canvas/custom-objects.js';
 
+export const CHEM_FONTS = [
+  {
+    id: "'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Times New Roman', serif",
+    label: 'Latin Modern Math'
+  },
+  {
+    id: "'Cambria Math', Cambria, 'Times New Roman', serif",
+    label: 'Cambria Math'
+  },
+  {
+    id: "'Times New Roman', Times, Georgia, serif",
+    label: 'Times New Roman'
+  },
+  {
+    id: 'Inter, system-ui, sans-serif',
+    label: 'Inter Sans'
+  }
+];
+
 export const DEFAULT_ELEMENT_COLORS = {
-  C: '#38bdf8',
-  H: '#10b981',
-  O: '#ef4444',
-  N: '#818cf8',
-  S: '#f59e0b',
-  P: '#f97316',
-  HALOGEN: '#22c55e',
-  METAL: '#ec4899'
+  C: '#0284c7',
+  H: '#059669',
+  O: '#dc2626',
+  N: '#4f46e5',
+  S: '#d97706',
+  P: '#ea580c',
+  HALOGEN: '#16a34a',
+  METAL: '#db2777'
 };
 
-export const REACTION_ARROWS = [
-  { id: 'forward', label: '⟶ Forward Reaction' },
-  { id: 'equilibrium', label: '⇌ Reversible Equilibrium' },
-  { id: 'rev-precip', label: '⇌ ↓ Reversible Precipitation' },
-  { id: 'fwd-precip', label: '⟶ ↓ Precipitation Reaction' },
-  { id: 'fwd-gas', label: '⟶ ↑ Gas Evolution Reaction' },
-  { id: 'resonance', label: '⟷ Resonance Structure (↔)' },
-  { id: 'retrosynthesis', label: '⟹ Retrosynthesis / Implies' }
-];
+export const DARK_THEME_ELEMENT_COLORS = {
+  C: '#38bdf8',
+  H: '#34d399',
+  O: '#f87171',
+  N: '#818cf8',
+  S: '#fbbf24',
+  P: '#fb923c',
+  HALOGEN: '#4ade80',
+  METAL: '#f472b6'
+};
 
-export const CATALYST_ABOVE_CHIPS = [
-  { label: 'Pt / Ni', value: 'Pt / Ni' },
-  { label: 'Fe / Mo (Haber)', value: 'Fe / Mo' },
-  { label: 'Conc. H₂SO₄', value: 'conc. H_2SO_4' },
-  { label: 'Anhyd. AlCl₃', value: 'anhyd. AlCl_3' },
-  { label: 'FeBr₃', value: 'FeBr_3' },
-  { label: 'KMnO₄ / OH⁻', value: 'KMnO_4 / OH^-' },
-  { label: 'K₂Cr₂O₇ / H⁺', value: 'K_2Cr_2O_7 / H^+' },
-  { label: 'LiAlH₄', value: 'LiAlH_4' },
-  { label: 'hν (UV Light)', value: 'h\\nu (UV)' },
-  { label: 'MnO₂', value: 'MnO_2' }
-];
-
-export const CONDITION_BELOW_CHIPS = [
-  { label: 'Δ (Heat)', value: '\\Delta' },
-  { label: 'Δ, Reflux', value: '\\Delta, reflux' },
-  { label: '450°C, 200 atm', value: '450^\\circ C, 200 atm' },
-  { label: '180°C', value: '180^\\circ C' },
-  { label: '0–5°C (Ice)', value: '0-5^\\circ C' },
-  { label: 'Dry Ether', value: 'dry ether' },
-  { label: 'H₃O⁺ (Workup)', value: 'H_3O^+' },
-  { label: '25°C, 1 atm', value: '25^\\circ C, 1 atm' }
-];
-
-export const DELTA_H_CHIPS = [
-  { label: 'ΔH = -92.4 kJ/mol', value: '\\Delta H = -92.4 kJ/mol' },
-  { label: 'ΔH < 0 (Exothermic)', value: '\\Delta H < 0' },
-  { label: 'ΔH > 0 (Endothermic)', value: '\\Delta H > 0' },
-  { label: 'ΔH° = -285.8 kJ', value: '\\Delta H^\\circ = -285.8 kJ' },
-  { label: 'ΔG° < 0', value: '\\Delta G^\\circ < 0' }
-];
-
-export const LONE_PAIR_AND_STRUCTURAL_TOOLS = [
-  { label: '•• Top Lone Pair', insert: ':O', title: 'Oxygen with Top Lone Pair Double Dots (••)' },
-  { label: ':Ö: Dual Lone Pairs', insert: ':O:', title: 'Oxygen with Top & Bottom Lone Pairs (••)' },
-  { label: ':NH₃ (Lone Pair)', insert: ':NH_3', title: 'Ammonia with Nitrogen Lone Pair (••)' },
-  { label: 'H₂:Ö: (2 Lone Pairs)', insert: 'H_2:O:', title: 'Water with Two Oxygen Lone Pairs (••)' },
-  { label: '• Free Radical', insert: '\\bullet Cl', title: 'Unpaired Free Radical Electron Dot' },
-  { label: '↷ Electron Jump', insert: '\\curvearrowright ', title: 'Curved Electron-Pair Movement Arrow (↷)' },
-  { label: '↶ Left Electron Jump', insert: '\\curvearrowleft ', title: 'Left Curved Electron Movement Arrow (↶)' },
-  { label: 'C—C (Single)', insert: 'C-C', title: 'Single Covalent Bond' },
-  { label: 'C=C (Double)', insert: 'C=C', title: 'Double Covalent Bond (Alkene)' },
-  { label: 'C≡C (Triple)', insert: 'C\\equiv C', title: 'Triple Covalent Bond (Alkyne)' },
-  { label: 'C=O (Carbonyl)', insert: 'C(=O)', title: 'Carbonyl C=O Group' },
-  { label: 'Branched —CH₃', insert: 'CH(CH_3)', title: 'Branched Methyl Group on Carbon Chain' },
-  { label: '—COOH', insert: '-COOH', title: 'Carboxylic Acid Group' },
-  { label: '—CHO', insert: '-CHO', title: 'Aldehyde Group' },
-  { label: '—OH', insert: '-:O:H', title: 'Hydroxyl Group with Lone Pairs' },
-  { label: 'δ⁺ / δ⁻ Dipole', insert: '^{\\delta+}C-Cl^{\\delta-}', title: 'Partial Positive & Negative Dipole Charges' },
-  { label: '⊕ Carbocation', insert: 'C^+', title: 'Formal Positive Charge (Carbocation)' },
-  { label: '⊖ Carbanion', insert: ':C^-', title: 'Carbanion with Lone Pair & Negative Charge' },
-  { label: '↓ Precipitate', insert: '\\downarrow', title: 'Solid Precipitate Arrow (↓)' },
-  { label: '↑ Gas Evolved', insert: '\\uparrow', title: 'Gas Evolution Arrow (↑)' },
-  { label: '(aq)', insert: '(aq)', title: 'Aqueous State' },
-  { label: '(s)', insert: '(s)', title: 'Solid State' },
-  { label: '(g)', insert: '(g)', title: 'Gas State' },
-  { label: '(l)', insert: '(l)', title: 'Liquid State' }
+export const SKELETAL_SUBSTITUENTS = [
+  { id: 'none', label: 'None (CH₂ / CH₃)' },
+  { id: 'Me', label: '—CH₃ (Methyl)' },
+  { id: 'Et', label: '—C₂H₅ (Ethyl)' },
+  { id: '=O', label: '=O (Carbonyl)' },
+  { id: 'OH', label: '—OH (Hydroxyl)' },
+  { id: 'COOH', label: '—COOH (Carboxyl)' },
+  { id: 'NH2', label: '—NH₂ (Amine)' },
+  { id: 'Cl', label: '—Cl (Chloro)' },
+  { id: 'Br', label: '—Br (Bromo)' }
 ];
 
 export const CHEM_REACTION_PRESETS = [
   {
-    label: 'Unbalanced Propane Combustion (Click Auto-Balance!)',
-    reactants: 'C_3H_8 + O_2',
-    arrowType: 'forward',
-    aboveArrow: '\\Delta',
-    belowArrow: '',
-    products: 'CO_2 + H_2O',
-    deltaH: '\\Delta H = -2220 kJ/mol'
+    label: 'Water Synthesis (H₂ + O₂ ⇌ 2H₂O)',
+    latex: '2H_2(g) + O_2(g) \\rightleftharpoons 2H_2O(l)'
   },
   {
-    label: 'Unbalanced Permanganate Redox (Click Auto-Balance!)',
-    reactants: 'KMnO_4 + HCl',
-    arrowType: 'forward',
-    aboveArrow: 'Redox',
-    belowArrow: 'aq',
-    products: 'KCl + MnCl_2 + Cl_2 + H_2O',
-    deltaH: ''
+    label: 'Haber Process (Fe/Mo, 450°C)',
+    latex: 'N_2(g) + 3H_2(g) \\xrightleftharpoons[450^\\circ C,\\;200\\;atm]{Fe / Mo} 2NH_3(g)'
   },
   {
-    label: 'Reversible Precipitation (AgCl ↓)',
-    reactants: 'Ag^+(aq) + Cl^-(aq)',
-    arrowType: 'rev-precip',
-    aboveArrow: 'H_2O',
-    belowArrow: '25^\\circ C',
-    products: 'AgCl(s)\\downarrow',
-    deltaH: '\\Delta H = -65.5 kJ/mol'
+    label: 'Unbalanced Propane Combustion (Test Auto-Balance!)',
+    latex: 'C_3H_8(g) + O_2(g) \\xrightarrow{\\Delta} CO_2(g) + H_2O(g)'
   },
   {
-    label: 'Lone Pair Nucleophilic Attack (:NH₃ + H⁺)',
-    reactants: 'H_3:N \\curvearrowright H^+',
-    arrowType: 'equilibrium',
-    aboveArrow: 'Proton Transfer',
-    belowArrow: 'aq',
-    products: '[NH_4]^+',
-    deltaH: ''
+    label: 'Unbalanced Permanganate Redox (Test Auto-Balance!)',
+    latex: 'KMnO_4 + HCl \\longrightarrow KCl + MnCl_2 + Cl_2\\uparrow + H_2O'
   },
   {
-    label: 'Esterification (Structural + Lone Pairs)',
-    reactants: 'CH_3-COOH + H:O:-CH_2-CH_3',
-    arrowType: 'equilibrium',
-    aboveArrow: 'conc. H_2SO_4',
-    belowArrow: '\\Delta, reflux',
-    products: 'CH_3-COO-CH_2-CH_3 + H_2O',
-    deltaH: '\\Delta H \\approx 0'
+    label: 'Esterification (Conc. H₂SO₄, Δ)',
+    latex: 'CH_3-COOH + HO-CH_2-CH_3 \\xrightleftharpoons[\\Delta]{H_2SO_4} CH_3-COO-CH_2-CH_3 + H_2O'
   },
   {
-    label: 'Haber Process (NH₃)',
-    reactants: 'N_2(g) + 3H_2(g)',
-    arrowType: 'equilibrium',
-    aboveArrow: 'Fe / Mo',
-    belowArrow: '450^\\circ C, 200 atm',
-    products: '2:NH_3(g)',
-    deltaH: '\\Delta H = -92.4 kJ/mol'
+    label: 'Standalone Sulfate Ion (SO₄²⁻)',
+    latex: '[SO_4]^{2-}(aq)'
+  },
+  {
+    label: 'Standalone Uranium-235 Isotope',
+    latex: '_{92}^{235}U'
+  },
+  {
+    label: 'Nucleophilic Attack (:NH₃ ↷ H⁺)',
+    latex: ':NH_3 \\curvearrowright H^+ \\longrightarrow [NH_4]^+'
   }
-];
-
-export const FLOATING_KEYBOARD_ROWS = [
-  [
-    { label: 'C', insert: 'C' },
-    { label: 'H', insert: 'H' },
-    { label: 'O', insert: 'O' },
-    { label: 'N', insert: 'N' },
-    { label: 'S', insert: 'S' },
-    { label: 'Cl', insert: 'Cl' },
-    { label: 'Br', insert: 'Br' },
-    { label: 'Na', insert: 'Na' },
-    { label: 'Fe', insert: 'Fe' },
-    { label: 'Ag', insert: 'Ag' }
-  ],
-  [
-    { label: '1', insert: '1' },
-    { label: '2', insert: '2' },
-    { label: '3', insert: '3' },
-    { label: '4', insert: '4' },
-    { label: '5', insert: '5' },
-    { label: '6', insert: '6' },
-    { label: '7', insert: '7' },
-    { label: '8', insert: '8' },
-    { label: '9', insert: '9' },
-    { label: '0', insert: '0' }
-  ],
-  [
-    { label: 'x₂ (Sub)', cmd: ['insert', '_{#?}'], fallback: '_2' },
-    { label: 'xⁿ (Sup)', cmd: ['insert', '^{#?}'], fallback: '^+' },
-    { label: '+', insert: ' + ' },
-    { label: '— (Single)', insert: '-' },
-    { label: '= (Double)', insert: '=' },
-    { label: '≡ (Triple)', insert: '\\equiv ' },
-    { label: '(', insert: '(' },
-    { label: ')', insert: ')' },
-    { label: '← Left', cmd: 'moveToPreviousChar' },
-    { label: '→ Right', cmd: 'moveToNextChar' }
-  ],
-  [
-    { label: '•• Lone Pair', insert: ':O:' },
-    { label: '↷ Jump', insert: '\\curvearrowright ' },
-    { label: 'Δ Heat', insert: '\\Delta ' },
-    { label: '°C', insert: '^\\circ C' },
-    { label: '↓ Precip', insert: '\\downarrow ' },
-    { label: '↑ Gas', insert: '\\uparrow ' },
-    { label: '(aq)', insert: '(aq)' },
-    { label: '(s)', insert: '(s)' },
-    { label: '(g)', insert: '(g)' },
-    { label: '⌫ Bksp', cmd: 'deleteBackward' }
-  ]
-];
-
-export const SKELETAL_SUBSTITUENTS = [
-  { id: 'none', label: 'None (CH₂ / CH₃)' },
-  { id: 'Me', label: '—CH₃ (Methyl Branch)' },
-  { id: 'Et', label: '—C₂H₅ (Ethyl Branch)' },
-  { id: '=O', label: '=O (Ketone / Aldehyde)' },
-  { id: 'OH', label: '—OH (Alcohol / Hydroxyl)' },
-  { id: 'COOH', label: '—COOH (Carboxylic Acid)' },
-  { id: 'NH2', label: '—NH₂ (Amine)' },
-  { id: 'Cl', label: '—Cl (Chloro)' },
-  { id: 'Br', label: '—Br (Bromo)' }
 ];
 
 export function isChemicalEquationObject(obj) {
@@ -239,36 +135,249 @@ function ensureChemPropsRegistered() {
   }
 }
 
+function loadLatinModernMathFontStylesheet() {
+  if (document.getElementById('omni-latin-modern-math-font')) return;
+  const link = document.createElement('link');
+  link.id = 'omni-latin-modern-math-font';
+  link.rel = 'stylesheet';
+  link.href = 'https://cdn.jsdelivr.net/npm/latin-modern-math@1.0.0/latinmodern-math.css';
+  link.crossOrigin = 'anonymous';
+  document.head.appendChild(link);
+}
+
 /**
- * Strips MathLive internal serialization wrappers (`\mathrm{...}`, `\text{...}`, `\left`, `\right`)
- * into clean, canonical chemical formula syntax.
+ * Normalizes MathLive LaTeX output into clean chemical notation without residual braces like `450^{\circ}C`.
  */
 export function cleanMathLiveLatex(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let s = raw;
-  // Convert legacy \overset{\Large\bullet\bullet}{\underset{\Large\bullet\bullet}{X}} to :X:
+
+  // Convert legacy overset/underset lone pairs to :X:
   s = s.replace(
     /\\overset\{\\Large\\bullet\\bullet\}\{\\underset\{\\Large\\bullet\\bullet\}\{([^}]+)\}\}/g,
     ':$1:'
   );
   s = s.replace(/\\overset\{\\Large\\bullet\\bullet\}\{([^}]+)\}/g, ':$1');
   s = s.replace(/\\underset\{\\Large\\bullet\\bullet\}\{([^}]+)\}/g, ':$1');
-  // Unwrap \mathrm{...} and \text{...} repeatedly
-  for (let pass = 0; pass < 4; pass += 1) {
-    s = s.replace(/\\(mathrm|text|textbf|textit)\{([^{}]*)\}/g, '$2');
+
+  // Unwrap \mathrm{...}, \text{...}, \textbf{...} repeatedly
+  for (let pass = 0; pass < 5; pass += 1) {
+    s = s.replace(/\\(mathrm|text|textbf|textit|mathit)\{([^{}]*)\}/g, '$2');
     s = s.replace(/\\textcolor\{[^{}]*\}\{([^{}]*)\}/g, '$1');
   }
+
+  // Fix 450^{\circ}C, ^\circ, \circ -> °
   s = s
+    .replace(/\^\{\\circ\}/g, '°')
+    .replace(/\^\\circ/g, '°')
+    .replace(/\\circ/g, '°')
+    .replace(/\\degree/g, '°')
     .replace(/\\left\s*([([\]{}|])/g, '$1')
     .replace(/\\right\s*([([\]{}|])/g, '$1')
+    .replace(/\\left\\\{/g, '{')
+    .replace(/\\right\\\}/g, '}')
+    .replace(/\\\{/g, '{')
+    .replace(/\\\}/g, '}')
     .replace(/\\placeholder\{[^{}]*\}/g, '')
     .replace(/\\exponentialE/g, 'e')
     .replace(/\\differentialD/g, 'd')
     .replace(/\\;/g, ' ')
     .replace(/\\,/g, ' ')
+    .replace(/\\:/g, ' ')
+    .replace(/\\ /g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
   return s;
+}
+
+/**
+ * Parses a unified LaTeX expression from the single WYSIWYG editor into:
+ *  - Standalone formula (`hasReactionArrow: false`)
+ *  - Or `{ hasReactionArrow: true, reactants, arrowType, aboveArrow, belowArrow, products, deltaH }`
+ */
+export function parseUnifiedChemicalEquation(rawLatex) {
+  if (!rawLatex || typeof rawLatex !== 'string') {
+    return {
+      hasReactionArrow: false,
+      reactants: '',
+      arrowType: 'forward',
+      aboveArrow: '',
+      belowArrow: '',
+      products: '',
+      deltaH: ''
+    };
+  }
+
+  let working = rawLatex.trim();
+
+  // Extract optional trailing ΔH block if separated by \quad or ;
+  let deltaH = '';
+  const dhMatch = working.match(/(?:\\quad|;|,)\s*(\\Delta\s*[HG].*)$/i);
+  if (dhMatch) {
+    deltaH = cleanMathLiveLatex(dhMatch[1]);
+    working = working.slice(0, dhMatch.index).trim();
+  }
+
+  // 1. Check for extensible arrows with above/below conditions:
+  //    \xrightarrow[below]{above}, \xrightleftharpoons[below]{above}, \xleftarrow[below]{above}
+  const extArrowRegex =
+    /\\(xrightarrow|xrightleftharpoons|xleftarrow|xlongequal)(?:\[([^\]]*)\])?\{([^}]*)\}/;
+  const extMatch = working.match(extArrowRegex);
+  if (extMatch) {
+    const cmd = extMatch[1];
+    const belowRaw = extMatch[2] || '';
+    const aboveRaw = extMatch[3] || '';
+    const idx = extMatch.index;
+    const len = extMatch[0].length;
+
+    const leftPart = working.slice(0, idx).trim();
+    const rightPart = working.slice(idx + len).trim();
+
+    let arrowType = 'forward';
+    if (cmd === 'xrightleftharpoons') arrowType = 'equilibrium';
+    else if (cmd === 'xleftarrow') arrowType = 'backward';
+
+    return {
+      hasReactionArrow: true,
+      reactants: cleanMathLiveLatex(leftPart),
+      arrowType,
+      aboveArrow: cleanMathLiveLatex(aboveRaw),
+      belowArrow: cleanMathLiveLatex(belowRaw),
+      products: cleanMathLiveLatex(rightPart),
+      deltaH
+    };
+  }
+
+  // 2. Check for `\overset{above}{\underset{below}{ARROW}}` or `\overset{above}{ARROW}` or `\underset{below}{ARROW}`
+  const oversetUndersetRegex =
+    /\\overset\{([^}]*)\}\{\\underset\{([^}]*)\}\{(\\longrightarrow|\\rightarrow|\\rightleftharpoons|\\leftrightarrows|\\longleftrightarrow|\\Longrightarrow|\\leftarrow)\}\}/;
+  const ouMatch = working.match(oversetUndersetRegex);
+  if (ouMatch) {
+    const aboveRaw = ouMatch[1] || '';
+    const belowRaw = ouMatch[2] || '';
+    const sym = ouMatch[3];
+    const idx = ouMatch.index;
+    const len = ouMatch[0].length;
+    return {
+      hasReactionArrow: true,
+      reactants: cleanMathLiveLatex(working.slice(0, idx)),
+      arrowType: mapLatexArrowSymbolToType(sym),
+      aboveArrow: cleanMathLiveLatex(aboveRaw),
+      belowArrow: cleanMathLiveLatex(belowRaw),
+      products: cleanMathLiveLatex(working.slice(idx + len)),
+      deltaH
+    };
+  }
+
+  const singleOversetRegex =
+    /\\(overset|underset)\{([^}]*)\}\{(\\longrightarrow|\\rightarrow|\\rightleftharpoons|\\leftrightarrows|\\longleftrightarrow|\\Longrightarrow|\\leftarrow)\}/;
+  const soMatch = working.match(singleOversetRegex);
+  if (soMatch) {
+    const isOver = soMatch[1] === 'overset';
+    const condRaw = soMatch[2] || '';
+    const sym = soMatch[3];
+    const idx = soMatch.index;
+    const len = soMatch[0].length;
+    return {
+      hasReactionArrow: true,
+      reactants: cleanMathLiveLatex(working.slice(0, idx)),
+      arrowType: mapLatexArrowSymbolToType(sym),
+      aboveArrow: isOver ? cleanMathLiveLatex(condRaw) : '',
+      belowArrow: isOver ? '' : cleanMathLiveLatex(condRaw),
+      products: cleanMathLiveLatex(working.slice(idx + len)),
+      deltaH
+    };
+  }
+
+  // 3. Check for plain reaction arrows: \longrightarrow, \rightarrow, \rightleftharpoons, \leftrightarrows, \longleftrightarrow, \Longrightarrow, \leftarrow, ⟶, →, ⇌, ⇄, ↔, ⇒
+  const plainArrowRegex =
+    /(\\longrightarrow|\\rightarrow|\\rightleftharpoons|\\leftrightarrows|\\longleftrightarrow|\\leftrightarrow|\\Longrightarrow|\\Rightarrow|\\leftarrow|⟶|→|⇌|⇄|⟷|↔|⟹|⇒|←)/;
+  const plainMatch = working.match(plainArrowRegex);
+  if (plainMatch) {
+    const sym = plainMatch[1];
+    const idx = plainMatch.index;
+    const len = plainMatch[0].length;
+    return {
+      hasReactionArrow: true,
+      reactants: cleanMathLiveLatex(working.slice(0, idx)),
+      arrowType: mapLatexArrowSymbolToType(sym),
+      aboveArrow: '',
+      belowArrow: '',
+      products: cleanMathLiveLatex(working.slice(idx + len)),
+      deltaH
+    };
+  }
+
+  // 4. Otherwise, it is a Standalone Chemical Formula!
+  return {
+    hasReactionArrow: false,
+    reactants: cleanMathLiveLatex(working),
+    arrowType: 'none',
+    aboveArrow: '',
+    belowArrow: '',
+    products: '',
+    deltaH
+  };
+}
+
+function mapLatexArrowSymbolToType(sym) {
+  if (sym === '\\rightleftharpoons' || sym === '⇌') return 'equilibrium';
+  if (sym === '\\leftrightarrows' || sym === '⇄') return 'double-arrows';
+  if (sym === '\\longleftrightarrow' || sym === '\\leftrightarrow' || sym === '⟷' || sym === '↔') {
+    return 'resonance';
+  }
+  if (sym === '\\Longrightarrow' || sym === '\\Rightarrow' || sym === '⟹' || sym === '⇒') {
+    return 'retrosynthesis';
+  }
+  if (sym === '\\leftarrow' || sym === '←') return 'backward';
+  return 'forward';
+}
+
+/**
+ * Rebuilds a clean LaTeX string for the `<math-field>` from parsed reaction components.
+ */
+export function buildUnifiedLatexFromParsed(parsed) {
+  if (!parsed) return '';
+  if (!parsed.hasReactionArrow || parsed.arrowType === 'none') {
+    return parsed.reactants || '';
+  }
+
+  const r = parsed.reactants || '';
+  const p = parsed.products || '';
+  const above = parsed.aboveArrow || '';
+  const below = parsed.belowArrow || '';
+  const aType = parsed.arrowType || 'forward';
+
+  let arrowLatex = '\\longrightarrow';
+  if (aType === 'equilibrium' || aType === 'rev-precip') {
+    if (above && below) arrowLatex = `\\xrightleftharpoons[${below}]{${above}}`;
+    else if (above) arrowLatex = `\\xrightleftharpoons{${above}}`;
+    else if (below) arrowLatex = `\\xrightleftharpoons[${below}]{}`;
+    else arrowLatex = '\\rightleftharpoons';
+  } else if (aType === 'double-arrows') {
+    if (above && below) arrowLatex = `\\overset{${above}}{\\underset{${below}}{\\leftrightarrows}}`;
+    else if (above) arrowLatex = `\\overset{${above}}{\\leftrightarrows}`;
+    else if (below) arrowLatex = `\\underset{${below}}{\\leftrightarrows}`;
+    else arrowLatex = '\\leftrightarrows';
+  } else if (aType === 'resonance') {
+    arrowLatex = '\\longleftrightarrow';
+  } else if (aType === 'retrosynthesis') {
+    arrowLatex = '\\Longrightarrow';
+  } else if (aType === 'backward') {
+    if (above && below) arrowLatex = `\\xleftarrow[${below}]{${above}}`;
+    else if (above) arrowLatex = `\\xleftarrow{${above}}`;
+    else if (below) arrowLatex = `\\xleftarrow[${below}]{}`;
+    else arrowLatex = '\\leftarrow';
+  } else {
+    if (above && below) arrowLatex = `\\xrightarrow[${below}]{${above}}`;
+    else if (above) arrowLatex = `\\xrightarrow{${above}}`;
+    else if (below) arrowLatex = `\\xrightarrow[${below}]{}`;
+    else arrowLatex = '\\longrightarrow';
+  }
+
+  const dh = parsed.deltaH ? ` \\quad ${parsed.deltaH}` : '';
+  return `${r} ${arrowLatex} ${p}${dh}`.trim();
 }
 
 /**
@@ -293,15 +402,10 @@ function lcm(a, b) {
 }
 
 function makeFrac(num, den = 1) {
-  if (den === 0) return { n: 0, d: 1 };
-  if (num === 0) return { n: 0, d: 1 };
+  if (den === 0 || num === 0) return { n: 0, d: 1 };
   const sign = (num < 0) ^ (den < 0) ? -1 : 1;
   const g = gcd(Math.abs(num), Math.abs(den));
   return { n: sign * (Math.abs(num) / g), d: Math.abs(den) / g };
-}
-
-function fracAdd(a, b) {
-  return makeFrac(a.n * b.d + b.n * a.d, a.d * b.d);
 }
 
 function fracSub(a, b) {
@@ -320,6 +424,7 @@ export function parseChemicalFormulaCounts(rawSpecies) {
   const cleaned = cleanMathLiveLatex(rawSpecies)
     .replace(/\((aq|s|l|g)\)/gi, '')
     .replace(/\\(downarrow|uparrow|bullet|curvearrowright|curvearrowleft|Delta|oplus|ominus|delta|equiv|approx)/g, '')
+    .replace(/_{?\d+}?\s*(?=[A-Z])/g, '') // Strip leading atomic number prescripts like _{92}^{235}U
     .replace(/\^\{?[+-]?\d*[+-]?\}?/g, '')
     .replace(/:/g, '')
     .replace(/[^A-Za-z0-9()[\]]/g, '')
@@ -381,7 +486,7 @@ export function autoBalanceChemicalReaction(reactantsStr, productsStr) {
 
   const splitTerms = (str) =>
     String(str || '')
-      .split(/\s+\+\s+|\+(?=[A-Za-z0-9:(])/)
+      .split(/\s+\+\s+|\+(?=[A-Za-z0-9:(\[])/)
       .map((s) => s.trim())
       .filter(Boolean);
 
@@ -400,7 +505,6 @@ export function autoBalanceChemicalReaction(reactantsStr, productsStr) {
   const numRows = elements.length;
   const numCols = allTerms.length;
 
-  // Build rational matrix M (rows = elements, cols = species)
   const M = elements.map((el) =>
     parsedList.map((cMap, colIdx) => {
       const val = cMap[el] || 0;
@@ -408,7 +512,6 @@ export function autoBalanceChemicalReaction(reactantsStr, productsStr) {
     })
   );
 
-  // Gauss-Jordan Elimination to Reduced Row Echelon Form (RREF)
   let pivotRow = 0;
   const pivotColForRow = [];
 
@@ -436,7 +539,6 @@ export function autoBalanceChemicalReaction(reactantsStr, productsStr) {
     pivotRow += 1;
   }
 
-  // Set last species variable = 1 and solve pivot variables
   const sol = new Array(numCols).fill(null).map(() => makeFrac(1, 1));
   const freeCol = numCols - 1;
 
@@ -548,7 +650,7 @@ export function computeSpeciesOxidationStates(rawSpecies) {
   return ox;
 }
 
-export function classifyElementColor(el, palette = DEFAULT_ELEMENT_COLORS) {
+export function classifyElementColor(el, palette = DARK_THEME_ELEMENT_COLORS) {
   if (el === 'C') return palette.C;
   if (el === 'H') return palette.H;
   if (el === 'O') return palette.O;
@@ -559,7 +661,7 @@ export function classifyElementColor(el, palette = DEFAULT_ELEMENT_COLORS) {
   if (
     [
       'Na', 'K', 'Li', 'Mg', 'Ca', 'Ba', 'Fe', 'Cu', 'Zn',
-      'Al', 'Mn', 'Cr', 'Ni', 'Pt', 'Pd', 'Ag', 'Au', 'Hg', 'Pb', 'V', 'Mo'
+      'Al', 'Mn', 'Cr', 'Ni', 'Pt', 'Pd', 'Ag', 'Au', 'Hg', 'Pb', 'V', 'Mo', 'U'
     ].includes(el)
   ) {
     return palette.METAL;
@@ -569,11 +671,8 @@ export function classifyElementColor(el, palette = DEFAULT_ELEMENT_COLORS) {
 
 /**
  * ============================================================================
- * 3. NATIVE FABRIC.JS VECTOR EQUATION BUILDER (100% Vector, 0ms Synchronous)
+ * 3. NATIVE FABRIC.JS VECTOR EQUATION BUILDER (1:1 Font Parity with Editor!)
  * ============================================================================
- * Renders any chemical side (Reactants / Products / Condition) into an array
- * of positioned `fabric.Text`, `fabric.Path`, `fabric.Circle` objects and returns
- * `{ items, width, height }`.
  */
 export function buildVectorFormulaPrimitives(
   rawStr,
@@ -581,9 +680,12 @@ export function buildVectorFormulaPrimitives(
   centerY,
   fontSize,
   baseColor,
-  colorizeElements = true,
-  palette = DEFAULT_ELEMENT_COLORS,
-  showOxidationNumbers = false
+  colorizeElements = false,
+  palette = DARK_THEME_ELEMENT_COLORS,
+  showOxidationNumbers = false,
+  fontFamily = CHEM_FONTS[0].id,
+  fontWeight = 'normal',
+  fontStyle = 'normal'
 ) {
   const { fabric } = window;
   const clean = cleanMathLiveLatex(rawStr);
@@ -592,28 +694,28 @@ export function buildVectorFormulaPrimitives(
   const items = [];
   let cursorX = startX;
 
-  // Split by ' + ' into species so oxidation numbers are calculated per molecule/ion
   const speciesList = clean.split(/\s+\+\s+/);
 
-  const addTextItem = (txt, x, y, fSize, color, weight = '700', originY = 'center') => {
+  const addTextItem = (txt, x, y, fSize, color, weightOverride = null, originY = 'center') => {
     const tObj = new fabric.Text(String(txt), {
       left: x,
       top: y,
-      fontFamily: 'Inter, system-ui, sans-serif',
+      fontFamily,
       fontSize: fSize,
-      fontWeight: weight,
+      fontWeight: weightOverride || fontWeight,
+      fontStyle,
       fill: color,
       originX: 'left',
       originY
     });
     items.push(tObj);
-    return tObj.width || fSize * 0.6 * String(txt).length;
+    return tObj.width || fSize * 0.56 * String(txt).length;
   };
 
   speciesList.forEach((speciesRaw, sIdx) => {
     if (sIdx > 0) {
       cursorX += fontSize * 0.28;
-      const plusW = addTextItem('+', cursorX, centerY, fontSize * 0.9, baseColor, '700');
+      const plusW = addTextItem('+', cursorX, centerY, fontSize * 0.92, baseColor);
       cursorX += plusW + fontSize * 0.28;
     }
 
@@ -621,11 +723,11 @@ export function buildVectorFormulaPrimitives(
     let i = 0;
     const s = speciesRaw.trim();
 
-    // Optional leading stoichiometric coefficient (e.g. 2NH_3, 16HCl)
-    const coeffMatch = s.match(/^(\d+)\s*(?=[A-Za-z:(\[])/);
+    // Optional leading stoichiometric coefficient (e.g. 2H_2O)
+    const coeffMatch = s.match(/^(\d+)\s*(?=[A-Za-z:(\[_^])/);
     if (coeffMatch) {
       const cStr = coeffMatch[1];
-      const w = addTextItem(cStr, cursorX, centerY, fontSize, baseColor, '800');
+      const w = addTextItem(cStr, cursorX, centerY, fontSize, baseColor);
       cursorX += w + 2;
       i += coeffMatch[0].length;
     }
@@ -634,115 +736,76 @@ export function buildVectorFormulaPrimitives(
       const rem = s.slice(i);
 
       if (rem.startsWith(' ')) {
-        cursorX += fontSize * 0.22;
+        cursorX += fontSize * 0.24;
         i += 1;
         continue;
       }
 
-      // 1. State symbols: (aq), (s), (l), (g), (UV)
+      // 1. Nuclide / Isotope Prescripts: `_{Z}^{A}X` or `^{A}_{Z}X`
+      const isotopeMatch =
+        rem.match(/^_\{?(\d+)\}?\^\{?(\d+)\}?([A-Z][a-z]?)/) ||
+        rem.match(/^\^\{?(\d+)\}?_\{?(\d+)\}?([A-Z][a-z]?)/);
+      if (isotopeMatch) {
+        const isSubFirst = rem.startsWith('_');
+        const subDigits = isSubFirst ? isotopeMatch[1] : isotopeMatch[2];
+        const supDigits = isSubFirst ? isotopeMatch[2] : isotopeMatch[1];
+        const el = isotopeMatch[3];
+
+        const supW = addTextItem(supDigits, cursorX, centerY - fontSize * 0.34, fontSize * 0.58, baseColor);
+        const subW = addTextItem(subDigits, cursorX, centerY + fontSize * 0.28, fontSize * 0.58, baseColor);
+        cursorX += Math.max(supW, subW) + 2;
+
+        const elColor = colorizeElements ? classifyElementColor(el, palette) || baseColor : baseColor;
+        const elW = addTextItem(el, cursorX, centerY, fontSize, elColor);
+        cursorX += elW + 2;
+        i += isotopeMatch[0].length;
+        continue;
+      }
+
+      // 2. State symbols: (aq), (s), (l), (g)
       const stateMatch = rem.match(/^\((aq|s|l|g|UV)\)/i);
       if (stateMatch) {
-        const w = addTextItem(stateMatch[0], cursorX, centerY + fontSize * 0.05, fontSize * 0.72, baseColor, '600');
+        const w = addTextItem(stateMatch[0], cursorX, centerY, fontSize * 0.86, baseColor);
         cursorX += w + 3;
         i += stateMatch[0].length;
         continue;
       }
 
-      // 2. Carbonyl group C(=O) or Branched group CH(CH_3)
-      const branchMatch = rem.match(/^(C|CH)\((=O|CH_3|OH|NH_2|Cl|Br)\)/);
-      if (branchMatch) {
-        const mainAtom = branchMatch[1];
-        const branchGrp = branchMatch[2];
-        const atomColor = colorizeElements ? classifyElementColor('C', palette) || baseColor : baseColor;
-        const mainW = addTextItem(mainAtom, cursorX, centerY, fontSize, atomColor, '800');
-        const midX = cursorX + mainW / 2;
-
-        // Vertical bond up or down
-        const isUp = branchGrp === '=O';
-        const bStart = isUp ? centerY - fontSize * 0.55 : centerY + fontSize * 0.55;
-        const bEnd = isUp ? centerY - fontSize * 1.15 : centerY + fontSize * 1.15;
-
-        if (branchGrp === '=O') {
-          items.push(
-            new fabric.Path(
-              `M ${(midX - 2.5).toFixed(1)} ${bStart.toFixed(1)} L ${(midX - 2.5).toFixed(1)} ${bEnd.toFixed(1)} M ${(midX + 2.5).toFixed(1)} ${bStart.toFixed(1)} L ${(midX + 2.5).toFixed(1)} ${bEnd.toFixed(1)}`,
-              { fill: 'transparent', stroke: baseColor, strokeWidth: 2.2, strokeLineCap: 'round' }
-            )
-          );
-          const oColor = colorizeElements ? palette.O : baseColor;
-          const oText = new fabric.Text('O', {
-            left: midX,
-            top: bEnd - fontSize * 0.45,
-            fontFamily: 'Inter, sans-serif',
-            fontSize: fontSize * 0.85,
-            fontWeight: '800',
-            fill: oColor,
-            originX: 'center',
-            originY: 'center'
-          });
-          items.push(oText);
-        } else {
-          items.push(
-            new fabric.Path(`M ${midX.toFixed(1)} ${bStart.toFixed(1)} L ${midX.toFixed(1)} ${bEnd.toFixed(1)}`, {
-              fill: 'transparent',
-              stroke: baseColor,
-              strokeWidth: 2.2,
-              strokeLineCap: 'round'
-            })
-          );
-          const cleanBr = branchGrp.replace('_3', '₃').replace('_2', '₂');
-          const brText = new fabric.Text(cleanBr, {
-            left: midX,
-            top: bEnd + fontSize * 0.45,
-            fontFamily: 'Inter, sans-serif',
-            fontSize: fontSize * 0.78,
-            fontWeight: '800',
-            fill: atomColor,
-            originX: 'center',
-            originY: 'center'
-          });
-          items.push(brText);
-        }
-
-        cursorX += mainW + 3;
-        i += branchMatch[0].length;
-        continue;
-      }
-
-      // 3. Special LaTeX tokens (\Delta, \downarrow, \uparrow, \curvearrowright, \curvearrowleft, \equiv, \approx, \bullet, ^\circ)
-      if (rem.startsWith('\\Delta')) {
-        const w = addTextItem('Δ', cursorX, centerY, fontSize * 0.95, '#f59e0b', '800');
-        cursorX += w + 3;
-        i += 6;
+      // 3. Special Chemistry & Physics Tokens (\Delta, \downarrow, \uparrow, \curvearrowright, \equiv, °C)
+      if (rem.startsWith('\\Delta') || rem.startsWith('Δ')) {
+        const step = rem.startsWith('\\Delta') ? 6 : 1;
+        const w = addTextItem('Δ', cursorX, centerY, fontSize * 0.94, baseColor);
+        cursorX += w + 2;
+        i += step;
         continue;
       }
       if (rem.startsWith('\\downarrow') || rem.startsWith('↓')) {
         const stepLen = rem.startsWith('\\downarrow') ? 10 : 1;
         const ax = cursorX + 7;
-        const topY = centerY - fontSize * 0.42;
-        const botY = centerY + fontSize * 0.45;
+        const topY = centerY - fontSize * 0.4;
+        const botY = centerY + fontSize * 0.42;
         items.push(
           new fabric.Path(
             `M ${ax} ${topY} L ${ax} ${botY} M ${ax - 4.5} ${botY - 6} L ${ax} ${botY} L ${ax + 4.5} ${botY - 6}`,
-            { fill: 'transparent', stroke: '#f59e0b', strokeWidth: 2.4, strokeLineCap: 'round', strokeLineJoin: 'round' }
+            { fill: 'transparent', stroke: baseColor, strokeWidth: 2.1, strokeLineCap: 'round', strokeLineJoin: 'round' }
           )
         );
-        cursorX += 16;
+        cursorX += 15;
         i += stepLen;
         continue;
       }
       if (rem.startsWith('\\uparrow') || rem.startsWith('↑')) {
         const stepLen = rem.startsWith('\\uparrow') ? 8 : 1;
         const ax = cursorX + 7;
-        const topY = centerY - fontSize * 0.45;
-        const botY = centerY + fontSize * 0.42;
+        const topY = centerY - fontSize * 0.42;
+        const botY = centerY + fontSize * 0.4;
         items.push(
           new fabric.Path(
             `M ${ax} ${botY} L ${ax} ${topY} M ${ax - 4.5} ${topY + 6} L ${ax} ${topY} L ${ax + 4.5} ${topY + 6}`,
-            { fill: 'transparent', stroke: '#38bdf8', strokeWidth: 2.4, strokeLineCap: 'round', strokeLineJoin: 'round' }
+            { fill: 'transparent', stroke: baseColor, strokeWidth: 2.1, strokeLineCap: 'round', strokeLineJoin: 'round' }
           )
         );
-        cursorX += 16;
+        cursorX += 15;
         i += stepLen;
         continue;
       }
@@ -750,52 +813,48 @@ export function buildVectorFormulaPrimitives(
         const isRight = rem.startsWith('\\curvearrowright');
         const stepLen = isRight ? 16 : 15;
         const x1 = cursorX + 2;
-        const x2 = cursorX + 26;
+        const x2 = cursorX + 24;
         const midX = (x1 + x2) / 2;
-        const arcY = centerY - fontSize * 0.55;
+        const arcY = centerY - fontSize * 0.52;
         const baseArcY = centerY - fontSize * 0.05;
         const tipX = isRight ? x2 : x1;
         const dir = isRight ? 1 : -1;
         items.push(
           new fabric.Path(
             `M ${x1} ${baseArcY} Q ${midX} ${arcY} ${x2} ${baseArcY}`,
-            { fill: 'transparent', stroke: '#ef4444', strokeWidth: 2.3, strokeLineCap: 'round' }
+            { fill: 'transparent', stroke: '#ef4444', strokeWidth: 2.1, strokeLineCap: 'round' }
           ),
           new fabric.Path(
-            `M ${tipX - dir * 6} ${baseArcY - 4} L ${tipX} ${baseArcY + 1} L ${tipX - dir * 2} ${baseArcY - 7} Z`,
+            `M ${tipX - dir * 5.5} ${baseArcY - 4} L ${tipX} ${baseArcY + 1} L ${tipX - dir * 2} ${baseArcY - 6.5} Z`,
             { fill: '#ef4444', stroke: '#ef4444', strokeWidth: 1 }
           )
         );
-        cursorX += 30;
+        cursorX += 28;
         i += stepLen;
         continue;
       }
-      if (rem.startsWith('\\equiv')) {
-        const bondW = fontSize * 0.62;
+      if (rem.startsWith('\\equiv') || rem.startsWith('≡')) {
+        const stepLen = rem.startsWith('\\equiv') ? 6 : 1;
+        const bondW = fontSize * 0.58;
         const x1 = cursorX + 2;
         const x2 = x1 + bondW;
         items.push(
           new fabric.Path(
-            `M ${x1} ${centerY - 4.5} L ${x2} ${centerY - 4.5} M ${x1} ${centerY} L ${x2} ${centerY} M ${x1} ${centerY + 4.5} L ${x2} ${centerY + 4.5}`,
-            { fill: 'transparent', stroke: baseColor, strokeWidth: 2.2, strokeLineCap: 'round' }
+            `M ${x1} ${centerY - 4} L ${x2} ${centerY - 4} M ${x1} ${centerY} L ${x2} ${centerY} M ${x1} ${centerY + 4} L ${x2} ${centerY + 4}`,
+            { fill: 'transparent', stroke: baseColor, strokeWidth: 2, strokeLineCap: 'round' }
           )
         );
         cursorX += bondW + 5;
-        i += 6;
+        i += stepLen;
         continue;
       }
-      if (rem.startsWith('\\approx')) {
-        const w = addTextItem('≈', cursorX, centerY, fontSize * 0.9, baseColor, '700');
-        cursorX += w + 3;
-        i += 7;
-        continue;
-      }
-      if (rem.startsWith('\\bullet')) {
-        const r = Math.max(2.6, fontSize * 0.11);
+      if (rem.startsWith('\\bullet') || rem.startsWith('•')) {
+        const stepLen = rem.startsWith('\\bullet') ? 7 : 1;
+        const r = Math.max(2.4, fontSize * 0.1);
         items.push(
           new fabric.Circle({
             left: cursorX + r + 1,
-            top: centerY - fontSize * 0.15,
+            top: centerY - fontSize * 0.12,
             radius: r,
             fill: '#f59e0b',
             originX: 'center',
@@ -803,33 +862,21 @@ export function buildVectorFormulaPrimitives(
           })
         );
         cursorX += r * 2 + 4;
-        i += 7;
-        continue;
-      }
-      if (rem.startsWith('^\\circ')) {
-        const w = addTextItem('°', cursorX, centerY - fontSize * 0.28, fontSize * 0.68, baseColor, '700');
-        cursorX += w + 1;
-        i += 6;
-        continue;
-      }
-      if (rem.startsWith('h\\nu')) {
-        const w = addTextItem('hν', cursorX, centerY, fontSize * 0.9, '#fde047', '800');
-        cursorX += w + 3;
-        i += 4;
+        i += stepLen;
         continue;
       }
 
-      // 4. Lone Pair Syntax `:Atom:` (top & bottom lone pairs) or `:Atom` (top lone pair)
+      // 4. Lone Pair Syntax `:Atom:` or `:Atom`
       const lonePairMatch = rem.match(/^:([A-Z][a-z]?)(:?)/);
       if (lonePairMatch) {
         const el = lonePairMatch[1];
         const hasBottom = Boolean(lonePairMatch[2]);
         const elColor = colorizeElements ? classifyElementColor(el, palette) || baseColor : baseColor;
-        const w = addTextItem(el, cursorX, centerY, fontSize, elColor, '800');
+        const w = addTextItem(el, cursorX, centerY, fontSize, elColor);
         const midX = cursorX + w / 2;
-        const dotR = Math.max(2.4, fontSize * 0.1);
-        const dotGap = Math.max(3.5, fontSize * 0.16);
-        const topY = centerY - fontSize * 0.56;
+        const dotR = Math.max(2.2, fontSize * 0.09);
+        const dotGap = Math.max(3.2, fontSize * 0.15);
+        const topY = centerY - fontSize * 0.54;
 
         items.push(
           new fabric.Circle({ left: midX - dotGap, top: topY, radius: dotR, fill: '#f59e0b', originX: 'center', originY: 'center' }),
@@ -837,7 +884,7 @@ export function buildVectorFormulaPrimitives(
         );
 
         if (hasBottom) {
-          const botY = centerY + fontSize * 0.56;
+          const botY = centerY + fontSize * 0.54;
           items.push(
             new fabric.Circle({ left: midX - dotGap, top: botY, radius: dotR, fill: '#f59e0b', originX: 'center', originY: 'center' }),
             new fabric.Circle({ left: midX + dotGap, top: botY, radius: dotR, fill: '#f59e0b', originX: 'center', originY: 'center' })
@@ -847,27 +894,26 @@ export function buildVectorFormulaPrimitives(
         cursorX += w + 2;
         if (showOxidationNumbers && oxMap[el] !== undefined) {
           const oxStr = oxMap[el] === 0 ? '0' : oxMap[el] > 0 ? `+${oxMap[el]}` : `${oxMap[el]}`;
-          const oxW = addTextItem(oxStr, cursorX, centerY - fontSize * 0.38, fontSize * 0.5, '#fbbf24', '800');
+          const oxW = addTextItem(oxStr, cursorX, centerY - fontSize * 0.38, fontSize * 0.52, '#d97706', 'bold');
           cursorX += oxW + 1;
         }
         i += lonePairMatch[0].length;
         continue;
       }
 
-      // 5. Covalent Single (`-`) or Double (`=`) Bonds
-      if (rem[0] === '-' || rem[0] === '=') {
-        // Check if '-' is a negative sign in a number (like -92.4)
+      // 5. Covalent Single (`-` or `—`) or Double (`=`) Bonds
+      if (rem[0] === '-' || rem[0] === '—' || rem[0] === '=') {
         const isNegativeNumber = rem[0] === '-' && /^-\d/.test(rem);
         if (!isNegativeNumber) {
           const isDouble = rem[0] === '=';
-          const bondW = fontSize * 0.56;
+          const bondW = fontSize * 0.54;
           const x1 = cursorX + 2;
           const x2 = x1 + bondW;
           if (isDouble) {
             items.push(
               new fabric.Path(
                 `M ${x1} ${centerY - 3} L ${x2} ${centerY - 3} M ${x1} ${centerY + 3} L ${x2} ${centerY + 3}`,
-                { fill: 'transparent', stroke: baseColor, strokeWidth: 2.2, strokeLineCap: 'round' }
+                { fill: 'transparent', stroke: baseColor, strokeWidth: 2, strokeLineCap: 'round' }
               )
             );
           } else {
@@ -875,7 +921,7 @@ export function buildVectorFormulaPrimitives(
               new fabric.Path(`M ${x1} ${centerY} L ${x2} ${centerY}`, {
                 fill: 'transparent',
                 stroke: baseColor,
-                strokeWidth: 2.3,
+                strokeWidth: 2.1,
                 strokeLineCap: 'round'
               })
             );
@@ -894,43 +940,41 @@ export function buildVectorFormulaPrimitives(
           cursorX,
           centerY + fontSize * 0.28,
           fontSize * 0.62,
-          baseColor,
-          '700'
+          baseColor
         );
-        cursorX += subW + 2;
+        cursorX += subW + 1.5;
         i += subMatch[0].length;
         continue;
       }
 
       // 7. Superscript / Ion Charge (`^+`, `^-`, `^{2+}`, `^{\delta+}`)
-      const supMatch = rem.match(/^\^\{?(\\delta[+-]|[0-9]*[+-]|[0-9]+)\}?/);
+      const supMatch = rem.match(/^\^\{?(\\delta[+-]|[0-9]*[+-]|[0-9]+|°)\}?/);
       if (supMatch) {
         const rawSup = supMatch[1].replace('\\delta', 'δ');
         const supW = addTextItem(
           rawSup,
           cursorX,
-          centerY - fontSize * 0.36,
-          fontSize * 0.58,
-          '#38bdf8',
-          '800'
+          centerY - fontSize * 0.35,
+          fontSize * 0.6,
+          baseColor
         );
-        cursorX += supW + 2;
+        cursorX += supW + 1.5;
         i += supMatch[0].length;
         continue;
       }
 
-      // 8. Chemical Element Symbol (`Cl`, `Br`, `Fe`, `Mn`, `Ag`, `Na`, `C`, `H`, `O`, `N`, etc.)
+      // 8. Chemical Element Symbol
       const elMatch = rem.match(
         /^(Cl|Br|Na|Mg|Ca|Fe|Cu|Zn|Al|Mn|Cr|Ni|Pt|Pd|Ag|Au|Hg|Pb|Mo|Li|Ba|He|Ne|Ar|Kr|Xe|[A-Z][a-z]?)/
       );
       if (elMatch) {
         const el = elMatch[1];
         const elColor = colorizeElements ? classifyElementColor(el, palette) || baseColor : baseColor;
-        const elW = addTextItem(el, cursorX, centerY, fontSize, elColor, '800');
+        const elW = addTextItem(el, cursorX, centerY, fontSize, elColor);
         let nextX = cursorX + elW;
         i += el.length;
 
-        // Check if an explicit or implicit subscript immediately follows this element
+        // Check for immediate subscript
         let subWidth = 0;
         const afterEl = s.slice(i);
         const immSubMatch = afterEl.match(/^(?:_\{?(\d+)\}?|(\d+))/);
@@ -941,35 +985,49 @@ export function buildVectorFormulaPrimitives(
             nextX + 1,
             centerY + fontSize * 0.28,
             fontSize * 0.62,
-            baseColor,
-            '700'
+            baseColor
           );
           i += immSubMatch[0].length;
         }
 
-        // Check if Oxidation Number should be rendered on the upper-right corner of this element!
+        // Check for immediate superscript ion charge (e.g. Ag^+, Cu^{2+})
+        let supWidth = 0;
+        const afterSub = s.slice(i);
+        const immSupMatch = afterSub.match(/^\^\{?([0-9]*[+-])\}?/);
+        if (immSupMatch) {
+          supWidth = addTextItem(
+            immSupMatch[1],
+            nextX + 1,
+            centerY - fontSize * 0.35,
+            fontSize * 0.6,
+            baseColor
+          );
+          i += immSupMatch[0].length;
+        }
+
+        // Oxidation number on upper-right if enabled
         let oxWidth = 0;
-        if (showOxidationNumbers && oxMap[el] !== undefined) {
+        if (showOxidationNumbers && oxMap[el] !== undefined && !immSupMatch) {
           const oxVal = oxMap[el];
           const oxStr = oxVal === 0 ? '0' : oxVal > 0 ? `+${oxVal}` : `${oxVal}`;
-          const oxColor = oxVal > 0 ? '#fbbf24' : oxVal < 0 ? '#38bdf8' : '#a3e635';
+          const oxColor = oxVal > 0 ? '#d97706' : oxVal < 0 ? '#0284c7' : '#16a34a';
           oxWidth = addTextItem(
             oxStr,
             nextX + 1,
             centerY - fontSize * 0.38,
             fontSize * 0.52,
             oxColor,
-            '800'
+            'bold'
           );
         }
 
-        cursorX = nextX + Math.max(subWidth, oxWidth) + 2;
+        cursorX = nextX + Math.max(subWidth, supWidth, oxWidth) + 2;
         continue;
       }
 
-      // 9. Any other plain character (parentheses, brackets, numbers, words)
+      // 9. Degree symbol or plain characters
       const ch = rem[0];
-      const w = addTextItem(ch, cursorX, centerY, fontSize * 0.88, baseColor, '700');
+      const w = addTextItem(ch, cursorX, centerY, fontSize * 0.92, baseColor);
       cursorX += w + 1;
       i += 1;
     }
@@ -977,12 +1035,12 @@ export function buildVectorFormulaPrimitives(
 
   return {
     items,
-    width: Math.max(10, cursorX - startX)
+    width: Math.max(8, cursorX - startX)
   };
 }
 
 /**
- * Builds the Native Vector Reaction Arrow + Above-Arrow Catalyst Box + Below-Arrow Temp/Heat Box
+ * Builds the Native Vector Reaction Arrow + Above/Below Conditions
  */
 export function buildVectorReactionArrowPrimitives(
   arrowType,
@@ -995,13 +1053,15 @@ export function buildVectorReactionArrowPrimitives(
   fontSize,
   baseColor,
   colorizeElements,
-  palette
+  palette,
+  fontFamily = CHEM_FONTS[0].id,
+  fontWeight = 'normal',
+  fontStyle = 'normal'
 ) {
   const { fabric } = window;
   const items = [];
-  const condFontSize = Math.max(12, Math.round(fontSize * 0.62));
+  const condFontSize = Math.max(12, Math.round(fontSize * 0.64));
 
-  // Measure Above and Below condition widths first
   const tempAbove = buildVectorFormulaPrimitives(
     rawAbove,
     0,
@@ -1010,32 +1070,37 @@ export function buildVectorReactionArrowPrimitives(
     baseColor,
     colorizeElements,
     palette,
-    false
+    false,
+    fontFamily,
+    fontWeight,
+    fontStyle
   );
   const tempBelow = buildVectorFormulaPrimitives(
     rawBelow,
     0,
     0,
     condFontSize,
-    '#93c5fd',
+    baseColor,
     colorizeElements,
     palette,
-    false
+    false,
+    fontFamily,
+    fontWeight,
+    fontStyle
   );
 
   const arrowWidth = Math.max(
-    fontSize * 3.2,
-    tempAbove.width + (boxAbove ? 34 : 20),
-    tempBelow.width + (boxBelow ? 34 : 20)
+    fontSize * 2.5,
+    tempAbove.width + (boxAbove ? 28 : 18),
+    tempBelow.width + (boxBelow ? 28 : 18)
   );
 
   const x1 = startX;
   const x2 = startX + arrowWidth;
   const midX = (x1 + x2) / 2;
 
-  // 1. Place Above-Arrow Catalyst / Reagent (with optional box)
   if (tempAbove.items.length > 0) {
-    const aboveY = centerY - fontSize * 0.95;
+    const aboveY = centerY - fontSize * 0.78;
     const aboveStartX = midX - tempAbove.width / 2;
     const realAbove = buildVectorFormulaPrimitives(
       rawAbove,
@@ -1045,11 +1110,14 @@ export function buildVectorReactionArrowPrimitives(
       baseColor,
       colorizeElements,
       palette,
-      false
+      false,
+      fontFamily,
+      fontWeight,
+      fontStyle
     );
     if (boxAbove) {
-      const padX = 8;
-      const padY = 5;
+      const padX = 7;
+      const padY = 4;
       const boxH = condFontSize + padY * 2;
       items.push(
         new fabric.Rect({
@@ -1057,20 +1125,19 @@ export function buildVectorReactionArrowPrimitives(
           top: aboveY - boxH / 2,
           width: realAbove.width + padX * 2,
           height: boxH,
-          rx: 5,
-          ry: 5,
-          fill: 'rgba(245, 158, 11, 0.1)',
+          rx: 4,
+          ry: 4,
+          fill: 'transparent',
           stroke: baseColor,
-          strokeWidth: 1.6
+          strokeWidth: 1.4
         })
       );
     }
     items.push(...realAbove.items);
   }
 
-  // 2. Place Below-Arrow Heat / Temp / Pressure (with optional box)
   if (tempBelow.items.length > 0) {
-    const belowY = centerY + fontSize * 0.88;
+    const belowY = centerY + fontSize * 0.76;
     const belowStartX = midX - tempBelow.width / 2;
     const realBelow = buildVectorFormulaPrimitives(
       rawBelow,
@@ -1080,11 +1147,14 @@ export function buildVectorReactionArrowPrimitives(
       baseColor,
       colorizeElements,
       palette,
-      false
+      false,
+      fontFamily,
+      fontWeight,
+      fontStyle
     );
     if (boxBelow) {
-      const padX = 8;
-      const padY = 5;
+      const padX = 7;
+      const padY = 4;
       const boxH = condFontSize + padY * 2;
       items.push(
         new fabric.Rect({
@@ -1092,24 +1162,23 @@ export function buildVectorReactionArrowPrimitives(
           top: belowY - boxH / 2,
           width: realBelow.width + padX * 2,
           height: boxH,
-          rx: 5,
-          ry: 5,
-          fill: 'rgba(56, 189, 248, 0.1)',
+          rx: 4,
+          ry: 4,
+          fill: 'transparent',
           stroke: baseColor,
-          strokeWidth: 1.6
+          strokeWidth: 1.4
         })
       );
     }
     items.push(...realBelow.items);
   }
 
-  // 3. Draw Vector Reaction Arrow Shaft & Heads
-  const sw = Math.max(2.2, fontSize * 0.085);
-  const headL = Math.max(8, fontSize * 0.32);
-  const headW = Math.max(5, fontSize * 0.2);
+  const sw = Math.max(2.0, fontSize * 0.075);
+  const headL = Math.max(7.5, fontSize * 0.28);
+  const headW = Math.max(4.5, fontSize * 0.18);
 
   if (arrowType === 'equilibrium' || arrowType === 'rev-precip') {
-    const gap = Math.max(3.5, fontSize * 0.13);
+    const gap = Math.max(3.2, fontSize * 0.12);
     const topY = centerY - gap;
     const botY = centerY + gap;
     const harpoonSvg = [
@@ -1118,6 +1187,25 @@ export function buildVectorReactionArrowPrimitives(
     ].join(' ');
     items.push(
       new fabric.Path(harpoonSvg, {
+        fill: 'transparent',
+        stroke: baseColor,
+        strokeWidth: sw,
+        strokeLineCap: 'round',
+        strokeLineJoin: 'round'
+      })
+    );
+  } else if (arrowType === 'double-arrows') {
+    const gap = Math.max(3.4, fontSize * 0.13);
+    const topY = centerY - gap;
+    const botY = centerY + gap;
+    const dblSvg = [
+      `M ${x1} ${topY} L ${x2} ${topY}`,
+      `M ${x2 - headL} ${topY - headW * 0.85} L ${x2} ${topY} L ${x2 - headL} ${topY + headW * 0.85}`,
+      `M ${x2} ${botY} L ${x1} ${botY}`,
+      `M ${x1 + headL} ${botY - headW * 0.85} L ${x1} ${botY} L ${x1 + headL} ${botY + headW * 0.85}`
+    ].join(' ');
+    items.push(
+      new fabric.Path(dblSvg, {
         fill: 'transparent',
         stroke: baseColor,
         strokeWidth: sw,
@@ -1141,11 +1229,11 @@ export function buildVectorReactionArrowPrimitives(
       })
     );
   } else if (arrowType === 'retrosynthesis') {
-    const gap = 3.5;
+    const gap = 3.2;
     const retroSvg = [
       `M ${x1} ${centerY - gap} L ${x2 - headL * 0.4} ${centerY - gap}`,
       `M ${x1} ${centerY + gap} L ${x2 - headL * 0.4} ${centerY + gap}`,
-      `M ${x2 - headL} ${centerY - headW * 1.3} L ${x2} ${centerY} L ${x2 - headL} ${centerY + headW * 1.3}`
+      `M ${x2 - headL} ${centerY - headW * 1.25} L ${x2} ${centerY} L ${x2 - headL} ${centerY + headW * 1.25}`
     ].join(' ');
     items.push(
       new fabric.Path(retroSvg, {
@@ -1156,8 +1244,21 @@ export function buildVectorReactionArrowPrimitives(
         strokeLineJoin: 'round'
       })
     );
+  } else if (arrowType === 'backward') {
+    const bwdSvg = [
+      `M ${x2} ${centerY} L ${x1} ${centerY}`,
+      `M ${x1 + headL} ${centerY - headW} L ${x1} ${centerY} L ${x1 + headL} ${centerY + headW}`
+    ].join(' ');
+    items.push(
+      new fabric.Path(bwdSvg, {
+        fill: 'transparent',
+        stroke: baseColor,
+        strokeWidth: sw,
+        strokeLineCap: 'round',
+        strokeLineJoin: 'round'
+      })
+    );
   } else {
-    // Standard Forward Arrow (⟶)
     const fwdSvg = [
       `M ${x1} ${centerY} L ${x2} ${centerY}`,
       `M ${x2 - headL} ${centerY - headW} L ${x2} ${centerY} L ${x2 - headL} ${centerY + headW}`
@@ -1181,27 +1282,37 @@ export function buildVectorReactionArrowPrimitives(
 
 /**
  * Master Native Vector Chemical Group Assembler
- * Builds a `fabric.Group` for `'full'`, `'reactants'`, `'arrow'`, or `'products'`
+ * Supports both standalone chemical formulas (`hasReactionArrow === false`) and full/partial reactions!
  */
 export function buildNativeVectorChemicalGroup(chemMeta, baseColor) {
   const { fabric } = window;
   const partMode = chemMeta.insertPartMode || 'full';
   const fontSize = Number(chemMeta.fontSize) || 28;
-  const colorizeOn = chemMeta.colorizeElements !== false;
-  const palette = chemMeta.elementColors || DEFAULT_ELEMENT_COLORS;
+  const fontFamily = chemMeta.fontFamily || CHEM_FONTS[0].id;
+  const fontWeight = chemMeta.fontWeight || 'normal';
+  const fontStyle = chemMeta.fontStyle || 'normal';
+  const colorizeOn = Boolean(chemMeta.colorizeElements);
+  const palette = chemMeta.elementColors || DARK_THEME_ELEMENT_COLORS;
   const oxOn = Boolean(chemMeta.showOxidationNumbers);
+
+  const hasArrow =
+    chemMeta.hasReactionArrow !== undefined
+      ? Boolean(chemMeta.hasReactionArrow)
+      : Boolean(chemMeta.products || chemMeta.aboveArrow || chemMeta.belowArrow || chemMeta.arrowType !== 'none');
 
   const rawReactants = chemMeta.reactants || '';
   let rawProducts = chemMeta.products || '';
   const arrowType = chemMeta.arrowType || 'forward';
 
   if (
+    hasArrow &&
     (arrowType === 'rev-precip' || arrowType === 'fwd-precip') &&
     !rawProducts.includes('\\downarrow') &&
     !rawProducts.includes('↓')
   ) {
     rawProducts = `${rawProducts} \\downarrow`;
   } else if (
+    hasArrow &&
     arrowType === 'fwd-gas' &&
     !rawProducts.includes('\\uparrow') &&
     !rawProducts.includes('↑')
@@ -1213,8 +1324,9 @@ export function buildNativeVectorChemicalGroup(chemMeta, baseColor) {
   let cursorX = 0;
   const centerY = 0;
 
-  if (partMode === 'full' || partMode === 'reactants') {
-    const rBuilt = buildVectorFormulaPrimitives(
+  // Standalone formula (or Reactants Only)
+  if (!hasArrow && partMode === 'full') {
+    const standaloneBuilt = buildVectorFormulaPrimitives(
       rawReactants,
       cursorX,
       centerY,
@@ -1222,81 +1334,109 @@ export function buildNativeVectorChemicalGroup(chemMeta, baseColor) {
       baseColor,
       colorizeOn,
       palette,
-      oxOn
+      oxOn,
+      fontFamily,
+      fontWeight,
+      fontStyle
     );
-    allItems.push(...rBuilt.items);
-    cursorX += rBuilt.width;
+    allItems.push(...standaloneBuilt.items);
+  } else {
+    if (partMode === 'full' || partMode === 'reactants') {
+      const rBuilt = buildVectorFormulaPrimitives(
+        rawReactants,
+        cursorX,
+        centerY,
+        fontSize,
+        baseColor,
+        colorizeOn,
+        palette,
+        oxOn,
+        fontFamily,
+        fontWeight,
+        fontStyle
+      );
+      allItems.push(...rBuilt.items);
+      cursorX += rBuilt.width;
+    }
+
+    if (partMode === 'full' && hasArrow) {
+      cursorX += fontSize * 0.45;
+    }
+
+    if ((partMode === 'full' && hasArrow) || partMode === 'arrow') {
+      const aBuilt = buildVectorReactionArrowPrimitives(
+        arrowType === 'none' ? 'forward' : arrowType,
+        chemMeta.aboveArrow || '',
+        chemMeta.belowArrow || '',
+        Boolean(chemMeta.boxAbove),
+        Boolean(chemMeta.boxBelow),
+        cursorX,
+        centerY,
+        fontSize,
+        baseColor,
+        colorizeOn,
+        palette,
+        fontFamily,
+        fontWeight,
+        fontStyle
+      );
+      allItems.push(...aBuilt.items);
+      cursorX += aBuilt.width;
+    }
+
+    if (partMode === 'full' && hasArrow && rawProducts) {
+      cursorX += fontSize * 0.45;
+    }
+
+    if ((partMode === 'full' && hasArrow && rawProducts) || partMode === 'products') {
+      const pBuilt = buildVectorFormulaPrimitives(
+        rawProducts || rawReactants,
+        cursorX,
+        centerY,
+        fontSize,
+        baseColor,
+        colorizeOn,
+        palette,
+        oxOn,
+        fontFamily,
+        fontWeight,
+        fontStyle
+      );
+      allItems.push(...pBuilt.items);
+      cursorX += pBuilt.width;
+    }
   }
 
-  if (partMode === 'full') {
-    cursorX += fontSize * 0.55;
-  }
-
-  if (partMode === 'full' || partMode === 'arrow') {
-    const aBuilt = buildVectorReactionArrowPrimitives(
-      arrowType,
-      chemMeta.aboveArrow || '',
-      chemMeta.belowArrow || '',
-      chemMeta.boxAbove !== false,
-      Boolean(chemMeta.boxBelow),
-      cursorX,
-      centerY,
-      fontSize,
-      baseColor,
-      colorizeOn,
-      palette
-    );
-    allItems.push(...aBuilt.items);
-    cursorX += aBuilt.width;
-  }
-
-  if (partMode === 'full') {
-    cursorX += fontSize * 0.55;
-  }
-
-  if (partMode === 'full' || partMode === 'products') {
-    const pBuilt = buildVectorFormulaPrimitives(
-      rawProducts,
-      cursorX,
-      centerY,
-      fontSize,
-      baseColor,
-      colorizeOn,
-      palette,
-      oxOn
-    );
-    allItems.push(...pBuilt.items);
-    cursorX += pBuilt.width;
-  }
-
-  // Optional ΔH Enthalpy Box on 'full' or 'products'
   const cleanDeltaH = cleanMathLiveLatex(chemMeta.deltaH || '');
   if (cleanDeltaH && (partMode === 'full' || partMode === 'products')) {
-    cursorX += fontSize * 0.75;
-    const dhFontSize = Math.round(fontSize * 0.76);
+    cursorX += fontSize * 0.65;
+    const dhFontSize = Math.round(fontSize * 0.78);
     const dhBuilt = buildVectorFormulaPrimitives(
       cleanDeltaH,
-      cursorX + 10,
+      cursorX + (chemMeta.boxDeltaH ? 8 : 0),
       centerY,
       dhFontSize,
-      '#fda4af',
+      baseColor,
       false,
       palette,
-      false
+      false,
+      fontFamily,
+      fontWeight,
+      fontStyle
     );
-    if (chemMeta.boxDeltaH !== false) {
-      const boxH = dhFontSize + 14;
+    if (chemMeta.boxDeltaH) {
+      const boxH = dhFontSize + 12;
       allItems.push(
         new fabric.Rect({
           left: cursorX,
           top: centerY - boxH / 2,
-          width: dhBuilt.width + 20,
+          width: dhBuilt.width + 16,
           height: boxH,
-          rx: 6,
-          ry: 6,
-          fill: 'rgba(244, 63, 94, 0.08)',
+          rx: 5,
+          ry: 5,
+          fill: 'transparent',
           stroke: baseColor,
-          strokeWidth: 1.6
+          strokeWidth: 1.4
         })
       );
     }
@@ -1305,36 +1445,51 @@ export function buildNativeVectorChemicalGroup(chemMeta, baseColor) {
 
   if (allItems.length === 0) return null;
 
-  const group = new fabric.Group(allItems, {
+  return new fabric.Group(allItems, {
     objectCaching: false,
     noScaleCache: true
   });
-  return group;
 }
 
-export function bindPrecisionClickToCaret(mf, onFocusCallback = null) {
-  if (!mf || mf.__omniPrecisionCaretBound) return;
-  mf.__omniPrecisionCaretBound = true;
+/**
+ * Configures `<math-field>` so native mouse clicks & drag selections work without
+ * being blocked by capture-phase `stopPropagation()`.
+ */
+export function configureInteractiveMathField(mf, onFocusCallback = null) {
+  if (!mf || mf.__omniNativeMouseConfigured) return;
+  mf.__omniNativeMouseConfigured = true;
 
-  const configureMathField = () => {
+  const applySettings = () => {
     try {
       mf.smartMode = false;
       mf.smartFence = false;
       mf.smartSuperscript = false;
       mf.letterShapeStyle = 'upright';
       mf.mathVirtualKeyboardPolicy = 'manual';
-      if (mf.shadowRoot && !mf.shadowRoot.getElementById('omni-mf-hit-fix')) {
+      if (mf.shadowRoot && !mf.shadowRoot.getElementById('omni-mf-latin-modern-style')) {
         const s = document.createElement('style');
-        s.id = 'omni-mf-hit-fix';
+        s.id = 'omni-mf-latin-modern-style';
         s.textContent = `
+          :host {
+            font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Times New Roman', serif !important;
+          }
           * {
             user-select: text !important;
             -webkit-user-select: text !important;
             touch-action: auto !important;
           }
-          .ML__content, .ML__base, .ML__mathlive {
+          .ML__content, .ML__base, .ML__mathlive, .ML__strut {
             cursor: text !important;
             pointer-events: auto !important;
+            font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Times New Roman', serif !important;
+          }
+          /* Style placeholder boxes with green dotted outline like Reference Images 2 & 3 */
+          .ML__placeholder {
+            border: 1.5px dotted #16a34a !important;
+            background: rgba(34, 197, 94, 0.08) !important;
+            color: #15803d !important;
+            border-radius: 3px !important;
+            padding: 0 3px !important;
           }
         `;
         mf.shadowRoot.appendChild(s);
@@ -1342,49 +1497,25 @@ export function bindPrecisionClickToCaret(mf, onFocusCallback = null) {
     } catch (_) {}
   };
 
-  configureMathField();
+  applySettings();
   if (window.customElements && window.customElements.whenDefined) {
-    window.customElements.whenDefined('math-field').then(configureMathField);
+    window.customElements.whenDefined('math-field').then(applySettings);
   }
 
-  let downCoords = null;
-  const placeCaretAtPoint = (clientX, clientY) => {
-    if (typeof mf.setCaretPoint === 'function') {
-      try {
-        mf.setCaretPoint(clientX, clientY);
-      } catch (_) {}
-    }
-  };
-
-  mf.addEventListener(
-    'pointerdown',
-    (e) => {
-      e.stopPropagation();
-      configureMathField();
-      if (typeof onFocusCallback === 'function') onFocusCallback();
-      downCoords = { x: e.clientX, y: e.clientY };
-      if (document.activeElement !== mf) {
-        mf.focus({ preventScroll: true });
-      }
-      placeCaretAtPoint(e.clientX, e.clientY);
-      requestAnimationFrame(() => {
-        if (downCoords) placeCaretAtPoint(downCoords.x, downCoords.y);
-      });
-      setTimeout(() => {
-        if (downCoords) placeCaretAtPoint(downCoords.x, downCoords.y);
-      }, 25);
-    },
-    { capture: true }
-  );
-
-  mf.addEventListener('pointerup', (e) => {
+  // Stop propagation ONLY in bubble phase so OmniBoard's canvas doesn't steal the event,
+  // while `<math-field>`'s internal shadow DOM receives the exact click coordinates!
+  mf.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    if (!downCoords) return;
-    if (Math.hypot(e.clientX - downCoords.x, e.clientY - downCoords.y) < 6) {
-      placeCaretAtPoint(e.clientX, e.clientY);
-      requestAnimationFrame(() => placeCaretAtPoint(e.clientX, e.clientY));
-    }
-    downCoords = null;
+    applySettings();
+    if (typeof onFocusCallback === 'function') onFocusCallback();
+  });
+
+  mf.addEventListener('mousedown', (e) => {
+    e.stopPropagation();
+  });
+
+  mf.addEventListener('click', (e) => {
+    e.stopPropagation();
   });
 }
 
@@ -1425,71 +1556,259 @@ function makeWindowDraggable(windowEl, handleEl) {
   });
 }
 
-function injectChemicalEquationStyles() {
+function injectChemicalRibbonStyles() {
   document.getElementById('omniboard-chem-equation-styles')?.remove();
 
   const style = document.createElement('style');
   style.id = 'omniboard-chem-equation-styles';
   style.textContent = `
-    .ML__keyboard,
-    div.ML__keyboard,
-    #mathlive-suggestion-popover {
-      z-index: 99995 !important;
-    }
-    .chem-equation-modal {
+    .chem-ribbon-modal {
       position: fixed;
       left: 50%;
-      top: 47%;
+      top: 46%;
       transform: translate(-50%, -50%);
-      width: min(830px, 96vw);
-      max-height: 88vh;
-      background: var(--bg-panel);
-      border: 1.5px solid rgba(16, 185, 129, 0.65);
-      border-radius: 18px;
-      padding: 13px 16px;
+      width: min(860px, 96vw);
+      background: #e2e8f0;
+      color: #0f172a;
+      border: 2px solid #475569;
+      border-radius: 14px;
       z-index: 9450;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(16px);
-      overflow-y: auto;
+      box-shadow: 0 26px 65px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      font-family: var(--font-sans);
     }
-    .chem-modal-header {
+
+    /* Top Title & Tab Strip (Matches Reference Images 2 & 3) */
+    .chem-ribbon-topstrip {
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      padding: 6px 10px 0 10px;
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
-      gap: 10px;
-      border-bottom: 1px solid var(--border-subtle);
-      padding-bottom: 7px;
+      gap: 6px;
       cursor: grab;
+      border-bottom: 1px solid #94a3b8;
     }
-    .chem-modal-title {
-      font-size: 14.5px;
+
+    .chem-ribbon-tabs {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .chem-ribbon-tab {
+      background: linear-gradient(180deg, #64748b 0%, #475569 100%);
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-bottom: none;
+      border-radius: 7px 7px 0 0;
+      padding: 5px 13px;
+      font-family: 'Latin Modern Math', 'Cambria Math', Georgia, serif;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.12s ease;
+    }
+
+    .chem-ribbon-tab:hover {
+      background: linear-gradient(180deg, #94a3b8 0%, #64748b 100%);
+    }
+
+    .chem-ribbon-tab.active {
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      color: #1e293b;
+      border-color: #94a3b8;
+      box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .chem-ribbon-close-btn {
+      background: rgba(239, 68, 68, 0.85);
+      color: #ffffff;
+      border: 1px solid #b91c1c;
+      border-radius: 6px;
+      width: 28px;
+      height: 26px;
+      font-size: 13px;
       font-weight: 800;
-      color: #34d399;
+      cursor: pointer;
+      margin-bottom: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .chem-ribbon-close-btn:hover {
+      background: #dc2626;
+    }
+
+    /* Ribbon Toolbar Body */
+    .chem-ribbon-body {
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      border-bottom: 1px solid #94a3b8;
+      padding: 8px 10px;
+      min-height: 92px;
+      display: flex;
+      align-items: stretch;
+    }
+
+    .chem-ribbon-panel {
+      display: flex;
+      align-items: stretch;
+      flex-wrap: wrap;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .chem-ribbon-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 4px;
+      padding-right: 8px;
+      border-right: 1px solid #cbd5e1;
     }
-    .chem-popup-launch-bar {
+    .chem-ribbon-group:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .chem-ribbon-grid {
+      display: grid;
+      gap: 3px;
+    }
+    .chem-ribbon-grid.cols-2 { grid-template-columns: repeat(2, auto); }
+    .chem-ribbon-grid.cols-3 { grid-template-columns: repeat(3, auto); }
+    .chem-ribbon-grid.cols-4 { grid-template-columns: repeat(4, auto); }
+    .chem-ribbon-grid.cols-6 { grid-template-columns: repeat(6, auto); }
+
+    .chem-rbtn {
+      background: rgba(255, 255, 255, 0.75);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      min-width: 32px;
+      height: 27px;
+      padding: 0 7px;
+      font-family: 'Latin Modern Math', 'Cambria Math', 'Times New Roman', serif;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      transition: all 0.1s ease;
+    }
+    .chem-rbtn:hover {
+      background: #dbeafe;
+      border-color: #3b82f6;
+      color: #1d4ed8;
+    }
+    .chem-rbtn.active {
+      background: #2563eb;
+      border-color: #1d4ed8;
+      color: #ffffff;
+    }
+    .chem-rbtn.tall {
+      height: 40px;
+      min-width: 44px;
+      flex-direction: column;
+      line-height: 1;
+      padding: 2px 6px;
+    }
+
+    /* Green Dotted Placeholder Slot Icon inside Ribbon Buttons (Matches Images 2 & 3) */
+    .chem-green-slot {
+      display: inline-block;
+      width: 7px;
+      height: 8px;
+      border: 1.4px solid #16a34a;
+      background: rgba(34, 197, 94, 0.16);
+      border-radius: 1.5px;
+    }
+
+    .chem-font-select,
+    .chem-size-select {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #94a3b8;
+      border-radius: 5px;
+      height: 28px;
+      padding: 0 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* White Spacious WYSIWYG Formula Canvas (Matches Reference Images 2 & 3) */
+    .chem-wysiwyg-stage {
+      background: #ffffff;
+      padding: 16px 20px;
+      min-height: 138px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      border-bottom: 1px solid #cbd5e1;
+      cursor: text;
+      position: relative;
+    }
+
+    .chem-wysiwyg-stage math-field {
+      width: 100%;
+      min-height: 84px;
+      font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Times New Roman', serif !important;
+      font-size: 34px;
+      color: #0f172a !important;
+      background: transparent !important;
+      border: none;
+      outline: none;
+      cursor: text !important;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      --caret-color: #2563eb;
+      --selection-background-color: rgba(37, 99, 235, 0.22);
+      --selection-color: #0f172a;
+      --contains-highlight-background-color: rgba(22, 163, 74, 0.08);
+    }
+
+    .chem-wysiwyg-stage math-field::part(virtual-keyboard-toggle),
+    .chem-wysiwyg-stage math-field::part(menu-toggle) {
+      display: none !important;
+    }
+
+    .chem-stage-hint {
+      position: absolute;
+      bottom: 6px;
+      right: 12px;
+      font-size: 11px;
+      color: #64748b;
+      pointer-events: none;
+    }
+
+    /* Bottom Modular Action Bar */
+    .chem-ribbon-footer {
+      background: #f1f5f9;
+      padding: 9px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 6px;
-      background: rgba(15, 23, 42, 0.68);
-      border: 1px solid var(--border-subtle);
-      border-radius: 11px;
-      padding: 6px 10px;
+      gap: 8px;
     }
-    .chem-popup-btn {
-      background: rgba(37, 99, 235, 0.25);
-      color: #93c5fd;
-      border: 1px solid rgba(56, 189, 248, 0.55);
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 11px;
+
+    .chem-footer-btn {
+      background: #ffffff;
+      color: #1e293b;
+      border: 1px solid #94a3b8;
+      border-radius: 7px;
+      height: 32px;
+      padding: 0 11px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
@@ -1497,303 +1816,40 @@ function injectChemicalEquationStyles() {
       gap: 5px;
       transition: all 0.12s ease;
     }
-    .chem-popup-btn:hover,
-    .chem-popup-btn.active {
+    .chem-footer-btn:hover:not(:disabled) {
+      background: #e2e8f0;
+      border-color: #475569;
+    }
+    .chem-footer-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .chem-footer-btn.primary {
       background: #2563eb;
       color: #ffffff;
-      border-color: #38bdf8;
+      border-color: #1d4ed8;
     }
-    .chem-popup-btn.gold {
-      background: rgba(245, 158, 11, 0.22);
-      color: #fde047;
-      border-color: rgba(251, 191, 36, 0.55);
+    .chem-footer-btn.primary:hover {
+      background: #1d4ed8;
     }
-    .chem-popup-btn.gold:hover {
-      background: #d97706;
-      color: #ffffff;
+    .chem-footer-btn.active-toggle {
+      background: #dcfce7;
+      color: #166534;
+      border-color: #22c55e;
     }
-    .chem-reaction-builder-grid {
-      display: grid;
-      grid-template-columns: 1fr 225px 1fr;
-      gap: 8px;
-      align-items: stretch;
-      background: rgba(15, 23, 42, 0.82);
-      border: 1.5px solid rgba(56, 189, 248, 0.38);
-      border-radius: 13px;
-      padding: 8px 10px;
-    }
-    @media (max-width: 760px) {
-      .chem-reaction-builder-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    .chem-side-box {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      background: #0b1120;
-      border: 1.5px solid rgba(148, 163, 184, 0.3);
-      border-radius: 10px;
-      padding: 6px 9px;
-      cursor: text;
-    }
-    .chem-side-box.focused {
-      border-color: #34d399;
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
-    }
-    .chem-side-header {
-      font-size: 9.5px;
-      font-weight: 800;
-      color: #93c5fd;
-      text-transform: uppercase;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      pointer-events: none;
-    }
-    .chem-equation-modal math-field {
+
+    /* Skeletal Builder inside Tab 5 */
+    .skeletal-ribbon-stage {
       width: 100%;
-      color: #f8fafc !important;
-      background: transparent !important;
-      border: none;
-      outline: none;
-      cursor: text !important;
-      user-select: text !important;
-      -webkit-user-select: text !important;
-      touch-action: auto !important;
-      pointer-events: auto !important;
-      --caret-color: #38bdf8;
-      --contains-highlight-background-color: rgba(56, 189, 248, 0.14);
-      --highlight-background-color: rgba(37, 99, 235, 0.35);
-      --selection-background-color: rgba(56, 189, 248, 0.38);
-      --selection-color: #ffffff;
-    }
-    .chem-side-box math-field {
-      min-height: 44px;
-      font-size: 20px;
-    }
-    .chem-equation-modal math-field::part(virtual-keyboard-toggle),
-    .chem-equation-modal math-field::part(menu-toggle) {
-      display: none !important;
-    }
-    .chem-arrow-condition-stack {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      background: rgba(30, 41, 59, 0.65);
-      border: 1px dashed rgba(52, 211, 153, 0.48);
-      border-radius: 10px;
-      padding: 5px 7px;
-    }
-    .chem-cond-row {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 4px;
-    }
-    .chem-cond-mf-wrap {
-      width: 100%;
-      background: #0b1120;
-      border: 1.5px solid rgba(250, 204, 21, 0.45);
-      border-radius: 7px;
-      padding: 2px 6px;
-      cursor: text;
-    }
-    .chem-cond-mf-wrap.focused {
-      border-color: #34d399;
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
-    }
-    .chem-cond-mf-wrap.below {
-      border-color: rgba(56, 189, 248, 0.45);
-    }
-    .chem-cond-mf-wrap math-field {
-      font-size: 13.5px;
-      min-height: 22px;
-      color: #fde047 !important;
-    }
-    .chem-cond-mf-wrap.below math-field {
-      color: #93c5fd !important;
-    }
-    .chem-box-toggle-label {
-      font-size: 9px;
-      font-weight: 700;
-      color: #cbd5e1;
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-      cursor: pointer;
-    }
-    .chem-arrow-select {
-      width: 100%;
-      background: var(--bg-pill);
-      color: #f8fafc;
-      border: 1px solid var(--border-subtle);
-      border-radius: 6px;
-      padding: 3px 5px;
-      font-size: 11px;
-      font-weight: 800;
-      text-align: center;
-      cursor: pointer;
-      outline: none;
-    }
-    .chem-live-preview-stage {
-      background: rgba(11, 17, 32, 0.96);
-      border: 1.5px solid rgba(56, 189, 248, 0.45);
-      border-radius: 12px;
-      min-height: 68px;
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow-x: auto;
-    }
-    .chem-accordion {
-      background: rgba(15, 23, 42, 0.58);
-      border: 1px solid var(--border-subtle);
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    .chem-accordion summary {
-      padding: 6px 11px;
-      font-size: 11px;
-      font-weight: 800;
-      color: #cbd5e1;
-      cursor: pointer;
-      list-style: none;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      user-select: none;
-    }
-    .chem-accordion summary::-webkit-details-marker {
-      display: none;
-    }
-    .chem-accordion[open] summary {
-      border-bottom: 1px solid var(--border-subtle);
-      color: #38bdf8;
-      background: rgba(37, 99, 235, 0.12);
-    }
-    .chem-accordion-body {
-      padding: 8px 11px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-    .skeletal-builder-wrap {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      background: rgba(11, 17, 32, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 10px;
-      padding: 8px 10px;
-    }
-    .skeletal-toolbar-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .skeletal-canvas-stage {
-      width: 100%;
-      height: 170px;
-      background: #070b14;
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      height: 155px;
+      background: #0f172a;
+      border: 1px solid #475569;
       border-radius: 8px;
       cursor: crosshair;
       display: block;
     }
-    .chem-ring-spawn-btn {
-      background: rgba(30, 41, 59, 0.95);
-      color: #f8fafc;
-      border: 1px solid rgba(251, 191, 36, 0.45);
-      border-radius: 8px;
-      padding: 5px 9px;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .chem-ring-spawn-btn:hover {
-      background: rgba(245, 158, 11, 0.25);
-      border-color: #fde047;
-    }
-    .chem-ring-spawn-btn.highlight-resonance {
-      background: rgba(239, 68, 68, 0.22);
-      border-color: #f87171;
-      color: #fecaca;
-    }
-    .chem-el-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 10.5px;
-      font-weight: 800;
-      background: var(--bg-pill);
-      padding: 2px 6px;
-      border-radius: 6px;
-      border: 1px solid var(--border-subtle);
-    }
-    .chem-el-badge input[type="color"] {
-      width: 15px;
-      height: 15px;
-      border: none;
-      padding: 0;
-      background: transparent;
-      cursor: pointer;
-    }
-    .chem-floating-window {
-      position: fixed;
-      background: rgba(15, 23, 42, 0.97);
-      border: 1.5px solid #38bdf8;
-      border-radius: 15px;
-      padding: 10px 12px;
-      z-index: 99990;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.78);
-      backdrop-filter: blur(16px);
-    }
-    .chem-floating-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 6px;
-      border-bottom: 1px solid var(--border-subtle);
-      cursor: move;
-      font-size: 11.5px;
-      font-weight: 800;
-      color: #38bdf8;
-    }
-    .chem-kbd-row {
-      display: grid;
-      grid-template-columns: repeat(10, minmax(38px, 1fr));
-      gap: 4px;
-    }
-    .chem-kbd-key {
-      background: #1e293b;
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.3);
-      border-radius: 7px;
-      height: 32px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .chem-kbd-key:hover {
-      background: #2563eb;
-      border-color: #38bdf8;
-      color: #ffffff;
-    }
+
+    /* Floating On-Canvas Edit Bar */
     .omni-chem-floating-edit-bar {
       position: fixed;
       z-index: 885;
@@ -1805,7 +1861,6 @@ function injectChemicalEquationStyles() {
       align-items: center;
       gap: 6px;
       box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-      backdrop-filter: blur(8px);
     }
   `;
   document.head.appendChild(style);
@@ -1819,14 +1874,17 @@ export class ChemicalEquationsFeature {
     this.onToast = omniApp.showStatusToast;
 
     this.editingChemTarget = null;
-    this.activeTargetField = 'reactants';
-    this.isSyncing = false;
+    this.activeTab = 'chem'; // 'chem' | 'arrows' | 'scripts' | 'brackets' | 'skeletal' | 'presets'
 
-    this.colorizeElements = true;
+    this.selectedFontFamily = CHEM_FONTS[0].id;
+    this.selectedFontSize = 28;
+    this.isBold = false;
+    this.isItalic = false;
+    this.colorizeElements = false; // Default false so equations match textbook black/white serif unless toggled
     this.showOxidationNumbers = false;
     this.autoContrast = true;
-    this.customBaseColor = '#38bdf8';
-    this.elementColors = { ...DEFAULT_ELEMENT_COLORS };
+    this.customBaseColor = '#1e293b';
+    this.elementColors = { ...DARK_THEME_ELEMENT_COLORS };
 
     this.skeletalChainLength = 6;
     this.skeletalNodes = [];
@@ -1834,9 +1892,10 @@ export class ChemicalEquationsFeature {
     this.selectedSkeletalNodeIdx = 0;
 
     ensureChemPropsRegistered();
-    injectChemicalEquationStyles();
+    loadLatinModernMathFontStylesheet();
+    injectChemicalRibbonStyles();
     this.injectDockAndTrayButtons();
-    this.injectChemModalAndFloatingPopups();
+    this.injectChemRibbonModal();
     this.injectFloatingOnCanvasEditBar();
     this.generateZigzagSkeletalChain(6);
     this.bindCanvasAndThemeEvents();
@@ -1852,7 +1911,7 @@ export class ChemicalEquationsFeature {
       chemBtn.type = 'button';
       chemBtn.id = 'btn-dock-chem-eq';
       chemBtn.className = 'dock-tool-btn';
-      chemBtn.title = 'Organic & General Chemistry Vector Studio';
+      chemBtn.title = 'Chemical Formula & Reaction Ribbon Studio (Latin Modern Math)';
       chemBtn.innerHTML = `
         <span class="tool-icon">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
@@ -1883,9 +1942,9 @@ export class ChemicalEquationsFeature {
       trayBtn.innerHTML = `
         <span class="omni-more-item-left">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
-          <span>Chemistry &amp; Skeletal Studio</span>
+          <span>Chemistry &amp; Formula Studio</span>
         </span>
-        <span class="omni-more-shortcut">Chem</span>
+        <span class="omni-more-shortcut">H₂O</span>
       `;
       trayBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1910,13 +1969,13 @@ export class ChemicalEquationsFeature {
     bar.className = 'omni-chem-floating-edit-bar hidden';
     bar.innerHTML = `
       <button type="button" id="btn-canvas-edit-chem" class="top-pill-btn top-pill-blue" style="height:26px;padding:0 10px;font-size:11px;">
-        ✏️ Edit on Board
+        ✏️ Edit Formula / Reaction
       </button>
       <button type="button" id="btn-canvas-toggle-ox" class="top-pill-btn" style="height:26px;padding:0 10px;font-size:11px;" title="Show/Hide Upper-Right Oxidation Numbers">
-        🔢 Ox. Numbers: OFF
+        🔢 Ox. States: OFF
       </button>
       <button type="button" id="btn-canvas-toggle-chem-color" class="top-pill-btn" style="height:26px;padding:0 10px;font-size:11px;" title="Toggle Element Colors">
-        🎨 Colors: ON
+        🎨 Colors: OFF
       </button>
     `;
     document.body.appendChild(bar);
@@ -1949,7 +2008,7 @@ export class ChemicalEquationsFeature {
       const active = this.canvas.getActiveObject();
       if (!active || !active.chemMeta || active.omniLocked) return;
       this.rebuildCanvasChemObjectWithPatch(active, {
-        colorizeElements: active.chemMeta.colorizeElements === false
+        colorizeElements: !active.chemMeta.colorizeElements
       });
     });
   }
@@ -1963,18 +2022,22 @@ export class ChemicalEquationsFeature {
     }
 
     const isFormula = Boolean(
-      active.chemMeta && (active.chemMeta.reactants || active.chemMeta.products || active.chemMeta.aboveArrow)
+      active.chemMeta &&
+        (active.chemMeta.reactants ||
+          active.chemMeta.products ||
+          active.chemMeta.aboveArrow ||
+          active.chemMeta.unifiedLatex)
     );
     if (this.floatingOxBtnEl) {
       this.floatingOxBtnEl.classList.toggle('hidden', !isFormula);
       this.floatingOxBtnEl.classList.toggle('active', Boolean(active.chemMeta?.showOxidationNumbers));
       this.floatingOxBtnEl.textContent = active.chemMeta?.showOxidationNumbers
-        ? '🔢 Ox. Numbers: ON'
-        : '🔢 Ox. Numbers: OFF';
+        ? '🔢 Ox. States: ON'
+        : '🔢 Ox. States: OFF';
     }
     if (this.floatingColorBtnEl) {
       this.floatingColorBtnEl.classList.toggle('hidden', !isFormula);
-      const colOn = active.chemMeta?.colorizeElements !== false;
+      const colOn = Boolean(active.chemMeta?.colorizeElements);
       this.floatingColorBtnEl.classList.toggle('active', colOn);
       this.floatingColorBtnEl.textContent = colOn ? '🎨 Colors: ON' : '🎨 Colors: OFF';
     }
@@ -1995,7 +2058,7 @@ export class ChemicalEquationsFeature {
     const baseColor =
       targetObj.autoContrast !== false
         ? resolveAutoContrastColor(state.theme, state.customBgColor)
-        : nextMeta.customBaseColor || '#38bdf8';
+        : nextMeta.customBaseColor || '#1e293b';
 
     const rebuiltGroup = buildNativeVectorChemicalGroup(nextMeta, baseColor);
     if (!rebuiltGroup) return null;
@@ -2035,14 +2098,16 @@ export class ChemicalEquationsFeature {
     return rebuiltGroup;
   }
 
-  injectChemModalAndFloatingPopups() {
-    ['chem-equation-modal', 'chem-symbols-popup', 'chem-floating-keyboard'].forEach((id) => {
-      document.getElementById(id)?.remove();
-    });
+  injectChemRibbonModal() {
+    document.getElementById('chem-equation-modal')?.remove();
 
-    const arrowOptionsHtml = REACTION_ARROWS.map(
-      (a) => `<option value="${a.id}">${a.label}</option>`
+    const fontOptionsHtml = CHEM_FONTS.map(
+      (f) => `<option value="${f.id}">${f.label}</option>`
     ).join('');
+
+    const sizeOptionsHtml = [18, 22, 26, 28, 32, 36, 42, 48, 56]
+      .map((sz) => `<option value="${sz}" ${sz === 28 ? 'selected' : ''}>${sz} pt</option>`)
+      .join('');
 
     const substOptionsHtml = SKELETAL_SUBSTITUENTS.map(
       (s) => `<option value="${s.id}">${s.label}</option>`
@@ -2050,334 +2115,804 @@ export class ChemicalEquationsFeature {
 
     const modal = document.createElement('div');
     modal.id = 'chem-equation-modal';
-    modal.className = 'chem-equation-modal hidden';
+    modal.className = 'chem-ribbon-modal hidden';
     modal.setAttribute('role', 'dialog');
+
     modal.innerHTML = `
-      <div class="chem-modal-header" id="chem-main-drag-header">
-        <div class="chem-modal-title">
-          <span>⚗️</span>
-          <span id="chem-modal-heading-text">Organic &amp; General Chemistry Vector Studio</span>
-          <span style="font-size:10px;color:var(--text-muted);font-weight:600;">(100% Native Vector • Click any character to edit)</span>
-        </div>
-        <button id="btn-close-chem-modal" type="button" class="qa-btn qa-btn-dismiss" title="Close (Esc)">✕</button>
-      </div>
-
-      <div class="chem-popup-launch-bar">
-        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-          <button type="button" id="btn-open-symbols-popup" class="chem-popup-btn">
-            🧩 Symbols &amp; Bonds Popup
+      <!-- 1. Top Ribbon Tab Strip (Modeled on Reference Images 2 & 3) -->
+      <div class="chem-ribbon-topstrip" id="chem-ribbon-drag-header">
+        <div class="chem-ribbon-tabs">
+          <button type="button" class="chem-ribbon-tab active" data-chem-tab="chem" title="Elements, Bonds, Reaction Arrows, Isotopes &amp; Styling">
+            <span>H₂O</span>
           </button>
-          <button type="button" id="btn-open-floating-kbd" class="chem-popup-btn">
-            ⌨️ Floating Keyboard
+          <button type="button" class="chem-ribbon-tab" data-chem-tab="arrows" title="Reaction Arrows with Top/Bottom Condition Boxes">
+            <span>→⋅⋅</span>
           </button>
-          <button type="button" id="btn-chem-autobalance" class="chem-popup-btn gold" title="Automatically balance stoichiometric coefficients for Reactants and Products!">
-            ⚖️ Auto-Balance Equation
+          <button type="button" class="chem-ribbon-tab" data-chem-tab="scripts" title="Subscripts, Superscripts, Isotopes &amp; Oxidation States">
+            <span>aᵇ</span>
           </button>
-        </div>
-        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-          <button id="btn-chem-oxidation-toggle" type="button" class="pressure-pill-btn" style="padding:4px 9px;font-size:11px;" title="Toggle oxidation numbers on the upper-right corner of every element">
-            🔢 Oxidation States: OFF
+          <button type="button" class="chem-ribbon-tab" data-chem-tab="brackets" title="Brackets, Lone Pairs, Curly Electron Jumps &amp; States">
+            <span>( )</span>
           </button>
-          <button id="btn-chem-colorize-toggle" type="button" class="pressure-pill-btn active" style="padding:4px 9px;font-size:11px;">
-            🎨 Colorize: ON
+          <button type="button" class="chem-ribbon-tab" data-chem-tab="skeletal" title="Interactive 2D Skeletal Hydrocarbon Chain &amp; Aromatic Ring Builder">
+            <span>⛓ Skeletal &amp; Rings</span>
+          </button>
+          <button type="button" class="chem-ribbon-tab" data-chem-tab="presets" title="Quick Catalysts, Conditions &amp; Reaction Presets">
+            <span>⚗️ Presets</span>
           </button>
         </div>
+        <button id="btn-close-chem-modal" type="button" class="chem-ribbon-close-btn" title="Close (Esc)">✕</button>
       </div>
 
-      <div class="chem-reaction-builder-grid">
-        <div class="chem-side-box focused" id="chem-box-reactants">
-          <div class="chem-side-header">
-            <span>Reactants / Standalone Formula</span>
-            <span style="color:#34d399;">Click Any Character</span>
-          </div>
-          <math-field id="chem-mf-reactants" letter-shape-style="upright" smart-mode="off" virtual-keyboard-mode="off">N_2(g) + 3H_2(g)</math-field>
-        </div>
-
-        <div class="chem-arrow-condition-stack">
-          <div class="chem-cond-row">
-            <span style="font-size:8.5px;font-weight:800;color:#fde047;">ABOVE ARROW (CATALYST)</span>
-            <label class="chem-box-toggle-label"><input type="checkbox" id="chk-chem-box-above" checked /> Box</label>
-          </div>
-          <div class="chem-cond-mf-wrap" id="chem-box-above">
-            <math-field id="chem-mf-above" letter-shape-style="upright" smart-mode="off" virtual-keyboard-mode="off">Fe / Mo</math-field>
-          </div>
-
-          <select id="chem-select-arrow" class="chem-arrow-select">
-            ${arrowOptionsHtml}
-          </select>
-
-          <div class="chem-cond-mf-wrap below" id="chem-box-below">
-            <math-field id="chem-mf-below" letter-shape-style="upright" smart-mode="off" virtual-keyboard-mode="off">450^\\circ C, 200 atm</math-field>
-          </div>
-          <div class="chem-cond-row">
-            <span style="font-size:8.5px;font-weight:800;color:#93c5fd;">BELOW ARROW (HEAT / T)</span>
-            <label class="chem-box-toggle-label"><input type="checkbox" id="chk-chem-box-below" /> Box</label>
-          </div>
-        </div>
-
-        <div class="chem-side-box" id="chem-box-products">
-          <div class="chem-side-header">
-            <span>Products</span>
-            <span style="color:#34d399;">Click Any Character</span>
-          </div>
-          <math-field id="chem-mf-products" letter-shape-style="upright" smart-mode="off" virtual-keyboard-mode="off">2:NH_3(g)</math-field>
-        </div>
-      </div>
-
-      <div style="display:flex;align-items:center;gap:8px;background:rgba(15,23,42,0.55);padding:4px 10px;border-radius:9px;border:1px solid var(--border-subtle);">
-        <span style="font-size:10px;font-weight:800;color:#fda4af;white-space:nowrap;">🔥 ΔH / Enthalpy:</span>
-        <div class="chem-cond-mf-wrap" id="chem-box-deltah" style="max-width:230px;border-color:rgba(244,63,94,0.45);">
-          <math-field id="chem-mf-deltah" letter-shape-style="upright" smart-mode="off" virtual-keyboard-mode="off" style="color:#fda4af !important;">\\Delta H = -92.4 kJ/mol</math-field>
-        </div>
-        <label class="chem-box-toggle-label"><input type="checkbox" id="chk-chem-box-deltah" checked /> Box ΔH</label>
-        <button type="button" id="btn-clear-deltah" class="minimap-btn">Clear ΔH</button>
-      </div>
-
-      <div>
-        <div class="latex-section-label">
-          <span>Live 100% Vector Preview (Shows Oxidation Numbers &amp; Lone Pairs •• in Real Time)</span>
-          <span style="color:#34d399;font-size:9.5px;">Native Fabric.js Vector Group</span>
-        </div>
-        <div class="chem-live-preview-stage">
-          <canvas id="chem-vector-preview-canvas" width="760" height="68"></canvas>
-        </div>
-      </div>
-
-      <details class="chem-accordion" id="chem-skeletal-accordion">
-        <summary>
-          <span>▸ 〰️ Interactive Skeletal Hydrocarbon Chain Builder (Zigzag Alkanes, Alkenes, Alkynes &amp; Branches)</span>
-          <span style="font-size:10px;color:#34d399;">Click to build skeletal structures</span>
-        </summary>
-        <div class="chem-accordion-body">
-          <div class="skeletal-builder-wrap">
-            <div class="skeletal-toolbar-row">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span style="font-size:10.5px;font-weight:800;color:#93c5fd;">Chain Carbons:</span>
-                <input id="input-skeletal-length" type="range" min="2" max="12" value="6" class="stroke-slider" style="width:90px;" />
-                <span id="label-skeletal-length" class="stroke-px-readout">C₆ (Hexane)</span>
-                <button type="button" class="minimap-btn" data-skel-ring="3">△ Cyclo-C₃</button>
-                <button type="button" class="minimap-btn" data-skel-ring="4">□ Cyclo-C₄</button>
-                <button type="button" class="minimap-btn" data-skel-ring="5">⬠ Cyclo-C₅</button>
-                <button type="button" class="minimap-btn" data-skel-ring="6">⬡ Cyclo-C₆</button>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <span style="font-size:10px;color:var(--text-secondary);">Vertex Group:</span>
-                <select id="select-skeletal-group" class="chem-arrow-select" style="width:auto;padding:2px 6px;">
-                  <option value="cycle">🔄 Cycle Group on Click</option>
-                  ${substOptionsHtml}
-                </select>
-                <button type="button" id="btn-skeletal-add-carbon" class="minimap-btn">+ Add Carbon</button>
-              </div>
+      <!-- 2. Ribbon Toolbar Body -->
+      <div class="chem-ribbon-body">
+        <!-- TAB 1: H₂O Chemistry Main Ribbon (Matches Image 2) -->
+        <div class="chem-ribbon-panel" data-chem-panel="chem">
+          <!-- Group A: Common Elements -->
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-2">
+              <button type="button" class="chem-rbtn" data-chem-insert="H">H</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="C">C</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="N">N</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="O">O</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="F">F</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="S">S</button>
             </div>
-            <div style="font-size:10px;color:#cbd5e1;">
-              💡 <b>Click any Bond line</b> to cycle <b>Single (—) → Double (=) → Triple (≡)</b> • <b>Click any Carbon dot</b> to attach/cycle <b>—CH₃, =O, —OH, —COOH, —NH₂, —Cl, —Br</b> • <b>Click empty space</b> to sprout a new carbon bond!
+            <div class="chem-ribbon-grid cols-2">
+              <button type="button" class="chem-rbtn" data-chem-insert="Cl">Cl</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="Na">Na</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="Mg">Mg</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="Fe">Fe</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="Cu">Cu</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="Ag">Ag</button>
             </div>
-            <canvas id="skeletal-preview-canvas" width="730" height="170" class="skeletal-canvas-stage"></canvas>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span id="skeletal-formula-readout" style="font-family:var(--font-mono);font-size:11px;color:#fde047;font-weight:700;">Skeletal Structure Ready</span>
-              <button type="button" id="btn-insert-skeletal-board" class="top-pill-btn top-pill-blue">
-                〰️ Insert Vector Skeletal Structure on Board
+          </div>
+
+          <!-- Group B: Units & Symbols (°, Δ, mol) -->
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid" style="grid-template-columns:1fr;">
+              <button type="button" class="chem-rbtn" data-chem-insert="°C" title="Degrees Celsius (°C)">°C</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\Delta " title="Heat / Change (Δ)">Δ</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\;mol" title="Mole unit">mol</button>
+            </div>
+          </div>
+
+          <!-- Group C: Single, Double, Triple Bonds -->
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid" style="grid-template-columns:1fr;">
+              <button type="button" class="chem-rbtn" data-chem-insert="-" title="Single Covalent Bond (—)">—</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="=" title="Double Covalent Bond (=)">=</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\equiv " title="Triple Covalent Bond (≡)">≡</button>
+            </div>
+          </div>
+
+          <!-- Group D: 3x3 Reaction Arrows with Green Condition Slots (Matches Image 2) -->
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-3">
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\longrightarrow " title="Forward Reaction Arrow (⟶)">→</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow{#?}" title="Forward Arrow with Above Condition Slot">
+                <span style="display:flex;flex-direction:column;align-items:center;line-height:0.75;"><span class="chem-green-slot"></span><span>→</span></span>
+              </button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow[#?]{#?}" title="Forward Arrow with Above &amp; Below Condition Slots">
+                <span style="display:flex;flex-direction:column;align-items:center;line-height:0.65;"><span class="chem-green-slot"></span><span>→</span><span class="chem-green-slot"></span></span>
+              </button>
+
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\rightleftharpoons " title="Reversible Equilibrium Harpoons (⇌)">⇌</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightleftharpoons{#?}" title="Equilibrium Harpoons with Above Condition Slot">
+                <span style="display:flex;flex-direction:column;align-items:center;line-height:0.75;"><span class="chem-green-slot"></span><span>⇌</span></span>
+              </button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightleftharpoons[#?]{#?}" title="Equilibrium Harpoons with Above &amp; Below Condition Slots">
+                <span style="display:flex;flex-direction:column;align-items:center;line-height:0.65;"><span class="chem-green-slot"></span><span>⇌</span><span class="chem-green-slot"></span></span>
+              </button>
+
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\leftrightarrows " title="Reversible Double Arrows (⇄)">⇄</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\overset{#?}{\\leftrightarrows}" title="Double Arrows with Above Condition Slot">
+                <span style="display:flex;flex-direction:column;align-items:center;line-height:0.75;"><span class="chem-green-slot"></span><span>⇄</span></span>
+              </button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\overset{#?}{\\underset{#?}{\\leftrightarrows}}" title="Double Arrows with Above &amp; Below Condition Slots">
+                <span style="display:flex;flex-direction:column;align-items:center;line-height:0.65;"><span class="chem-green-slot"></span><span>⇄</span><span class="chem-green-slot"></span></span>
               </button>
             </div>
           </div>
-        </div>
-      </details>
 
-      <details class="chem-accordion">
-        <summary>
-          <span>▸ ⬡ Premade Aromatic Rings, Benzene Resonance (π Electron Jumps) &amp; Stamps</span>
-          <span style="font-size:10px;color:var(--text-muted);">Click to expand</span>
-        </summary>
-        <div class="chem-accordion-body">
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button type="button" class="chem-ring-spawn-btn highlight-resonance" data-spawn-organic="benzene-resonance">
-              ⚡ Benzene Resonance (π Electron Jumps ↷)
-            </button>
-            <button type="button" class="chem-ring-spawn-btn" data-spawn-organic="kekule-benzene">
-              ⬡ Kekulé Benzene
-            </button>
-            <button type="button" class="chem-ring-spawn-btn" data-spawn-organic="kekule-labeled">
-              ⬡ Explicit C₆H₆ Ring
-            </button>
-            <button type="button" class="chem-ring-spawn-btn" data-spawn-organic="delocalized-benzene">
-              ◎ Delocalized Benzene
-            </button>
-            <button type="button" class="chem-ring-spawn-btn" data-spawn-organic="phenol">
-              ⬡—ÖH Phenol
-            </button>
-            <button type="button" class="chem-ring-spawn-btn" data-spawn-organic="electron-push-arrow">
-              ↷ Curved Electron-Jump Arrow
-            </button>
-            <button type="button" class="chem-ring-spawn-btn" data-spawn-organic="lone-pair-badge">
-              •• Lone Pair Stamp
-            </button>
-          </div>
-        </div>
-      </details>
-
-      <details class="chem-accordion">
-        <summary>
-          <span>▸ ⚡ Quick Catalysts (↑ Above), Heat/Temp (↓ Below), ΔH &amp; Reaction Presets</span>
-          <span style="font-size:10px;color:var(--text-muted);">Click to expand</span>
-        </summary>
-        <div class="chem-accordion-body">
-          <div class="latex-section-label"><span>Above-Arrow Catalysts &amp; Reagents</span></div>
-          <div id="chem-catalyst-chips" class="latex-presets-wrap"></div>
-          <div class="latex-section-label"><span>Below-Arrow Heat, Temperature &amp; Pressure</span></div>
-          <div id="chem-below-chips" class="latex-presets-wrap"></div>
-          <div class="latex-section-label"><span>Enthalpy (ΔH) Presets</span></div>
-          <div id="chem-deltah-chips" class="latex-presets-wrap"></div>
-          <div class="latex-section-label"><span>Complete Reaction Presets (Including Unbalanced Equations to Test Auto-Balance)</span></div>
-          <div id="chem-presets-row" class="latex-presets-wrap"></div>
-        </div>
-      </details>
-
-      <details class="chem-accordion">
-        <summary>
-          <span>▸ 🎨 Customize Element Colors (C, H, O, N, S, P, Halogens, Metals)</span>
-          <span style="font-size:10px;color:var(--text-muted);">Click to expand</span>
-        </summary>
-        <div class="chem-accordion-body">
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              <label class="chem-el-badge"><span>C</span><input type="color" data-el-color="C" value="${DEFAULT_ELEMENT_COLORS.C}" /></label>
-              <label class="chem-el-badge"><span>H</span><input type="color" data-el-color="H" value="${DEFAULT_ELEMENT_COLORS.H}" /></label>
-              <label class="chem-el-badge"><span>O</span><input type="color" data-el-color="O" value="${DEFAULT_ELEMENT_COLORS.O}" /></label>
-              <label class="chem-el-badge"><span>N</span><input type="color" data-el-color="N" value="${DEFAULT_ELEMENT_COLORS.N}" /></label>
-              <label class="chem-el-badge"><span>S</span><input type="color" data-el-color="S" value="${DEFAULT_ELEMENT_COLORS.S}" /></label>
-              <label class="chem-el-badge"><span>P</span><input type="color" data-el-color="P" value="${DEFAULT_ELEMENT_COLORS.P}" /></label>
-              <label class="chem-el-badge"><span>Hal</span><input type="color" data-el-color="HALOGEN" value="${DEFAULT_ELEMENT_COLORS.HALOGEN}" /></label>
-              <label class="chem-el-badge"><span>Metal</span><input type="color" data-el-color="METAL" value="${DEFAULT_ELEMENT_COLORS.METAL}" /></label>
+          <!-- Group E: Subscript, Superscript & Isotope Templates with Green Slots (Matches Image 2) -->
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-2">
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="_{#?}" title="Subscript (e.g. H₂O)">
+                <span style="display:inline-flex;align-items:flex-end;"><span>⬚</span><span class="chem-green-slot" style="margin-bottom:-2px;"></span></span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="^{#?}" title="Superscript / Ion Charge (e.g. Cu²⁺)">
+                <span style="display:inline-flex;align-items:flex-start;"><span>⬚</span><span class="chem-green-slot" style="margin-top:-2px;"></span></span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="_{#?}^{#?}" title="Subscript + Ion Charge">
+                <span style="display:inline-flex;align-items:center;"><span>⬚</span><span style="display:flex;flex-direction:column;gap:2px;"><span class="chem-green-slot"></span><span class="chem-green-slot"></span></span></span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="_{#?}^{#?}{#?}" title="Isotope Prescript (ᴬᶻX)">
+                <span style="display:inline-flex;align-items:center;"><span style="display:flex;flex-direction:column;gap:2px;"><span class="chem-green-slot"></span><span class="chem-green-slot"></span></span><span>⬚</span></span>
+              </button>
             </div>
-            <button id="btn-chem-reset-el-colors" type="button" class="minimap-btn">Reset Colors</button>
           </div>
-        </div>
-      </details>
 
-      <div class="latex-footer-row">
-        <div class="latex-controls-left">
-          <div class="options-slider-wrap">
-            <span class="options-slider-title">Scale</span>
-            <input id="input-chem-font-size" type="range" min="18" max="60" value="26" class="stroke-slider" style="width:76px;" />
-            <span id="label-chem-font-size" class="stroke-px-readout">26px</span>
+          <!-- Group F: Brackets (), [], {} -->
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid" style="grid-template-columns:1fr;">
+              <button type="button" class="chem-rbtn" data-chem-cmd="(#?)" title="Parentheses">(⬚)</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="[#?]" title="Coordination / Concentration Square Brackets">[⬚]</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\{#?\\}" title="Curly Braces">{⬚}</button>
+            </div>
           </div>
-          <button id="btn-chem-autocontrast" type="button" class="pressure-pill-btn active" style="padding:4px 8px;font-size:10.5px;">
-            ⚡ Auto-Contrast
-          </button>
-          <input id="input-chem-base-color" type="color" value="#38bdf8" class="top-inline-color-input" />
+
+          <!-- Group G: Text Styling, Auto-Balance, Oxidation & Font/Size Selectors (Matches Image 2 Right Side) -->
+          <div class="chem-ribbon-group" style="gap:6px;">
+            <div class="chem-ribbon-grid cols-2">
+              <button type="button" id="btn-chem-bold" class="chem-rbtn" title="Bold Font Weight"><b>B</b></button>
+              <button type="button" id="btn-chem-italic" class="chem-rbtn" title="Italic Style"><i>I</i></button>
+              <button type="button" id="btn-chem-colorize-toggle" class="chem-rbtn" title="Toggle CPK Element Colors">🎨</button>
+              <button type="button" id="btn-chem-oxidation-toggle" class="chem-rbtn" title="Toggle Automatic Oxidation States on Upper-Right Corner">🔢</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <select id="select-chem-font" class="chem-font-select" title="Select Equation Font Family">
+                ${fontOptionsHtml}
+              </select>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <select id="select-chem-size" class="chem-size-select" title="Select Equation Font Size">
+                  ${sizeOptionsHtml}
+                </select>
+                <button type="button" id="btn-chem-autobalance" class="chem-rbtn" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;font-family:var(--font-sans);font-size:11px;font-weight:800;padding:0 8px;" title="Auto-Balance Stoichiometric Coefficients!">
+                  ⚖️ Balance
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="latex-actions-right">
-          <button type="button" class="top-pill-btn" data-insert-part="reactants" title="Insert ONLY Reactants as a Vector Object">
-            + Reactants Only
+
+        <!-- TAB 2: →⋅⋅ Arrows & Conditions Ribbon (Matches Image 3) -->
+        <div class="chem-ribbon-panel hidden" data-chem-panel="arrows">
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-3">
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\leftarrow ">←</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\longrightarrow ">→</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\longleftrightarrow ">↔</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\rightleftharpoons ">⇌</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\leftrightarrows ">⇄</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=" \\Longrightarrow ">⇒</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\downarrow " title="Precipitate (↓)">↓</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\uparrow " title="Gas Evolution (↑)">↑</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\curvearrowright " title="Electron Pair Jump (↷)">↷</button>
+            </div>
+          </div>
+
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-3">
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="\\xrightarrow{#?}" title="Forward Arrow with Top Condition Box">
+                <span class="chem-green-slot"></span><span>⟶</span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="\\xrightarrow[#?]{}" title="Forward Arrow with Bottom Condition Box">
+                <span>⟶</span><span class="chem-green-slot"></span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="\\xrightarrow[#?]{#?}" title="Forward Arrow with Top &amp; Bottom Condition Boxes">
+                <span class="chem-green-slot"></span><span>⟶</span><span class="chem-green-slot"></span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="\\xleftarrow{#?}" title="Backward Arrow with Top Condition Box">
+                <span class="chem-green-slot"></span><span>⟵</span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="\\xleftarrow[#?]{}" title="Backward Arrow with Bottom Condition Box">
+                <span>⟵</span><span class="chem-green-slot"></span>
+              </button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="\\xleftarrow[#?]{#?}" title="Backward Arrow with Top &amp; Bottom Condition Boxes">
+                <span class="chem-green-slot"></span><span>⟵</span><span class="chem-green-slot"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-2">
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow{\\Delta}">⟶ (Δ)</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow{h\\nu}">⟶ (hν)</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow[\\Delta]{Pt/Ni}">⟶ (Pt/Ni)</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightleftharpoons[450^\\circ C]{Fe/Mo}">⇌ (Haber)</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow{KMnO_4/OH^-}">⟶ (KMnO₄)</button>
+              <button type="button" class="chem-rbtn" data-chem-cmd="\\xrightarrow{H_2SO_4}">⟶ (H₂SO₄)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: aᵇ Scripts, Isotopes & Ions -->
+        <div class="chem-ribbon-panel hidden" data-chem-panel="scripts">
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-4">
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="_{#?}"><span>Subscript</span><span style="font-size:11px;">X₂</span></button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="^{#?}"><span>Superscript</span><span style="font-size:11px;">X²⁺</span></button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="_{#?}^{#?}"><span>Sub + Sup</span><span style="font-size:11px;">SO₄²⁻</span></button>
+              <button type="button" class="chem-rbtn tall" data-chem-cmd="_{#?}^{#?}{#?}"><span>Isotope</span><span style="font-size:11px;">²³⁵₉₂U</span></button>
+            </div>
+          </div>
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-6">
+              <button type="button" class="chem-rbtn" data-chem-insert="_2">₂</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="_3">₃</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="_4">₄</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="_6">₆</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^+">⁺</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^-">⁻</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^{2+}">²⁺</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^{3+}">³⁺</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^{2-}">²⁻</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^{3-}">³⁻</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^{\\delta+}">δ⁺</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="^{\\delta-}">δ⁻</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: ( ) Brackets, States, Lone Pairs & Functional Groups -->
+        <div class="chem-ribbon-panel hidden" data-chem-panel="brackets">
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-4">
+              <button type="button" class="chem-rbtn" data-chem-insert="(g)">(g)</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="(l)">(l)</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="(s)">(s)</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="(aq)">(aq)</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=":O:">:Ö: (2 LP)</button>
+              <button type="button" class="chem-rbtn" data-chem-insert=":NH_3">:NH₃</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="H_2:O:">H₂:Ö:</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\bullet Cl">•Cl Radical</button>
+            </div>
+          </div>
+          <div class="chem-ribbon-group">
+            <div class="chem-ribbon-grid cols-4">
+              <button type="button" class="chem-rbtn" data-chem-insert="-COOH">—COOH</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="-CHO">—CHO</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="-OH">—OH</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="-NH_2">—NH₂</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="CH_3-">CH₃—</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="-CH_2-">—CH₂—</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\Delta H = -92.4\\;kJ/mol">ΔH = ...</button>
+              <button type="button" class="chem-rbtn" data-chem-insert="\\curvearrowright ">↷ Jump</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: ⛓ Interactive 2D Skeletal Hydrocarbon Chain & Aromatic Ring Builder -->
+        <div class="chem-ribbon-panel hidden" data-chem-panel="skeletal" style="flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-size:11px;font-weight:800;color:#1e293b;">Chain:</span>
+              <input id="input-skeletal-length" type="range" min="2" max="12" value="6" style="width:85px;" />
+              <span id="label-skeletal-length" style="font-size:11.5px;font-weight:800;color:#2563eb;">C₆ (Hexane)</span>
+              <button type="button" class="chem-rbtn" data-skel-ring="3" style="font-size:11px;">△ C₃</button>
+              <button type="button" class="chem-rbtn" data-skel-ring="4" style="font-size:11px;">□ C₄</button>
+              <button type="button" class="chem-rbtn" data-skel-ring="5" style="font-size:11px;">⬠ C₅</button>
+              <button type="button" class="chem-rbtn" data-skel-ring="6" style="font-size:11px;">⬡ C₆</button>
+              <select id="select-skeletal-group" class="chem-font-select" style="height:26px;font-size:11px;">
+                <option value="cycle">🔄 Click Vertex to Cycle Group</option>
+                ${substOptionsHtml}
+              </select>
+              <button type="button" id="btn-skeletal-add-carbon" class="chem-rbtn" style="font-size:11px;">+ Sprout C</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="chem-rbtn" data-spawn-organic="kekule-benzene" style="font-size:11px;">⬡ Benzene</button>
+              <button type="button" class="chem-rbtn" data-spawn-organic="delocalized-benzene" style="font-size:11px;">◎ Delocalized</button>
+              <button type="button" class="chem-rbtn" data-spawn-organic="phenol" style="font-size:11px;">⬡—OH Phenol</button>
+              <button type="button" class="chem-rbtn" data-spawn-organic="benzene-resonance" style="font-size:11px;background:#fef2f2;border-color:#ef4444;color:#b91c1c;">⚡ Resonance ↷</button>
+            </div>
+          </div>
+          <canvas id="skeletal-preview-canvas" width="820" height="150" class="skeletal-ribbon-stage"></canvas>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span id="skeletal-formula-readout" style="font-size:11px;font-weight:700;color:#334155;">Click any Bond to cycle Single/Double/Triple • Click any Vertex dot to attach group • Click empty space to sprout C</span>
+            <button type="button" id="btn-insert-skeletal-board" class="chem-footer-btn primary" style="height:28px;">
+              ⛓ Insert Skeletal Structure on Board
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 6: ⚗️ Reaction & Formula Presets -->
+        <div class="chem-ribbon-panel hidden" data-chem-panel="presets">
+          <div id="chem-presets-row" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+      </div>
+
+      <!-- 3. Unified Spacious White WYSIWYG Formula & Equation Canvas (Matches Images 2 & 3) -->
+      <div class="chem-wysiwyg-stage" id="chem-wysiwyg-stage">
+        <math-field id="chem-mf-unified" letter-shape-style="upright" smart-mode="off" virtual-keyboard-mode="off">H_2(g) + O_2(g) \\rightleftharpoons 2H_2O(l)</math-field>
+        <span class="chem-stage-hint">Click anywhere to place cursor • Type standalone formulas (e.g. H₂SO₄) or full reactions</span>
+      </div>
+
+      <!-- 4. Bottom Action & Modular Insertion Footer -->
+      <div class="chem-ribbon-footer">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button id="btn-chem-autocontrast" type="button" class="chem-footer-btn active-toggle" title="Automatically invert black/white formula ink when switching board themes">
+            ⚡ Auto-Contrast: ON
           </button>
-          <button type="button" class="top-pill-btn" data-insert-part="arrow" title="Insert ONLY Reaction Arrow &amp; Conditions as a Vector Object">
+          <input id="input-chem-base-color" type="color" value="#1e293b" title="Custom Formula Ink Color" style="width:28px;height:28px;border:1px solid #94a3b8;border-radius:6px;cursor:pointer;padding:0;" />
+          <label style="font-size:11px;font-weight:700;color:#334155;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="chk-chem-box-above" /> Box Above Arrow
+          </label>
+          <label style="font-size:11px;font-weight:700;color:#334155;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="chk-chem-box-below" /> Box Below Arrow
+          </label>
+          <button id="btn-chem-clear-editor" type="button" class="chem-footer-btn" title="Clear Editor">Clear</button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="chem-footer-btn" data-insert-part="reactants" title="Insert ONLY the left/standalone formula on the board">
+            + Formula / Reactants Only
+          </button>
+          <button type="button" class="chem-footer-btn" data-insert-part="arrow" id="btn-insert-arrow-only" title="Insert ONLY the Reaction Arrow &amp; Conditions">
             + Arrow Only
           </button>
-          <button type="button" class="top-pill-btn" data-insert-part="products" title="Insert ONLY Products as a Vector Object">
+          <button type="button" class="chem-footer-btn" data-insert-part="products" id="btn-insert-products-only" title="Insert ONLY the Products">
             + Products Only
           </button>
-          <button type="button" class="top-pill-btn" data-insert-part="separate" title="Insert Reactants, Arrow, and Products as 3 separate movable vector objects!">
-            🧩 Separate Parts
+          <button type="button" class="chem-footer-btn" data-insert-part="separate" id="btn-insert-separate-parts" title="Insert Reactants, Arrow, and Products as 3 separate movable vector objects!">
+            🧩 Separate Pieces
           </button>
-          <button id="btn-commit-chem-board" type="button" class="top-pill-btn top-pill-blue">
-            ⚗️ Insert Full Equation
+          <button id="btn-commit-chem-board" type="button" class="chem-footer-btn primary">
+            ✓ Insert on Board
           </button>
         </div>
       </div>
     `;
+
     document.body.appendChild(modal);
-
-    const symbolsPopup = document.createElement('div');
-    symbolsPopup.id = 'chem-symbols-popup';
-    symbolsPopup.className = 'chem-floating-window hidden';
-    Object.assign(symbolsPopup.style, {
-      right: '24px',
-      top: '76px',
-      width: 'min(420px, 92vw)'
-    });
-    symbolsPopup.innerHTML = `
-      <div class="chem-floating-header" id="chem-symbols-drag-handle">
-        <span>🧩 Insert Lone Pairs (••), Curly Arrows (↷) &amp; Structural Bonds</span>
-        <button type="button" id="btn-close-symbols-popup" class="qa-btn qa-btn-dismiss">✕</button>
-      </div>
-      <div id="chem-structural-grid" class="latex-symbol-grid" style="grid-template-columns:repeat(3, 1fr);gap:6px;"></div>
-    `;
-    document.body.appendChild(symbolsPopup);
-
-    const floatingKbd = document.createElement('div');
-    floatingKbd.id = 'chem-floating-keyboard';
-    floatingKbd.className = 'chem-floating-window hidden';
-    Object.assign(floatingKbd.style, {
-      left: '50%',
-      bottom: '18px',
-      transform: 'translateX(-50%)',
-      width: 'min(580px, 96vw)'
-    });
-    floatingKbd.innerHTML = `
-      <div class="chem-floating-header" id="chem-kbd-drag-handle">
-        <span>⌨️ Freely Floating Chemistry &amp; Formula Keyboard (Drag anywhere)</span>
-        <button type="button" id="btn-close-floating-kbd" class="qa-btn qa-btn-dismiss">✕</button>
-      </div>
-      <div id="chem-floating-kbd-rows" style="display:flex;flex-direction:column;gap:5px;"></div>
-    `;
-    document.body.appendChild(floatingKbd);
-
     this.modalEl = modal;
-    this.symbolsPopupEl = symbolsPopup;
-    this.floatingKbdEl = floatingKbd;
 
-    makeWindowDraggable(modal, document.getElementById('chem-main-drag-header'));
-    makeWindowDraggable(symbolsPopup, document.getElementById('chem-symbols-drag-handle'));
-    makeWindowDraggable(floatingKbd, document.getElementById('chem-kbd-drag-handle'));
+    makeWindowDraggable(modal, document.getElementById('chem-ribbon-drag-header'));
 
-    this.headingTextEl = document.getElementById('chem-modal-heading-text');
-    this.reactantsMf = document.getElementById('chem-mf-reactants');
-    this.productsMf = document.getElementById('chem-mf-products');
-    this.aboveMf = document.getElementById('chem-mf-above');
-    this.belowMf = document.getElementById('chem-mf-below');
-    this.deltaHMf = document.getElementById('chem-mf-deltah');
-
-    this.reactantsBox = document.getElementById('chem-box-reactants');
-    this.productsBox = document.getElementById('chem-box-products');
-    this.aboveBox = document.getElementById('chem-box-above');
-    this.belowBox = document.getElementById('chem-box-below');
-    this.deltaHBox = document.getElementById('chem-box-deltah');
-
-    this.chkBoxAbove = document.getElementById('chk-chem-box-above');
-    this.chkBoxBelow = document.getElementById('chk-chem-box-below');
-    this.chkBoxDeltaH = document.getElementById('chk-chem-box-deltah');
-    this.arrowSelectEl = document.getElementById('chem-select-arrow');
-    this.sizeSliderEl = document.getElementById('input-chem-font-size');
-    this.sizeLabelEl = document.getElementById('label-chem-font-size');
-    this.oxidationToggleBtn = document.getElementById('btn-chem-oxidation-toggle');
+    this.unifiedMf = document.getElementById('chem-mf-unified');
+    this.wysiwygStageEl = document.getElementById('chem-wysiwyg-stage');
+    this.fontSelectEl = document.getElementById('select-chem-font');
+    this.sizeSelectEl = document.getElementById('select-chem-size');
+    this.boldBtnEl = document.getElementById('btn-chem-bold');
+    this.italicBtnEl = document.getElementById('btn-chem-italic');
     this.colorizeToggleBtn = document.getElementById('btn-chem-colorize-toggle');
+    this.oxidationToggleBtn = document.getElementById('btn-chem-oxidation-toggle');
     this.autoContrastBtn = document.getElementById('btn-chem-autocontrast');
     this.baseColorInput = document.getElementById('input-chem-base-color');
+    this.chkBoxAbove = document.getElementById('chk-chem-box-above');
+    this.chkBoxBelow = document.getElementById('chk-chem-box-below');
     this.commitBtnEl = document.getElementById('btn-commit-chem-board');
 
-    this.previewCanvasEl = document.getElementById('chem-vector-preview-canvas');
     this.skeletalCanvasEl = document.getElementById('skeletal-preview-canvas');
     this.skeletalCtx = this.skeletalCanvasEl?.getContext('2d');
 
-    this.populateChipsAndPopups();
+    this.populatePresetsTab();
     this.bindModalEvents();
     this.bindSkeletalBuilderEvents();
   }
 
+  populatePresetsTab() {
+    const presetsRow = document.getElementById('chem-presets-row');
+    if (!presetsRow) return;
+    presetsRow.innerHTML = '';
+    CHEM_REACTION_PRESETS.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chem-footer-btn';
+      btn.textContent = p.label;
+      btn.addEventListener('click', () => {
+        this.setUnifiedLatexValue(p.latex);
+        this.switchRibbonTab('chem');
+        this.unifiedMf?.focus();
+      });
+      presetsRow.appendChild(btn);
+    });
+  }
+
+  switchRibbonTab(tabId) {
+    this.activeTab = tabId;
+    this.modalEl.querySelectorAll('[data-chem-tab]').forEach((tabBtn) => {
+      tabBtn.classList.toggle('active', tabBtn.getAttribute('data-chem-tab') === tabId);
+    });
+    this.modalEl.querySelectorAll('[data-chem-panel]').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.getAttribute('data-chem-panel') !== tabId);
+    });
+    // Hide the white formula stage only when viewing the full-width 2D Skeletal canvas tab
+    if (this.wysiwygStageEl) {
+      this.wysiwygStageEl.classList.toggle('hidden', tabId === 'skeletal');
+    }
+    if (tabId === 'skeletal') {
+      this.renderSkeletalPreviewCanvas();
+    }
+  }
+
+  setUnifiedLatexValue(latexStr) {
+    if (!this.unifiedMf) return;
+    try {
+      this.unifiedMf.value = latexStr;
+    } catch (_) {
+      this.unifiedMf.textContent = latexStr;
+    }
+    this.syncModularButtonsState();
+  }
+
+  getUnifiedLatexValue() {
+    if (!this.unifiedMf) return '';
+    return typeof this.unifiedMf.value === 'string'
+      ? this.unifiedMf.value
+      : this.unifiedMf.textContent || '';
+  }
+
+  insertIntoUnifiedEditor(snippet, isCommandTemplate = false) {
+    if (!this.unifiedMf) return;
+    this.unifiedMf.focus();
+    if (typeof this.unifiedMf.executeCommand === 'function') {
+      this.unifiedMf.executeCommand(['insert', snippet]);
+    } else {
+      const clean = isCommandTemplate ? snippet.replace(/#\?/g, '') : snippet;
+      this.setUnifiedLatexValue(`${this.getUnifiedLatexValue()}${clean}`);
+    }
+    this.syncModularButtonsState();
+  }
+
+  syncModularButtonsState() {
+    const parsed = parseUnifiedChemicalEquation(this.getUnifiedLatexValue());
+    const hasArrow = parsed.hasReactionArrow;
+    const arrowOnlyBtn = document.getElementById('btn-insert-arrow-only');
+    const prodOnlyBtn = document.getElementById('btn-insert-products-only');
+    const sepBtn = document.getElementById('btn-insert-separate-parts');
+
+    if (arrowOnlyBtn) arrowOnlyBtn.disabled = !hasArrow;
+    if (prodOnlyBtn) prodOnlyBtn.disabled = !hasArrow || !parsed.products;
+    if (sepBtn) sepBtn.disabled = !hasArrow || !parsed.products;
+  }
+
+  handleAutoBalanceButtonClick() {
+    const raw = this.getUnifiedLatexValue();
+    const parsed = parseUnifiedChemicalEquation(raw);
+    if (!parsed.hasReactionArrow || !parsed.reactants || !parsed.products) {
+      if (this.onToast) {
+        this.onToast('⚠️ Enter both Reactants and Products separated by a reaction arrow (→ or ⇌) to Auto-Balance');
+      }
+      return;
+    }
+    const result = autoBalanceChemicalReaction(parsed.reactants, parsed.products);
+    if (!result) {
+      if (this.onToast) {
+        this.onToast('⚠️ Could not auto-balance — verify the same chemical elements appear on both sides');
+      }
+      return;
+    }
+    parsed.reactants = result.balancedReactants;
+    parsed.products = result.balancedProducts;
+    this.setUnifiedLatexValue(buildUnifiedLatexFromParsed(parsed));
+    if (this.onToast) {
+      this.onToast(`⚖️ Balanced: ${result.balancedReactants} ⟶ ${result.balancedProducts}`);
+    }
+  }
+
+  buildCurrentChemMeta(partMode = 'full') {
+    const rawLatex = this.getUnifiedLatexValue();
+    const parsed = parseUnifiedChemicalEquation(rawLatex);
+
+    return {
+      insertPartMode: partMode,
+      unifiedLatex: rawLatex,
+      hasReactionArrow: parsed.hasReactionArrow,
+      reactants: parsed.reactants,
+      products: parsed.products,
+      arrowType: parsed.arrowType,
+      aboveArrow: parsed.aboveArrow,
+      belowArrow: parsed.belowArrow,
+      deltaH: parsed.deltaH,
+      boxAbove: Boolean(this.chkBoxAbove?.checked),
+      boxBelow: Boolean(this.chkBoxBelow?.checked),
+      boxDeltaH: false,
+      fontFamily: this.selectedFontFamily,
+      fontSize: Number(this.selectedFontSize) || 28,
+      fontWeight: this.isBold ? 'bold' : 'normal',
+      fontStyle: this.isItalic ? 'italic' : 'normal',
+      colorizeElements: this.colorizeElements,
+      showOxidationNumbers: this.showOxidationNumbers,
+      elementColors: { ...this.elementColors },
+      autoContrast: this.autoContrast,
+      customBaseColor: this.customBaseColor
+    };
+  }
+
+  spawnVectorChemPartOnBoard(partMode, worldCenterX, worldCenterY, targetToReplace = null) {
+    const state = store.getState();
+    const baseColor = this.autoContrast
+      ? resolveAutoContrastColor(state.theme, state.customBgColor)
+      : this.customBaseColor || '#1e293b';
+
+    const chemMeta = this.buildCurrentChemMeta(partMode);
+    if (!chemMeta.reactants && !chemMeta.products && partMode !== 'arrow') {
+      if (this.onToast) this.onToast('⚠️ Please type a chemical formula or reaction first');
+      return null;
+    }
+
+    const groupObj = buildNativeVectorChemicalGroup(chemMeta, baseColor);
+    if (!groupObj) return null;
+
+    if (targetToReplace && this.canvas.getObjects().includes(targetToReplace)) {
+      groupObj.set({
+        left: targetToReplace.left,
+        top: targetToReplace.top,
+        scaleX: targetToReplace.scaleX || 1,
+        scaleY: targetToReplace.scaleY || 1,
+        angle: targetToReplace.angle || 0
+      });
+    } else {
+      groupObj.set({
+        left: Math.round(worldCenterX - (groupObj.width || 140) / 2),
+        top: Math.round(worldCenterY - (groupObj.height || 44) / 2)
+      });
+    }
+
+    stampOmniMetadata(groupObj, {
+      omniId: targetToReplace?.omniId || generateOmniId(`chem-${partMode}`),
+      omniType: 'chemical-equation',
+      autoContrast: this.autoContrast,
+      omniLocked: targetToReplace?.omniLocked || false,
+      infiniteCloner: targetToReplace?.infiniteCloner || false,
+      baseStrokeColor: this.autoContrast ? NEUTRAL_DARK_INK : this.customBaseColor
+    });
+    groupObj.set('chemMeta', chemMeta);
+    applyObjectInteractionState(groupObj);
+
+    if (targetToReplace && this.canvas.getObjects().includes(targetToReplace)) {
+      const idx = this.canvas.getObjects().indexOf(targetToReplace);
+      this.canvas.remove(targetToReplace);
+      this.canvas.insertAt(groupObj, idx, false);
+    } else {
+      this.canvas.add(groupObj);
+    }
+
+    groupObj.setCoords();
+    return groupObj;
+  }
+
+  commitChemicalPartOrFullToBoard(partMode = 'full') {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+
+    const targetToReplace =
+      this.editingChemTarget && this.editingChemTarget.omniType === 'chemical-equation'
+        ? this.editingChemTarget
+        : null;
+
+    const effectivePartMode =
+      partMode === 'full' && targetToReplace?.chemMeta?.insertPartMode
+        ? targetToReplace.chemMeta.insertPartMode
+        : partMode;
+
+    const groupObj = this.spawnVectorChemPartOnBoard(
+      effectivePartMode,
+      centerWorldX,
+      centerWorldY,
+      targetToReplace
+    );
+    if (!groupObj) return;
+
+    this.canvas.setActiveObject(groupObj);
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.requestRenderAll();
+    this.boardManager.checkElasticBoundsForObject(groupObj);
+    this.boardManager.updateSelectionTelemetry();
+    historyManager.saveState(targetToReplace ? 'chem:updated' : `chem:inserted-${effectivePartMode}`);
+    this.boardManager.scheduleThumbnailUpdate();
+
+    this.closeChemModal();
+    if (this.onToast) {
+      this.onToast(
+        targetToReplace
+          ? '⚗️ Updated Chemical Formula / Reaction on Board'
+          : '⚗️ Inserted Vector Chemistry (Latin Modern Math) — Double-click anytime to edit!'
+      );
+    }
+  }
+
+  commitSeparatePartsToBoard() {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+
+    this.editingChemTarget = null;
+    const rObj = this.spawnVectorChemPartOnBoard('reactants', centerWorldX - 210, centerWorldY, null);
+    const aObj = this.spawnVectorChemPartOnBoard('arrow', centerWorldX, centerWorldY, null);
+    const pObj = this.spawnVectorChemPartOnBoard('products', centerWorldX + 210, centerWorldY, null);
+
+    if (rObj && aObj && pObj) {
+      const rW = (rObj.width || 110) * (rObj.scaleX || 1);
+      const aW = (aObj.width || 90) * (aObj.scaleX || 1);
+      const pW = (pObj.width || 110) * (pObj.scaleX || 1);
+      const gap = 24;
+      const totalW = rW + gap + aW + gap + pW;
+      const startLeft = centerWorldX - totalW / 2;
+
+      rObj.set({ left: Math.round(startLeft), top: Math.round(centerWorldY - (rObj.height || 40) / 2) });
+      aObj.set({ left: Math.round(startLeft + rW + gap), top: Math.round(centerWorldY - (aObj.height || 40) / 2) });
+      pObj.set({ left: Math.round(startLeft + rW + gap + aW + gap), top: Math.round(centerWorldY - (pObj.height || 40) / 2) });
+      rObj.setCoords();
+      aObj.setCoords();
+      pObj.setCoords();
+      this.canvas.setActiveObject(rObj);
+    }
+
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.requestRenderAll();
+    this.boardManager.updateSelectionTelemetry();
+    historyManager.saveState('chem:inserted-separate-parts');
+    this.boardManager.scheduleThumbnailUpdate();
+    this.closeChemModal();
+
+    if (this.onToast) {
+      this.onToast('🧩 Inserted Reactants, Arrow, and Products as 3 Separate Movable Vector Objects!');
+    }
+  }
+
+  bindModalEvents() {
+    document.getElementById('btn-close-chem-modal')?.addEventListener('click', () => {
+      this.closeChemModal();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.modalEl && !this.modalEl.classList.contains('hidden')) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeChemModal();
+      }
+    });
+
+    // Ribbon Tab Switching
+    this.modalEl.querySelectorAll('[data-chem-tab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        this.switchRibbonTab(tabBtn.getAttribute('data-chem-tab'));
+      });
+    });
+
+    // Configure native mouse-click caret placement on unified `<math-field>`
+    configureInteractiveMathField(this.unifiedMf);
+
+    // Clicking padding around `<math-field>` focuses it cleanly
+    this.wysiwygStageEl?.addEventListener('pointerdown', (e) => {
+      if (e.target === this.unifiedMf || this.unifiedMf?.contains(e.target)) return;
+      this.unifiedMf?.focus();
+    });
+
+    this.unifiedMf?.addEventListener('input', () => {
+      this.syncModularButtonsState();
+    });
+
+    // Ribbon Direct Insert Buttons
+    this.modalEl.querySelectorAll('[data-chem-insert]').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        this.insertIntoUnifiedEditor(btn.getAttribute('data-chem-insert'), false);
+      });
+    });
+
+    // Ribbon Template Command Buttons (with `#?` green placeholder slots)
+    this.modalEl.querySelectorAll('[data-chem-cmd]').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        this.insertIntoUnifiedEditor(btn.getAttribute('data-chem-cmd'), true);
+      });
+    });
+
+    // Font Family & Font Size Selectors
+    this.fontSelectEl?.addEventListener('change', (e) => {
+      this.selectedFontFamily = e.target.value;
+      if (this.unifiedMf) {
+        this.unifiedMf.style.fontFamily = this.selectedFontFamily;
+      }
+    });
+
+    this.sizeSelectEl?.addEventListener('change', (e) => {
+      this.selectedFontSize = Number(e.target.value) || 28;
+      if (this.unifiedMf) {
+        this.unifiedMf.style.fontSize = `${Math.min(44, Math.max(22, this.selectedFontSize + 4))}px`;
+      }
+    });
+
+    this.boldBtnEl?.addEventListener('click', () => {
+      this.isBold = !this.isBold;
+      this.boldBtnEl.classList.toggle('active', this.isBold);
+      if (this.unifiedMf) {
+        this.unifiedMf.style.fontWeight = this.isBold ? 'bold' : 'normal';
+      }
+    });
+
+    this.italicBtnEl?.addEventListener('click', () => {
+      this.isItalic = !this.isItalic;
+      this.italicBtnEl.classList.toggle('active', this.isItalic);
+      if (this.unifiedMf) {
+        this.unifiedMf.style.fontStyle = this.isItalic ? 'italic' : 'normal';
+      }
+    });
+
+    this.colorizeToggleBtn?.addEventListener('click', () => {
+      this.colorizeElements = !this.colorizeElements;
+      this.colorizeToggleBtn.classList.toggle('active', this.colorizeElements);
+      if (this.onToast) {
+        this.onToast(
+          this.colorizeElements
+            ? '🎨 Element Colorizing ON'
+            : '🎨 Element Colorizing OFF (Classic Monochrome Serif)'
+        );
+      }
+    });
+
+    this.oxidationToggleBtn?.addEventListener('click', () => {
+      this.showOxidationNumbers = !this.showOxidationNumbers;
+      this.oxidationToggleBtn.classList.toggle('active', this.showOxidationNumbers);
+      if (this.onToast) {
+        this.onToast(
+          this.showOxidationNumbers
+            ? '🔢 Automatic Oxidation States ON (Upper-Right Superscripts)'
+            : '🔢 Oxidation States OFF'
+        );
+      }
+    });
+
+    document.getElementById('btn-chem-autobalance')?.addEventListener('click', () => {
+      this.handleAutoBalanceButtonClick();
+    });
+
+    this.autoContrastBtn?.addEventListener('click', () => {
+      this.autoContrast = !this.autoContrast;
+      this.autoContrastBtn.classList.toggle('active-toggle', this.autoContrast);
+      this.autoContrastBtn.textContent = this.autoContrast
+        ? '⚡ Auto-Contrast: ON'
+        : '🎨 Auto-Contrast: OFF';
+    });
+
+    this.baseColorInput?.addEventListener('input', (e) => {
+      this.customBaseColor = e.target.value;
+      this.autoContrast = false;
+      this.autoContrastBtn?.classList.remove('active-toggle');
+      if (this.autoContrastBtn) this.autoContrastBtn.textContent = '🎨 Custom Ink Color';
+      if (this.unifiedMf) this.unifiedMf.style.color = this.customBaseColor;
+    });
+
+    document.getElementById('btn-chem-clear-editor')?.addEventListener('click', () => {
+      this.setUnifiedLatexValue('');
+      this.unifiedMf?.focus();
+    });
+
+    this.modalEl.querySelectorAll('[data-spawn-organic]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.spawnOrganicVectorStructure(btn.getAttribute('data-spawn-organic'));
+      });
+    });
+
+    this.modalEl.querySelectorAll('[data-insert-part]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const partMode = btn.getAttribute('data-insert-part');
+        if (partMode === 'separate') {
+          this.commitSeparatePartsToBoard();
+        } else {
+          this.commitChemicalPartOrFullToBoard(partMode);
+        }
+      });
+    });
+
+    this.commitBtnEl?.addEventListener('click', () => {
+      this.commitChemicalPartOrFullToBoard('full');
+    });
+  }
+
+  /* ============================================================================
+   * Skeletal Hydrocarbon & Aromatic Ring Methods
+   * ============================================================================ */
   generateZigzagSkeletalChain(numCarbons = 6) {
     const n = Math.max(2, Math.min(12, Number(numCarbons) || 6));
     this.skeletalChainLength = n;
     this.skeletalNodes = [];
     this.skeletalBonds = [];
 
-    const bondLen = 48;
+    const bondLen = 46;
     const angleRad = Math.PI / 6;
     const dx = Math.cos(angleRad) * bondLen;
     const dy = Math.sin(angleRad) * bondLen;
 
     const totalWidth = (n - 1) * dx;
-    const startX = Math.round((730 - totalWidth) / 2);
-    const centerY = 90;
+    const startX = Math.round((820 - totalWidth) / 2);
+    const centerY = 76;
 
     for (let i = 0; i < n; i += 1) {
       this.skeletalNodes.push({
@@ -2397,9 +2932,9 @@ export class ChemicalEquationsFeature {
     const n = Math.max(3, Math.min(8, Number(ringSize) || 6));
     this.skeletalNodes = [];
     this.skeletalBonds = [];
-    const cx = 365;
-    const cy = 88;
-    const r = 50;
+    const cx = 410;
+    const cy = 76;
+    const r = 46;
 
     for (let i = 0; i < n; i += 1) {
       const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
@@ -2451,9 +2986,9 @@ export class ChemicalEquationsFeature {
       }
     });
 
-    const bondLen = 46;
-    const newX = Math.max(36, Math.min(694, Math.round(baseNode.x + Math.cos(bestAngle) * bondLen)));
-    const newY = Math.max(26, Math.min(148, Math.round(baseNode.y + Math.sin(bestAngle) * bondLen)));
+    const bondLen = 44;
+    const newX = Math.max(36, Math.min(784, Math.round(baseNode.x + Math.cos(bestAngle) * bondLen)));
+    const newY = Math.max(22, Math.min(130, Math.round(baseNode.y + Math.sin(bestAngle) * bondLen)));
 
     const newIdx = this.skeletalNodes.length;
     this.skeletalNodes.push({ x: newX, y: newY, group: 'none' });
@@ -2540,9 +3075,9 @@ export class ChemicalEquationsFeature {
       if (baseNode) {
         const angle = Math.atan2(py - baseNode.y, px - baseNode.x);
         const snappedAngle = Math.round(angle / (Math.PI / 6)) * (Math.PI / 6);
-        const bondLen = 46;
-        const newX = Math.max(30, Math.min(700, Math.round(baseNode.x + Math.cos(snappedAngle) * bondLen)));
-        const newY = Math.max(24, Math.min(148, Math.round(baseNode.y + Math.sin(snappedAngle) * bondLen)));
+        const bondLen = 44;
+        const newX = Math.max(30, Math.min(790, Math.round(baseNode.x + Math.cos(snappedAngle) * bondLen)));
+        const newY = Math.max(22, Math.min(130, Math.round(baseNode.y + Math.sin(snappedAngle) * bondLen)));
         const newIdx = this.skeletalNodes.length;
         this.skeletalNodes.push({ x: newX, y: newY, group: 'none' });
         this.skeletalBonds.push({ a: this.selectedSkeletalNodeIdx, b: newIdx, order: 1 });
@@ -2555,7 +3090,7 @@ export class ChemicalEquationsFeature {
   renderSkeletalPreviewCanvas() {
     const ctx = this.skeletalCtx;
     if (!ctx) return;
-    ctx.clearRect(0, 0, 730, 170);
+    ctx.clearRect(0, 0, 820, 150);
 
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 2.6;
@@ -2601,7 +3136,7 @@ export class ChemicalEquationsFeature {
 
       if (n.group && n.group !== 'none') {
         const dirY = idx % 2 === 0 ? 1 : -1;
-        const branchEndY = n.y + dirY * 26;
+        const branchEndY = n.y + dirY * 24;
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
@@ -2618,20 +3153,13 @@ export class ChemicalEquationsFeature {
 
         const labelText =
           n.group === '=O' ? 'O' : n.group === 'Me' ? 'CH₃' : n.group === 'Et' ? 'C₂H₅' : n.group;
-        ctx.fillStyle = n.group.includes('O') ? '#ef4444' : n.group.includes('N') ? '#818cf8' : '#22c55e';
-        ctx.font = '800 12px Inter, sans-serif';
+        ctx.fillStyle = n.group.includes('O') ? '#f87171' : n.group.includes('N') ? '#818cf8' : '#4ade80';
+        ctx.font = "700 12px 'Latin Modern Math', serif";
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(labelText, n.x, branchEndY + dirY * 10);
+        ctx.fillText(labelText, n.x, branchEndY + dirY * 9);
       }
     });
-
-    const readout = document.getElementById('skeletal-formula-readout');
-    if (readout) {
-      const dblCount = this.skeletalBonds.filter((b) => b.order === 2).length;
-      const trpCount = this.skeletalBonds.filter((b) => b.order === 3).length;
-      readout.textContent = `Carbons: C${this.skeletalNodes.length} • Double Bonds: ${dblCount} • Triple Bonds: ${trpCount}`;
-    }
   }
 
   commitSkeletalStructureToBoard() {
@@ -2665,7 +3193,7 @@ export class ChemicalEquationsFeature {
         new fabric.Path(`M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`, {
           fill: 'transparent',
           stroke: strokeColor,
-          strokeWidth: 2.8,
+          strokeWidth: 2.6,
           strokeLineCap: 'round'
         })
       );
@@ -2678,7 +3206,7 @@ export class ChemicalEquationsFeature {
             {
               fill: 'transparent',
               stroke: strokeColor,
-              strokeWidth: 2.6,
+              strokeWidth: 2.5,
               strokeLineCap: 'round'
             }
           )
@@ -2692,7 +3220,7 @@ export class ChemicalEquationsFeature {
             {
               fill: 'transparent',
               stroke: strokeColor,
-              strokeWidth: 2.6,
+              strokeWidth: 2.5,
               strokeLineCap: 'round'
             }
           )
@@ -2724,7 +3252,7 @@ export class ChemicalEquationsFeature {
           new fabric.Path(`M ${x.toFixed(1)} ${y.toFixed(1)} L ${x.toFixed(1)} ${branchEndY.toFixed(1)}`, {
             fill: 'transparent',
             stroke: strokeColor,
-            strokeWidth: 2.6,
+            strokeWidth: 2.5,
             strokeLineCap: 'round'
           })
         );
@@ -2732,20 +3260,15 @@ export class ChemicalEquationsFeature {
 
       const labelText =
         n.group === '=O' ? 'O' : n.group === 'Me' ? 'CH₃' : n.group === 'Et' ? 'C₂H₅' : n.group;
-      const labelColor = n.group.includes('O')
-        ? this.elementColors.O || '#ef4444'
-        : n.group.includes('N')
-        ? this.elementColors.N || '#818cf8'
-        : this.elementColors.C || '#38bdf8';
 
       items.push(
         new fabric.Text(labelText, {
           left: x,
           top: branchEndY + dirY * 12,
-          fontFamily: 'Inter, sans-serif',
-          fontSize: 15,
-          fontWeight: '800',
-          fill: labelColor,
+          fontFamily: this.selectedFontFamily,
+          fontSize: 16,
+          fontWeight: 'normal',
+          fill: strokeColor,
           originX: 'center',
           originY: 'center'
         })
@@ -2803,7 +3326,7 @@ export class ChemicalEquationsFeature {
 
     this.closeChemModal();
     if (this.onToast) {
-      this.onToast('〰️ Inserted 100% Vector Skeletal Hydrocarbon Structure!');
+      this.onToast('⛓ Inserted Vector Skeletal Hydrocarbon Structure!');
     }
   }
 
@@ -2815,459 +3338,7 @@ export class ChemicalEquationsFeature {
     this.selectedSkeletalNodeIdx = 0;
 
     this.modalEl.classList.remove('hidden');
-    const acc = document.getElementById('chem-skeletal-accordion');
-    if (acc) acc.open = true;
-    this.renderSkeletalPreviewCanvas();
-  }
-
-  getActiveMathField() {
-    if (this.activeTargetField === 'products') return this.productsMf;
-    if (this.activeTargetField === 'above') return this.aboveMf;
-    if (this.activeTargetField === 'below') return this.belowMf;
-    if (this.activeTargetField === 'deltah') return this.deltaHMf;
-    return this.reactantsMf;
-  }
-
-  populateChipsAndPopups() {
-    const catWrap = document.getElementById('chem-catalyst-chips');
-    if (catWrap) {
-      CATALYST_ABOVE_CHIPS.forEach((c) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'eq-preset-chip';
-        chip.textContent = `↑ ${c.label}`;
-        chip.addEventListener('click', () => {
-          this.setMathFieldValue(this.aboveMf, c.value);
-          this.updateLivePreview();
-        });
-        catWrap.appendChild(chip);
-      });
-    }
-
-    const belowWrap = document.getElementById('chem-below-chips');
-    if (belowWrap) {
-      CONDITION_BELOW_CHIPS.forEach((c) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'eq-preset-chip';
-        chip.style.borderColor = 'rgba(56, 189, 248, 0.4)';
-        chip.textContent = `↓ ${c.label}`;
-        chip.addEventListener('click', () => {
-          this.setMathFieldValue(this.belowMf, c.value);
-          this.updateLivePreview();
-        });
-        belowWrap.appendChild(chip);
-      });
-    }
-
-    const dhWrap = document.getElementById('chem-deltah-chips');
-    if (dhWrap) {
-      DELTA_H_CHIPS.forEach((c) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'eq-preset-chip';
-        chip.style.borderColor = 'rgba(244, 63, 94, 0.4)';
-        chip.textContent = c.label;
-        chip.addEventListener('click', () => {
-          this.setMathFieldValue(this.deltaHMf, c.value);
-          this.updateLivePreview();
-        });
-        dhWrap.appendChild(chip);
-      });
-    }
-
-    const presetsRow = document.getElementById('chem-presets-row');
-    if (presetsRow) {
-      CHEM_REACTION_PRESETS.forEach((p) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'eq-preset-chip';
-        chip.textContent = p.label;
-        chip.addEventListener('click', () => {
-          this.loadPresetIntoBuilder(p);
-        });
-        presetsRow.appendChild(chip);
-      });
-    }
-
-    const structGrid = document.getElementById('chem-structural-grid');
-    if (structGrid) {
-      LONE_PAIR_AND_STRUCTURAL_TOOLS.forEach((tool) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'latex-sym-btn';
-        btn.style.fontSize = '10.5px';
-        btn.textContent = tool.label;
-        btn.title = tool.title;
-        btn.addEventListener('mousedown', (e) => e.preventDefault());
-        btn.addEventListener('click', () => {
-          this.insertSnippetIntoActiveField(tool.insert);
-        });
-        structGrid.appendChild(btn);
-      });
-    }
-
-    const kbdRowsEl = document.getElementById('chem-floating-kbd-rows');
-    if (kbdRowsEl) {
-      FLOATING_KEYBOARD_ROWS.forEach((row) => {
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'chem-kbd-row';
-        row.forEach((keyDef) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'chem-kbd-key';
-          btn.textContent = keyDef.label;
-          btn.addEventListener('mousedown', (e) => e.preventDefault());
-          btn.addEventListener('click', () => {
-            const targetMf = this.getActiveMathField();
-            if (keyDef.cmd && targetMf && typeof targetMf.executeCommand === 'function') {
-              targetMf.focus();
-              targetMf.executeCommand(keyDef.cmd);
-              this.updateLivePreview();
-            } else if (keyDef.insert || keyDef.fallback) {
-              this.insertSnippetIntoActiveField(keyDef.insert || keyDef.fallback);
-            }
-          });
-          rowDiv.appendChild(btn);
-        });
-        kbdRowsEl.appendChild(rowDiv);
-      });
-    }
-  }
-
-  insertSnippetIntoActiveField(snippet) {
-    const targetMf = this.getActiveMathField();
-    if (targetMf && typeof targetMf.executeCommand === 'function') {
-      targetMf.focus();
-      targetMf.executeCommand(['insert', snippet]);
-    } else if (targetMf) {
-      const current = this.getMathFieldValue(targetMf);
-      this.setMathFieldValue(targetMf, `${current}${snippet}`);
-    }
-    this.updateLivePreview();
-  }
-
-  loadPresetIntoBuilder(preset) {
-    this.setMathFieldValue(this.reactantsMf, preset.reactants);
-    this.setMathFieldValue(this.productsMf, preset.products);
-    if (this.arrowSelectEl) {
-      this.arrowSelectEl.value = preset.arrowType || 'forward';
-    }
-    this.setMathFieldValue(this.aboveMf, preset.aboveArrow || '');
-    this.setMathFieldValue(this.belowMf, preset.belowArrow || '');
-    this.setMathFieldValue(this.deltaHMf, preset.deltaH || '');
-    this.updateLivePreview();
-  }
-
-  setMathFieldValue(mfEl, val) {
-    if (!mfEl) return;
-    const cleanVal = cleanMathLiveLatex(val || '');
-    try {
-      mfEl.value = cleanVal;
-    } catch (_) {
-      mfEl.textContent = cleanVal;
-    }
-  }
-
-  getMathFieldValue(mfEl) {
-    if (!mfEl) return '';
-    const v = mfEl.value !== undefined ? mfEl.value : mfEl.textContent;
-    return cleanMathLiveLatex(typeof v === 'string' ? v : '');
-  }
-
-  buildCurrentChemMeta(partMode = 'full') {
-    return {
-      insertPartMode: partMode,
-      reactants: this.getMathFieldValue(this.reactantsMf),
-      products: this.getMathFieldValue(this.productsMf),
-      arrowType: this.arrowSelectEl?.value || 'forward',
-      aboveArrow: this.getMathFieldValue(this.aboveMf),
-      belowArrow: this.getMathFieldValue(this.belowMf),
-      deltaH: this.getMathFieldValue(this.deltaHMf),
-      boxAbove: this.chkBoxAbove?.checked !== false,
-      boxBelow: Boolean(this.chkBoxBelow?.checked),
-      boxDeltaH: this.chkBoxDeltaH?.checked !== false,
-      fontSize: Number(this.sizeSliderEl?.value) || 26,
-      colorizeElements: this.colorizeElements,
-      showOxidationNumbers: this.showOxidationNumbers,
-      elementColors: { ...this.elementColors },
-      autoContrast: this.autoContrast,
-      customBaseColor: this.customBaseColor
-    };
-  }
-
-  /**
-   * Renders the live 100% vector preview directly inside `#chem-vector-preview-canvas`
-   */
-  updateLivePreview() {
-    if (!this.previewCanvasEl || !window.fabric) return;
-    const ctx = this.previewCanvasEl.getContext('2d');
-    if (!ctx) return;
-
-    const w = this.previewCanvasEl.width;
-    const h = this.previewCanvasEl.height;
-    ctx.clearRect(0, 0, w, h);
-
-    try {
-      const meta = this.buildCurrentChemMeta('full');
-      meta.fontSize = 21;
-      const previewGroup = buildNativeVectorChemicalGroup(meta, '#f8fafc');
-      if (!previewGroup) return;
-
-      const scale = Math.min(1, (w - 32) / Math.max(1, previewGroup.width || 1), (h - 10) / Math.max(1, previewGroup.height || 1));
-      ctx.save();
-      ctx.translate(w / 2, h / 2);
-      ctx.scale(scale, scale);
-      previewGroup.render(ctx);
-      ctx.restore();
-    } catch (err) {
-      console.warn('[OmniBoard Chem Preview]:', err);
-    }
-  }
-
-  handleAutoBalanceButtonClick() {
-    const rStr = this.getMathFieldValue(this.reactantsMf);
-    const pStr = this.getMathFieldValue(this.productsMf);
-    const result = autoBalanceChemicalReaction(rStr, pStr);
-    if (!result) {
-      if (this.onToast) {
-        this.onToast('⚠️ Could not auto-balance — verify the same elements appear on both sides');
-      }
-      return;
-    }
-    this.setMathFieldValue(this.reactantsMf, result.balancedReactants);
-    this.setMathFieldValue(this.productsMf, result.balancedProducts);
-    this.updateLivePreview();
-    if (this.onToast) {
-      this.onToast(`⚖️ Auto-Balanced: ${result.balancedReactants} ⟶ ${result.balancedProducts}`);
-    }
-  }
-
-  /**
-   * Spawns a 100% Native Fabric.js Vector Group for `'full'`, `'reactants'`, `'arrow'`, or `'products'`
-   * synchronously in < 1ms!
-   */
-  spawnVectorChemPartOnBoard(partMode, worldCenterX, worldCenterY, targetToReplace = null) {
-    const state = store.getState();
-    const baseColor = this.autoContrast
-      ? resolveAutoContrastColor(state.theme, state.customBgColor)
-      : this.customBaseColor || '#38bdf8';
-
-    const chemMeta = this.buildCurrentChemMeta(partMode);
-    const groupObj = buildNativeVectorChemicalGroup(chemMeta, baseColor);
-    if (!groupObj) {
-      if (this.onToast) this.onToast('⚠️ Please enter a formula first');
-      return null;
-    }
-
-    if (targetToReplace && this.canvas.getObjects().includes(targetToReplace)) {
-      groupObj.set({
-        left: targetToReplace.left,
-        top: targetToReplace.top,
-        scaleX: targetToReplace.scaleX || 1,
-        scaleY: targetToReplace.scaleY || 1,
-        angle: targetToReplace.angle || 0
-      });
-    } else {
-      groupObj.set({
-        left: Math.round(worldCenterX - (groupObj.width || 160) / 2),
-        top: Math.round(worldCenterY - (groupObj.height || 50) / 2)
-      });
-    }
-
-    stampOmniMetadata(groupObj, {
-      omniId: targetToReplace?.omniId || generateOmniId(`chem-${partMode}`),
-      omniType: 'chemical-equation',
-      autoContrast: this.autoContrast,
-      omniLocked: targetToReplace?.omniLocked || false,
-      infiniteCloner: targetToReplace?.infiniteCloner || false,
-      baseStrokeColor: this.autoContrast ? NEUTRAL_DARK_INK : this.customBaseColor
-    });
-    groupObj.set('chemMeta', chemMeta);
-    applyObjectInteractionState(groupObj);
-
-    if (targetToReplace && this.canvas.getObjects().includes(targetToReplace)) {
-      const idx = this.canvas.getObjects().indexOf(targetToReplace);
-      this.canvas.remove(targetToReplace);
-      this.canvas.insertAt(groupObj, idx, false);
-    } else {
-      this.canvas.add(groupObj);
-    }
-
-    groupObj.setCoords();
-    return groupObj;
-  }
-
-  commitChemicalPartOrFullToBoard(partMode = 'full') {
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
-
-    const targetToReplace =
-      this.editingChemTarget && this.editingChemTarget.omniType === 'chemical-equation'
-        ? this.editingChemTarget
-        : null;
-
-    const effectivePartMode =
-      partMode === 'full' && targetToReplace?.chemMeta?.insertPartMode
-        ? targetToReplace.chemMeta.insertPartMode
-        : partMode;
-
-    const groupObj = this.spawnVectorChemPartOnBoard(
-      effectivePartMode,
-      centerWorldX,
-      centerWorldY,
-      targetToReplace
-    );
-
-    if (!groupObj) return;
-
-    this.canvas.setActiveObject(groupObj);
-    store.setState({ activeTool: 'select' }, 'tool:changed');
-    this.canvas.requestRenderAll();
-    this.boardManager.checkElasticBoundsForObject(groupObj);
-    this.boardManager.updateSelectionTelemetry();
-    historyManager.saveState(targetToReplace ? 'chem:updated' : `chem:inserted-${effectivePartMode}`);
-    this.boardManager.scheduleThumbnailUpdate();
-
-    this.closeChemModal();
-    if (this.onToast) {
-      this.onToast(
-        targetToReplace
-          ? '⚗️ Updated 100% Vector Chemical Equation on Board'
-          : '⚗️ Inserted 100% Vector Chemistry — Select anytime to Edit or Toggle Oxidation Numbers!'
-      );
-    }
-  }
-
-  commitSeparatePartsToBoard() {
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
-
-    this.editingChemTarget = null;
-    const rObj = this.spawnVectorChemPartOnBoard('reactants', centerWorldX - 220, centerWorldY, null);
-    const aObj = this.spawnVectorChemPartOnBoard('arrow', centerWorldX, centerWorldY, null);
-    const pObj = this.spawnVectorChemPartOnBoard('products', centerWorldX + 220, centerWorldY, null);
-
-    if (rObj && aObj && pObj) {
-      const rW = (rObj.width || 120) * (rObj.scaleX || 1);
-      const aW = (aObj.width || 110) * (aObj.scaleX || 1);
-      const pW = (pObj.width || 120) * (pObj.scaleX || 1);
-      const gap = 28;
-      const totalW = rW + gap + aW + gap + pW;
-      const startLeft = centerWorldX - totalW / 2;
-
-      rObj.set({ left: Math.round(startLeft), top: Math.round(centerWorldY - (rObj.height || 40) / 2) });
-      aObj.set({ left: Math.round(startLeft + rW + gap), top: Math.round(centerWorldY - (aObj.height || 40) / 2) });
-      pObj.set({ left: Math.round(startLeft + rW + gap + aW + gap), top: Math.round(centerWorldY - (pObj.height || 40) / 2) });
-      rObj.setCoords();
-      aObj.setCoords();
-      pObj.setCoords();
-      this.canvas.setActiveObject(rObj);
-    }
-
-    store.setState({ activeTool: 'select' }, 'tool:changed');
-    this.canvas.requestRenderAll();
-    this.boardManager.updateSelectionTelemetry();
-    historyManager.saveState('chem:inserted-separate-parts');
-    this.boardManager.scheduleThumbnailUpdate();
-    this.closeChemModal();
-
-    if (this.onToast) {
-      this.onToast('🧩 Inserted Reactants, Arrow, and Products as 3 Separate Movable Vector Objects!');
-    }
-  }
-
-  spawnOrganicVectorStructure(kind) {
-    const { fabric } = window;
-    if (!fabric) return;
-
-    const state = store.getState();
-    const strokeColor = resolveAutoContrastColor(state.theme, state.customBgColor);
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
-
-    let groupObj = null;
-    let toastMsg = '';
-
-    if (kind === 'kekule-benzene') {
-      const items = this.buildKekuleBenzenePrimitives(0, 0, 62, strokeColor, [0, 2, 4], false);
-      groupObj = new fabric.Group(items, { left: cx - 70, top: cy - 70, objectCaching: false });
-      toastMsg = '⬡ Spawned Vector Kekulé Benzene Ring (C₆H₆)';
-    } else if (kind === 'kekule-labeled') {
-      const items = this.buildKekuleBenzenePrimitives(0, 0, 64, strokeColor, [0, 2, 4], true);
-      groupObj = new fabric.Group(items, { left: cx - 105, top: cy - 105, objectCaching: false });
-      toastMsg = '⬡ Spawned Explicit C₆H₆ Benzene Ring with Colorized Carbons & Hydrogens';
-    } else if (kind === 'delocalized-benzene') {
-      const items = this.buildDelocalizedBenzenePrimitives(0, 0, 62, strokeColor);
-      groupObj = new fabric.Group(items, { left: cx - 70, top: cy - 70, objectCaching: false });
-      toastMsg = '◎ Spawned Delocalized Aromatic Benzene Ring (Resonance Hybrid)';
-    } else if (kind === 'phenol') {
-      const items = this.buildKekuleBenzenePrimitives(0, 0, 58, strokeColor, [0, 2, 4], false);
-      items.push(
-        new fabric.Path('M 0 -58 L 0 -92', {
-          fill: 'transparent',
-          stroke: strokeColor,
-          strokeWidth: 2.6,
-          strokeLineCap: 'round'
-        }),
-        new fabric.Text('OH', {
-          left: 0,
-          top: -108,
-          fontFamily: 'Inter, sans-serif',
-          fontSize: 18,
-          fontWeight: '800',
-          fill: this.elementColors.O || '#ef4444',
-          originX: 'center',
-          originY: 'center'
-        }),
-        new fabric.Circle({ left: -18, top: -112, radius: 2.8, fill: '#f59e0b', originX: 'center', originY: 'center' }),
-        new fabric.Circle({ left: -18, top: -103, radius: 2.8, fill: '#f59e0b', originX: 'center', originY: 'center' }),
-        new fabric.Circle({ left: -5, top: -124, radius: 2.8, fill: '#f59e0b', originX: 'center', originY: 'center' }),
-        new fabric.Circle({ left: 4, top: -124, radius: 2.8, fill: '#f59e0b', originX: 'center', originY: 'center' })
-      );
-      groupObj = new fabric.Group(items, { left: cx - 70, top: cy - 95, objectCaching: false });
-      toastMsg = '⬡ Spawned Phenol (C₆H₅OH) with Oxygen Lone Pair Double-Dots (••)';
-    } else if (kind === 'benzene-resonance') {
-      groupObj = this.buildFullBenzeneResonanceShowcaseGroup(cx, cy, strokeColor);
-      toastMsg =
-        '⚡ Spawned Benzene Resonance Hybrid — Shows the 3 curved π-electron jumping arrows across carbons!';
-    } else if (kind === 'electron-push-arrow') {
-      groupObj = this.buildCurvedElectronJumpArrowGroup(cx, cy);
-      toastMsg = '↷ Spawned Curved Delocalized Electron-Jump Arrow!';
-    } else if (kind === 'lone-pair-badge') {
-      groupObj = this.buildLonePairDoubleDotsBadgeGroup(cx, cy);
-      toastMsg = '•• Spawned Lone Pair Double-Dots Badge!';
-    }
-
-    if (!groupObj) return;
-
-    stampOmniMetadata(groupObj, {
-      omniId: generateOmniId(`chem-${kind}`),
-      omniType: 'organic-ring-structure',
-      autoContrast: true,
-      baseStrokeColor: NEUTRAL_DARK_INK
-    });
-    groupObj.set('chemMeta', { organicKind: kind });
-    applyObjectInteractionState(groupObj);
-
-    this.canvas.add(groupObj);
-    this.canvas.setActiveObject(groupObj);
-    store.setState({ activeTool: 'select' }, 'tool:changed');
-    this.canvas.requestRenderAll();
-
-    this.boardManager.checkElasticBoundsForObject(groupObj);
-    this.boardManager.updateSelectionTelemetry();
-    historyManager.saveState(`chem:organic-${kind}`);
-    this.boardManager.scheduleThumbnailUpdate();
-
-    this.closeChemModal();
-    if (this.onToast) this.onToast(toastMsg);
+    this.switchRibbonTab('skeletal');
   }
 
   getHexagonVertices(ox, oy, radius) {
@@ -3283,7 +3354,7 @@ export class ChemicalEquationsFeature {
     return verts;
   }
 
-  buildKekuleBenzenePrimitives(ox, oy, radius = 60, strokeColor = '#1e293b', doubleBondSides = [0, 2, 4], showExplicitCH = false) {
+  buildKekuleBenzenePrimitives(ox, oy, radius = 60, strokeColor = '#1e293b', doubleBondSides = [0, 2, 4]) {
     const { fabric } = window;
     const verts = this.getHexagonVertices(ox, oy, radius);
     const innerVerts = this.getHexagonVertices(ox, oy, radius * 0.78);
@@ -3295,7 +3366,7 @@ export class ChemicalEquationsFeature {
       new fabric.Path(hexCmds.join(' '), {
         fill: 'transparent',
         stroke: strokeColor,
-        strokeWidth: 2.6,
+        strokeWidth: 2.5,
         strokeLineJoin: 'round'
       })
     );
@@ -3307,49 +3378,11 @@ export class ChemicalEquationsFeature {
         new fabric.Path(`M ${a.x.toFixed(2)} ${a.y.toFixed(2)} L ${b.x.toFixed(2)} ${b.y.toFixed(2)}`, {
           fill: 'transparent',
           stroke: strokeColor,
-          strokeWidth: 2.6,
+          strokeWidth: 2.5,
           strokeLineCap: 'round'
         })
       );
     });
-
-    if (showExplicitCH) {
-      const hVerts = this.getHexagonVertices(ox, oy, radius + 30);
-      for (let i = 0; i < 6; i += 1) {
-        const cv = verts[i];
-        const hv = hVerts[i];
-        const bondStart = { x: ox + Math.cos(cv.angle) * (radius + 9), y: oy + Math.sin(cv.angle) * (radius + 9) };
-        const bondEnd = { x: ox + Math.cos(cv.angle) * (radius + 20), y: oy + Math.sin(cv.angle) * (radius + 20) };
-        items.push(
-          new fabric.Path(`M ${bondStart.x.toFixed(1)} ${bondStart.y.toFixed(1)} L ${bondEnd.x.toFixed(1)} ${bondEnd.y.toFixed(1)}`, {
-            fill: 'transparent',
-            stroke: strokeColor,
-            strokeWidth: 2
-          }),
-          new fabric.Circle({ left: cv.x, top: cv.y, radius: 9, fill: '#0f172a', originX: 'center', originY: 'center' }),
-          new fabric.Text('C', {
-            left: cv.x,
-            top: cv.y,
-            fontFamily: 'Inter, sans-serif',
-            fontSize: 13,
-            fontWeight: '800',
-            fill: this.elementColors.C || '#38bdf8',
-            originX: 'center',
-            originY: 'center'
-          }),
-          new fabric.Text('H', {
-            left: hv.x,
-            top: hv.y,
-            fontFamily: 'Inter, sans-serif',
-            fontSize: 13,
-            fontWeight: '800',
-            fill: this.elementColors.H || '#10b981',
-            originX: 'center',
-            originY: 'center'
-          })
-        );
-      }
-    }
 
     return items;
   }
@@ -3364,7 +3397,7 @@ export class ChemicalEquationsFeature {
       new fabric.Path(hexCmds.join(' '), {
         fill: 'transparent',
         stroke: strokeColor,
-        strokeWidth: 2.6,
+        strokeWidth: 2.5,
         strokeLineJoin: 'round'
       }),
       new fabric.Circle({
@@ -3372,8 +3405,8 @@ export class ChemicalEquationsFeature {
         top: oy,
         radius: radius * 0.56,
         fill: 'transparent',
-        stroke: '#f59e0b',
-        strokeWidth: 2.4,
+        stroke: strokeColor,
+        strokeWidth: 2.2,
         strokeDashArray: [6, 4],
         originX: 'center',
         originY: 'center'
@@ -3384,11 +3417,11 @@ export class ChemicalEquationsFeature {
   buildFullBenzeneResonanceShowcaseGroup(centerWorldX, centerWorldY, strokeColor) {
     const { fabric } = window;
     const items = [];
-    const r = 56;
-    const leftOx = -210;
+    const r = 54;
+    const leftOx = -205;
     const leftOy = 0;
 
-    items.push(...this.buildKekuleBenzenePrimitives(leftOx, leftOy, r, strokeColor, [0, 2, 4], false));
+    items.push(...this.buildKekuleBenzenePrimitives(leftOx, leftOy, r, strokeColor, [0, 2, 4]));
 
     [0, 2, 4].forEach((sideIdx) => {
       const startMidAngle = -Math.PI / 2 + (sideIdx + 0.5) * (Math.PI / 3);
@@ -3406,13 +3439,13 @@ export class ChemicalEquationsFeature {
         new fabric.Path(`M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`, {
           fill: 'transparent',
           stroke: '#ef4444',
-          strokeWidth: 2.2,
+          strokeWidth: 2.1,
           strokeLineCap: 'round'
         })
       );
 
       const tipAngle = Math.atan2(ey - cy, ex - cx);
-      const headLen = 9;
+      const headLen = 8.5;
       const hx1 = ex - headLen * Math.cos(tipAngle - 0.5);
       const hy1 = ey - headLen * Math.sin(tipAngle - 0.5);
       const hx2 = ex - headLen * Math.cos(tipAngle + 0.5);
@@ -3427,254 +3460,93 @@ export class ChemicalEquationsFeature {
     });
 
     items.push(
-      new fabric.Path('M -132 0 L -78 0 M -123 -6 L -133 0 L -123 6 M -87 -6 L -77 0 L -87 6', {
+      new fabric.Path('M -130 0 L -76 0 M -121 -6 L -131 0 L -121 6 M -85 -6 L -75 0 L -85 6', {
         fill: 'transparent',
-        stroke: '#38bdf8',
-        strokeWidth: 2.5,
+        stroke: strokeColor,
+        strokeWidth: 2.3,
         strokeLineCap: 'round',
         strokeLineJoin: 'round'
       }),
-      ...this.buildKekuleBenzenePrimitives(0, 0, r, strokeColor, [1, 3, 5], false),
-      new fabric.Path('M 84 -7 L 118 -7 M 84 0 L 118 0 M 84 7 L 118 7', {
+      ...this.buildKekuleBenzenePrimitives(0, 0, r, strokeColor, [1, 3, 5]),
+      new fabric.Path('M 82 -6 L 116 -6 M 82 0 L 116 0 M 82 6 L 116 6', {
         fill: 'transparent',
         stroke: strokeColor,
-        strokeWidth: 2.4,
+        strokeWidth: 2.2,
         strokeLineCap: 'round'
       }),
-      ...this.buildDelocalizedBenzenePrimitives(205, 0, r, strokeColor),
-      new fabric.Text('Kekulé I (π Electron Jump ↷)', {
-        left: -210,
-        top: 76,
-        fontFamily: 'Inter, sans-serif',
-        fontSize: 12,
-        fontWeight: '700',
-        fill: '#ef4444',
-        originX: 'center',
-        originY: 'center'
-      }),
-      new fabric.Text('Kekulé II', {
-        left: 0,
-        top: 76,
-        fontFamily: 'Inter, sans-serif',
-        fontSize: 12,
-        fontWeight: '700',
-        fill: strokeColor,
-        originX: 'center',
-        originY: 'center'
-      }),
-      new fabric.Text('Delocalized Resonance Hybrid', {
-        left: 205,
-        top: 76,
-        fontFamily: 'Inter, sans-serif',
-        fontSize: 12,
-        fontWeight: '700',
-        fill: '#f59e0b',
-        originX: 'center',
-        originY: 'center'
-      })
+      ...this.buildDelocalizedBenzenePrimitives(200, 0, r, strokeColor)
     );
 
     return new fabric.Group(items, {
-      left: centerWorldX - 285,
-      top: centerWorldY - 75,
+      left: centerWorldX - 270,
+      top: centerWorldY - 65,
       objectCaching: false
     });
   }
 
-  buildCurvedElectronJumpArrowGroup(cx, cy) {
+  spawnOrganicVectorStructure(kind) {
     const { fabric } = window;
-    return new fabric.Group(
-      [
-        new fabric.Path('M -38 16 Q 0 -28 38 14', {
+    if (!fabric) return;
+
+    const state = store.getState();
+    const strokeColor = resolveAutoContrastColor(state.theme, state.customBgColor);
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
+    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+
+    let groupObj = null;
+    if (kind === 'kekule-benzene') {
+      const items = this.buildKekuleBenzenePrimitives(0, 0, 60, strokeColor, [0, 2, 4]);
+      groupObj = new fabric.Group(items, { left: cx - 65, top: cy - 65, objectCaching: false });
+    } else if (kind === 'delocalized-benzene') {
+      const items = this.buildDelocalizedBenzenePrimitives(0, 0, 60, strokeColor);
+      groupObj = new fabric.Group(items, { left: cx - 65, top: cy - 65, objectCaching: false });
+    } else if (kind === 'phenol') {
+      const items = this.buildKekuleBenzenePrimitives(0, 0, 56, strokeColor, [0, 2, 4]);
+      items.push(
+        new fabric.Path('M 0 -56 L 0 -88', {
           fill: 'transparent',
-          stroke: '#ef4444',
-          strokeWidth: 3,
+          stroke: strokeColor,
+          strokeWidth: 2.5,
           strokeLineCap: 'round'
         }),
-        new fabric.Path('M 25 11 L 40 16 L 34 1 Z', {
-          fill: '#ef4444',
-          stroke: '#ef4444',
-          strokeWidth: 1
-        })
-      ],
-      { left: cx - 40, top: cy - 20, objectCaching: false }
-    );
-  }
-
-  buildLonePairDoubleDotsBadgeGroup(cx, cy) {
-    const { fabric } = window;
-    return new fabric.Group(
-      [
-        new fabric.Ellipse({
+        new fabric.Text('OH', {
           left: 0,
-          top: 0,
-          rx: 18,
-          ry: 10,
-          fill: 'rgba(245, 158, 11, 0.16)',
-          stroke: 'rgba(245, 158, 11, 0.7)',
-          strokeWidth: 1.5,
+          top: -104,
+          fontFamily: this.selectedFontFamily,
+          fontSize: 18,
+          fill: strokeColor,
           originX: 'center',
           originY: 'center'
-        }),
-        new fabric.Circle({ left: -6.5, top: 0, radius: 3.8, fill: '#f59e0b', originX: 'center', originY: 'center' }),
-        new fabric.Circle({ left: 6.5, top: 0, radius: 3.8, fill: '#f59e0b', originX: 'center', originY: 'center' })
-      ],
-      { left: cx - 18, top: cy - 10, objectCaching: false }
-    );
-  }
+        })
+      );
+      groupObj = new fabric.Group(items, { left: cx - 65, top: cy - 90, objectCaching: false });
+    } else if (kind === 'benzene-resonance') {
+      groupObj = this.buildFullBenzeneResonanceShowcaseGroup(cx, cy, strokeColor);
+    }
 
-  bindModalEvents() {
-    document.getElementById('btn-close-chem-modal')?.addEventListener('click', () => this.closeChemModal());
+    if (!groupObj) return;
 
-    const symBtn = document.getElementById('btn-open-symbols-popup');
-    symBtn?.addEventListener('click', () => {
-      const isHidden = this.symbolsPopupEl.classList.toggle('hidden');
-      symBtn.classList.toggle('active', !isHidden);
+    stampOmniMetadata(groupObj, {
+      omniId: generateOmniId(`chem-${kind}`),
+      omniType: 'organic-ring-structure',
+      autoContrast: true,
+      baseStrokeColor: NEUTRAL_DARK_INK
     });
-    document.getElementById('btn-close-symbols-popup')?.addEventListener('click', () => {
-      this.symbolsPopupEl.classList.add('hidden');
-      symBtn?.classList.remove('active');
-    });
+    groupObj.set('chemMeta', { organicKind: kind });
+    applyObjectInteractionState(groupObj);
 
-    const kbdBtn = document.getElementById('btn-open-floating-kbd');
-    kbdBtn?.addEventListener('click', () => {
-      const isHidden = this.floatingKbdEl.classList.toggle('hidden');
-      kbdBtn.classList.toggle('active', !isHidden);
-    });
-    document.getElementById('btn-close-floating-kbd')?.addEventListener('click', () => {
-      this.floatingKbdEl.classList.add('hidden');
-      kbdBtn?.classList.remove('active');
-    });
+    this.canvas.add(groupObj);
+    this.canvas.setActiveObject(groupObj);
+    store.setState({ activeTool: 'select' }, 'tool:changed');
+    this.canvas.requestRenderAll();
+    this.boardManager.checkElasticBoundsForObject(groupObj);
+    this.boardManager.updateSelectionTelemetry();
+    historyManager.saveState(`chem:organic-${kind}`);
+    this.boardManager.scheduleThumbnailUpdate();
 
-    document.getElementById('btn-chem-autobalance')?.addEventListener('click', () => {
-      this.handleAutoBalanceButtonClick();
-    });
-
-    this.oxidationToggleBtn?.addEventListener('click', () => {
-      this.showOxidationNumbers = !this.showOxidationNumbers;
-      this.oxidationToggleBtn.classList.toggle('active', this.showOxidationNumbers);
-      this.oxidationToggleBtn.textContent = this.showOxidationNumbers
-        ? '🔢 Oxidation States: ON'
-        : '🔢 Oxidation States: OFF';
-      this.updateLivePreview();
-    });
-
-    this.modalEl.querySelectorAll('[data-spawn-organic]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.spawnOrganicVectorStructure(btn.getAttribute('data-spawn-organic'));
-      });
-    });
-
-    const setFocusTarget = (targetName) => {
-      this.activeTargetField = targetName;
-      this.reactantsBox?.classList.toggle('focused', targetName === 'reactants');
-      this.productsBox?.classList.toggle('focused', targetName === 'products');
-      this.aboveBox?.classList.toggle('focused', targetName === 'above');
-      this.belowBox?.classList.toggle('focused', targetName === 'below');
-      this.deltaHBox?.classList.toggle('focused', targetName === 'deltah');
-    };
-
-    bindPrecisionClickToCaret(this.reactantsMf, () => setFocusTarget('reactants'));
-    bindPrecisionClickToCaret(this.productsMf, () => setFocusTarget('products'));
-    bindPrecisionClickToCaret(this.aboveMf, () => setFocusTarget('above'));
-    bindPrecisionClickToCaret(this.belowMf, () => setFocusTarget('below'));
-    bindPrecisionClickToCaret(this.deltaHMf, () => setFocusTarget('deltah'));
-
-    const bindBoxPaddingClick = (boxEl, mfEl, targetName) => {
-      boxEl?.addEventListener('pointerdown', (e) => {
-        if (!mfEl || e.target === mfEl || mfEl.contains(e.target)) return;
-        setFocusTarget(targetName);
-        mfEl.focus({ preventScroll: true });
-        if (typeof mfEl.setCaretPoint === 'function') {
-          try {
-            mfEl.setCaretPoint(e.clientX, e.clientY);
-          } catch (_) {}
-        }
-      });
-    };
-    bindBoxPaddingClick(this.reactantsBox, this.reactantsMf, 'reactants');
-    bindBoxPaddingClick(this.productsBox, this.productsMf, 'products');
-    bindBoxPaddingClick(this.aboveBox, this.aboveMf, 'above');
-    bindBoxPaddingClick(this.belowBox, this.belowMf, 'below');
-    bindBoxPaddingClick(this.deltaHBox, this.deltaHMf, 'deltah');
-
-    const onVisualChange = () => this.updateLivePreview();
-
-    this.reactantsMf?.addEventListener('input', onVisualChange);
-    this.productsMf?.addEventListener('input', onVisualChange);
-    this.aboveMf?.addEventListener('input', onVisualChange);
-    this.belowMf?.addEventListener('input', onVisualChange);
-    this.deltaHMf?.addEventListener('input', onVisualChange);
-    this.chkBoxAbove?.addEventListener('change', onVisualChange);
-    this.chkBoxBelow?.addEventListener('change', onVisualChange);
-    this.chkBoxDeltaH?.addEventListener('change', onVisualChange);
-    this.arrowSelectEl?.addEventListener('change', onVisualChange);
-
-    document.getElementById('btn-clear-deltah')?.addEventListener('click', () => {
-      this.setMathFieldValue(this.deltaHMf, '');
-      onVisualChange();
-    });
-
-    this.colorizeToggleBtn?.addEventListener('click', () => {
-      this.colorizeElements = !this.colorizeElements;
-      this.colorizeToggleBtn.classList.toggle('active', this.colorizeElements);
-      this.colorizeToggleBtn.textContent = this.colorizeElements
-        ? '🎨 Colorize: ON'
-        : '🎨 Colorize: OFF';
-      this.updateLivePreview();
-    });
-
-    document.getElementById('btn-chem-reset-el-colors')?.addEventListener('click', () => {
-      this.elementColors = { ...DEFAULT_ELEMENT_COLORS };
-      this.modalEl.querySelectorAll('[data-el-color]').forEach((inp) => {
-        const key = inp.getAttribute('data-el-color');
-        if (this.elementColors[key]) inp.value = this.elementColors[key];
-      });
-      this.updateLivePreview();
-    });
-
-    this.modalEl.querySelectorAll('[data-el-color]').forEach((inp) => {
-      inp.addEventListener('input', (e) => {
-        const key = e.target.getAttribute('data-el-color');
-        this.elementColors[key] = e.target.value;
-        this.colorizeElements = true;
-        this.colorizeToggleBtn.classList.add('active');
-        this.colorizeToggleBtn.textContent = '🎨 Colorize: ON';
-        this.updateLivePreview();
-      });
-    });
-
-    this.sizeSliderEl?.addEventListener('input', (e) => {
-      if (this.sizeLabelEl) this.sizeLabelEl.textContent = `${e.target.value}px`;
-    });
-
-    this.autoContrastBtn?.addEventListener('click', () => {
-      this.autoContrast = !this.autoContrast;
-      this.autoContrastBtn.classList.toggle('active', this.autoContrast);
-      this.updateLivePreview();
-    });
-
-    this.baseColorInput?.addEventListener('input', (e) => {
-      this.customBaseColor = e.target.value;
-      this.autoContrast = false;
-      this.autoContrastBtn.classList.remove('active');
-      this.updateLivePreview();
-    });
-
-    this.modalEl.querySelectorAll('[data-insert-part]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const partMode = btn.getAttribute('data-insert-part');
-        if (partMode === 'separate') {
-          this.commitSeparatePartsToBoard();
-        } else {
-          this.commitChemicalPartOrFullToBoard(partMode);
-        }
-      });
-    });
-
-    this.commitBtnEl?.addEventListener('click', () => {
-      this.commitChemicalPartOrFullToBoard('full');
-    });
+    this.closeChemModal();
   }
 
   openChemModal(existingChemObj = null) {
@@ -3682,73 +3554,59 @@ export class ChemicalEquationsFeature {
     store.setState({ activeTool: 'select' }, 'tool:changed');
     this.editingChemTarget = existingChemObj || null;
 
-    if (
-      existingChemObj &&
-      existingChemObj.chemMeta &&
-      (existingChemObj.chemMeta.reactants || existingChemObj.chemMeta.products || existingChemObj.chemMeta.aboveArrow)
-    ) {
+    if (existingChemObj && existingChemObj.chemMeta) {
       const meta = existingChemObj.chemMeta;
-      this.setMathFieldValue(this.reactantsMf, meta.reactants || '');
-      this.setMathFieldValue(this.productsMf, meta.products || '');
-      if (this.arrowSelectEl) {
-        this.arrowSelectEl.value = meta.arrowType || 'forward';
+      const restoredLatex =
+        meta.unifiedLatex || buildUnifiedLatexFromParsed(meta) || meta.reactants || '';
+      this.setUnifiedLatexValue(restoredLatex);
+
+      if (meta.fontFamily && this.fontSelectEl) {
+        this.selectedFontFamily = meta.fontFamily;
+        this.fontSelectEl.value = meta.fontFamily;
+        if (this.unifiedMf) this.unifiedMf.style.fontFamily = meta.fontFamily;
       }
-      this.setMathFieldValue(this.aboveMf, meta.aboveArrow || '');
-      this.setMathFieldValue(this.belowMf, meta.belowArrow || '');
-      this.setMathFieldValue(this.deltaHMf, meta.deltaH || '');
-      if (this.chkBoxAbove) this.chkBoxAbove.checked = meta.boxAbove !== false;
-      if (this.chkBoxBelow) this.chkBoxBelow.checked = Boolean(meta.boxBelow);
-      if (this.chkBoxDeltaH) this.chkBoxDeltaH.checked = meta.boxDeltaH !== false;
+      if (meta.fontSize && this.sizeSelectEl) {
+        this.selectedFontSize = Number(meta.fontSize) || 28;
+        this.sizeSelectEl.value = String(this.selectedFontSize);
+      }
+      this.isBold = meta.fontWeight === 'bold';
+      this.isItalic = meta.fontStyle === 'italic';
+      this.boldBtnEl?.classList.toggle('active', this.isBold);
+      this.italicBtnEl?.classList.toggle('active', this.isItalic);
+
+      this.colorizeElements = Boolean(meta.colorizeElements);
+      this.colorizeToggleBtn?.classList.toggle('active', this.colorizeElements);
 
       this.showOxidationNumbers = Boolean(meta.showOxidationNumbers);
-      if (this.oxidationToggleBtn) {
-        this.oxidationToggleBtn.classList.toggle('active', this.showOxidationNumbers);
-        this.oxidationToggleBtn.textContent = this.showOxidationNumbers
-          ? '🔢 Oxidation States: ON'
-          : '🔢 Oxidation States: OFF';
-      }
+      this.oxidationToggleBtn?.classList.toggle('active', this.showOxidationNumbers);
 
-      this.colorizeElements = meta.colorizeElements !== false;
-      if (meta.elementColors) {
-        this.elementColors = { ...DEFAULT_ELEMENT_COLORS, ...meta.elementColors };
-      }
+      if (this.chkBoxAbove) this.chkBoxAbove.checked = Boolean(meta.boxAbove);
+      if (this.chkBoxBelow) this.chkBoxBelow.checked = Boolean(meta.boxBelow);
+
       this.autoContrast = existingChemObj.autoContrast !== false;
-      if (meta.customBaseColor && this.baseColorInput) {
-        this.customBaseColor = meta.customBaseColor;
-        this.baseColorInput.value = meta.customBaseColor;
-      }
-      const fSize = Number(meta.fontSize) || 26;
-      if (this.sizeSliderEl) this.sizeSliderEl.value = String(fSize);
-      if (this.sizeLabelEl) this.sizeLabelEl.textContent = `${fSize}px`;
+      this.autoContrastBtn?.classList.toggle('active-toggle', this.autoContrast);
 
-      if (this.headingTextEl) {
-        this.headingTextEl.textContent = 'Edit Vector Chemical Equation in Place';
-      }
       if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = '✓ Update Vector Equation';
+        this.commitBtnEl.textContent = '✓ Update on Board';
       }
     } else {
       this.editingChemTarget = null;
-      if (this.headingTextEl) {
-        this.headingTextEl.textContent = 'Organic & General Chemistry Vector Studio';
-      }
       if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = '⚗️ Insert Full Equation';
+        this.commitBtnEl.textContent = '✓ Insert on Board';
       }
     }
 
+    this.switchRibbonTab('chem');
     this.modalEl.classList.remove('hidden');
-    this.updateLivePreview();
-    this.renderSkeletalPreviewCanvas();
+    this.syncModularButtonsState();
+    setTimeout(() => {
+      this.unifiedMf?.focus();
+    }, 30);
   }
 
   closeChemModal() {
     if (!this.modalEl) return;
     this.modalEl.classList.add('hidden');
-    this.symbolsPopupEl?.classList.add('hidden');
-    this.floatingKbdEl?.classList.add('hidden');
-    document.getElementById('btn-open-symbols-popup')?.classList.remove('active');
-    document.getElementById('btn-open-floating-kbd')?.classList.remove('active');
     this.editingChemTarget = null;
     store.setState({ activeTool: 'select' }, 'tool:changed');
   }

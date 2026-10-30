@@ -1,11 +1,21 @@
 /**
- * OmniBoard PWA — Section I Feature Plugin (True-Vector SVG & On-Canvas Re-Edit Edition):
- * 1. Rich Text & Interactive Table Font Family Selector (6 Classroom & STEM Fonts)
- * 2. True-Vector Interactive Visual LaTeX Math & Problem Editor (∑ Math)
- *    - Compiles LaTeX into 100% pure vector <svg> paths via MathJax v3 (tex-svg-full, fontCache: 'none')
- *      so equations never pixelate at any zoom level!
- *    - Precision Click-to-Caret placement inside <math-field>
- *    - Floating "✏️ Edit Math Equation" pill above any selected math object on the canvas + Double-Click re-editing
+ * OmniBoard PWA — Task B Overhaul:
+ * MS Word Equation Ribbon Standard & Latin Modern Math Typography (`js/features/latex-math-and-fonts.js`)
+ *
+ * Complete Feature Set:
+ *  1. MS Word Equation Ribbon Architecture:
+ *     - Tools & Conversions Group: [π Equation ▾] [/ Unicode] [{} LaTeX] [ab Text] [e^x Convert ▾ (Professional / Linear)]
+ *     - Categorized Symbols Gallery with Filter Dropdown: Basic Math, Greek Letters, Letter-Like Symbols,
+ *       Operators, Arrows, Negated Relations, Scripts, and Geometry.
+ *     - 11 MS Word Structure Dropdowns: Fraction, Script, Radical, Integral, Large Operator,
+ *       Bracket, Function, Accent, Limit and Log, Operator, and Matrix.
+ *  2. Latin Modern Math Standard:
+ *     - Default font for the WYSIWYG equation editor, vector SVG output, and Rich Text / Table Font Selector.
+ *  3. True Mouse-Click Caret Placement:
+ *     - Native shadow-DOM pointer hit-testing enabled so clicking any numerator, denominator, exponent,
+ *       or matrix cell places the cursor at the exact mouse click location.
+ *  4. 100% True Vector SVG Output via MathJax v3 (`tex2svgPromise`, `fontCache: 'none'`)
+ *     with on-canvas "✏️ Edit Vector Math Equation" pill + Double-Click re-editing.
  */
 
 import {
@@ -24,50 +34,528 @@ import {
 } from '../canvas/custom-objects.js';
 
 export const CLASSROOM_FONTS = [
-  { id: 'Inter, system-ui, sans-serif', label: 'Inter / Sans (UI Default)' },
-  { id: "'Times New Roman', Georgia, serif", label: 'Times / Academic Serif' },
-  { id: "'JetBrains Mono', monospace", label: 'JetBrains Mono (Code)' },
-  { id: "'Comic Sans MS', 'Chalkboard SE', cursive", label: 'Comic / Classroom Chalk' },
-  { id: "Cambria, 'Palatino Linotype', serif", label: 'Cambria / Math Serif' },
-  { id: 'Georgia, serif', label: 'Georgia (Presentation)' }
-];
-
-export const LATEX_PRESETS = [
-  { label: 'Quadratic Formula', latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' },
-  { label: 'Gaussian Integral', latex: '\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}' },
-  { label: 'Euler / Summation', latex: '\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}' },
   {
-    label: '2×2 Matrix',
-    latex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} \\begin{pmatrix} x \\\\ y \\end{pmatrix} = \\begin{pmatrix} e \\\\ f \\end{pmatrix}'
+    id: "'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif",
+    label: 'Latin Modern Math (STEM Standard)'
   },
-  { label: 'System of Equations', latex: '\\begin{cases} 2x + 3y = 13 \\\\ x - y = 1 \\end{cases}' },
-  { label: 'Limit Definition', latex: "f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}" },
-  { label: 'Physics Kinematics', latex: 's = u t + \\frac{1}{2} a t^2, \\quad v^2 = u^2 + 2as' }
+  {
+    id: "'Cambria Math', Cambria, 'Palatino Linotype', serif",
+    label: 'Cambria Math (MS Word)'
+  },
+  {
+    id: 'Inter, system-ui, sans-serif',
+    label: 'Inter / Sans (UI Default)'
+  },
+  {
+    id: "'Times New Roman', Georgia, serif",
+    label: 'Times / Academic Serif'
+  },
+  {
+    id: "'JetBrains Mono', monospace",
+    label: 'JetBrains Mono (Code)'
+  },
+  {
+    id: "'Comic Sans MS', 'Chalkboard SE', cursive",
+    label: 'Comic / Classroom Chalk'
+  },
+  {
+    id: 'Georgia, serif',
+    label: 'Georgia (Presentation)'
+  }
 ];
 
-export const QUICK_MATH_SYMBOLS = [
-  { label: 'a/b', insert: '\\frac{#@}{#?}', title: 'Fraction' },
-  { label: '√x', insert: '\\sqrt{#0}', title: 'Square Root' },
-  { label: 'ⁿ√x', insert: '\\sqrt[#?]{#0}', title: 'Nth Root' },
-  { label: 'xⁿ', insert: '^{#?}', title: 'Superscript / Exponent' },
-  { label: 'xₙ', insert: '_{#?}', title: 'Subscript' },
-  { label: '∫', insert: '\\int_{#?}^{#?}', title: 'Definite Integral' },
-  { label: '∑', insert: '\\sum_{n=1}^{\\infty}', title: 'Summation' },
-  { label: 'lim', insert: '\\lim_{x \\to 0}', title: 'Limit' },
-  { label: '±', insert: '\\pm ', title: 'Plus-Minus' },
-  { label: '∞', insert: '\\infty ', title: 'Infinity' },
-  { label: 'π', insert: '\\pi ', title: 'Pi' },
-  { label: 'θ', insert: '\\theta ', title: 'Theta' },
-  { label: 'α', insert: '\\alpha ', title: 'Alpha' },
-  { label: 'β', insert: '\\beta ', title: 'Beta' },
-  { label: 'Δ', insert: '\\Delta ', title: 'Delta' },
-  { label: '≠', insert: '\\neq ', title: 'Not Equal' },
-  { label: '≤', insert: '\\leq ', title: 'Less or Equal' },
-  { label: '≥', insert: '\\geq ', title: 'Greater or Equal' },
-  { label: '→', insert: '\\rightarrow ', title: 'Right Arrow' },
-  { label: '⇒', insert: '\\Rightarrow ', title: 'Implies' },
-  { label: '[M]', insert: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', title: '2x2 Matrix' },
-  { label: '{=', insert: '\\begin{cases} x + y = 1 \\\\ x - y = 0 \\end{cases}', title: 'Cases / System' }
+export const BUILTIN_EQUATIONS_GALLERY = [
+  {
+    label: 'Quadratic Formula',
+    preview: 'x = (-b ± √(b²-4ac)) / 2a',
+    latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'
+  },
+  {
+    label: 'Area of Circle',
+    preview: 'A = πr²',
+    latex: 'A = \\pi r^2'
+  },
+  {
+    label: 'Binomial Theorem',
+    preview: '(x+a)ⁿ = ∑ (n k) xᵏaⁿ⁻ᵏ',
+    latex: '(x + a)^n = \\sum_{k=0}^{n} \\binom{n}{k} x^k a^{n-k}'
+  },
+  {
+    label: 'Expansion of a Sum',
+    preview: '(1+x)ⁿ = 1 + nx/1! + ...',
+    latex: '(1 + x)^n = 1 + \\frac{nx}{1!} + \\frac{n(n-1)x^2}{2!} + \\cdots'
+  },
+  {
+    label: 'Fourier Series',
+    preview: 'f(x) = a₀/2 + ∑ (aₙcos + bₙsin)',
+    latex: 'f(x) = \\frac{a_0}{2} + \\sum_{n=1}^{\\infty} \\left( a_n \\cos\\frac{n\\pi x}{L} + b_n \\sin\\frac{n\\pi x}{L} \\right)'
+  },
+  {
+    label: 'Pythagorean Identity',
+    preview: 'sin²θ + cos²θ = 1',
+    latex: '\\sin^2\\theta + \\cos^2\\theta = 1'
+  },
+  {
+    label: 'Gaussian Integral',
+    preview: '∫ e⁻ˣ² dx = √π / 2',
+    latex: '\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}'
+  },
+  {
+    label: 'Taylor Series',
+    preview: 'eˣ = ∑ xⁿ / n!',
+    latex: 'e^x = \\sum_{n=0}^{\\infty} \\frac{x^n}{n!}'
+  },
+  {
+    label: 'Limit Definition of Derivative',
+    preview: "f'(x) = lim (f(x+h)-f(x))/h",
+    latex: "f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}"
+  },
+  {
+    label: 'Linear System (2×2 Matrix)',
+    preview: '[a b; c d][x; y] = [e; f]',
+    latex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} \\begin{pmatrix} x \\\\ y \\end{pmatrix} = \\begin{pmatrix} e \\\\ f \\end{pmatrix}'
+  }
+];
+
+/**
+ * Categorized MS Word Symbol Sets (Matches Reference Image 4)
+ */
+export const WORD_SYMBOL_CATEGORIES = {
+  basic: {
+    label: 'Basic Math',
+    items: [
+      { sym: '±', tex: '\\pm ' },
+      { sym: '∞', tex: '\\infty ' },
+      { sym: '=', tex: '=' },
+      { sym: '≠', tex: '\\neq ' },
+      { sym: '~', tex: '\\sim ' },
+      { sym: '×', tex: '\\times ' },
+      { sym: '÷', tex: '\\div ' },
+      { sym: '!', tex: '!' },
+      { sym: '∝', tex: '\\propto ' },
+      { sym: '<', tex: '<' },
+      { sym: '≪', tex: '\\ll ' },
+      { sym: '>', tex: '>' },
+      { sym: '≫', tex: '\\gg ' },
+      { sym: '≤', tex: '\\leq ' },
+      { sym: '≥', tex: '\\geq ' },
+      { sym: '∓', tex: '\\mp ' },
+      { sym: '≅', tex: '\\cong ' },
+      { sym: '≈', tex: '\\approx ' },
+      { sym: '≡', tex: '\\equiv ' },
+      { sym: '∀', tex: '\\forall ' },
+      { sym: '∁', tex: '\\complement ' },
+      { sym: '∂', tex: '\\partial ' },
+      { sym: '√', tex: '\\sqrt{#?}' },
+      { sym: '∛', tex: '\\sqrt[3]{#?}' },
+      { sym: '∜', tex: '\\sqrt[4]{#?}' },
+      { sym: '∪', tex: '\\cup ' },
+      { sym: '∩', tex: '\\cap ' },
+      { sym: '∅', tex: '\\emptyset ' },
+      { sym: '%', tex: '\\%' },
+      { sym: '°', tex: '^\\circ ' },
+      { sym: '°F', tex: '^\\circ\\mathrm{F}' },
+      { sym: '°C', tex: '^\\circ\\mathrm{C}' },
+      { sym: 'Δ', tex: '\\Delta ' },
+      { sym: '∇', tex: '\\nabla ' },
+      { sym: '∃', tex: '\\exists ' },
+      { sym: '∄', tex: '\\nexists ' },
+      { sym: '∈', tex: '\\in ' },
+      { sym: '∋', tex: '\\ni ' },
+      { sym: '←', tex: '\\leftarrow ' },
+      { sym: '↑', tex: '\\uparrow ' },
+      { sym: '→', tex: '\\rightarrow ' },
+      { sym: '↓', tex: '\\downarrow ' },
+      { sym: '↔', tex: '\\leftrightarrow ' },
+      { sym: '∴', tex: '\\therefore ' },
+      { sym: '∵', tex: '\\because ' },
+      { sym: '+', tex: '+' },
+      { sym: '−', tex: '-' },
+      { sym: '¬', tex: '\\neg ' },
+      { sym: 'α', tex: '\\alpha ' },
+      { sym: 'β', tex: '\\beta ' },
+      { sym: 'γ', tex: '\\gamma ' },
+      { sym: 'δ', tex: '\\delta ' },
+      { sym: 'ε', tex: '\\varepsilon ' },
+      { sym: 'ϵ', tex: '\\epsilon ' },
+      { sym: 'θ', tex: '\\theta ' },
+      { sym: 'ϑ', tex: '\\vartheta ' },
+      { sym: 'μ', tex: '\\mu ' },
+      { sym: 'π', tex: '\\pi ' },
+      { sym: 'ρ', tex: '\\rho ' },
+      { sym: 'σ', tex: '\\sigma ' },
+      { sym: 'τ', tex: '\\tau ' },
+      { sym: 'φ', tex: '\\varphi ' },
+      { sym: 'ω', tex: '\\omega ' },
+      { sym: '∗', tex: '\\ast ' },
+      { sym: '⋅', tex: '\\cdot ' },
+      { sym: '⋮', tex: '\\vdots ' },
+      { sym: '⋯', tex: '\\cdots ' },
+      { sym: '⋰', tex: '\\iddots ' },
+      { sym: '⋱', tex: '\\ddots ' },
+      { sym: 'ℵ', tex: '\\aleph ' },
+      { sym: 'ℶ', tex: '\\beth ' },
+      { sym: '■', tex: '\\blacksquare ' }
+    ]
+  },
+  greek: {
+    label: 'Greek Letters',
+    items: [
+      { sym: 'α', tex: '\\alpha ' },
+      { sym: 'β', tex: '\\beta ' },
+      { sym: 'γ', tex: '\\gamma ' },
+      { sym: 'δ', tex: '\\delta ' },
+      { sym: 'ε', tex: '\\varepsilon ' },
+      { sym: 'ϵ', tex: '\\epsilon ' },
+      { sym: 'ζ', tex: '\\zeta ' },
+      { sym: 'η', tex: '\\eta ' },
+      { sym: 'θ', tex: '\\theta ' },
+      { sym: 'ϑ', tex: '\\vartheta ' },
+      { sym: 'ι', tex: '\\iota ' },
+      { sym: 'κ', tex: '\\kappa ' },
+      { sym: 'λ', tex: '\\lambda ' },
+      { sym: 'μ', tex: '\\mu ' },
+      { sym: 'ν', tex: '\\nu ' },
+      { sym: 'ξ', tex: '\\xi ' },
+      { sym: 'π', tex: '\\pi ' },
+      { sym: 'ϖ', tex: '\\varpi ' },
+      { sym: 'ρ', tex: '\\rho ' },
+      { sym: 'ϱ', tex: '\\varrho ' },
+      { sym: 'σ', tex: '\\sigma ' },
+      { sym: 'ς', tex: '\\varsigma ' },
+      { sym: 'τ', tex: '\\tau ' },
+      { sym: 'υ', tex: '\\upsilon ' },
+      { sym: 'φ', tex: '\\varphi ' },
+      { sym: 'ϕ', tex: '\\phi ' },
+      { sym: 'χ', tex: '\\chi ' },
+      { sym: 'ψ', tex: '\\psi ' },
+      { sym: 'ω', tex: '\\omega ' },
+      { sym: 'Γ', tex: '\\Gamma ' },
+      { sym: 'Δ', tex: '\\Delta ' },
+      { sym: 'Θ', tex: '\\Theta ' },
+      { sym: 'Λ', tex: '\\Lambda ' },
+      { sym: 'Ξ', tex: '\\Xi ' },
+      { sym: 'Π', tex: '\\Pi ' },
+      { sym: 'Σ', tex: '\\Sigma ' },
+      { sym: 'Υ', tex: '\\Upsilon ' },
+      { sym: 'Φ', tex: '\\Phi ' },
+      { sym: 'Ψ', tex: '\\Psi ' },
+      { sym: 'Ω', tex: '\\Omega ' }
+    ]
+  },
+  letterlike: {
+    label: 'Letter-Like Symbols',
+    items: [
+      { sym: 'ℕ', tex: '\\mathbb{N}' },
+      { sym: 'ℤ', tex: '\\mathbb{Z}' },
+      { sym: 'ℚ', tex: '\\mathbb{Q}' },
+      { sym: 'ℝ', tex: '\\mathbb{R}' },
+      { sym: 'ℂ', tex: '\\mathbb{C}' },
+      { sym: 'ℙ', tex: '\\mathbb{P}' },
+      { sym: 'ℍ', tex: '\\mathbb{H}' },
+      { sym: 'ℏ', tex: '\\hbar ' },
+      { sym: 'ℓ', tex: '\\ell ' },
+      { sym: 'ℜ', tex: '\\Re ' },
+      { sym: 'ℑ', tex: '\\Im ' },
+      { sym: '℘', tex: '\\wp ' },
+      { sym: 'ℵ', tex: '\\aleph ' },
+      { sym: 'ℶ', tex: '\\beth ' },
+      { sym: 'ℱ', tex: '\\mathcal{F}' },
+      { sym: 'ℒ', tex: '\\mathcal{L}' },
+      { sym: 'ℋ', tex: '\\mathcal{H}' },
+      { sym: '𝒪', tex: '\\mathcal{O}' },
+      { sym: '∂', tex: '\\partial ' },
+      { sym: '∇', tex: '\\nabla ' },
+      { sym: '∞', tex: '\\infty ' },
+      { sym: 'Å', tex: '\\mathring{\\mathrm{A}}' }
+    ]
+  },
+  operators: {
+    label: 'Operators',
+    items: [
+      { sym: '+', tex: '+' },
+      { sym: '−', tex: '-' },
+      { sym: '±', tex: '\\pm ' },
+      { sym: '∓', tex: '\\mp ' },
+      { sym: '×', tex: '\\times ' },
+      { sym: '÷', tex: '\\div ' },
+      { sym: '⋅', tex: '\\cdot ' },
+      { sym: '∘', tex: '\\circ ' },
+      { sym: '∙', tex: '\\bullet ' },
+      { sym: '⊕', tex: '\\oplus ' },
+      { sym: '⊖', tex: '\\ominus ' },
+      { sym: '⊗', tex: '\\otimes ' },
+      { sym: '⊘', tex: '\\oslash ' },
+      { sym: '⊙', tex: '\\odot ' },
+      { sym: '∧', tex: '\\wedge ' },
+      { sym: '∨', tex: '\\vee ' },
+      { sym: '∩', tex: '\\cap ' },
+      { sym: '∪', tex: '\\cup ' },
+      { sym: '⊂', tex: '\\subset ' },
+      { sym: '⊃', tex: '\\supset ' },
+      { sym: '⊆', tex: '\\subseteq ' },
+      { sym: '⊇', tex: '\\supseteq ' },
+      { sym: '⊢', tex: '\\vdash ' },
+      { sym: '⊣', tex: '\\dashv ' },
+      { sym: '⊤', tex: '\\top ' },
+      { sym: '⊥', tex: '\\bot ' },
+      { sym: '⋆', tex: '\\star ' }
+    ]
+  },
+  arrows: {
+    label: 'Arrows',
+    items: [
+      { sym: '←', tex: '\\leftarrow ' },
+      { sym: '→', tex: '\\rightarrow ' },
+      { sym: '↑', tex: '\\uparrow ' },
+      { sym: '↓', tex: '\\downarrow ' },
+      { sym: '↔', tex: '\\leftrightarrow ' },
+      { sym: '↕', tex: '\\updownarrow ' },
+      { sym: '⇐', tex: '\\Leftarrow ' },
+      { sym: '⇒', tex: '\\Rightarrow ' },
+      { sym: '⇑', tex: '\\Uparrow ' },
+      { sym: '⇓', tex: '\\Downarrow ' },
+      { sym: '⇔', tex: '\\Leftrightarrow ' },
+      { sym: '⟵', tex: '\\longleftarrow ' },
+      { sym: '⟶', tex: '\\longrightarrow ' },
+      { sym: '⟷', tex: '\\longleftrightarrow ' },
+      { sym: '⟸', tex: '\\Longleftarrow ' },
+      { sym: '⟹', tex: '\\Longrightarrow ' },
+      { sym: '⟺', tex: '\\Longleftrightarrow ' },
+      { sym: '↦', tex: '\\mapsto ' },
+      { sym: '⟼', tex: '\\longmapsto ' },
+      { sym: '⇌', tex: '\\rightleftharpoons ' },
+      { sym: '⇄', tex: '\\leftrightarrows ' },
+      { sym: '↗', tex: '\\nearrow ' },
+      { sym: '↘', tex: '\\searrow ' },
+      { sym: '↙', tex: '\\swarrow ' },
+      { sym: '↖', tex: '\\nwarrow ' }
+    ]
+  },
+  negated: {
+    label: 'Negated Relations',
+    items: [
+      { sym: '≠', tex: '\\neq ' },
+      { sym: '≮', tex: '\\nless ' },
+      { sym: '≯', tex: '\\ngtr ' },
+      { sym: '≰', tex: '\\nleq ' },
+      { sym: '≱', tex: '\\ngeq ' },
+      { sym: '≢', tex: '\\not\\equiv ' },
+      { sym: '≉', tex: '\\not\\approx ' },
+      { sym: '≇', tex: '\\ncong ' },
+      { sym: '∉', tex: '\\notin ' },
+      { sym: '∌', tex: '\\not\\ni ' },
+      { sym: '⊄', tex: '\\not\\subset ' },
+      { sym: '⊅', tex: '\\not\\supset ' },
+      { sym: '⊈', tex: '\\nsubseteq ' },
+      { sym: '⊉', tex: '\\nsupseteq ' },
+      { sym: '∤', tex: '\\nmid ' },
+      { sym: '∦', tex: '\\nparallel ' },
+      { sym: '∄', tex: '\\nexists ' }
+    ]
+  },
+  scripts: {
+    label: 'Scripts',
+    items: [
+      { sym: '𝒜', tex: '\\mathcal{A}' },
+      { sym: 'ℬ', tex: '\\mathcal{B}' },
+      { sym: '𝒞', tex: '\\mathcal{C}' },
+      { sym: '𝒟', tex: '\\mathcal{D}' },
+      { sym: 'ℰ', tex: '\\mathcal{E}' },
+      { sym: 'ℱ', tex: '\\mathcal{F}' },
+      { sym: '𝒢', tex: '\\mathcal{G}' },
+      { sym: 'ℋ', tex: '\\mathcal{H}' },
+      { sym: 'ℐ', tex: '\\mathcal{I}' },
+      { sym: 'ℒ', tex: '\\mathcal{L}' },
+      { sym: 'ℳ', tex: '\\mathcal{M}' },
+      { sym: '𝒩', tex: '\\mathcal{N}' },
+      { sym: '𝒪', tex: '\\mathcal{O}' },
+      { sym: '𝒫', tex: '\\mathcal{P}' },
+      { sym: 'ℛ', tex: '\\mathcal{R}' },
+      { sym: '𝒮', tex: '\\mathcal{S}' },
+      { sym: '𝒯', tex: '\\mathcal{T}' },
+      { sym: '𝔄', tex: '\\mathfrak{A}' },
+      { sym: '𝔅', tex: '\\mathfrak{B}' },
+      { sym: 'ℭ', tex: '\\mathfrak{C}' },
+      { sym: '𝔊', tex: '\\mathfrak{G}' },
+      { sym: 'ℌ', tex: '\\mathfrak{H}' }
+    ]
+  },
+  geometry: {
+    label: 'Geometry',
+    items: [
+      { sym: '∠', tex: '\\angle ' },
+      { sym: '∡', tex: '\\measuredangle ' },
+      { sym: '∢', tex: '\\sphericalangle ' },
+      { sym: '⊥', tex: '\\perp ' },
+      { sym: '∥', tex: '\\parallel ' },
+      { sym: '△', tex: '\\triangle ' },
+      { sym: '≅', tex: '\\cong ' },
+      { sym: '∼', tex: '\\sim ' },
+      { sym: '°', tex: '^\\circ ' },
+      { sym: '□', tex: '\\square ' },
+      { sym: '◯', tex: '\\bigcirc ' },
+      { sym: '⋄', tex: '\\diamond ' }
+    ]
+  }
+};
+
+/**
+ * 11 MS Word Structure Dropdown Definitions (Matches Reference Image 5)
+ */
+export const WORD_STRUCTURES_RIBBON = [
+  {
+    id: 'fraction',
+    icon: `<span style="display:inline-flex;flex-direction:column;align-items:center;line-height:0.9;font-size:15px;"><span><i>x</i></span><span style="border-top:1.5px solid currentColor;width:14px;margin:1px 0;"></span><span><i>y</i></span></span>`,
+    label: 'Fraction',
+    items: [
+      { title: 'Stacked Fraction', preview: '⬚ / ⬚', cmd: '\\frac{#@}{#?}' },
+      { title: 'Skewed Fraction', preview: '⬚/⬚', cmd: '{#@}/{#?}' },
+      { title: 'Linear Fraction', preview: '⬚ ÷ ⬚', cmd: '(#@)/(#?)' },
+      { title: 'dy/dx Derivative', preview: 'dy / dx', cmd: '\\frac{d}{dx}' },
+      { title: '∂y/∂x Partial', preview: '∂ / ∂x', cmd: '\\frac{\\partial}{\\partial x}' },
+      { title: 'Δy/Δx Rate', preview: 'Δy / Δx', cmd: '\\frac{\\Delta y}{\\Delta x}' }
+    ]
+  },
+  {
+    id: 'script',
+    icon: `<span style="font-size:19px;"><i>e</i><sup style="font-size:12px;"><i>x</i></sup></span>`,
+    label: 'Script',
+    items: [
+      { title: 'Superscript', preview: '⬚ⁿ', cmd: '{#@}^{#?}' },
+      { title: 'Subscript', preview: '⬚ₙ', cmd: '{#@}_{#?}' },
+      { title: 'Subscript-Superscript', preview: '⬚ₙⁿ', cmd: '{#@}_{#?}^{#?}' },
+      { title: 'Left Sub-Superscript', preview: 'ⁿₙ⬚', cmd: '_{#?}^{#?}{#?}' },
+      { title: 'eˣ Exponential', preview: 'eˣ', cmd: 'e^{#?}' },
+      { title: 'x² Squared', preview: 'x²', cmd: '{#@}^2' }
+    ]
+  },
+  {
+    id: 'radical',
+    icon: `<span style="font-size:17px;"><sup><i>n</i></sup>√<span style="text-decoration:overline;"><i>x</i></span></span>`,
+    label: 'Radical',
+    items: [
+      { title: 'Square Root', preview: '√⬚', cmd: '\\sqrt{#@}' },
+      { title: 'Radical with Degree', preview: 'ⁿ√⬚', cmd: '\\sqrt[#?]{#@}' },
+      { title: 'Square Root with Degree 2', preview: '²√⬚', cmd: '\\sqrt[2]{#@}' },
+      { title: 'Cubic Root', preview: '³√⬚', cmd: '\\sqrt[3]{#@}' },
+      { title: 'Quadratic Formula Radical', preview: '(-b±√(b²-4ac))/2a', cmd: '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' }
+    ]
+  },
+  {
+    id: 'integral',
+    icon: `<span style="font-size:17px;">∫<sub style="font-size:10px;">−<i>x</i></sub><sup style="font-size:10px;"><i>x</i></sup></span>`,
+    label: 'Integral',
+    items: [
+      { title: 'Indefinite Integral', preview: '∫ ⬚', cmd: '\\int {#?} \\, dx' },
+      { title: 'Definite Integral', preview: '∫ₐᵇ ⬚', cmd: '\\int_{#?}^{#?} {#?} \\, dx' },
+      { title: 'Double Integral', preview: '∬ ⬚', cmd: '\\iint_{#?} {#?} \\, dA' },
+      { title: 'Triple Integral', preview: '∭ ⬚', cmd: '\\iiint_{#?} {#?} \\, dV' },
+      { title: 'Contour Integral', preview: '∮ ⬚', cmd: '\\oint_{#?} {#?} \\, ds' }
+    ]
+  },
+  {
+    id: 'largeop',
+    icon: `<span style="display:inline-flex;flex-direction:column;align-items:center;line-height:0.85;"><span style="font-size:8px;"><i>n</i></span><span style="font-size:15px;">∑</span><span style="font-size:8px;"><i>i</i>=0</span></span>`,
+    label: 'Large Operator',
+    items: [
+      { title: 'Summation with Limits', preview: '∑ᵢ₌₀ⁿ ⬚', cmd: '\\sum_{#?}^{#?} {#?}' },
+      { title: 'Summation (Subscript)', preview: '∑ᵢ ⬚', cmd: '\\sum_{#?} {#?}' },
+      { title: 'Product with Limits', preview: '∏ᵢ₌₁ⁿ ⬚', cmd: '\\prod_{#?}^{#?} {#?}' },
+      { title: 'Union with Limits', preview: '⋃ᵢ₌₁ⁿ ⬚', cmd: '\\bigcup_{#?}^{#?} {#?}' },
+      { title: 'Intersection with Limits', preview: '⋂ᵢ₌₁ⁿ ⬚', cmd: '\\bigcap_{#?}^{#?} {#?}' }
+    ]
+  },
+  {
+    id: 'bracket',
+    icon: `<span style="font-size:17px;">{( )}</span>`,
+    label: 'Bracket',
+    items: [
+      { title: 'Parentheses', preview: '( ⬚ )', cmd: '\\left( {#@} \\right)' },
+      { title: 'Square Brackets', preview: '[ ⬚ ]', cmd: '\\left[ {#@} \\right]' },
+      { title: 'Curly Braces', preview: '{ ⬚ }', cmd: '\\left\\{ {#@} \\right\\}' },
+      { title: 'Angle Brackets', preview: '⟨ ⬚ ⟩', cmd: '\\left\\langle {#@} \\right\\rangle' },
+      { title: 'Absolute Value / Bars', preview: '| ⬚ |', cmd: '\\left| {#@} \\right|' },
+      { title: 'Norm / Double Bars', preview: '‖ ⬚ ‖', cmd: '\\left\\| {#@} \\right\\|' },
+      { title: 'Piecewise Cases', preview: '{ f(x) = ...', cmd: '\\begin{cases} #? & \\text{if } #? \\\\ #? & \\text{otherwise} \\end{cases}' },
+      { title: 'Binomial Coefficient', preview: '(n k)', cmd: '\\binom{#?}{#?}' }
+    ]
+  },
+  {
+    id: 'function',
+    icon: `<span style="font-size:16px;">sin θ</span>`,
+    label: 'Function',
+    items: [
+      { title: 'Sine', preview: 'sin(⬚)', cmd: '\\sin\\left(#?\\right)' },
+      { title: 'Cosine', preview: 'cos(⬚)', cmd: '\\cos\\left(#?\\right)' },
+      { title: 'Tangent', preview: 'tan(⬚)', cmd: '\\tan\\left(#?\\right)' },
+      { title: 'Cosecant', preview: 'csc(⬚)', cmd: '\\csc\\left(#?\\right)' },
+      { title: 'Secant', preview: 'sec(⬚)', cmd: '\\sec\\left(#?\\right)' },
+      { title: 'Cotangent', preview: 'cot(⬚)', cmd: '\\cot\\left(#?\\right)' },
+      { title: 'Inverse Sine', preview: 'sin⁻¹(⬚)', cmd: '\\sin^{-1}\\left(#?\\right)' },
+      { title: 'Inverse Cosine', preview: 'cos⁻¹(⬚)', cmd: '\\cos^{-1}\\left(#?\\right)' },
+      { title: 'Inverse Tangent', preview: 'tan⁻¹(⬚)', cmd: '\\tan^{-1}\\left(#?\\right)' },
+      { title: 'Hyperbolic Sine', preview: 'sinh(⬚)', cmd: '\\sinh\\left(#?\\right)' },
+      { title: 'Hyperbolic Cosine', preview: 'cosh(⬚)', cmd: '\\cosh\\left(#?\\right)' }
+    ]
+  },
+  {
+    id: 'accent',
+    icon: `<span style="font-size:19px;"><i>ä</i></span>`,
+    label: 'Accent',
+    items: [
+      { title: 'Dot (Time Derivative)', preview: 'ȧ', cmd: '\\dot{#@}' },
+      { title: 'Double Dot', preview: 'ä', cmd: '\\ddot{#@}' },
+      { title: 'Hat (Unit Vector)', preview: 'â', cmd: '\\hat{#@}' },
+      { title: 'Overbar (Mean / Conjugate)', preview: 'ā', cmd: '\\bar{#@}' },
+      { title: 'Overline Segment', preview: 'AB̅', cmd: '\\overline{#@}' },
+      { title: 'Right Vector Arrow', preview: 'v⃗', cmd: '\\vec{#@}' },
+      { title: 'Tilde', preview: 'ã', cmd: '\\tilde{#@}' },
+      { title: 'Overbrace', preview: '⏞', cmd: '\\overbrace{#@}^{#?}' },
+      { title: 'Underbrace', preview: '⏟', cmd: '\\underbrace{#@}_{#?}' }
+    ]
+  },
+  {
+    id: 'limitlog',
+    icon: `<span style="display:inline-flex;flex-direction:column;align-items:center;line-height:0.85;"><span style="font-size:15px;">lim</span><span style="font-size:8.5px;"><i>n</i>→∞</span></span>`,
+    label: 'Limit and Log',
+    items: [
+      { title: 'Limit to Infinity', preview: 'lim_{n→∞} ⬚', cmd: '\\lim_{n \\to \\infty} {#?}' },
+      { title: 'Limit as x → a', preview: 'lim_{x→a} ⬚', cmd: '\\lim_{x \\to #?} {#?}' },
+      { title: 'Logarithm Base b', preview: 'log_b(⬚)', cmd: '\\log_{#?}\\left(#?\\right)' },
+      { title: 'Common Logarithm', preview: 'log(⬚)', cmd: '\\log\\left(#?\\right)' },
+      { title: 'Natural Logarithm', preview: 'ln(⬚)', cmd: '\\ln\\left(#?\\right)' },
+      { title: 'Maximum', preview: 'max_{x} ⬚', cmd: '\\max_{#?} {#?}' },
+      { title: 'Minimum', preview: 'min_{x} ⬚', cmd: '\\min_{#?} {#?}' }
+    ]
+  },
+  {
+    id: 'operator',
+    icon: `<span style="display:inline-flex;flex-direction:column;align-items:center;line-height:0.75;"><span style="font-size:12px;">Δ</span><span style="font-size:15px;">═</span></span>`,
+    label: 'Operator',
+    items: [
+      { title: 'Arrow with Top Text', preview: ' overset →', cmd: '\\xrightarrow{#?}' },
+      { title: 'Arrow with Top & Bottom', preview: '→ with slots', cmd: '\\xrightarrow[#?]{#?}' },
+      { title: 'Definition Equals (def)', preview: '≝', cmd: '\\overset{\\mathrm{def}}{=}' },
+      { title: 'Delta Equals', preview: '≜', cmd: '\\overset{\\Delta}{=}' },
+      { title: 'Left-Right Harpoons', preview: '⇌', cmd: '\\xrightleftharpoons[#?]{#?}' }
+    ]
+  },
+  {
+    id: 'matrix',
+    icon: `<span style="font-size:11px;display:inline-flex;align-items:center;border-left:1.5px solid currentColor;border-right:1.5px solid currentColor;padding:0 3px;line-height:1.05;"><span>1 0<br/>0 1</span></span>`,
+    label: 'Matrix',
+    items: [
+      { title: '2×2 Parentheses Matrix', preview: '(2×2)', cmd: '\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}' },
+      { title: '2×2 Bracket Matrix', preview: '[2×2]', cmd: '\\begin{bmatrix} #? & #? \\\\ #? & #? \\end{bmatrix}' },
+      { title: '3×3 Parentheses Matrix', preview: '(3×3)', cmd: '\\begin{pmatrix} #? & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #? \\end{pmatrix}' },
+      { title: '3×3 Bracket Matrix', preview: '[3×3]', cmd: '\\begin{bmatrix} #? & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #? \\end{bmatrix}' },
+      { title: '2×1 Column Vector', preview: '(2×1)', cmd: '\\begin{pmatrix} #? \\\\ #? \\end{pmatrix}' },
+      { title: '3×1 Column Vector', preview: '(3×1)', cmd: '\\begin{pmatrix} #? \\\\ #? \\\\ #? \\end{pmatrix}' },
+      { title: '2×2 Determinant Bars', preview: '|2×2|', cmd: '\\begin{vmatrix} #? & #? \\\\ #? & #? \\end{vmatrix}' },
+      { title: '2×2 Identity Matrix', preview: 'I₂', cmd: '\\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}' }
+    ]
+  }
 ];
 
 export function isLatexMathObject(obj) {
@@ -115,7 +603,7 @@ function loadScriptOnce(id, src) {
       resolve(true);
     };
     script.onerror = () => {
-      console.warn(`[OmniBoard Section I] CDN script failed to load: ${src}`);
+      console.warn(`[OmniBoard Math Ribbon] CDN script failed to load: ${src}`);
       resolve(false);
     };
     document.head.appendChild(script);
@@ -133,7 +621,7 @@ export async function ensureMathJaxVectorEngine() {
         packages: { '[+]': ['ams', 'color', 'mhchem', 'autoload'] }
       },
       svg: {
-        fontCache: 'none' // Emits pure standalone <path> vectors without external <defs>
+        fontCache: 'none'
       },
       startup: {
         typeset: false
@@ -154,7 +642,6 @@ export async function ensureMathJaxVectorEngine() {
 
 /**
  * Compiles a LaTeX expression (and optional prompt) into a 100% pure Vector SVG data URL
- * so Fabric.js renders mathematical vectors at any zoom level without raster pixelation!
  */
 export async function compileLatexToVectorSvgDataUrl({
   latex,
@@ -165,14 +652,20 @@ export async function compileLatexToVectorSvgDataUrl({
   const hasMathJax = await ensureMathJaxVectorEngine();
   if (hasMathJax && window.MathJax.tex2svgPromise) {
     try {
-      const lines = String(latex || '')
+      const cleanLatex = String(latex || '')
+        .replace(/\\placeholder\{[^{}]*\}/g, '\\square')
+        .replace(/#\?/g, '\\square')
+        .replace(/#@/g, '\\square');
+
+      const lines = cleanLatex
         .split(/\n+/)
         .map((l) => l.trim())
         .filter(Boolean);
 
-      let combinedTex = lines.length > 1
-        ? `\\begin{aligned} ${lines.map((l) => `${l}`).join(' \\\\ ')} \\end{aligned}`
-        : lines[0] || '';
+      let combinedTex =
+        lines.length > 1
+          ? `\\begin{aligned} ${lines.map((l) => `${l}`).join(' \\\\ ')} \\end{aligned}`
+          : lines[0] || '';
 
       if (problemPrompt && problemPrompt.trim()) {
         const cleanPrompt = problemPrompt.trim().replace(/%/g, '\\%');
@@ -195,7 +688,6 @@ export async function compileLatexToVectorSvgDataUrl({
         svgEl.setAttribute('height', `${logicalHeight}`);
         svgEl.style.color = color;
 
-        // Replace currentColor with explicit stroke/fill color so standalone SVG image always renders in the exact theme color
         let svgString = new XMLSerializer().serializeToString(svgEl);
         svgString = svgString.replace(/currentColor/g, color);
 
@@ -214,9 +706,106 @@ export async function compileLatexToVectorSvgDataUrl({
   return null;
 }
 
-function injectSectionIStyles() {
-  const existing = document.getElementById('omniboard-section-i-styles');
-  if (existing) existing.remove();
+/**
+ * Converts between Linear Unicode math (`x = (-b ± √(b^2 - 4ac))/(2a)`) and Professional LaTeX
+ */
+export function latexToLinearUnicode(latexStr) {
+  if (!latexStr) return '';
+  return String(latexStr)
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)')
+    .replace(/\\sqrt\[([^{}\]]+)\]\{([^{}]+)\}/g, 'root($1, $2)')
+    .replace(/\\sqrt\{([^{}]+)\}/g, '√($1)')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\mp\b/g, '∓')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\div\b/g, '÷')
+    .replace(/\\cdot\b/g, '⋅')
+    .replace(/\\leq\b/g, '≤')
+    .replace(/\\geq\b/g, '≥')
+    .replace(/\\neq\b/g, '≠')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\infty\b/g, '∞')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\alpha\b/g, 'α')
+    .replace(/\\beta\b/g, 'β')
+    .replace(/\\gamma\b/g, 'γ')
+    .replace(/\\delta\b/g, 'δ')
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\sum\b/g, '∑')
+    .replace(/\\int\b/g, '∫')
+    .replace(/\\rightarrow\b/g, '→')
+    .replace(/\\Rightarrow\b/g, '⇒')
+    .replace(/\\left/g, '')
+    .replace(/\\right/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function linearUnicodeToLatex(linearStr) {
+  if (!linearStr) return '';
+  let s = String(linearStr)
+    .replace(/±/g, '\\pm ')
+    .replace(/∓/g, '\\mp ')
+    .replace(/×/g, '\\times ')
+    .replace(/÷/g, '\\div ')
+    .replace(/⋅/g, '\\cdot ')
+    .replace(/≤/g, '\\leq ')
+    .replace(/≥/g, '\\geq ')
+    .replace(/≠/g, '\\neq ')
+    .replace(/≈/g, '\\approx ')
+    .replace(/∞/g, '\\infty ')
+    .replace(/π/g, '\\pi ')
+    .replace(/θ/g, '\\theta ')
+    .replace(/α/g, '\\alpha ')
+    .replace(/β/g, '\\beta ')
+    .replace(/Δ/g, '\\Delta ')
+    .replace(/√\(([^()]+)\)/g, '\\sqrt{$1}')
+    .replace(/√([a-zA-Z0-9]+)/g, '\\sqrt{$1}');
+
+  // Convert (A)/(B) into \frac{A}{B}
+  s = s.replace(/\(([^()]+)\)\/\(([^()]+)\)/g, '\\frac{$1}{$2}');
+  s = s.replace(/\b([a-zA-Z0-9]+)\/([a-zA-Z0-9]+)\b/g, '\\frac{$1}{$2}');
+  return s;
+}
+
+function makeModalDraggable(windowEl, handleEl) {
+  if (!windowEl || !handleEl) return;
+  let dragging = false;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = 0;
+  let origTop = 0;
+
+  handleEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, input, select, math-field')) return;
+    dragging = true;
+    const rect = windowEl.getBoundingClientRect();
+    windowEl.style.transform = 'none';
+    windowEl.style.left = `${rect.left}px`;
+    windowEl.style.top = `${rect.top}px`;
+    startX = e.clientX;
+    startY = e.clientY;
+    origLeft = rect.left;
+    origTop = rect.top;
+    handleEl.setPointerCapture?.(e.pointerId);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    windowEl.style.left = `${Math.max(8, Math.min(window.innerWidth - 120, origLeft + dx))}px`;
+    windowEl.style.top = `${Math.max(8, Math.min(window.innerHeight - 60, origTop + dy))}px`;
+  });
+
+  window.addEventListener('pointerup', () => {
+    dragging = false;
+  });
+}
+
+function injectMsWordEquationRibbonStyles() {
+  document.getElementById('omniboard-section-i-styles')?.remove();
 
   const style = document.createElement('style');
   style.id = 'omniboard-section-i-styles';
@@ -226,6 +815,8 @@ function injectSectionIStyles() {
     #mathlive-suggestion-popover {
       z-index: 99995 !important;
     }
+
+    /* Rich Text & Table Font Selector in Bottom Contextual Bar */
     .omni-font-select-wrap {
       background: rgba(0, 0, 0, 0.32);
       border: 1px solid var(--border-subtle);
@@ -249,170 +840,389 @@ function injectSectionIStyles() {
       font-weight: 700;
       cursor: pointer;
       outline: none;
-      max-width: 170px;
+      max-width: 185px;
     }
     .omni-font-select option {
       background: #1e1f22;
       color: #f8fafc;
       padding: 4px;
     }
-    .latex-math-modal {
+
+    /* MS Word Equation Ribbon Modal Container */
+    .msword-math-modal {
       position: fixed;
       left: 50%;
-      top: 50%;
+      top: 46%;
       transform: translate(-50%, -50%);
-      width: min(680px, 95vw);
-      max-height: 86vh;
-      background: var(--bg-panel);
-      border: 1.5px solid rgba(56, 189, 248, 0.55);
-      border-radius: 18px;
-      padding: 16px 18px;
+      width: min(1040px, 97vw);
+      background: #d4d4d8;
+      color: #18181b;
+      border: 1.5px solid #52525b;
+      border-radius: 12px;
       z-index: 9400;
       display: flex;
       flex-direction: column;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68);
+      font-family: 'Segoe UI', Inter, system-ui, sans-serif;
+    }
+
+    /* Top Title Bar */
+    .msword-math-titlebar {
+      background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+      color: #f4f4f5;
+      padding: 7px 14px;
+      border-radius: 10px 10px 0 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: grab;
+      border-bottom: 1px solid #52525b;
+    }
+    .msword-math-title-left {
+      display: flex;
+      align-items: center;
       gap: 10px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68);
-      backdrop-filter: blur(16px);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .msword-math-badge {
+      background: #2563eb;
+      color: #ffffff;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: 'Latin Modern Math', 'Cambria Math', serif;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Main MS Word Equation Ribbon Band (Matches Reference Images 4, 5 & 6) */
+    .msword-ribbon-band {
+      background: #d4d4d8;
+      border-bottom: 1px solid #a1a1aa;
+      padding: 6px 10px 4px 10px;
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .msword-ribbon-group {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding-right: 8px;
+      border-right: 1px solid #a1a1aa;
+      flex-shrink: 0;
+    }
+    .msword-ribbon-group:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .msword-group-content {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .msword-group-caption {
+      text-align: center;
+      font-size: 10.5px;
+      color: #3f3f46;
+      margin-top: 4px;
+      font-weight: 500;
+      user-select: none;
+    }
+
+    /* Tools & Conversions Stack (Matches Image 6) */
+    .msword-stack-col {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      justify-content: center;
+    }
+
+    .msword-tool-btn {
+      background: transparent;
+      color: #18181b;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      text-align: left;
+    }
+    .msword-tool-btn:hover,
+    .msword-tool-btn.active {
+      background: #e4e4e7;
+      border-color: #71717a;
+    }
+    .msword-tool-btn.active {
+      background: #bfdbfe;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
+
+    /* Tall Ribbon Dropdown Button (Structures & Convert — Matches Image 5 & 6) */
+    .msword-struct-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+    .msword-struct-btn {
+      background: transparent;
+      color: #18181b;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      width: 58px;
+      height: 68px;
+      padding: 4px 2px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      transition: background 0.1s ease, border-color 0.1s ease;
+    }
+    .msword-struct-btn:hover,
+    .msword-struct-btn.open {
+      background: #e4e4e7;
+      border-color: #71717a;
+    }
+    .msword-struct-icon {
+      font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #27272a;
+    }
+    .msword-struct-label {
+      font-size: 10.5px;
+      line-height: 1.1;
+      color: #18181b;
+    }
+
+    /* Dropdown Flyout Menu for Structures & Equations */
+    .msword-dropdown-menu {
+      position: fixed;
+      background: #f4f4f5;
+      color: #18181b;
+      border: 1px solid #71717a;
+      border-radius: 6px;
+      padding: 6px;
+      z-index: 99992;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+      min-width: 220px;
+      max-height: 340px;
       overflow-y: auto;
     }
-    .latex-modal-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 10px;
-      border-bottom: 1px solid var(--border-subtle);
-      padding-bottom: 10px;
-    }
-    .latex-modal-title {
-      font-size: 15px;
-      font-weight: 800;
-      color: #38bdf8;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .latex-modal-subtitle {
+    .msword-dropdown-header {
       font-size: 11px;
-      color: var(--text-secondary);
-      margin-top: 3px;
-      line-height: 1.35;
+      font-weight: 700;
+      color: #3f3f46;
+      padding: 3px 6px 5px;
+      border-bottom: 1px solid #d4d4d8;
+      margin-bottom: 5px;
     }
-    .latex-section-label {
-      font-size: 10.5px;
-      font-weight: 800;
-      color: #93c5fd;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+    .msword-struct-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+    .msword-struct-item {
+      background: #ffffff;
+      color: #18181b;
+      border: 1px solid #d4d4d8;
+      border-radius: 5px;
+      padding: 7px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.1s ease;
+    }
+    .msword-struct-item:hover {
+      background: #dbeafe;
+      border-color: #2563eb;
+    }
+    .msword-struct-item-preview {
+      font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .msword-struct-item-title {
+      font-size: 10px;
+      color: #52525b;
+    }
+
+    /* Categorized Symbols Gallery Box (Matches Image 4) */
+    .msword-symbols-box {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      background: #e4e4e7;
+      border: 1px solid #a1a1aa;
+      border-radius: 4px;
+      padding: 4px 6px;
+      width: 315px;
+    }
+    .msword-symbols-toprow {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 6px;
     }
-    .latex-visual-field-wrap {
-      background: #0b1120;
-      border: 2px solid #38bdf8;
-      border-radius: 12px;
-      padding: 12px 16px;
-      min-height: 78px;
-      display: flex;
+    .msword-symbols-cat-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #27272a;
+    }
+    .msword-symbols-cat-select {
+      background: #d4d4d8;
+      color: #18181b;
+      border: 1px solid #71717a;
+      border-radius: 3px;
+      font-size: 11px;
+      padding: 1px 5px;
+      cursor: pointer;
+      outline: none;
+    }
+    .msword-symbols-grid {
+      display: grid;
+      grid-template-columns: repeat(11, 1fr);
+      gap: 2px;
+      max-height: 54px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .msword-sym-cell {
+      background: #f4f4f5;
+      color: #18181b;
+      border: 1px solid #a1a1aa;
+      border-radius: 2px;
+      height: 23px;
+      font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif;
+      font-size: 13.5px;
+      cursor: pointer;
+      display: inline-flex;
       align-items: center;
-      cursor: text;
-      box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.6);
+      justify-content: center;
+      padding: 0;
     }
-    .latex-visual-field-wrap math-field {
+    .msword-sym-cell:hover {
+      background: #dbeafe;
+      border-color: #2563eb;
+      color: #1d4ed8;
+    }
+
+    /* Spacious White WYSIWYG Latin Modern Math Canvas */
+    .msword-editor-stage {
+      background: #ffffff;
+      padding: 14px 20px;
+      min-height: 135px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+      border-bottom: 1px solid #a1a1aa;
+      cursor: text;
+    }
+    .msword-prompt-input {
       width: 100%;
-      font-size: 25px;
-      color: #f8fafc !important;
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: 'Latin Modern Math', Georgia, serif;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .msword-prompt-input:focus {
+      border-color: #2563eb;
+    }
+
+    .msword-editor-stage math-field {
+      width: 100%;
+      min-height: 76px;
+      font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif !important;
+      font-size: 32px;
+      color: #0f172a !important;
       background: transparent !important;
       border: none;
       outline: none;
       cursor: text !important;
       user-select: text !important;
       -webkit-user-select: text !important;
-      touch-action: auto !important;
-      --hue: 199;
-      --caret-color: #38bdf8;
-      --text-font-family: 'Cambria', 'Times New Roman', serif;
-      --contains-highlight-background-color: rgba(56, 189, 248, 0.16);
-      --highlight-background-color: rgba(37, 99, 235, 0.38);
-      --selection-background-color: rgba(56, 189, 248, 0.35);
-      --selection-color: #ffffff;
-      --placeholder-color: #38bdf8;
-      --placeholder-opacity: 0.85;
-      --smart-fence-color: #93c5fd;
-      --smart-fence-opacity: 0.8;
-      --latex-color: #38bdf8;
+      --caret-color: #2563eb;
+      --selection-background-color: rgba(37, 99, 235, 0.22);
+      --selection-color: #0f172a;
     }
-    .latex-raw-textarea {
+    .msword-editor-stage math-field::part(virtual-keyboard-toggle),
+    .msword-editor-stage math-field::part(menu-toggle) {
+      display: none !important;
+    }
+
+    .msword-linear-input {
       width: 100%;
-      min-height: 58px;
-      max-height: 120px;
-      resize: vertical;
-      background: rgba(15, 23, 42, 0.82);
-      color: #e2e8f0;
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      border-radius: 10px;
-      padding: 8px 11px;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      line-height: 1.45;
+      min-height: 62px;
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1.5px solid #2563eb;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-family: 'Latin Modern Math', 'JetBrains Mono', monospace;
+      font-size: 18px;
       outline: none;
-      user-select: text;
-      -webkit-user-select: text;
     }
-    .latex-problem-input {
-      width: 100%;
-      background: rgba(15, 23, 42, 0.82);
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      border-radius: 10px;
-      padding: 7px 11px;
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      outline: none;
-      user-select: text;
-      -webkit-user-select: text;
-    }
-    .latex-symbol-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
-      gap: 5px;
-    }
-    .latex-sym-btn {
-      background: var(--bg-pill);
-      color: #f8fafc;
-      border: 1px solid var(--border-subtle);
-      border-radius: 8px;
-      height: 30px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.12s ease;
-    }
-    .latex-sym-btn:hover {
-      background: rgba(59, 130, 246, 0.28);
-      border-color: #38bdf8;
-    }
-    .latex-presets-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .latex-footer-row {
+
+    /* Modal Footer */
+    .msword-math-footer {
+      background: #e4e4e7;
+      padding: 8px 14px;
+      border-radius: 0 0 10px 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 10px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border-subtle);
     }
-    .latex-controls-left, .latex-actions-right {
-      display: flex;
+    .msword-footer-btn {
+      background: #ffffff;
+      color: #18181b;
+      border: 1px solid #71717a;
+      border-radius: 6px;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
     }
+    .msword-footer-btn:hover {
+      background: #f4f4f5;
+      border-color: #27272a;
+    }
+    .msword-footer-btn.primary {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #1d4ed8;
+      font-weight: 700;
+    }
+    .msword-footer-btn.primary:hover {
+      background: #1d4ed8;
+    }
+
     /* Floating On-Canvas Edit Pill for Selected Math Equation */
     .omni-math-floating-edit-pill {
       position: fixed;
@@ -425,7 +1235,6 @@ function injectSectionIStyles() {
       align-items: center;
       gap: 6px;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-      backdrop-filter: blur(8px);
     }
     #omni-katex-render-stage {
       position: fixed;
@@ -436,6 +1245,7 @@ function injectSectionIStyles() {
       padding: 14px 20px;
       display: inline-block;
       background: transparent;
+      font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif;
     }
   `;
   document.head.appendChild(style);
@@ -453,17 +1263,27 @@ export class LatexMathAndFontsFeature {
     this.editingMathTarget = null;
     this.isSyncingFields = false;
 
+    this.conversionMode = 'latex'; // 'unicode' | 'latex' | 'text'
+    this.displayFormat = 'professional'; // 'professional' | 'linear'
+    this.activeSymbolCategory = 'basic';
+    this.mathAutoContrast = true;
+    this.mathCustomColor = '#1e293b';
+
     ensureCustomFabricPropsRegistered();
-    injectSectionIStyles();
+    injectMsWordEquationRibbonStyles();
     this.preloadMathCDNs();
     this.injectFontSelectorUI();
-    this.injectDockMathButtonAndModal();
+    this.injectDockMathButtonAndRibbonModal();
     this.injectFloatingEditPill();
     this.patchDefaultTextAndTableSpawners();
     this.bindCanvasAndThemeEvents();
   }
 
   async preloadMathCDNs() {
+    loadStylesheetOnce(
+      'omni-latin-modern-math-font',
+      'https://cdn.jsdelivr.net/npm/latin-modern-math@1.0.0/latinmodern-math.css'
+    );
     loadStylesheetOnce(
       'omni-katex-css',
       'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css'
@@ -492,11 +1312,16 @@ export class LatexMathAndFontsFeature {
 
   injectFontSelectorUI() {
     const textTableBar = document.getElementById('text-table-options-bar');
-    if (!textTableBar || document.getElementById('select-text-font-family')) return;
+    if (!textTableBar) return;
+
+    const existingSelect = document.getElementById('select-text-font-family');
+    if (existingSelect) {
+      existingSelect.closest('.omni-font-select-wrap')?.remove();
+    }
 
     const wrap = document.createElement('div');
     wrap.className = 'omni-font-select-wrap';
-    wrap.title = 'Select Font Family for Rich Text & Interactive Tables';
+    wrap.title = 'Select Font Family (Latin Modern Math Default)';
 
     const label = document.createElement('span');
     label.className = 'omni-font-select-label';
@@ -621,15 +1446,14 @@ export class LatexMathAndFontsFeature {
   }
 
   injectFloatingEditPill() {
-    const oldPill = document.getElementById('omni-math-floating-edit-pill');
-    if (oldPill) oldPill.remove();
+    document.getElementById('omni-math-floating-edit-pill')?.remove();
 
     const pill = document.createElement('div');
     pill.id = 'omni-math-floating-edit-pill';
     pill.className = 'omni-math-floating-edit-pill hidden';
     pill.innerHTML = `
       <button type="button" id="btn-floating-edit-math" class="top-pill-btn top-pill-blue" style="height:26px;padding:0 10px;font-size:11px;">
-        ✏️ Edit Vector Math Equation
+        ✏️ Edit Equation (MS Word Ribbon)
       </button>
     `;
     document.body.appendChild(pill);
@@ -653,14 +1477,14 @@ export class LatexMathAndFontsFeature {
     }
     const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
     const br = active.getBoundingRect(true, true);
-    const left = rect.left + br.left + br.width / 2 - 85;
+    const left = rect.left + br.left + br.width / 2 - 95;
     const top = Math.max(54, rect.top + br.top - 38);
     this.floatingEditPillEl.style.left = `${Math.round(left)}px`;
     this.floatingEditPillEl.style.top = `${Math.round(top)}px`;
     this.floatingEditPillEl.classList.remove('hidden');
   }
 
-  injectDockMathButtonAndModal() {
+  injectDockMathButtonAndRibbonModal() {
     const dockTools = document.querySelector('#main-dock .dock-tools');
     if (dockTools && !document.getElementById('btn-dock-latex-math')) {
       const mathBtn = document.createElement('button');
@@ -668,9 +1492,9 @@ export class LatexMathAndFontsFeature {
       mathBtn.id = 'btn-dock-latex-math';
       mathBtn.className = 'dock-tool-btn';
       mathBtn.setAttribute('data-tool', 'math');
-      mathBtn.title = 'True-Vector Visual LaTeX Math & Problem Editor (∑ Math)';
+      mathBtn.title = 'MS Word Equation Editor (Latin Modern Math Vector Output)';
       mathBtn.innerHTML = `
-        <span class="tool-icon" style="font-weight:800;font-family:serif;">∑</span>
+        <span class="tool-icon" style="font-weight:800;font-family:'Latin Modern Math',serif;">π</span>
         <span class="tool-name">Math</span>
       `;
       const tableBtn = dockTools.querySelector('[data-tool="table"]');
@@ -690,91 +1514,146 @@ export class LatexMathAndFontsFeature {
       document.body.appendChild(stage);
     }
 
-    const oldModal = document.getElementById('latex-math-modal');
-    if (oldModal) oldModal.remove();
+    document.getElementById('latex-math-modal')?.remove();
+    document.getElementById('msword-floating-dropdown')?.remove();
+
+    const structuresHtml = WORD_STRUCTURES_RIBBON.map(
+      (st) => `
+        <div class="msword-struct-wrap">
+          <button type="button" class="msword-struct-btn" data-struct-id="${st.id}" title="${st.label} Structures">
+            <div class="msword-struct-icon">${st.icon}</div>
+            <div class="msword-struct-label">${st.label}<br/>▾</div>
+          </button>
+        </div>
+      `
+    ).join('');
+
+    const categoryOptionsHtml = Object.entries(WORD_SYMBOL_CATEGORIES)
+      .map(([key, cat]) => `<option value="${key}">${cat.label}</option>`)
+      .join('');
 
     const modal = document.createElement('div');
     modal.id = 'latex-math-modal';
-    modal.className = 'latex-math-modal hidden';
+    modal.className = 'msword-math-modal hidden';
     modal.setAttribute('role', 'dialog');
+
     modal.innerHTML = `
-      <div class="latex-modal-header">
-        <div>
-          <h3 class="latex-modal-title">
-            <span>∑</span>
-            <span id="latex-modal-heading-text">True-Vector Visual LaTeX Math Editor</span>
-          </h3>
-          <p class="latex-modal-subtitle">
-            Click directly on any character, numerator, denominator, or exponent below to place your cursor right there. Renders as 100% crisp SVG vectors!
-          </p>
+      <!-- Top Title Bar -->
+      <div class="msword-math-titlebar" id="msword-math-drag-header">
+        <div class="msword-math-title-left">
+          <span class="msword-math-badge">π Equation</span>
+          <span id="latex-modal-heading-text">MS Word Equation Studio — Latin Modern Math Vector Engine</span>
         </div>
-        <button id="btn-close-latex-modal" type="button" class="qa-btn qa-btn-dismiss">✕</button>
+        <button id="btn-close-latex-modal" type="button" class="qa-btn qa-btn-dismiss" title="Close (Esc)">✕</button>
       </div>
 
-      <div>
-        <div class="latex-section-label">
-          <span>1. Optional Math / Physics Problem Prompt</span>
+      <!-- MS Word Equation Ribbon Band (Matches Images 4, 5 & 6) -->
+      <div class="msword-ribbon-band">
+        <!-- Group 1: Tools (π Equation ▾) -->
+        <div class="msword-ribbon-group">
+          <div class="msword-group-content">
+            <div class="msword-stack-col">
+              <button type="button" id="btn-msword-equations-gallery" class="msword-tool-btn" title="Built-In Equations Gallery">
+                <span style="font-family:'Latin Modern Math',serif;font-size:17px;font-weight:700;">π</span>
+                <span>Equation ▾</span>
+              </button>
+              <button type="button" id="btn-msword-clear-eq" class="msword-tool-btn" title="Clear Equation Box">
+                <span>🧹</span>
+                <span>Clear Box</span>
+              </button>
+            </div>
+          </div>
+          <div class="msword-group-caption">Tools</div>
         </div>
+
+        <!-- Group 2: Conversions (/ Unicode, {} LaTeX, ab Text, e^x Convert ▾) -->
+        <div class="msword-ribbon-group">
+          <div class="msword-group-content">
+            <div class="msword-stack-col">
+              <button type="button" class="msword-tool-btn" data-conv-mode="unicode" title="Unicode Math Input Mode (e.g. (a+b)/c)">
+                <span style="font-weight:700;width:16px;text-align:center;">/</span>
+                <span>Unicode</span>
+              </button>
+              <button type="button" class="msword-tool-btn active" data-conv-mode="latex" title="LaTeX Input Mode">
+                <span style="font-weight:700;width:16px;text-align:center;">{}</span>
+                <span>LaTeX</span>
+              </button>
+              <button type="button" id="btn-msword-insert-text" class="msword-tool-btn" title="Insert Upright Normal Text inside Equation">
+                <span style="font-weight:700;width:16px;text-align:center;">ab</span>
+                <span>Text</span>
+              </button>
+            </div>
+            <button type="button" id="btn-msword-convert-toggle" class="msword-struct-btn" style="width:56px;" title="Toggle between Professional (2D Display) and Linear Format">
+              <div class="msword-struct-icon"><span style="font-size:18px;"><i>e</i><sup><i>x</i></sup></span></div>
+              <div class="msword-struct-label">Convert<br/>▾</div>
+            </button>
+          </div>
+          <div class="msword-group-caption">Conversions</div>
+        </div>
+
+        <!-- Group 3: Categorized Symbols Gallery (Matches Image 4) -->
+        <div class="msword-ribbon-group">
+          <div class="msword-group-content">
+            <div class="msword-symbols-box">
+              <div class="msword-symbols-toprow">
+                <span id="label-msword-sym-cat" class="msword-symbols-cat-title">Basic Math</span>
+                <select id="select-msword-sym-cat" class="msword-symbols-cat-select" aria-label="Symbol Category">
+                  ${categoryOptionsHtml}
+                </select>
+              </div>
+              <div id="msword-symbols-grid" class="msword-symbols-grid"></div>
+            </div>
+          </div>
+          <div class="msword-group-caption">Symbols</div>
+        </div>
+
+        <!-- Group 4: 11 MS Word Structures Dropdowns (Matches Image 5) -->
+        <div class="msword-ribbon-group">
+          <div class="msword-group-content">
+            ${structuresHtml}
+          </div>
+          <div class="msword-group-caption">Structures</div>
+        </div>
+      </div>
+
+      <!-- Spacious White WYSIWYG Latin Modern Math Editor Stage -->
+      <div class="msword-editor-stage" id="msword-editor-stage">
         <input
           id="input-latex-problem-prompt"
           type="text"
-          class="latex-problem-input"
-          placeholder="e.g. Solve for x in the quadratic equation below:"
+          class="msword-prompt-input"
+          placeholder="Optional problem prompt / header (e.g. Evaluate the definite integral below:)"
           autocomplete="off"
+        />
+        <math-field id="omni-mathlive-field" smart-mode="off">x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}</math-field>
+        <input
+          id="input-msword-linear-box"
+          type="text"
+          class="msword-linear-input hidden"
+          placeholder="Type linear Unicode or LaTeX expression here..."
+          spellcheck="false"
         />
       </div>
 
-      <div>
-        <div class="latex-section-label">
-          <span>2. Point-and-Click Visual Equation Editor (Click any character to edit)</span>
-          <span style="color:#34d399;font-weight:700;">⚡ True SVG Vector Output</span>
-        </div>
-        <div class="latex-visual-field-wrap" id="latex-visual-field-container">
-          <math-field id="omni-mathlive-field" smart-mode="off">x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}</math-field>
-        </div>
-      </div>
-
-      <div>
-        <div class="latex-section-label">
-          <span>Quick Math Structures &amp; Symbols</span>
-        </div>
-        <div id="latex-symbol-grid" class="latex-symbol-grid"></div>
-      </div>
-
-      <details style="background:rgba(15,23,42,0.55);border:1px solid var(--border-subtle);border-radius:10px;padding:6px 10px;">
-        <summary style="font-size:11px;font-weight:800;color:#93c5fd;cursor:pointer;">
-          ▸ Raw LaTeX Source Code &amp; STEM Presets (Click to expand)
-        </summary>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:10px;color:var(--text-secondary);">Two-way synced with visual editor</span>
-            <button id="btn-clear-latex-code" type="button" class="minimap-btn">Clear</button>
+      <!-- Modal Footer -->
+      <div class="msword-math-footer">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:11.5px;font-weight:700;color:#27272a;">Font: Latin Modern Math</span>
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            <span style="font-size:11.5px;font-weight:600;color:#3f3f46;">Size:</span>
+            <input id="input-latex-font-size" type="range" min="18" max="64" value="28" style="width:90px;accent-color:#2563eb;" />
+            <span id="label-latex-font-size" style="font-family:var(--font-mono);font-size:11.5px;font-weight:700;color:#2563eb;">28px</span>
           </div>
-          <textarea
-            id="textarea-latex-raw"
-            class="latex-raw-textarea"
-            spellcheck="false"
-          >x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}</textarea>
-          <div id="latex-presets-list" class="latex-presets-wrap"></div>
-        </div>
-      </details>
-
-      <div class="latex-footer-row">
-        <div class="latex-controls-left">
-          <div class="options-slider-wrap">
-            <span class="options-slider-title">Vector Scale</span>
-            <input id="input-latex-font-size" type="range" min="18" max="64" value="28" class="stroke-slider" />
-            <span id="label-latex-font-size" class="stroke-px-readout">28px</span>
-          </div>
-          <button id="btn-latex-autocontrast" type="button" class="pressure-pill-btn active">
+          <button id="btn-latex-autocontrast" type="button" class="msword-footer-btn">
             ⚡ Auto-Contrast: ON
           </button>
-          <input id="input-latex-custom-color" type="color" value="#38bdf8" class="top-inline-color-input" />
+          <input id="input-latex-custom-color" type="color" value="#1e293b" title="Pick Custom Equation Color" style="width:28px;height:28px;border:1px solid #71717a;border-radius:5px;cursor:pointer;padding:0;" />
         </div>
-        <div class="latex-actions-right">
-          <button id="btn-cancel-latex-modal" type="button" class="top-pill-btn">Cancel</button>
-          <button id="btn-commit-latex-board" type="button" class="top-pill-btn top-pill-blue">
-            ∑ Insert Vector Equation
+
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btn-cancel-latex-modal" type="button" class="msword-footer-btn">Cancel</button>
+          <button id="btn-commit-latex-board" type="button" class="msword-footer-btn primary">
+            π Insert Vector Equation
           </button>
         </div>
       </div>
@@ -782,75 +1661,231 @@ export class LatexMathAndFontsFeature {
 
     document.body.appendChild(modal);
 
+    const dropdownEl = document.createElement('div');
+    dropdownEl.id = 'msword-floating-dropdown';
+    dropdownEl.className = 'msword-dropdown-menu hidden';
+    document.body.appendChild(dropdownEl);
+
     this.modalEl = modal;
+    this.dropdownEl = dropdownEl;
+    makeModalDraggable(modal, document.getElementById('msword-math-drag-header'));
+
     this.headingTextEl = document.getElementById('latex-modal-heading-text');
     this.problemInputEl = document.getElementById('input-latex-problem-prompt');
     this.mathFieldEl = document.getElementById('omni-mathlive-field');
-    this.rawTextareaEl = document.getElementById('textarea-latex-raw');
-    this.symbolGridEl = document.getElementById('latex-symbol-grid');
-    this.presetsListEl = document.getElementById('latex-presets-list');
+    this.linearInputEl = document.getElementById('input-msword-linear-box');
+    this.editorStageEl = document.getElementById('msword-editor-stage');
+    this.symCatSelectEl = document.getElementById('select-msword-sym-cat');
+    this.symCatTitleEl = document.getElementById('label-msword-sym-cat');
+    this.symbolsGridEl = document.getElementById('msword-symbols-grid');
     this.mathScaleSliderEl = document.getElementById('input-latex-font-size');
     this.mathScaleLabelEl = document.getElementById('label-latex-font-size');
     this.autoContrastBtnEl = document.getElementById('btn-latex-autocontrast');
     this.customColorInputEl = document.getElementById('input-latex-custom-color');
     this.commitBtnEl = document.getElementById('btn-commit-latex-board');
 
-    this.mathAutoContrast = true;
-    this.mathCustomColor = '#38bdf8';
-
-    this.populateSymbolsAndPresets();
+    this.renderSymbolsCategoryGrid('basic');
     this.bindModalEvents();
   }
 
-  populateSymbolsAndPresets() {
-    if (this.symbolGridEl) {
-      this.symbolGridEl.innerHTML = '';
-      QUICK_MATH_SYMBOLS.forEach((sym) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'latex-sym-btn';
-        btn.textContent = sym.label;
-        btn.title = sym.title;
-        btn.addEventListener('mousedown', (e) => e.preventDefault());
-        btn.addEventListener('click', () => {
-          this.insertLatexSnippet(sym.insert);
-        });
-        this.symbolGridEl.appendChild(btn);
+  renderSymbolsCategoryGrid(catKey) {
+    const cat = WORD_SYMBOL_CATEGORIES[catKey] || WORD_SYMBOL_CATEGORIES.basic;
+    this.activeSymbolCategory = catKey;
+    if (this.symCatTitleEl) this.symCatTitleEl.textContent = cat.label;
+    if (!this.symbolsGridEl) return;
+
+    this.symbolsGridEl.innerHTML = '';
+    cat.items.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'msword-sym-cell';
+      btn.textContent = item.sym;
+      btn.title = item.tex.trim();
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        this.insertLatexSnippet(item.tex);
       });
+      this.symbolsGridEl.appendChild(btn);
+    });
+  }
+
+  openFloatingDropdown(anchorBtn, htmlContent) {
+    if (!this.dropdownEl || !anchorBtn) return;
+    this.dropdownEl.innerHTML = htmlContent;
+    this.dropdownEl.classList.remove('hidden');
+
+    const rect = anchorBtn.getBoundingClientRect();
+    let left = rect.left;
+    let top = rect.bottom + 4;
+
+    const menuW = this.dropdownEl.offsetWidth || 250;
+    const menuH = this.dropdownEl.offsetHeight || 260;
+
+    if (left + menuW > window.innerWidth - 12) {
+      left = window.innerWidth - menuW - 12;
+    }
+    if (top + menuH > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - menuH - 4);
     }
 
-    if (this.presetsListEl) {
-      this.presetsListEl.innerHTML = '';
-      LATEX_PRESETS.forEach((preset) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'eq-preset-chip';
-        chip.textContent = preset.label;
-        chip.addEventListener('click', () => {
-          this.setEditorLatexValue(preset.latex);
-        });
-        this.presetsListEl.appendChild(chip);
+    this.dropdownEl.style.left = `${Math.max(10, Math.round(left))}px`;
+    this.dropdownEl.style.top = `${Math.round(top)}px`;
+  }
+
+  closeFloatingDropdown() {
+    if (this.dropdownEl) {
+      this.dropdownEl.classList.add('hidden');
+    }
+    this.modalEl?.querySelectorAll('.msword-struct-btn.open').forEach((b) => b.classList.remove('open'));
+  }
+
+  openStructureMenu(anchorBtn, structDef) {
+    const isAlreadyOpen = anchorBtn.classList.contains('open');
+    this.closeFloatingDropdown();
+    if (isAlreadyOpen) return;
+
+    anchorBtn.classList.add('open');
+    const itemsHtml = structDef.items
+      .map(
+        (it, idx) => `
+          <button type="button" class="msword-struct-item" data-struct-item-idx="${idx}">
+            <span class="msword-struct-item-preview">${it.preview}</span>
+            <span class="msword-struct-item-title">${it.title}</span>
+          </button>
+        `
+      )
+      .join('');
+
+    this.openFloatingDropdown(
+      anchorBtn,
+      `
+        <div class="msword-dropdown-header">${structDef.label}</div>
+        <div class="msword-struct-grid">${itemsHtml}</div>
+      `
+    );
+
+    this.dropdownEl.querySelectorAll('[data-struct-item-idx]').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.getAttribute('data-struct-item-idx'));
+        const chosen = structDef.items[idx];
+        this.closeFloatingDropdown();
+        if (chosen) {
+          this.insertLatexSnippet(chosen.cmd);
+        }
       });
+    });
+  }
+
+  openEquationsGalleryMenu(anchorBtn) {
+    this.closeFloatingDropdown();
+    const listHtml = BUILTIN_EQUATIONS_GALLERY.map(
+      (eq, idx) => `
+        <button type="button" class="msword-struct-item" data-eq-gallery-idx="${idx}" style="align-items:flex-start;text-align:left;width:100%;">
+          <span class="msword-struct-item-title" style="font-weight:700;color:#2563eb;">${eq.label}</span>
+          <span class="msword-struct-item-preview" style="font-size:14.5px;">${eq.preview}</span>
+        </button>
+      `
+    ).join('');
+
+    this.openFloatingDropdown(
+      anchorBtn,
+      `
+        <div class="msword-dropdown-header">Built-In Equations (Latin Modern Math)</div>
+        <div style="display:flex;flex-direction:column;gap:5px;width:270px;">${listHtml}</div>
+      `
+    );
+
+    this.dropdownEl.querySelectorAll('[data-eq-gallery-idx]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.getAttribute('data-eq-gallery-idx'));
+        const eq = BUILTIN_EQUATIONS_GALLERY[idx];
+        this.closeFloatingDropdown();
+        if (eq) {
+          this.setEditorLatexValue(eq.latex);
+          this.mathFieldEl?.focus();
+        }
+      });
+    });
+  }
+
+  openConvertMenu(anchorBtn) {
+    const isAlreadyOpen = anchorBtn.classList.contains('open');
+    this.closeFloatingDropdown();
+    if (isAlreadyOpen) return;
+    anchorBtn.classList.add('open');
+
+    this.openFloatingDropdown(
+      anchorBtn,
+      `
+        <div class="msword-dropdown-header">Convert Equation Format</div>
+        <div style="display:flex;flex-direction:column;gap:4px;width:210px;">
+          <button type="button" class="msword-tool-btn ${this.displayFormat === 'professional' ? 'active' : ''}" data-convert-fmt="professional">
+            <span>📐</span>
+            <span><b>Professional</b> (2D Display)</span>
+          </button>
+          <button type="button" class="msword-tool-btn ${this.displayFormat === 'linear' ? 'active' : ''}" data-convert-fmt="linear">
+            <span>📏</span>
+            <span><b>Linear</b> (1D Text / Source)</span>
+          </button>
+        </div>
+      `
+    );
+
+    this.dropdownEl.querySelectorAll('[data-convert-fmt]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const fmt = btn.getAttribute('data-convert-fmt');
+        this.closeFloatingDropdown();
+        this.setDisplayFormat(fmt);
+      });
+    });
+  }
+
+  setDisplayFormat(fmt) {
+    this.displayFormat = fmt === 'linear' ? 'linear' : 'professional';
+    if (this.displayFormat === 'linear') {
+      const currentTex = this.getEditorLatexValue();
+      this.linearInputEl.value =
+        this.conversionMode === 'unicode' ? latexToLinearUnicode(currentTex) : currentTex;
+      this.mathFieldEl?.classList.add('hidden');
+      this.linearInputEl?.classList.remove('hidden');
+      this.linearInputEl?.focus();
+    } else {
+      const rawLinear = this.linearInputEl?.value || '';
+      const nextTex =
+        this.conversionMode === 'unicode' ? linearUnicodeToLatex(rawLinear) : rawLinear;
+      this.linearInputEl?.classList.add('hidden');
+      this.mathFieldEl?.classList.remove('hidden');
+      this.setEditorLatexValue(nextTex);
+      this.mathFieldEl?.focus();
     }
   }
 
   insertLatexSnippet(snippet) {
+    if (this.displayFormat === 'linear' && this.linearInputEl) {
+      const clean = snippet.replace(/#\?/g, '').replace(/#@/g, '');
+      const start = this.linearInputEl.selectionStart ?? this.linearInputEl.value.length;
+      const end = this.linearInputEl.selectionEnd ?? this.linearInputEl.value.length;
+      const val = this.linearInputEl.value;
+      this.linearInputEl.value = val.slice(0, start) + clean + val.slice(end);
+      this.linearInputEl.focus();
+      return;
+    }
+
     if (this.mathFieldEl && typeof this.mathFieldEl.executeCommand === 'function') {
       this.mathFieldEl.focus();
       this.mathFieldEl.executeCommand(['insert', snippet]);
-      this.rawTextareaEl.value = this.mathFieldEl.value || '';
-    } else if (this.rawTextareaEl) {
-      const clean = snippet.replace(/#\?/g, '').replace(/#@/g, '').replace(/#0/g, '');
-      this.rawTextareaEl.value += clean;
-      this.setEditorLatexValue(this.rawTextareaEl.value);
+    } else if (this.mathFieldEl) {
+      const clean = snippet.replace(/#\?/g, '').replace(/#@/g, '');
+      this.setEditorLatexValue(`${this.getEditorLatexValue()}${clean}`);
     }
   }
 
   setEditorLatexValue(latexStr) {
     this.isSyncingFields = true;
-    if (this.rawTextareaEl) {
-      this.rawTextareaEl.value = latexStr;
-    }
     if (this.mathFieldEl) {
       try {
         this.mathFieldEl.value = latexStr;
@@ -858,84 +1893,179 @@ export class LatexMathAndFontsFeature {
         this.mathFieldEl.textContent = latexStr;
       }
     }
+    if (this.linearInputEl) {
+      this.linearInputEl.value =
+        this.conversionMode === 'unicode' ? latexToLinearUnicode(latexStr) : latexStr;
+    }
     this.isSyncingFields = false;
+  }
+
+  getEditorLatexValue() {
+    if (this.displayFormat === 'linear' && this.linearInputEl) {
+      const raw = this.linearInputEl.value || '';
+      return this.conversionMode === 'unicode' ? linearUnicodeToLatex(raw) : raw;
+    }
+    if (this.mathFieldEl) {
+      return typeof this.mathFieldEl.value === 'string'
+        ? this.mathFieldEl.value
+        : this.mathFieldEl.textContent || '';
+    }
+    return '';
+  }
+
+  /**
+   * Configures `<math-field>` with Latin Modern Math typography & native mouse-click caret placement
+   * (without capture-phase `stopPropagation()` blocking shadow DOM hit-testing).
+   */
+  configureMathFieldMouseAndFont() {
+    const mf = this.mathFieldEl;
+    if (!mf || mf.__omniMsWordConfigured) return;
+    mf.__omniMsWordConfigured = true;
+
+    const applyShadowStyle = () => {
+      try {
+        mf.smartMode = false;
+        mf.smartFence = false;
+        mf.mathVirtualKeyboardPolicy = 'manual';
+        if (mf.shadowRoot && !mf.shadowRoot.getElementById('omni-msword-mf-style')) {
+          const s = document.createElement('style');
+          s.id = 'omni-msword-mf-style';
+          s.textContent = `
+            :host {
+              font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif !important;
+            }
+            * {
+              user-select: text !important;
+              -webkit-user-select: text !important;
+              touch-action: auto !important;
+            }
+            .ML__content, .ML__base, .ML__mathlive, .ML__strut {
+              cursor: text !important;
+              pointer-events: auto !important;
+              font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif !important;
+            }
+            .ML__placeholder {
+              border: 1.5px dotted #16a34a !important;
+              background: rgba(34, 197, 94, 0.08) !important;
+              color: #15803d !important;
+              border-radius: 3px !important;
+              padding: 0 3px !important;
+            }
+          `;
+          mf.shadowRoot.appendChild(s);
+        }
+      } catch (_) {}
+    };
+
+    applyShadowStyle();
+    if (window.customElements && window.customElements.whenDefined) {
+      window.customElements.whenDefined('math-field').then(applyShadowStyle);
+    }
+
+    // Stop propagation only in bubble phase so `<math-field>` receives native pointer clicks
+    mf.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      applyShadowStyle();
+    });
+    mf.addEventListener('mousedown', (e) => e.stopPropagation());
+    mf.addEventListener('click', (e) => e.stopPropagation());
   }
 
   bindModalEvents() {
     document.getElementById('btn-close-latex-modal')?.addEventListener('click', () => this.closeMathModal());
     document.getElementById('btn-cancel-latex-modal')?.addEventListener('click', () => this.closeMathModal());
-    document.getElementById('btn-clear-latex-code')?.addEventListener('click', () => {
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.modalEl && !this.modalEl.classList.contains('hidden')) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeFloatingDropdown();
+        this.closeMathModal();
+      }
+    });
+
+    window.addEventListener('pointerdown', (e) => {
+      if (
+        this.dropdownEl &&
+        !this.dropdownEl.classList.contains('hidden') &&
+        !this.dropdownEl.contains(e.target) &&
+        !e.target.closest('.msword-struct-btn') &&
+        !e.target.closest('#btn-msword-equations-gallery')
+      ) {
+        this.closeFloatingDropdown();
+      }
+    });
+
+    this.configureMathFieldMouseAndFont();
+
+    this.editorStageEl?.addEventListener('pointerdown', (e) => {
+      if (
+        e.target === this.problemInputEl ||
+        e.target === this.mathFieldEl ||
+        this.mathFieldEl?.contains(e.target) ||
+        e.target === this.linearInputEl
+      ) {
+        return;
+      }
+      if (this.displayFormat === 'linear') {
+        this.linearInputEl?.focus();
+      } else {
+        this.mathFieldEl?.focus();
+      }
+    });
+
+    // Tools Group: Equations Gallery & Clear
+    const eqGalleryBtn = document.getElementById('btn-msword-equations-gallery');
+    eqGalleryBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openEquationsGalleryMenu(eqGalleryBtn);
+    });
+
+    document.getElementById('btn-msword-clear-eq')?.addEventListener('click', () => {
       this.setEditorLatexValue('');
       this.mathFieldEl?.focus();
     });
 
-    if (this.mathFieldEl) {
-      let mathDownCoords = null;
-      const placeMathCaret = (cx, cy) => {
-        if (typeof this.mathFieldEl.setCaretPoint === 'function') {
-          try {
-            this.mathFieldEl.setCaretPoint(cx, cy);
-          } catch (_) {}
+    // Conversions Group: Unicode / LaTeX / Text / Convert ▾
+    this.modalEl.querySelectorAll('[data-conv-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-conv-mode');
+        this.conversionMode = mode;
+        this.modalEl.querySelectorAll('[data-conv-mode]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        if (this.displayFormat === 'linear') {
+          this.setDisplayFormat('linear');
         }
-      };
+      });
+    });
 
-      this.mathFieldEl.addEventListener(
-        'pointerdown',
-        (e) => {
-          e.stopPropagation();
-          this.mathFieldEl.smartMode = false;
-          this.mathFieldEl.smartFence = false;
-          if (this.mathFieldEl.shadowRoot && !this.mathFieldEl.shadowRoot.getElementById('omni-mf-hit-fix')) {
-            const s = document.createElement('style');
-            s.id = 'omni-mf-hit-fix';
-            s.textContent = '* { user-select: text !important; -webkit-user-select: text !important; touch-action: auto !important; cursor: text !important; }';
-            this.mathFieldEl.shadowRoot.appendChild(s);
-          }
-          mathDownCoords = { x: e.clientX, y: e.clientY };
-          if (document.activeElement !== this.mathFieldEl) {
-            this.mathFieldEl.focus({ preventScroll: true });
-          }
-          placeMathCaret(e.clientX, e.clientY);
-          requestAnimationFrame(() => {
-            if (mathDownCoords) placeMathCaret(mathDownCoords.x, mathDownCoords.y);
-          });
-          setTimeout(() => {
-            if (mathDownCoords) placeMathCaret(mathDownCoords.x, mathDownCoords.y);
-          }, 20);
-        },
-        { capture: true }
-      );
+    document.getElementById('btn-msword-insert-text')?.addEventListener('click', () => {
+      this.insertLatexSnippet('\\text{#?}');
+    });
 
-      this.mathFieldEl.addEventListener('pointerup', (e) => {
+    const convBtn = document.getElementById('btn-msword-convert-toggle');
+    convBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openConvertMenu(convBtn);
+    });
+
+    // Symbols Category Filter Dropdown
+    this.symCatSelectEl?.addEventListener('change', (e) => {
+      this.renderSymbolsCategoryGrid(e.target.value);
+    });
+
+    // 11 MS Word Structures Dropdown Buttons
+    this.modalEl.querySelectorAll('[data-struct-id]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (
-          mathDownCoords &&
-          Math.hypot(e.clientX - mathDownCoords.x, e.clientY - mathDownCoords.y) < 6
-        ) {
-          placeMathCaret(e.clientX, e.clientY);
-          requestAnimationFrame(() => placeMathCaret(e.clientX, e.clientY));
+        const structId = btn.getAttribute('data-struct-id');
+        const structDef = WORD_STRUCTURES_RIBBON.find((s) => s.id === structId);
+        if (structDef) {
+          this.openStructureMenu(btn, structDef);
         }
-        mathDownCoords = null;
       });
-
-      this.mathFieldEl.addEventListener('input', () => {
-        if (this.isSyncingFields) return;
-        this.isSyncingFields = true;
-        this.rawTextareaEl.value = this.mathFieldEl.value || '';
-        this.isSyncingFields = false;
-      });
-    }
-
-    if (this.rawTextareaEl) {
-      this.rawTextareaEl.addEventListener('input', () => {
-        if (this.isSyncingFields) return;
-        this.isSyncingFields = true;
-        if (this.mathFieldEl) {
-          this.mathFieldEl.value = this.rawTextareaEl.value;
-        }
-        this.isSyncingFields = false;
-      });
-    }
+    });
 
     this.mathScaleSliderEl?.addEventListener('input', (e) => {
       if (this.mathScaleLabelEl) {
@@ -961,7 +2091,6 @@ export class LatexMathAndFontsFeature {
 
   syncAutoContrastButtonUI() {
     if (!this.autoContrastBtnEl) return;
-    this.autoContrastBtnEl.classList.toggle('active', this.mathAutoContrast);
     this.autoContrastBtnEl.textContent = this.mathAutoContrast
       ? '⚡ Auto-Contrast: ON'
       : '🎨 Custom Color';
@@ -969,10 +2098,12 @@ export class LatexMathAndFontsFeature {
 
   openMathModal(existingMathObj = null) {
     if (!this.modalEl) return;
+    this.closeFloatingDropdown();
     this.editingMathTarget = existingMathObj || null;
 
     if (existingMathObj && existingMathObj.mathMeta) {
       const meta = existingMathObj.mathMeta;
+      this.setDisplayFormat('professional');
       this.setEditorLatexValue(meta.latex || '');
       if (this.problemInputEl) {
         this.problemInputEl.value = meta.problemPrompt || '';
@@ -989,32 +2120,36 @@ export class LatexMathAndFontsFeature {
       this.syncAutoContrastButtonUI();
 
       if (this.headingTextEl) {
-        this.headingTextEl.textContent = 'Edit Vector Math Equation in Place';
+        this.headingTextEl.textContent = 'Edit Equation in Place (MS Word Ribbon • Latin Modern Math)';
       }
       if (this.commitBtnEl) {
         this.commitBtnEl.textContent = '✓ Update Vector Equation';
       }
     } else {
       this.editingMathTarget = null;
+      this.setDisplayFormat('professional');
       if (this.headingTextEl) {
-        this.headingTextEl.textContent = 'True-Vector Visual LaTeX Math Editor';
+        this.headingTextEl.textContent = 'MS Word Equation Studio — Latin Modern Math Vector Engine';
       }
       if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = '∑ Insert Vector Equation';
+        this.commitBtnEl.textContent = 'π Insert Vector Equation';
       }
     }
 
     this.modalEl.classList.remove('hidden');
+    setTimeout(() => {
+      this.mathFieldEl?.focus();
+    }, 30);
   }
 
   closeMathModal() {
     if (!this.modalEl) return;
+    this.closeFloatingDropdown();
     this.modalEl.classList.add('hidden');
     this.editingMathTarget = null;
   }
 
   async renderLatexToVectorOrFallback({ latex, problemPrompt, fontSize, color }) {
-    // 1. Primary: 100% True Vector SVG via MathJax v3 tex2svgPromise
     const vectorResult = await compileLatexToVectorSvgDataUrl({
       latex,
       problemPrompt,
@@ -1025,7 +2160,6 @@ export class LatexMathAndFontsFeature {
       return vectorResult;
     }
 
-    // 2. Offline Fallback: High-DPI KaTeX
     const stage = document.getElementById('omni-katex-render-stage');
     stage.innerHTML = '';
     const wrapper = document.createElement('div');
@@ -1035,7 +2169,8 @@ export class LatexMathAndFontsFeature {
       gap: '8px',
       color: color || '#1e293b',
       padding: '10px 14px',
-      fontSize: `${fontSize}px`
+      fontSize: `${fontSize}px`,
+      fontFamily: "'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif"
     });
     if (window.katex) {
       try {
@@ -1062,15 +2197,11 @@ export class LatexMathAndFontsFeature {
   }
 
   async commitMathToBoard() {
-    const rawLatex = (
-      (this.mathFieldEl && this.mathFieldEl.value) ||
-      (this.rawTextareaEl && this.rawTextareaEl.value) ||
-      ''
-    ).trim();
+    const rawLatex = this.getEditorLatexValue().trim();
     const problemPrompt = (this.problemInputEl?.value || '').trim();
 
     if (!rawLatex && !problemPrompt) {
-      if (this.onToast) this.onToast('⚠️ Please enter a LaTeX equation first');
+      if (this.onToast) this.onToast('⚠️ Please enter an equation first');
       return;
     }
 
@@ -1079,11 +2210,11 @@ export class LatexMathAndFontsFeature {
     const autoContrast = Boolean(this.mathAutoContrast);
     const resolvedColor = autoContrast
       ? resolveAutoContrastColor(state.theme, state.customBgColor)
-      : this.mathCustomColor || '#38bdf8';
+      : this.mathCustomColor || '#1e293b';
 
     if (this.commitBtnEl) {
       this.commitBtnEl.disabled = true;
-      this.commitBtnEl.textContent = 'Generating Vector SVG...';
+      this.commitBtnEl.textContent = 'Rendering Vector SVG...';
     }
 
     try {
@@ -1101,6 +2232,7 @@ export class LatexMathAndFontsFeature {
         latex: rawLatex,
         problemPrompt,
         fontSize,
+        fontFamily: "'Latin Modern Math', serif",
         autoContrast,
         customColor: this.mathCustomColor,
         baseScale,
@@ -1174,8 +2306,8 @@ export class LatexMathAndFontsFeature {
           if (this.onToast) {
             this.onToast(
               targetToReplace
-                ? '∑ Updated True-Vector Math Equation'
-                : '∑ Inserted True-Vector Math Equation — Click "✏️ Edit" or Double-Click anytime!'
+                ? 'π Updated Vector Math Equation (Latin Modern Math)'
+                : 'π Inserted Vector Equation — Click "✏️ Edit" or Double-Click anytime!'
             );
           }
           resolve();
@@ -1186,7 +2318,7 @@ export class LatexMathAndFontsFeature {
         this.commitBtnEl.disabled = false;
         this.commitBtnEl.textContent = this.editingMathTarget
           ? '✓ Update Vector Equation'
-          : '∑ Insert Vector Equation';
+          : 'π Insert Vector Equation';
       }
     }
   }
