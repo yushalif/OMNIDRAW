@@ -1,16 +1,17 @@
 /**
- * OmniBoard PWA — Task 4 Feature Plugin (Repaired & Upgraded):
- * Local Drag-and-Drop Video & Image Player with Simultaneous Draw-Over Mode
- * (`js/features/local-media-drop.js`)
+ * OmniBoard PWA — Task 4 + Borderless Live Camera Studio (`js/features/local-media-drop.js`)
  *
  * Capabilities:
- *  - Drag & drop any local video (.mp4, .webm, .ogg, .mov) or image (.png, .jpg, .webp, .svg, .gif)
- *    directly onto the board (also supports pasting clipboard images/screenshots via Ctrl+V)
- *  - Local Images spawn as true, high-DPI Fabric.js Image objects on #board-canvas (supports
- *    scaling, rotation, dark-mode inversion Ctrl+Shift+I, Infinite Cloner, Undo/Redo & PDF export)
- *  - Local Videos mount in a persistent under-canvas HTML5 <video> layer (z-index: 1) with a
- *    borderless Fabric proxy and a floating HUD control bar (Play/Pause, -5s/+5s frame step,
- *    timeline scrubber, speed 0.5x–2x, Mute, Move/Resize, and simultaneous Draw-Over inking)
+ *  1. Borderless Live Camera Feed & Source Picker:
+ *     - Enumerates all connected video inputs (Webcam, USB/Tethered Phone Camera, Document Cam, OBS Virtual Cam).
+ *     - Renders 100% borderless (zero border, zero shadow, zero chrome) in the under-canvas stage (z-index: 1)
+ *       so Pen, Highlighter, Laser, Arrows, and Shapes draw directly on top of your live camera feed!
+ *     - Floating HUD bar (auto-hides during Presentation Mode) with Live Source Switcher dropdown,
+ *       Mirror Flip (⇄), Circle/Rect PIP toggle (◯), Freeze/Resume (❄️), Snap Frame to Board (📸),
+ *       and Move/Resize (✥).
+ *  2. Local Drag-and-Drop Video (.mp4, .webm, .ogg, .mov) & Image (.png, .jpg, .webp, .svg, .gif) Player:
+ *     - Drag & drop files or paste clipboard images (Ctrl+V) onto the board.
+ *     - Simultaneous Draw-Over mode for local videos with transport controls.
  */
 
 import { store } from '../core/state.js';
@@ -24,7 +25,18 @@ import {
 
 export function isLocalVideoObject(obj) {
   if (!obj) return false;
-  return obj.omniType === 'local-video' || Boolean(obj.mediaMeta && obj.mediaMeta.kind === 'video');
+  return (
+    obj.omniType === 'local-video' ||
+    Boolean(obj.mediaMeta && obj.mediaMeta.kind === 'video')
+  );
+}
+
+export function isLiveCameraObject(obj) {
+  if (!obj) return false;
+  return (
+    obj.omniType === 'live-camera' ||
+    Boolean(obj.mediaMeta && obj.mediaMeta.kind === 'camera')
+  );
 }
 
 export function isLocalMediaObject(obj) {
@@ -32,6 +44,7 @@ export function isLocalMediaObject(obj) {
   return (
     obj.omniType === 'local-video' ||
     obj.omniType === 'local-image' ||
+    obj.omniType === 'live-camera' ||
     Boolean(obj.mediaMeta)
   );
 }
@@ -49,14 +62,14 @@ function formatVideoTime(seconds) {
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
-function injectLocalMediaStyles() {
+function injectLocalMediaAndCameraStyles() {
   const existing = document.getElementById('omniboard-local-media-styles');
   if (existing) existing.remove();
 
   const style = document.createElement('style');
   style.id = 'omniboard-local-media-styles';
   style.textContent = `
-    /* Under-Canvas Video Stage (z-index: 1 sits above #grid-canvas and below #board-canvas so ink draws on top) */
+    /* Under-Canvas Video & Camera Stage (z-index: 1 sits above #grid-canvas and below #board-canvas) */
     .omni-local-video-stage {
       position: absolute;
       inset: 0;
@@ -65,32 +78,47 @@ function injectLocalMediaStyles() {
       overflow: hidden;
     }
 
-    /* Borderless Video Surface */
-    .omni-local-video-card {
+    /* 100% Borderless Video & Live Camera Surface */
+    .omni-local-video-card,
+    .omni-live-camera-card {
       position: absolute;
       left: 0;
       top: 0;
-      background: #000000;
+      background: transparent !important;
       border: none !important;
-      border-radius: 10px;
+      outline: none !important;
+      box-shadow: none !important;
+      border-radius: 0;
       overflow: hidden;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
       pointer-events: none;
       transform-origin: top left;
     }
-    .omni-local-video-card.selected-ring {
-      box-shadow: 0 0 0 2.5px #38bdf8, 0 12px 32px rgba(0, 0, 0, 0.45);
+
+    .omni-live-camera-card.shape-circle {
+      border-radius: 50% !important;
     }
-    .omni-local-video-card video {
+
+    .omni-local-video-card video,
+    .omni-live-camera-card video {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
       display: block;
-      background: #000000;
+      background: transparent !important;
+      border: none !important;
+      outline: none !important;
       pointer-events: none;
     }
 
-    /* Top HUD Layer for Floating Video Transport Controls (Always interactive even while drawing!) */
+    .omni-local-video-card video {
+      object-fit: contain;
+    }
+
+    .omni-live-camera-card video.mirrored {
+      transform: scaleX(-1);
+    }
+
+    /* Top HUD Layer for Floating Video & Camera Controls */
     .omni-local-video-hud-layer {
       position: absolute;
       inset: 0;
@@ -98,27 +126,33 @@ function injectLocalMediaStyles() {
       z-index: 19;
       overflow: hidden;
     }
+
+    body.presentation-mode .omni-local-video-hud-layer {
+      display: none !important;
+    }
+
     .omni-video-transport-bar {
       position: absolute;
       display: flex;
       align-items: center;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.38);
       border-radius: 999px;
       padding: 5px 10px;
       pointer-events: auto;
       box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
-      backdrop-filter: blur(10px);
-      max-width: min(92vw, 680px);
+      max-width: min(94vw, 760px);
+      flex-wrap: wrap;
     }
+
     .omni-vctrl-btn {
-      background: rgba(51, 65, 85, 0.85);
+      background: rgba(51, 65, 85, 0.88);
       color: #f8fafc;
       border: none;
       border-radius: 999px;
       height: 26px;
-      padding: 0 8px;
+      padding: 0 9px;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -127,21 +161,40 @@ function injectLocalMediaStyles() {
       justify-content: center;
       gap: 4px;
       white-space: nowrap;
-      transition: background 0.12s ease, transform 0.1s ease;
+      transition: background 0.12s ease;
     }
     .omni-vctrl-btn:hover {
       background: #2563eb;
       color: #ffffff;
     }
+    .omni-vctrl-btn.active,
     .omni-vctrl-btn.primary-play {
       background: #2563eb;
       color: #ffffff;
-      min-width: 30px;
     }
     .omni-vctrl-btn.danger:hover {
       background: #ef4444;
       color: #ffffff;
     }
+
+    .omni-camera-source-select {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 999px;
+      height: 26px;
+      padding: 0 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+      max-width: 195px;
+    }
+    .omni-camera-source-select option {
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
     .omni-video-scrubber {
       width: 110px;
       accent-color: #38bdf8;
@@ -156,7 +209,24 @@ function injectLocalMediaStyles() {
       white-space: nowrap;
     }
 
-    /* Full-Screen Drag-and-Drop Overlay Banner */
+    /* Camera Source Picker Modal */
+    .omni-camera-modal {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(460px, 94vw);
+      background: var(--bg-panel);
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      border-radius: 16px;
+      padding: 16px 18px;
+      z-index: 9480;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+
     .omni-drop-overlay-banner {
       position: fixed;
       inset: 0;
@@ -172,7 +242,6 @@ function injectLocalMediaStyles() {
       font-size: 22px;
       font-weight: 800;
       pointer-events: none;
-      backdrop-filter: blur(8px);
     }
   `;
   document.head.appendChild(style);
@@ -186,15 +255,18 @@ export class LocalMediaDropFeature {
     this.workspaceEl = omniApp.boardManager.workspaceEl;
     this.onToast = omniApp.showStatusToast;
 
-    // Map of active video DOM nodes keyed by Fabric object omniId
-    this.videoDomMap = new Map(); // omniId -> { cardEl, videoEl, hudBarEl, playBtn, timeEl, scrubEl, speedBtn, muteBtn, isScrubbing }
-    // Map of runtime Blob URLs so videos survive Undo/Redo and page switches within the session
-    this.runtimeBlobUrlMap = new Map(); // omniId -> blobUrl
+    this.videoDomMap = new Map();
+    this.runtimeBlobUrlMap = new Map();
+
+    // Live Camera state: omniId -> { cardEl, videoEl, hudBarEl, sourceSelectEl, stream, deviceId, mirrored, shape, frozen, hudHidden }
+    this.cameraDomMap = new Map();
+    this.availableVideoDevices = [];
 
     ensureMediaPropsRegistered();
-    injectLocalMediaStyles();
+    injectLocalMediaAndCameraStyles();
     this.ensureVideoStageContainers();
-    this.initFilePickerAndTrayButton();
+    this.initFilePickerAndTrayButtons();
+    this.injectCameraSourceModal();
     this.initDragAndDropAndPasteListeners();
     this.bindCanvasLifecycleSync();
   }
@@ -226,7 +298,7 @@ export class LocalMediaDropFeature {
     this.videoHudEl = videoHud;
   }
 
-  initFilePickerAndTrayButton() {
+  initFilePickerAndTrayButtons() {
     let input = document.getElementById('input-local-media-file');
     if (!input) {
       input = document.createElement('input');
@@ -251,29 +323,651 @@ export class LocalMediaDropFeature {
       await this.handleMediaFilesList(files, centerWorldX, centerWorldY);
     };
 
-    // Add button inside "+ More Tools" tray
     const moreTray = document.getElementById('omni-more-tools-tray');
-    if (moreTray && !document.getElementById('btn-more-local-media')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'btn-more-local-media';
-      btn.className = 'omni-more-tray-item';
-      btn.innerHTML = `
-        <span class="omni-more-item-left">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
-          <span>Local Video / Image</span>
-        </span>
-        <span class="omni-more-shortcut">Drop</span>
-      `;
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        moreTray.classList.add('hidden');
-        this.fileInputEl?.click();
+    if (moreTray) {
+      // 1. Local Video / Image button
+      if (!document.getElementById('btn-more-local-media')) {
+        const mediaBtn = document.createElement('button');
+        mediaBtn.type = 'button';
+        mediaBtn.id = 'btn-more-local-media';
+        mediaBtn.className = 'omni-more-tray-item';
+        mediaBtn.innerHTML = `
+          <span class="omni-more-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            <span>Local Video / Image</span>
+          </span>
+          <span class="omni-more-shortcut">Drop</span>
+        `;
+        mediaBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moreTray.classList.add('hidden');
+          this.fileInputEl?.click();
+        });
+        moreTray.appendChild(mediaBtn);
+      }
+
+      // 2. Borderless Live Camera Feed button
+      if (!document.getElementById('btn-more-live-camera')) {
+        const camBtn = document.createElement('button');
+        camBtn.type = 'button';
+        camBtn.id = 'btn-more-live-camera';
+        camBtn.className = 'omni-more-tray-item';
+        camBtn.innerHTML = `
+          <span class="omni-more-item-left">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            <span>Borderless Live Camera</span>
+          </span>
+          <span class="omni-more-shortcut">Alt+C</span>
+        `;
+        camBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moreTray.classList.add('hidden');
+          this.openCameraSourceModal();
+        });
+        moreTray.appendChild(camBtn);
+      }
+    }
+
+    // Keyboard shortcut: Alt+C opens Live Camera Source Picker
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'MATH-FIELD' || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.altKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        this.openCameraSourceModal();
+      }
+    });
+
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        this.refreshVideoInputDevices();
       });
-      moreTray.appendChild(btn);
     }
   }
 
+  /**
+   * ============================================================================
+   * BORDERLESS LIVE CAMERA & SOURCE PICKER ENGINE
+   * ============================================================================
+   */
+  injectCameraSourceModal() {
+    document.getElementById('omni-camera-source-modal')?.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'omni-camera-source-modal';
+    modal.className = 'omni-camera-modal hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.innerHTML = `
+      <div class="latex-modal-header">
+        <div>
+          <h3 class="latex-modal-title">📹 Borderless Live Camera &amp; Source Picker</h3>
+          <p class="latex-modal-subtitle">
+            Pick any connected webcam, USB/tethered phone camera, or document camera. Spawns with zero borders so you can draw directly over the live feed!
+          </p>
+        </div>
+        <button id="btn-close-camera-modal" type="button" class="qa-btn qa-btn-dismiss">✕</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label style="font-size:11px;font-weight:800;color:#93c5fd;text-transform:uppercase;">
+          Select Video Input Source
+        </label>
+        <div style="display:flex;gap:6px;">
+          <select id="select-camera-modal-source" class="omni-web-url-input" style="flex:1;cursor:pointer;">
+            <option value="">Default Camera</option>
+          </select>
+          <button id="btn-refresh-camera-sources" type="button" class="top-pill-btn" title="Refresh Connected Cameras">
+            🔄 Refresh
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <label style="font-size:12px;font-weight:700;color:#e2e8f0;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="chk-camera-modal-mirror" checked />
+          <span>Mirror Horizontally (⇄)</span>
+        </label>
+        <div class="segmented-pill-group">
+          <button type="button" class="seg-pill-btn active" data-cam-shape="rect">▭ Rectangular</button>
+          <button type="button" class="seg-pill-btn" data-cam-shape="circle">◯ Circle PIP</button>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+        <button id="btn-cancel-camera-modal" type="button" class="top-pill-btn">Cancel</button>
+        <button id="btn-start-live-camera" type="button" class="top-pill-btn top-pill-blue">
+          📹 Start Borderless Camera
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    this.cameraModalEl = modal;
+    this.cameraModalSelectEl = document.getElementById('select-camera-modal-source');
+    this.cameraModalMirrorChk = document.getElementById('chk-camera-modal-mirror');
+    this.selectedModalCameraShape = 'rect';
+
+    document.getElementById('btn-close-camera-modal')?.addEventListener('click', () => {
+      modal.classList.add('hidden');
+    });
+    document.getElementById('btn-cancel-camera-modal')?.addEventListener('click', () => {
+      modal.classList.add('hidden');
+    });
+    document.getElementById('btn-refresh-camera-sources')?.addEventListener('click', () => {
+      this.refreshVideoInputDevices(true);
+    });
+
+    modal.querySelectorAll('[data-cam-shape]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedModalCameraShape = btn.getAttribute('data-cam-shape') || 'rect';
+        modal.querySelectorAll('[data-cam-shape]').forEach((b) =>
+          b.classList.toggle('active', b === btn)
+        );
+      });
+    });
+
+    document.getElementById('btn-start-live-camera')?.addEventListener('click', async () => {
+      const deviceId = this.cameraModalSelectEl?.value || '';
+      const mirrored = Boolean(this.cameraModalMirrorChk?.checked);
+      modal.classList.add('hidden');
+      await this.spawnLiveCameraOnBoard({
+        deviceId,
+        mirrored,
+        shape: this.selectedModalCameraShape
+      });
+    });
+  }
+
+  async openCameraSourceModal() {
+    if (!this.cameraModalEl) return;
+    this.cameraModalEl.classList.remove('hidden');
+    await this.refreshVideoInputDevices(true);
+  }
+
+  async refreshVideoInputDevices(requestPermissionIfBlank = false) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      if (this.onToast) this.onToast('⚠️ Camera API unavailable in this browser context');
+      return [];
+    }
+
+    try {
+      let devices = await navigator.mediaDevices.enumerateDevices();
+      let videoInputs = devices.filter((d) => d.kind === 'videoinput');
+
+      // If browser hides device labels until permission is granted, briefly request video permission
+      if (
+        requestPermissionIfBlank &&
+        (videoInputs.length === 0 || videoInputs.every((d) => !d.label))
+      ) {
+        try {
+          const tempStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+          tempStream.getTracks().forEach((t) => t.stop());
+          devices = await navigator.mediaDevices.enumerateDevices();
+          videoInputs = devices.filter((d) => d.kind === 'videoinput');
+        } catch (_) {
+          // User may have declined or camera is busy; continue with available list
+        }
+      }
+
+      this.availableVideoDevices = videoInputs;
+
+      if (this.cameraModalSelectEl) {
+        const prevVal = this.cameraModalSelectEl.value;
+        this.cameraModalSelectEl.innerHTML = '';
+        if (videoInputs.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'Default Camera';
+          this.cameraModalSelectEl.appendChild(opt);
+        } else {
+          videoInputs.forEach((dev, idx) => {
+            const opt = document.createElement('option');
+            opt.value = dev.deviceId;
+            opt.textContent = dev.label || `Camera Source ${idx + 1}`;
+            this.cameraModalSelectEl.appendChild(opt);
+          });
+          if (prevVal && videoInputs.some((d) => d.deviceId === prevVal)) {
+            this.cameraModalSelectEl.value = prevVal;
+          }
+        }
+      }
+
+      // Also update any active floating HUD camera dropdowns on the board
+      this.cameraDomMap.forEach((entry) => {
+        this.populateHudSourceDropdown(entry.sourceSelectEl, entry.deviceId);
+      });
+
+      return videoInputs;
+    } catch (err) {
+      console.warn('[OmniBoard Live Camera] enumerateDevices warning:', err);
+      return [];
+    }
+  }
+
+  populateHudSourceDropdown(selectEl, activeDeviceId = '') {
+    if (!selectEl) return;
+    selectEl.innerHTML = '';
+    if (this.availableVideoDevices.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '📹 Default Camera';
+      selectEl.appendChild(opt);
+      return;
+    }
+    this.availableVideoDevices.forEach((dev, idx) => {
+      const opt = document.createElement('option');
+      opt.value = dev.deviceId;
+      opt.textContent = `📹 ${dev.label || `Camera ${idx + 1}`}`;
+      selectEl.appendChild(opt);
+    });
+    if (activeDeviceId && this.availableVideoDevices.some((d) => d.deviceId === activeDeviceId)) {
+      selectEl.value = activeDeviceId;
+    }
+  }
+
+  async openMediaStreamForDevice(deviceId = '') {
+    const constraints = {
+      audio: false,
+      video: deviceId
+        ? {
+            deviceId: { exact: deviceId },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        : {
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+    };
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (_) {
+      // Fallback if 1080p or exact device constraint is rejected
+      return await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: deviceId ? { deviceId: { ideal: deviceId } } : true
+      });
+    }
+  }
+
+  async spawnLiveCameraOnBoard({ deviceId = '', mirrored = true, shape = 'rect' } = {}) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (this.onToast) this.onToast('⚠️ WebRTC getUserMedia is not supported in this browser');
+      return null;
+    }
+
+    try {
+      const stream = await this.openMediaStreamForDevice(deviceId);
+      await this.refreshVideoInputDevices(false);
+
+      const videoTrack = stream.getVideoTracks()[0];
+      const settings = videoTrack?.getSettings?.() || {};
+      const activeDeviceId = settings.deviceId || deviceId || '';
+
+      const rawW = Number(settings.width) || 640;
+      const rawH = Number(settings.height) || 360;
+      const isCircle = shape === 'circle';
+      const w = isCircle ? 320 : 560;
+      const h = isCircle ? 320 : Math.round((560 * rawH) / Math.max(1, rawW));
+
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+      const zoom = vpt[0] || 1;
+      const centerWorldX = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
+      const centerWorldY = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
+
+      const omniId = generateOmniId('live-camera');
+      const { fabric } = window;
+
+      // Invisible, borderless Fabric proxy so the camera feed has ZERO borders on the board
+      const proxyRect = new fabric.Rect({
+        left: Math.round(centerWorldX - w / 2),
+        top: Math.round(centerWorldY - h / 2),
+        width: w,
+        height: h,
+        fill: 'rgba(0, 0, 0, 0.001)',
+        stroke: 'transparent',
+        strokeWidth: 0,
+        opacity: 0.001,
+        hasBorders: false,
+        cornerColor: '#38bdf8',
+        cornerStrokeColor: '#0f172a',
+        cornerSize: 10,
+        transparentCorners: false,
+        lockRotation: true,
+        perPixelTargetFind: false
+      });
+
+      stampOmniMetadata(proxyRect, {
+        omniId,
+        omniType: 'live-camera',
+        autoContrast: false
+      });
+
+      proxyRect.set({
+        mediaMeta: {
+          kind: 'camera',
+          deviceId: activeDeviceId,
+          mirrored: Boolean(mirrored),
+          shape: isCircle ? 'circle' : 'rect',
+          width: w,
+          height: h
+        },
+        fill: 'rgba(0, 0, 0, 0.001)',
+        stroke: 'transparent',
+        strokeWidth: 0,
+        opacity: 0.001,
+        hasBorders: false,
+        lockRotation: true
+      });
+
+      this.canvas.add(proxyRect);
+      this.canvas.sendToBack(proxyRect);
+      this.canvas.discardActiveObject();
+      this.canvas.requestRenderAll();
+
+      this.mountLiveCameraDom(proxyRect, stream);
+
+      this.boardManager.checkElasticBoundsForObject(proxyRect);
+      this.boardManager.updateSelectionTelemetry();
+      historyManager.saveState('camera:spawned');
+      this.boardManager.scheduleThumbnailUpdate();
+
+      if (this.onToast) {
+        this.onToast(
+          '📹 Borderless Live Camera Active — Switch sources anytime & draw directly over the video!'
+        );
+      }
+      return proxyRect;
+    } catch (err) {
+      if (this.onToast) {
+        this.onToast(`⚠️ Could not start camera: ${err.message || 'Permission denied'}`);
+      }
+      return null;
+    }
+  }
+
+  mountLiveCameraDom(proxyObj, existingStream = null) {
+    if (!proxyObj || !isLiveCameraObject(proxyObj)) return;
+    this.ensureVideoStageContainers();
+
+    const omniId = proxyObj.omniId;
+    const meta = proxyObj.mediaMeta || {};
+
+    proxyObj.set({
+      fill: 'rgba(0, 0, 0, 0.001)',
+      stroke: 'transparent',
+      strokeWidth: 0,
+      opacity: 0.001,
+      hasBorders: false,
+      lockRotation: true
+    });
+
+    let entry = this.cameraDomMap.get(omniId);
+    if (!entry) {
+      const cardEl = document.createElement('div');
+      cardEl.className = `omni-live-camera-card ${meta.shape === 'circle' ? 'shape-circle' : ''}`;
+      cardEl.dataset.omniId = omniId;
+
+      const videoEl = document.createElement('video');
+      videoEl.autoplay = true;
+      videoEl.playsInline = true;
+      videoEl.muted = true;
+      if (meta.mirrored !== false) {
+        videoEl.classList.add('mirrored');
+      }
+      cardEl.appendChild(videoEl);
+      this.videoStageEl.appendChild(cardEl);
+
+      const hudBarEl = document.createElement('div');
+      hudBarEl.className = 'omni-video-transport-bar';
+      hudBarEl.innerHTML = `
+        <select class="omni-camera-source-select" title="Switch Live Camera Input Source"></select>
+        <button type="button" class="omni-vctrl-btn btn-cam-mirror ${meta.mirrored !== false ? 'active' : ''}" title="Mirror Camera Horizontally">⇄ Mirror</button>
+        <button type="button" class="omni-vctrl-btn btn-cam-shape" title="Toggle Rectangular vs. Circle PIP Mask">${meta.shape === 'circle' ? '◯ Circle' : '▭ Rect'}</button>
+        <button type="button" class="omni-vctrl-btn btn-cam-freeze" title="Freeze / Resume Live Camera Frame">❄️ Freeze</button>
+        <button type="button" class="omni-vctrl-btn btn-cam-snap" title="Capture Current Camera Frame as a Board Image">📸 Snap</button>
+        <button type="button" class="omni-vctrl-btn btn-cam-move" title="Select Camera Area to Move or Resize Corners">✥ Move</button>
+        <button type="button" class="omni-vctrl-btn danger btn-cam-close" title="Turn Off &amp; Remove Camera">✕</button>
+      `;
+      this.videoHudEl.appendChild(hudBarEl);
+
+      const sourceSelectEl = hudBarEl.querySelector('.omni-camera-source-select');
+      const mirrorBtn = hudBarEl.querySelector('.btn-cam-mirror');
+      const shapeBtn = hudBarEl.querySelector('.btn-cam-shape');
+      const freezeBtn = hudBarEl.querySelector('.btn-cam-freeze');
+      const snapBtn = hudBarEl.querySelector('.btn-cam-snap');
+      const moveBtn = hudBarEl.querySelector('.btn-cam-move');
+      const closeBtn = hudBarEl.querySelector('.btn-cam-close');
+
+      entry = {
+        cardEl,
+        videoEl,
+        hudBarEl,
+        sourceSelectEl,
+        stream: existingStream,
+        deviceId: meta.deviceId || '',
+        mirrored: meta.mirrored !== false,
+        shape: meta.shape || 'rect',
+        frozen: false
+      };
+      this.cameraDomMap.set(omniId, entry);
+
+      this.populateHudSourceDropdown(sourceSelectEl, entry.deviceId);
+
+      if (existingStream) {
+        videoEl.srcObject = existingStream;
+        videoEl.play().catch(() => {});
+      } else {
+        this.switchCameraStreamSource(omniId, entry.deviceId, false);
+      }
+
+      // Live Camera Source Switching
+      sourceSelectEl.addEventListener('change', async (e) => {
+        e.stopPropagation();
+        const nextDeviceId = e.target.value;
+        await this.switchCameraStreamSource(omniId, nextDeviceId, true);
+      });
+
+      mirrorBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        entry.mirrored = !entry.mirrored;
+        videoEl.classList.toggle('mirrored', entry.mirrored);
+        mirrorBtn.classList.toggle('active', entry.mirrored);
+        if (proxyObj.mediaMeta) proxyObj.mediaMeta.mirrored = entry.mirrored;
+      });
+
+      shapeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        entry.shape = entry.shape === 'circle' ? 'rect' : 'circle';
+        cardEl.classList.toggle('shape-circle', entry.shape === 'circle');
+        shapeBtn.textContent = entry.shape === 'circle' ? '◯ Circle' : '▭ Rect';
+        if (proxyObj.mediaMeta) proxyObj.mediaMeta.shape = entry.shape;
+      });
+
+      freezeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        entry.frozen = !entry.frozen;
+        if (entry.frozen) {
+          videoEl.pause();
+          freezeBtn.classList.add('active');
+          freezeBtn.textContent = '▶ Resume';
+        } else {
+          videoEl.play().catch(() => {});
+          freezeBtn.classList.remove('active');
+          freezeBtn.textContent = '❄️ Freeze';
+        }
+      });
+
+      snapBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.captureCameraSnapshotToBoard(omniId, proxyObj);
+      });
+
+      moveBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        store.setState({ activeTool: 'select' }, 'tool:changed');
+        const target = this.canvas.getObjects().find((o) => o.omniId === omniId);
+        if (target) {
+          this.canvas.setActiveObject(target);
+          this.canvas.requestRenderAll();
+          if (this.onToast) {
+            this.onToast('✥ Drag camera feed to move or pull corner handles to resize');
+          }
+        }
+      });
+
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.removeLiveCameraById(omniId, true);
+      });
+    }
+
+    this.syncSingleCameraTransform(proxyObj, entry);
+  }
+
+  async switchCameraStreamSource(omniId, newDeviceId, showToast = true) {
+    const entry = this.cameraDomMap.get(omniId);
+    if (!entry) return;
+
+    try {
+      const nextStream = await this.openMediaStreamForDevice(newDeviceId);
+      if (entry.stream) {
+        entry.stream.getTracks().forEach((t) => t.stop());
+      }
+      entry.stream = nextStream;
+      entry.deviceId = newDeviceId;
+      entry.videoEl.srcObject = nextStream;
+      await entry.videoEl.play().catch(() => {});
+
+      const targetObj = this.canvas.getObjects().find((o) => o.omniId === omniId);
+      if (targetObj && targetObj.mediaMeta) {
+        targetObj.mediaMeta.deviceId = newDeviceId;
+      }
+
+      await this.refreshVideoInputDevices(false);
+      if (showToast && this.onToast) {
+        const selectedOpt =
+          entry.sourceSelectEl?.options[entry.sourceSelectEl.selectedIndex];
+        this.onToast(`📹 Switched to ${selectedOpt?.textContent || 'Camera Source'}`);
+      }
+    } catch (err) {
+      if (showToast && this.onToast) {
+        this.onToast(`⚠️ Could not switch camera source: ${err.message || err}`);
+      }
+    }
+  }
+
+  captureCameraSnapshotToBoard(omniId, proxyObj) {
+    const entry = this.cameraDomMap.get(omniId);
+    if (!entry || !entry.videoEl.videoWidth) return;
+
+    const vw = entry.videoEl.videoWidth;
+    const vh = entry.videoEl.videoHeight;
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = vw;
+    offCanvas.height = vh;
+    const ctx = offCanvas.getContext('2d');
+
+    if (entry.mirrored) {
+      ctx.translate(vw, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(entry.videoEl, 0, 0, vw, vh);
+    const dataUrl = offCanvas.toDataURL('image/png');
+
+    const { fabric } = window;
+    fabric.Image.fromURL(dataUrl, (imgObj) => {
+      const worldW = (proxyObj.width || 560) * (proxyObj.scaleX || 1);
+      const scale = worldW / vw;
+
+      imgObj.set({
+        left: (proxyObj.left || 0) + 28,
+        top: (proxyObj.top || 0) + 28,
+        scaleX: scale,
+        scaleY: scale
+      });
+
+      stampOmniMetadata(imgObj, {
+        omniId: generateOmniId('cam-snap'),
+        omniType: 'local-image',
+        autoContrast: false
+      });
+
+      applyObjectInteractionState(imgObj);
+      this.canvas.add(imgObj);
+      this.canvas.setActiveObject(imgObj);
+      this.canvas.requestRenderAll();
+      historyManager.saveState('camera:snapshot');
+      this.boardManager.scheduleThumbnailUpdate();
+
+      if (this.onToast) {
+        this.onToast('📸 Captured High-Res Camera Frame to Board!');
+      }
+    });
+  }
+
+  syncSingleCameraTransform(proxyObj, entry) {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const panX = vpt[4] || 0;
+    const panY = vpt[5] || 0;
+
+    const worldW = (proxyObj.width || 560) * (proxyObj.scaleX || 1);
+    const worldH = (proxyObj.height || 315) * (proxyObj.scaleY || 1);
+    const screenLeft = (proxyObj.left || 0) * zoom + panX;
+    const screenTop = (proxyObj.top || 0) * zoom + panY;
+    const screenW = Math.max(120, worldW * zoom);
+    const screenH = Math.max(90, worldH * zoom);
+
+    Object.assign(entry.cardEl.style, {
+      left: `${screenLeft.toFixed(1)}px`,
+      top: `${screenTop.toFixed(1)}px`,
+      width: `${screenW.toFixed(1)}px`,
+      height: `${screenH.toFixed(1)}px`
+    });
+
+    const barW = entry.hudBarEl.offsetWidth || 480;
+    const barLeft = screenLeft + (screenW - barW) / 2;
+    const barTop = screenTop + screenH + 8;
+
+    Object.assign(entry.hudBarEl.style, {
+      left: `${Math.max(8, barLeft).toFixed(1)}px`,
+      top: `${barTop.toFixed(1)}px`
+    });
+  }
+
+  removeLiveCameraById(omniId, saveHistory = true) {
+    const entry = this.cameraDomMap.get(omniId);
+    if (entry) {
+      if (entry.stream) {
+        entry.stream.getTracks().forEach((t) => t.stop());
+      }
+      entry.videoEl.srcObject = null;
+      entry.cardEl.remove();
+      entry.hudBarEl.remove();
+      this.cameraDomMap.delete(omniId);
+    }
+    const target = this.canvas.getObjects().find((o) => o.omniId === omniId);
+    if (target) {
+      this.canvas.remove(target);
+      this.canvas.requestRenderAll();
+    }
+    if (saveHistory) {
+      historyManager.saveState('camera:removed');
+      this.boardManager.scheduleThumbnailUpdate();
+    }
+  }
+
+  /**
+   * ============================================================================
+   * LOCAL DRAG-AND-DROP VIDEO & IMAGE ENGINE
+   * ============================================================================
+   */
   initDragAndDropAndPasteListeners() {
     let banner = document.getElementById('omni-drop-overlay-banner');
     if (!banner) {
@@ -283,7 +977,7 @@ export class LocalMediaDropFeature {
       banner.innerHTML = `
         <span>🎬 Drop Local Video or Image Files Onto OmniBoard</span>
         <span style="font-size:13.5px;font-weight:600;color:#93c5fd;">
-          Videos play inline with live Draw-Over inking • Images spawn as movable vector-aligned layers
+          Videos play inline with borderless Draw-Over inking • Images spawn as movable layers
         </span>
       `;
       document.body.appendChild(banner);
@@ -325,7 +1019,6 @@ export class LocalMediaDropFeature {
         return;
       }
       const files = Array.from(e.dataTransfer.files);
-      // Allow PDF import plugin to handle .pdf drops if needed
       const mediaFiles = files.filter(
         (f) =>
           f.type.startsWith('video/') ||
@@ -350,7 +1043,6 @@ export class LocalMediaDropFeature {
       await this.handleMediaFilesList(mediaFiles, worldX, worldY);
     });
 
-    // Support Ctrl+V pasting screenshots or copied image files directly onto the board
     window.addEventListener('paste', async (e) => {
       const tag = (e.target && e.target.tagName) || '';
       if (
@@ -363,7 +1055,11 @@ export class LocalMediaDropFeature {
       }
       const items = Array.from(e.clipboardData?.items || []);
       const mediaFiles = items
-        .filter((item) => item.kind === 'file' && (item.type.startsWith('image/') || item.type.startsWith('video/')))
+        .filter(
+          (item) =>
+            item.kind === 'file' &&
+            (item.type.startsWith('image/') || item.type.startsWith('video/'))
+        )
         .map((item) => item.getAsFile())
         .filter(Boolean);
 
@@ -395,9 +1091,6 @@ export class LocalMediaDropFeature {
     }
   }
 
-  /**
-   * 1. Spawns a dropped/selected local image directly onto the Fabric.js canvas as a native fabric.Image
-   */
   spawnLocalImageOnCanvas(file, worldCenterX, worldCenterY) {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -440,7 +1133,6 @@ export class LocalMediaDropFeature {
             autoContrast: false
           });
 
-          // Explicitly attach mediaMeta AFTER stampOmniMetadata so it is preserved
           imgObj.set('mediaMeta', {
             kind: 'image',
             fileName: file.name || 'Dropped Image',
@@ -460,7 +1152,7 @@ export class LocalMediaDropFeature {
           this.boardManager.scheduleThumbnailUpdate();
 
           if (this.onToast) {
-            this.onToast(`🖼 Inserted Image: ${file.name} (Draw over it or press Ctrl+Shift+I to invert!)`);
+            this.onToast(`🖼 Inserted Image: ${file.name}`);
           }
           resolve(imgObj);
         });
@@ -470,10 +1162,6 @@ export class LocalMediaDropFeature {
     });
   }
 
-  /**
-   * 2. Spawns a dropped/selected local video with an under-canvas HTML5 <video> element
-   *    and a borderless Fabric proxy so ink draws directly on top of the playing/paused video!
-   */
   async spawnLocalVideoOnCanvas(file, worldCenterX, worldCenterY) {
     const blobUrl = URL.createObjectURL(file);
     const dims = await this.probeVideoDimensions(blobUrl);
@@ -495,6 +1183,7 @@ export class LocalMediaDropFeature {
       fill: 'rgba(0, 0, 0, 0.001)',
       stroke: 'transparent',
       strokeWidth: 0,
+      opacity: 0.001,
       hasBorders: false,
       cornerColor: '#38bdf8',
       cornerStrokeColor: '#0f172a',
@@ -510,28 +1199,26 @@ export class LocalMediaDropFeature {
       autoContrast: false
     });
 
-    // Explicitly set mediaMeta AFTER stampOmniMetadata so it is never lost!
-    const mediaMeta = {
-      kind: 'video',
-      fileName: file.name || 'Local Video.mp4',
-      fileType: file.type || 'video/mp4',
-      blobUrl,
-      width: w,
-      height: h
-    };
-
     proxyRect.set({
-      mediaMeta,
+      mediaMeta: {
+        kind: 'video',
+        fileName: file.name || 'Local Video.mp4',
+        fileType: file.type || 'video/mp4',
+        blobUrl,
+        width: w,
+        height: h
+      },
       fill: 'rgba(0, 0, 0, 0.001)',
       stroke: 'transparent',
       strokeWidth: 0,
+      opacity: 0.001,
       hasBorders: false,
       lockRotation: true
     });
 
     this.canvas.add(proxyRect);
     this.canvas.sendToBack(proxyRect);
-    this.canvas.setActiveObject(proxyRect);
+    this.canvas.discardActiveObject();
     this.canvas.requestRenderAll();
 
     this.ensureVideoDomMounted(proxyRect);
@@ -542,9 +1229,7 @@ export class LocalMediaDropFeature {
     this.boardManager.scheduleThumbnailUpdate();
 
     if (this.onToast) {
-      this.onToast(
-        `🎬 Loaded Video "${file.name}" — Use bottom bar to Play/Pause/Scrub & draw directly over the video!`
-      );
+      this.onToast(`🎬 Loaded Borderless Video "${file.name}"`);
     }
     return proxyRect;
   }
@@ -583,11 +1268,11 @@ export class LocalMediaDropFeature {
     const srcUrl = this.runtimeBlobUrlMap.get(omniId) || meta.blobUrl;
     if (!srcUrl) return;
 
-    // Keep proxy borderless & transparent so it never shows an empty rectangle box
     proxyObj.set({
       fill: 'rgba(0, 0, 0, 0.001)',
       stroke: 'transparent',
       strokeWidth: 0,
+      opacity: 0.001,
       hasBorders: false,
       lockRotation: true
     });
@@ -615,7 +1300,7 @@ export class LocalMediaDropFeature {
         <span class="omni-video-time">0:00 / 0:00</span>
         <button type="button" class="omni-vctrl-btn btn-v-speed" title="Cycle Playback Speed">1x</button>
         <button type="button" class="omni-vctrl-btn btn-v-mute" title="Mute / Unmute Audio">🔊</button>
-        <button type="button" class="omni-vctrl-btn btn-v-move" title="Select Video Frame to Move or Resize Corners">✥ Move</button>
+        <button type="button" class="omni-vctrl-btn btn-v-move" title="Select Video Area to Move or Resize Corners">✥ Move</button>
         <button type="button" class="omni-vctrl-btn danger btn-v-del" title="Remove Video">✕</button>
       `;
       this.videoHudEl.appendChild(hudBarEl);
@@ -681,7 +1366,8 @@ export class LocalMediaDropFeature {
       fwdBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const dur = videoEl.duration || 0;
-        videoEl.currentTime = dur > 0 ? Math.min(dur, (videoEl.currentTime || 0) + 5) : (videoEl.currentTime || 0) + 5;
+        videoEl.currentTime =
+          dur > 0 ? Math.min(dur, (videoEl.currentTime || 0) + 5) : (videoEl.currentTime || 0) + 5;
       });
 
       scrubEl.addEventListener('pointerdown', (e) => {
@@ -723,9 +1409,6 @@ export class LocalMediaDropFeature {
         if (target) {
           this.canvas.setActiveObject(target);
           this.canvas.requestRenderAll();
-          if (this.onToast) {
-            this.onToast('✥ Drag video to move or pull corner handles to resize');
-          }
         }
       });
 
@@ -750,9 +1433,6 @@ export class LocalMediaDropFeature {
     const screenTop = (proxyObj.top || 0) * zoom + panY;
     const screenW = Math.max(180, worldW * zoom);
     const screenH = Math.max(100, worldH * zoom);
-
-    const isSelected = this.canvas.getActiveObject() === proxyObj;
-    entry.cardEl.classList.toggle('selected-ring', isSelected);
 
     Object.assign(entry.cardEl.style, {
       left: `${screenLeft.toFixed(1)}px`,
@@ -790,14 +1470,18 @@ export class LocalMediaDropFeature {
     }
   }
 
-  reconcileAllVideosWithCanvas() {
+  reconcileAllVideosAndCamerasWithCanvas() {
     const objects = this.canvas.getObjects();
     const activeVideoIds = new Set();
+    const activeCameraIds = new Set();
 
     objects.forEach((obj) => {
       if (isLocalVideoObject(obj) && obj.visible) {
         activeVideoIds.add(obj.omniId);
         this.ensureVideoDomMounted(obj);
+      } else if (isLiveCameraObject(obj) && obj.visible) {
+        activeCameraIds.add(obj.omniId);
+        this.mountLiveCameraDom(obj);
       }
     });
 
@@ -812,11 +1496,26 @@ export class LocalMediaDropFeature {
         this.videoDomMap.delete(id);
       }
     });
+
+    Array.from(this.cameraDomMap.keys()).forEach((id) => {
+      if (!activeCameraIds.has(id)) {
+        const entry = this.cameraDomMap.get(id);
+        if (entry) {
+          if (entry.stream) {
+            entry.stream.getTracks().forEach((t) => t.stop());
+          }
+          entry.videoEl.srcObject = null;
+          entry.cardEl.remove();
+          entry.hudBarEl.remove();
+        }
+        this.cameraDomMap.delete(id);
+      }
+    });
   }
 
   bindCanvasLifecycleSync() {
     this.canvas.on('after:render', () => {
-      this.reconcileAllVideosWithCanvas();
+      this.reconcileAllVideosAndCamerasWithCanvas();
     });
   }
 }
