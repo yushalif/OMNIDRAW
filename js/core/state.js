@@ -229,7 +229,7 @@ function createInitialPage(index = 1) {
     name: `Page ${index}`,
     theme: 'daylight',
     customBgColor: '#1e1b4b',
-    grid: 'square',
+    grid: 'none',
     gridSize: 50,
     gridThickness: 1.8,
     fabricJSON: null,
@@ -251,7 +251,7 @@ class Store {
       // Board appearance & Custom Background
       theme: 'daylight',
       customBgColor: '#1e1b4b',
-      grid: 'square',
+      grid: 'none',
       gridSize: 50, // 25 | 50 | 100
       gridThickness: 1.8, // 1 | 1.8 | 2.6 | 3.6
 
@@ -418,7 +418,13 @@ class Store {
   }
 
   createPageDescriptor(index) {
-    return createInitialPage(index);
+    const currentPage = this.getCurrentPage();
+    return {
+      ...createInitialPage(index),
+      theme: currentPage?.theme || this.state.theme || 'daylight',
+      customBgColor: currentPage?.customBgColor || this.state.customBgColor || '#1e1b4b',
+      grid: 'none'
+    };
   }
 }
 
