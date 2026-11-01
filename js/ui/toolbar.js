@@ -1,5 +1,5 @@
 /**
- * OmniBoard PWA — Master Classroom Toolbar & Submenu Controller (js/ui/toolbar.js)
+ * OmniBoard PWA — Master Classroom Toolbar & Auto-Dismissing Submenu Controller (js/ui/toolbar.js)
  * Allowed imports: state.js, history.js, custom-objects.js
  */
 
@@ -34,6 +34,10 @@ export class ToolbarController {
   constructor(boardManager, onToast) {
     this.boardManager = boardManager;
     this.onToast = onToast;
+
+    // Popover auto-dismiss state: starts dismissed so the board is unobstructed on launch,
+    // opens when a dock tool button is clicked, and auto-hides as soon as the user touches the board.
+    this.popoverDismissed = true;
 
     // Top Bar elements
     this.togglePagesBtn = document.getElementById('btn-toggle-pages');
@@ -166,6 +170,7 @@ export class ToolbarController {
     this.bindEquationPadEvents();
     this.bindDockEvents();
     this.bindDockDragEvents();
+    this.bindBoardAutoDismissEvents();
     this.bindStoreListeners();
 
     this.syncToolbarUI();
@@ -176,6 +181,85 @@ export class ToolbarController {
       this.pageDrawer.classList.add('hidden');
       this.togglePagesBtn.classList.remove('active');
     }
+  }
+
+  /**
+   * Immediately hides all floating tool pop-up bars above the dock as soon as the user
+   * starts interacting with the board canvas.
+   */
+  dismissAllToolPopovers() {
+    this.popoverDismissed = true;
+    if (this.toolOptionsBar) {
+      this.toolOptionsBar.classList.add('hidden');
+    }
+    const selectBar = document.getElementById('omni-select-mode-pillbar');
+    if (selectBar) {
+      selectBar.classList.add('hidden');
+    }
+    const zoomBar = document.getElementById('zoom-tool-options-bar');
+    if (zoomBar) {
+      zoomBar.classList.add('hidden');
+    }
+    const moreTray = document.getElementById('omni-more-tools-tray');
+    if (moreTray) {
+      moreTray.classList.add('hidden');
+    }
+    const appPop = document.getElementById('omni-appearance-popover');
+    if (appPop) {
+      appPop.classList.add('hidden');
+    }
+  }
+
+  bindBoardAutoDismissEvents() {
+    const workspaceEl = this.boardManager.workspaceEl;
+    if (!workspaceEl) return;
+
+    // Capture-phase pointerdown on the workspace: if the user touches/clicks the board canvas
+    // (outside the dock, popovers, or menus), immediately dismiss all floating pop-up bars!
+    workspaceEl.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (
+          e.target.closest('#bottom-dock-container') ||
+          e.target.closest('#omni-select-mode-pillbar') ||
+          e.target.closest('#zoom-tool-options-bar') ||
+          e.target.closest('#context-menu') ||
+          e.target.closest('#debug-hud') ||
+          e.target.closest('#minimap-panel') ||
+          e.target.closest('.omni-web-floating-bar') ||
+          e.target.closest('.omni-video-transport-bar')
+        ) {
+          return;
+        }
+        this.dismissAllToolPopovers();
+      },
+      { capture: true, passive: true }
+    );
+
+    // If user selects a Rich Text, Interactive Table, or Cartesian Graph on the board,
+    // surface its contextual formatting bar; hide it again as soon as they drag/move it.
+    const canvas = this.boardManager.canvas;
+    const onSelectContextualObj = () => {
+      const active = canvas.getActiveObject();
+      if (!active) return;
+      const isTextOrTableOrGraph =
+        active.type === 'i-text' ||
+        active.type === 'textbox' ||
+        isTableObject(active) ||
+        isGraphObject(active);
+      if (isTextOrTableOrGraph) {
+        this.popoverDismissed = false;
+        this.syncToolbarUI();
+      }
+    };
+
+    canvas.on('selection:created', onSelectContextualObj);
+    canvas.on('selection:updated', onSelectContextualObj);
+    canvas.on('object:moving', () => {
+      if (!this.popoverDismissed) {
+        this.dismissAllToolPopovers();
+      }
+    });
   }
 
   bindTopBarEvents() {
@@ -629,11 +713,24 @@ export class ToolbarController {
         const requestedTool = btn.getAttribute('data-tool');
         const state = store.getState();
 
-        if (requestedTool === 'pen' && state.activeTool === 'pen') {
-          this.cyclePenBrushType();
+        if (requestedTool === state.activeTool) {
+          if (this.popoverDismissed) {
+            // Re-open the popover if it was auto-hidden by board usage
+            this.popoverDismissed = false;
+            this.syncToolbarUI();
+          } else if (requestedTool === 'pen') {
+            // If Pen popover is already visible, tapping Pen cycles the brush type
+            this.cyclePenBrushType();
+          } else {
+            // Tapping the active tool button while its popover is open toggles it closed
+            this.popoverDismissed = true;
+            this.syncToolbarUI();
+          }
           return;
         }
 
+        // Switching to a tool via dock button opens its options popover
+        this.popoverDismissed = false;
         store.setState({ activeTool: requestedTool }, 'tool:changed');
       });
     });
@@ -641,6 +738,7 @@ export class ToolbarController {
     document.querySelectorAll('.seg-pill-btn[data-brush]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const brush = btn.getAttribute('data-brush');
+        this.popoverDismissed = false;
         store.setState({ penBrushType: brush, activeTool: 'pen' }, 'tool:changed');
       });
     });
@@ -648,6 +746,7 @@ export class ToolbarController {
     document.querySelectorAll('.eraser-mode-btn[data-eraser]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.getAttribute('data-eraser');
+        this.popoverDismissed = false;
         store.setState({ eraserMode: mode, activeTool: 'eraser' }, 'tool:changed');
       });
     });
@@ -655,6 +754,7 @@ export class ToolbarController {
     document.querySelectorAll('.seg-pill-btn[data-arrow-type]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const arrowType = btn.getAttribute('data-arrow-type');
+        this.popoverDismissed = false;
         store.setState(
           { arrowType, addCurvaturePointMode: false, activeTool: 'arrows' },
           'tool:changed'
@@ -722,6 +822,7 @@ export class ToolbarController {
     document.querySelectorAll('.seg-pill-btn[data-shape-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const shapeCategory = btn.getAttribute('data-shape-cat');
+        this.popoverDismissed = false;
         store.setState({ shapeCategory, activeTool: 'shapes' }, 'tool:changed');
       });
     });
@@ -729,6 +830,7 @@ export class ToolbarController {
     document.querySelectorAll('.eraser-mode-btn[data-shape-2d]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const shape2DType = btn.getAttribute('data-shape-2d');
+        this.popoverDismissed = false;
         store.setState(
           { shapeCategory: '2d', shape2DType, activeTool: 'shapes' },
           'tool:changed'
@@ -739,6 +841,7 @@ export class ToolbarController {
     document.querySelectorAll('.eraser-mode-btn[data-shape-3d]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const shape3DType = btn.getAttribute('data-shape-3d');
+        this.popoverDismissed = false;
         store.setState(
           { shapeCategory: '3d', shape3DType, activeTool: 'shapes' },
           'tool:changed'
@@ -773,6 +876,7 @@ export class ToolbarController {
     if (this.spawnGraphBtn) {
       this.spawnGraphBtn.addEventListener('click', () => {
         this.boardManager.spawnDefaultCartesianGraph();
+        this.dismissAllToolPopovers();
       });
     }
 
@@ -1213,6 +1317,7 @@ export class ToolbarController {
 
   cyclePenBrushType() {
     const state = store.getState();
+    this.popoverDismissed = false;
     if (state.activeTool !== 'pen') {
       store.setState({ activeTool: 'pen' }, 'tool:changed');
       return;
@@ -1340,6 +1445,19 @@ export class ToolbarController {
   }
 
   bindStoreListeners() {
+    store.on('tool:changed', (state, prevState) => {
+      if (state.isSpacePanning) return;
+      if (prevState && state.activeTool !== prevState.activeTool) {
+        // If switching to an active drawing/creation tool (via shortcut or dock), show its options popover;
+        // if automatically returning to 'select' after spawning an object, keep popovers dismissed unless a Graph/Text/Table is selected.
+        if (state.activeTool !== 'select' && state.activeTool !== 'pan') {
+          this.popoverDismissed = false;
+        } else {
+          this.popoverDismissed = true;
+        }
+      }
+      this.syncToolbarUI();
+    });
     store.on('state:changed', () => this.syncToolbarUI());
     store.on('autosave:status', (state) => {
       if (this.badgeAutosave) {
@@ -1363,6 +1481,7 @@ export class ToolbarController {
       this.renderPageDrawer();
     });
     store.on('page:switched', () => {
+      this.dismissAllToolPopovers();
       this.renderPageDrawer();
     });
     store.on('polygon:vertices', (count) => {
@@ -1454,11 +1573,16 @@ export class ToolbarController {
     const activeCanvasObj = this.boardManager.canvas.getActiveObject();
     const isGraphSelected = Boolean(activeCanvasObj && isGraphObject(activeCanvasObj));
     const isGraphMode = tool === 'graph' || (tool === 'select' && isGraphSelected);
-    const isTextSelected = Boolean(activeCanvasObj && (activeCanvasObj.type === 'i-text' || activeCanvasObj.type === 'textbox'));
+    const isTextSelected = Boolean(
+      activeCanvasObj && (activeCanvasObj.type === 'i-text' || activeCanvasObj.type === 'textbox')
+    );
     const isTableSelected = Boolean(activeCanvasObj && isTableObject(activeCanvasObj));
-    const isTextOrTableMode = tool === 'text' || tool === 'table' || (tool === 'select' && (isTextSelected || isTableSelected));
+    const isTextOrTableMode =
+      tool === 'text' ||
+      tool === 'table' ||
+      (tool === 'select' && (isTextSelected || isTableSelected));
 
-    const showPopover =
+    const canHavePopover =
       tool === 'pen' ||
       tool === 'highlighter' ||
       tool === 'laser' ||
@@ -1467,6 +1591,9 @@ export class ToolbarController {
       tool === 'shapes' ||
       isGraphMode ||
       isTextOrTableMode;
+
+    // Respect `this.popoverDismissed` so the popover stays hidden once the user touches the board!
+    const showPopover = canHavePopover && !this.popoverDismissed;
 
     this.toolOptionsBar.classList.toggle('hidden', !showPopover);
 
@@ -1493,7 +1620,10 @@ export class ToolbarController {
       } else if (isGraphMode) {
         this.optionsModeBadge.innerHTML = `<span>📈</span><span>Cartesian Axes</span>`;
       } else if (isTextOrTableMode) {
-        this.optionsModeBadge.innerHTML = isTableSelected || tool === 'table' ? `<span>⊞</span><span>Interactive Table</span>` : `<span>T</span><span>Rich Text</span>`;
+        this.optionsModeBadge.innerHTML =
+          isTableSelected || tool === 'table'
+            ? `<span>⊞</span><span>Interactive Table</span>`
+            : `<span>T</span><span>Rich Text</span>`;
       }
 
       this.penBrushGroup.classList.toggle('hidden', !isPen);

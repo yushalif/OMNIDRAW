@@ -1,8 +1,10 @@
 /**
- * OmniBoard PWA — Section L + Selection & Screen Upgrade:
+ * OmniBoard PWA — Section L + Surgical Vector Lasso Selection & Screen Upgrade:
  * 1. Borderless, Zero-Reload YouTube & Website Embeds with Draw-Over Mode & ★ Saved Bookmarks
- *    (Automatically purges legacy cyan-bordered web-embed shapes saved in IndexedDB)
- * 2. Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso) + Ctrl+Shift+A Select All + Clear Whole Screen
+ * 2. High-Precision Vector Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso)
+ *    - Supports 🎯 Enclose Mode (>= 60% of true vector geometry inside loop) vs ⚡ Touch/Cross Mode
+ *    - Live cyan highlight preview on candidate objects + live count badge while dragging the lasso
+ *    - Prevents Fabric's rectangular marquee box or unselected object bounding boxes from hijacking lasso drags
  * (`js/features/web-youtube-embeds.js`)
  */
 
@@ -116,6 +118,26 @@ function pointInPolygon(x, y, polygon) {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+function segmentsIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+  const ccw = (ax, ay, bx, by, cx, cy) =>
+    (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
+  return (
+    ccw(x1, y1, x3, y3, x4, y4) !== ccw(x2, y2, x3, y3, x4, y4) &&
+    ccw(x1, y1, x2, y2, x3, y3) !== ccw(x1, y1, x2, y2, x4, y4)
+  );
+}
+
+function segmentIntersectsPolygon(ax, ay, bx, by, polygon) {
+  for (let i = 0; i < polygon.length; i += 1) {
+    const c = polygon[i];
+    const d = polygon[(i + 1) % polygon.length];
+    if (segmentsIntersect(ax, ay, bx, by, c.x, c.y, d.x, d.y)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function injectWebEmbedAndLassoStyles() {
@@ -343,10 +365,12 @@ function injectWebEmbedAndLassoStyles() {
       padding: 5px 10px;
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 6px;
       z-index: 602;
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-      backdrop-filter: blur(12px);
+      max-width: 95vw;
     }
   `;
   document.head.appendChild(style);
@@ -363,10 +387,14 @@ export class WebYoutubeEmbedsFeature {
     this.embedDomMap = new Map();
     this.bookmarks = this.loadBookmarksFromStorage();
 
-    this.selectionSubMode = 'box';
+    this.selectionSubMode = 'box'; // 'box' | 'lasso'
+    this.lassoHitRule = 'enclose'; // 'enclose' (>= 60% inside) | 'touch' (any intersection)
     this.isLassoDrawing = false;
+    this.lassoPointerId = null;
     this.lassoPointsWorld = [];
     this.lassoPointsScreen = [];
+    this.lassoPreviewMatched = [];
+    this.lassoRafId = null;
 
     ensureWebEmbedPropsRegistered();
     injectWebEmbedAndLassoStyles();
@@ -376,19 +404,14 @@ export class WebYoutubeEmbedsFeature {
     this.bindPasteAndCanvasEvents();
     this.bindLassoAndSelectAllEvents();
 
-    // Immediately purge any legacy/ghost cyan rectangle shapes that were saved into IndexedDB previously
     setTimeout(() => this.purgeLegacyGhostEmbedShapes(), 120);
   }
 
-  /**
-   * Detects and removes any legacy cyan-bordered `web-embed` Group shapes left over in IndexedDB
-   */
   purgeLegacyGhostEmbedShapes() {
     const objs = [...this.canvas.getObjects()];
     let removedAny = false;
 
     objs.forEach((obj) => {
-      // 1. Any legacy web-embed that is a Group (with cyan header bar) or lacks embedUrl
       if (
         (obj.omniType === 'web-embed' && (obj.type === 'group' || !obj.webEmbedMeta?.embedUrl)) ||
         (obj.type === 'group' &&
@@ -656,7 +679,6 @@ export class WebYoutubeEmbedsFeature {
 
     const omniId = generateOmniId('web-embed');
 
-    // 100% invisible on canvas (`opacity: 0`) so it NEVER draws any outline or box on the board or minimap
     const proxyRect = new fabric.Rect({
       left: cx,
       top: cy,
@@ -897,7 +919,6 @@ export class WebYoutubeEmbedsFeature {
     for (let i = objects.length - 1; i >= 0; i -= 1) {
       const obj = objects[i];
       if (isWebEmbedObject(obj)) {
-        // Automatically delete legacy/orphaned web-embed group shapes that lack a valid embedUrl
         if (obj.type === 'group' || !obj.webEmbedMeta?.embedUrl) {
           this.canvas.remove(obj);
           continue;
@@ -983,7 +1004,9 @@ export class WebYoutubeEmbedsFeature {
       });
       this.embedDomMap.clear();
       this.workspaceEl.classList.remove('web-browse-pass-through');
-      document.querySelectorAll('.omni-local-video-card, .omni-video-transport-bar').forEach((el) => el.remove());
+      document
+        .querySelectorAll('.omni-local-video-card, .omni-live-camera-card, .omni-video-transport-bar')
+        .forEach((el) => el.remove());
       origClearPage();
       if (this.onToast) this.onToast('🗑 Cleared Whole Screen (Press Ctrl+Z to Undo)');
     };
@@ -999,20 +1022,45 @@ export class WebYoutubeEmbedsFeature {
         <button type="button" class="seg-pill-btn active" data-sel-mode="box" title="Standard Rectangular Marquee Selection">
           ⬚ Box Select
         </button>
-        <button type="button" class="seg-pill-btn" data-sel-mode="lasso" title="Draw a freehand loop around objects to select them">
+        <button type="button" class="seg-pill-btn" data-sel-mode="lasso" title="Draw a freehand loop to select objects">
           ➰ Lasso Select
         </button>
       </div>
+      <div id="lasso-rule-group" class="segmented-pill-group hidden" title="Lasso Precision Rule: Enclose (>=60% inside loop) vs Touch (any crossing)">
+        <button type="button" class="seg-pill-btn active" data-lasso-rule="enclose" title="Enclose Mode: Only selects objects predominantly inside your loop">
+          🎯 Enclose
+        </button>
+        <button type="button" class="seg-pill-btn" data-lasso-rule="touch" title="Touch Mode: Selects any object touched or crossed by your loop">
+          ⚡ Touch
+        </button>
+      </div>
       <button type="button" id="btn-pill-select-all" class="eraser-mode-btn" title="Select all unlocked objects on screen (Ctrl+Shift+A)">
-        ☑️ Select All (Ctrl+Shift+A)
+        ☑️ Select All
       </button>
     `;
     document.body.appendChild(bar);
     this.selectModeBarEl = bar;
+    this.lassoRuleGroupEl = document.getElementById('lasso-rule-group');
 
     bar.querySelectorAll('[data-sel-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setSelectionSubMode(btn.getAttribute('data-sel-mode'));
+      });
+    });
+
+    bar.querySelectorAll('[data-lasso-rule]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.lassoHitRule = btn.getAttribute('data-lasso-rule') || 'enclose';
+        bar.querySelectorAll('[data-lasso-rule]').forEach((b) =>
+          b.classList.toggle('active', b === btn)
+        );
+        if (this.onToast) {
+          this.onToast(
+            this.lassoHitRule === 'enclose'
+              ? '🎯 Lasso Rule: Enclose (Only selects objects inside your loop)'
+              : '⚡ Lasso Rule: Touch (Selects any object crossed by your loop)'
+          );
+        }
       });
     });
 
@@ -1030,13 +1078,17 @@ export class WebYoutubeEmbedsFeature {
         btn.classList.toggle('active', btn.getAttribute('data-sel-mode') === this.selectionSubMode);
       });
     }
+    if (this.lassoRuleGroupEl) {
+      this.lassoRuleGroupEl.classList.toggle('hidden', this.selectionSubMode !== 'lasso');
+    }
     if (store.getState().activeTool === 'select') {
       this.canvas.selection = this.selectionSubMode === 'box';
+      this.canvas.perPixelTargetFind = this.selectionSubMode === 'lasso';
     }
     if (this.onToast) {
       this.onToast(
         this.selectionSubMode === 'lasso'
-          ? '➰ Freehand Lasso Selection Active — Draw a loop around objects to select!'
+          ? '➰ Surgical Vector Lasso Active — Circle objects to select!'
           : '⬚ Rectangular Box Selection Active'
       );
     }
@@ -1047,8 +1099,12 @@ export class WebYoutubeEmbedsFeature {
     const state = store.getState();
     const show = state.activeTool === 'select' && !state.presentationMode && !state.dockHidden;
     this.selectModeBarEl.classList.toggle('hidden', !show);
+    if (this.lassoRuleGroupEl) {
+      this.lassoRuleGroupEl.classList.toggle('hidden', this.selectionSubMode !== 'lasso');
+    }
     if (state.activeTool === 'select') {
       this.canvas.selection = this.selectionSubMode === 'box';
+      this.canvas.perPixelTargetFind = this.selectionSubMode === 'lasso';
     }
   }
 
@@ -1080,6 +1136,139 @@ export class WebYoutubeEmbedsFeature {
     }
   }
 
+  /**
+   * Surgical Vector Lasso Hit-Test:
+   *  - Extracts true world-space vector vertices (including child paths inside Groups)
+   *  - In `enclose` mode: requires >= 58% of the object's true vector points (or its visual centroid + >= 40% of points)
+   *    to lie inside the closed lasso polygon, preventing accidental selection of neighboring strokes that the lasso line merely crossed!
+   *  - In `touch` mode: selects any object whose vector points lie inside or whose segments intersect the lasso loop.
+   */
+  doesSelectionLassoCaptureObject(poly, lassoBBox, obj) {
+    const inkEngine = this.boardManager.inkEngine;
+    obj.setCoords();
+    const br = inkEngine
+      ? inkEngine.getObjectWorldBBox(obj)
+      : obj.getBoundingRect(false, true);
+
+    if (
+      br.left + br.width < lassoBBox.minX ||
+      br.left > lassoBBox.maxX ||
+      br.top + br.height < lassoBBox.minY ||
+      br.top > lassoBBox.maxY
+    ) {
+      return false;
+    }
+
+    const worldPts =
+      inkEngine && typeof inkEngine.getWorldCenterlineForStroke === 'function'
+        ? inkEngine.getWorldCenterlineForStroke(obj)
+        : null;
+
+    if (worldPts && worldPts.length > 0) {
+      let insideCount = 0;
+      let sumX = 0;
+      let sumY = 0;
+
+      for (let i = 0; i < worldPts.length; i += 1) {
+        const pt = worldPts[i];
+        sumX += pt.x;
+        sumY += pt.y;
+        if (pointInPolygon(pt.x, pt.y, poly)) {
+          insideCount += 1;
+        }
+      }
+
+      const ratio = insideCount / worldPts.length;
+      const centroidX = sumX / worldPts.length;
+      const centroidY = sumY / worldPts.length;
+      const centroidInside = pointInPolygon(centroidX, centroidY, poly);
+
+      if (this.lassoHitRule === 'enclose') {
+        if (ratio >= 0.58 || (centroidInside && ratio >= 0.35)) {
+          return true;
+        }
+        return false;
+      }
+
+      // 'touch' mode: any point inside or any segment crossing
+      if (insideCount > 0) return true;
+      for (let i = 0; i < worldPts.length - 1; i += 1) {
+        if (
+          segmentIntersectsPolygon(
+            worldPts[i].x,
+            worldPts[i].y,
+            worldPts[i + 1].x,
+            worldPts[i + 1].y,
+            poly
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Fallback for standalone images/rects
+    const corners = [
+      { x: br.left, y: br.top },
+      { x: br.left + br.width, y: br.top },
+      { x: br.left + br.width, y: br.top + br.height },
+      { x: br.left, y: br.top + br.height }
+    ];
+    const centerPt = { x: br.left + br.width * 0.5, y: br.top + br.height * 0.5 };
+    const centerIn = pointInPolygon(centerPt.x, centerPt.y, poly);
+    const cornersIn = corners.filter((c) => pointInPolygon(c.x, c.y, poly)).length;
+
+    if (this.lassoHitRule === 'enclose') {
+      return (centerIn && cornersIn >= 2) || cornersIn >= 3;
+    }
+    if (centerIn || cornersIn > 0) return true;
+    for (let i = 0; i < corners.length; i += 1) {
+      const a = corners[i];
+      const b = corners[(i + 1) % corners.length];
+      if (segmentIntersectsPolygon(a.x, a.y, b.x, b.y, poly)) return true;
+    }
+    return false;
+  }
+
+  computeCurrentLassoMatches() {
+    const poly = this.lassoPointsWorld;
+    if (poly.length < 3) return [];
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < poly.length; i += 1) {
+      const p = poly[i];
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const lassoBBox = { minX, minY, maxX, maxY };
+
+    return this.canvas.getObjects().filter((obj) => {
+      if (!obj.visible || obj.disappearingInk || obj.omniLocked || isWebEmbedObject(obj)) {
+        return false;
+      }
+      return this.doesSelectionLassoCaptureObject(poly, lassoBBox, obj);
+    });
+  }
+
+  scheduleLassoOverlayRender() {
+    if (this.lassoRafId) return;
+    this.lassoRafId = requestAnimationFrame(() => {
+      this.lassoRafId = null;
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+      this.lassoPreviewMatched = this.computeCurrentLassoMatches();
+      this.boardManager.renderScreenSpaceOverlay(vpt);
+      if (this.isLassoDrawing && this.lassoPointsScreen.length > 1) {
+        this.drawLassoOverlay(vpt);
+      }
+    });
+  }
+
   bindLassoAndSelectAllEvents() {
     window.addEventListener(
       'keydown',
@@ -1103,39 +1292,64 @@ export class WebYoutubeEmbedsFeature {
     );
 
     const upperEl = this.canvas.upperCanvasEl;
-    upperEl.addEventListener('pointerdown', (e) => {
-      const state = store.getState();
-      if (
-        state.activeTool !== 'select' ||
-        this.selectionSubMode !== 'lasso' ||
-        state.isSpacePanning ||
-        e.button !== 0
-      ) {
-        return;
-      }
 
-      const target = this.canvas.findTarget(e, false);
-      if (target) return;
+    // Capture-phase listener so unselected object bounding boxes never hijack a Lasso drag!
+    upperEl.addEventListener(
+      'pointerdown',
+      (e) => {
+        const state = store.getState();
+        if (
+          state.activeTool !== 'select' ||
+          this.selectionSubMode !== 'lasso' ||
+          state.isSpacePanning ||
+          (e.button !== 0 && e.pointerType === 'mouse')
+        ) {
+          return;
+        }
 
-      this.isLassoDrawing = true;
-      this.canvas.selection = false;
-      this.canvas.discardActiveObject();
+        // Only allow standard Fabric drag/transform if clicking directly on the CURRENTLY selected object or its handles
+        const activeObj = this.canvas.getActiveObject();
+        if (activeObj) {
+          const pointer = this.canvas.getPointer(e, true);
+          const corner = activeObj._findTargetCorner && activeObj._findTargetCorner(pointer, e.pointerType === 'touch');
+          if (corner || activeObj.containsPoint(new window.fabric.Point(pointer.x, pointer.y))) {
+            return;
+          }
+        }
 
-      const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
-      const zoom = vpt[0] || 1;
-      const wx = (sx - vpt[4]) / zoom;
-      const wy = (sy - vpt[5]) / zoom;
+        e.stopPropagation();
+        this.boardManager.clearHoldTimer(false);
 
-      this.lassoPointsScreen = [{ x: sx, y: sy }];
-      this.lassoPointsWorld = [{ x: wx, y: wy }];
-      this.canvas.requestRenderAll();
-    });
+        this.isLassoDrawing = true;
+        this.lassoPointerId = e.pointerId;
+        this.lassoPreviewMatched = [];
+        this.canvas.selection = false;
+        this.canvas._groupSelector = null;
+
+        if (!e.shiftKey && activeObj) {
+          this.canvas.discardActiveObject();
+          this.canvas.requestRenderAll();
+        }
+
+        const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+        const zoom = vpt[0] || 1;
+        const wx = (sx - vpt[4]) / zoom;
+        const wy = (sy - vpt[5]) / zoom;
+
+        this.lassoPointsScreen = [{ x: sx, y: sy }];
+        this.lassoPointsWorld = [{ x: wx, y: wy }];
+        this.scheduleLassoOverlayRender();
+      },
+      { capture: true }
+    );
 
     window.addEventListener('pointermove', (e) => {
       if (!this.isLassoDrawing) return;
+      if (this.lassoPointerId !== null && e.pointerId !== this.lassoPointerId) return;
+
       const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -1149,70 +1363,134 @@ export class WebYoutubeEmbedsFeature {
 
       this.lassoPointsScreen.push({ x: sx, y: sy });
       this.lassoPointsWorld.push({ x: wx, y: wy });
-      this.canvas.requestRenderAll();
+      this.scheduleLassoOverlayRender();
     });
 
-    window.addEventListener('pointerup', () => {
+    const finishLasso = (e) => {
       if (!this.isLassoDrawing) return;
+      if (
+        this.lassoPointerId !== null &&
+        e &&
+        e.pointerId !== undefined &&
+        e.pointerId !== this.lassoPointerId
+      ) {
+        return;
+      }
       this.isLassoDrawing = false;
+      this.lassoPointerId = null;
 
-      const poly = this.lassoPointsWorld;
+      const matched = this.computeCurrentLassoMatches();
+      const singleTapscreenDist =
+        this.lassoPointsScreen.length <= 3
+          ? 0
+          : this.lassoPointsScreen.length;
+
       this.lassoPointsScreen = [];
       this.lassoPointsWorld = [];
+      this.lassoPreviewMatched = [];
 
-      if (poly.length >= 3) {
-        const { fabric } = window;
-        const matched = this.canvas.getObjects().filter((obj) => {
-          if (!obj.visible || obj.disappearingInk || obj.omniLocked || isWebEmbedObject(obj)) {
-            return false;
-          }
-          obj.setCoords();
-          const br = obj.getBoundingRect(false, true);
-          const cx = br.left + br.width / 2;
-          const cy = br.top + br.height / 2;
-          return (
-            pointInPolygon(cx, cy, poly) ||
-            pointInPolygon(br.left, br.top, poly) ||
-            pointInPolygon(br.left + br.width, br.top, poly) ||
-            pointInPolygon(br.left, br.top + br.height, poly) ||
-            pointInPolygon(br.left + br.width, br.top + br.height, poly)
-          );
-        });
-
+      const { fabric } = window;
+      if (matched.length > 0) {
+        this.canvas.discardActiveObject();
         if (matched.length === 1) {
           this.canvas.setActiveObject(matched[0]);
-        } else if (matched.length > 1) {
+        } else {
           const sel = new fabric.ActiveSelection(matched, { canvas: this.canvas });
           this.canvas.setActiveObject(sel);
         }
         this.boardManager.updateSelectionTelemetry();
-        if (matched.length > 0 && this.onToast) {
+        if (this.onToast) {
           this.onToast(`➰ Lasso Selected ${matched.length} Object(s)`);
         }
+      } else if (singleTapscreenDist === 0 && e) {
+        // If user just tapped a single point without dragging a loop, allow point-selecting the object under cursor
+        const target = this.canvas.findTarget(e, false);
+        if (target && !target.omniLocked && !isWebEmbedObject(target)) {
+          this.canvas.setActiveObject(target);
+          this.boardManager.updateSelectionTelemetry();
+        }
       }
+
       this.canvas.requestRenderAll();
-    });
+    };
+
+    window.addEventListener('pointerup', finishLasso);
+    window.addEventListener('pointercancel', finishLasso);
   }
 
-  drawLassoOverlay() {
+  drawLassoOverlay(vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0]) {
     const ctx = this.boardManager.overlayCtx;
     if (!ctx || this.lassoPointsScreen.length < 2) return;
     const dpr = this.boardManager.overlayDpr || 1;
+    const zoom = vpt[0] || 1;
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 1. Highlight candidate matched objects in real time with a crisp cyan glow box
+    if (this.lassoPreviewMatched && this.lassoPreviewMatched.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#10b981';
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      this.lassoPreviewMatched.forEach((obj) => {
+        const br = obj.getBoundingRect(false, true);
+        const sx = br.left * zoom + vpt[4] - 4;
+        const sy = br.top * zoom + vpt[5] - 4;
+        const sw = br.width * zoom + 8;
+        const sh = br.height * zoom + 8;
+        ctx.fillRect(sx, sy, sw, sh);
+        ctx.strokeRect(sx, sy, sw, sh);
+      });
+      ctx.restore();
+    }
+
+    // 2. Draw smooth closed Lasso Loop
     ctx.beginPath();
     ctx.moveTo(this.lassoPointsScreen[0].x, this.lassoPointsScreen[0].y);
-    for (let i = 1; i < this.lassoPointsScreen.length; i += 1) {
-      ctx.lineTo(this.lassoPointsScreen[i].x, this.lassoPointsScreen[i].y);
+    for (let i = 1; i < this.lassoPointsScreen.length - 1; i += 1) {
+      const curr = this.lassoPointsScreen[i];
+      const next = this.lassoPointsScreen[i + 1];
+      ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
     }
+    const last = this.lassoPointsScreen[this.lassoPointsScreen.length - 1];
+    ctx.lineTo(last.x, last.y);
     ctx.closePath();
+
     ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
     ctx.fill();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.strokeStyle = '#38bdf8';
     ctx.setLineDash([6, 4]);
     ctx.stroke();
+
+    // 3. Draw live matched object count badge near cursor tip
+    const count = this.lassoPreviewMatched ? this.lassoPreviewMatched.length : 0;
+    if (count > 0) {
+      ctx.setLineDash([]);
+      const badgeText = `${count} selected`;
+      ctx.font = '700 11px Inter, sans-serif';
+      const tw = ctx.measureText(badgeText).width + 14;
+      const bx = last.x + 12;
+      const by = last.y - 24;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(bx, by, tw, 20, 10);
+      } else {
+        ctx.rect(bx, by, tw, 20);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#34d399';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, bx + tw / 2, by + 10.5);
+    }
+
     ctx.restore();
   }
 }

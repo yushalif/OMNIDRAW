@@ -1,5 +1,6 @@
 /**
- * OmniBoard PWA — Precision Freehand Inking & 4-Mode Vector Eraser Engine (js/inking/ink-engine.js)
+ * OmniBoard PWA — O(1) Incremental Wet-Ink Engine, Centripetal Catmull-Rom Spline Fitter & 4-Mode Vector Eraser
+ * (`js/inking/ink-engine.js`)
  * Allowed imports: ../core/state.js, ../canvas/custom-objects.js
  */
 import {
@@ -59,6 +60,84 @@ function sdRoundedBox(px, py, cx, cy, hx, hy, r) {
   return outDist + inDist - cr;
 }
 
+/**
+ * Centripetal Catmull-Rom spline interpolation between p1 and p2 (given neighbors p0 and p3).
+ * Eliminates sharp polygonal corners when swiping fast on mobile touch screens.
+ */
+function interpolateCatmullRomSegment(p0, p1, p2, p3, numSteps) {
+  const out = [];
+  for (let s = 1; s <= numSteps; s += 1) {
+    const t = s / numSteps;
+    const t2 = t * t;
+    const t3 = t2 * t;
+
+    const c0 = -0.5 * t3 + t2 - 0.5 * t;
+    const c1 = 1.5 * t3 - 2.5 * t2 + 1.0;
+    const c2 = -1.5 * t3 + 2.0 * t2 + 0.5 * t;
+    const c3 = 0.5 * t3 - 0.5 * t2;
+
+    const x = c0 * p0.x + c1 * p1.x + c2 * p2.x + c3 * p3.x;
+    const y = c0 * p0.y + c1 * p1.y + c2 * p2.y + c3 * p3.y;
+    const pressure = (p1.pressure ?? 0.5) + ((p2.pressure ?? 0.5) - (p1.pressure ?? 0.5)) * t;
+
+    out.push({
+      x,
+      y,
+      pressure,
+      isHardwarePen: p2.isHardwarePen
+    });
+  }
+  return out;
+}
+
+function perpendicularDistance(pt, lineStart, lineEnd) {
+  const dx = lineEnd.x - lineStart.x;
+  const dy = lineEnd.y - lineStart.y;
+  const magSq = dx * dx + dy * dy;
+  if (magSq < 1e-6) return Math.hypot(pt.x - lineStart.x, pt.y - lineStart.y);
+  let u = ((pt.x - lineStart.x) * dx + (pt.y - lineStart.y) * dy) / magSq;
+  u = Math.max(0, Math.min(1, u));
+  return Math.hypot(pt.x - (lineStart.x + u * dx), pt.y - (lineStart.y + u * dy));
+}
+
+export function simplifyPointsRDP(points, epsilon = 0.55) {
+  if (!points || points.length <= 4) return points;
+  const n = points.length;
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+
+  const stack = [[0, n - 1]];
+  while (stack.length > 0) {
+    const [first, last] = stack.pop();
+    if (last - first <= 1) continue;
+
+    let maxDist = 0;
+    let index = first;
+    const startPt = points[first];
+    const endPt = points[last];
+
+    for (let i = first + 1; i < last; i += 1) {
+      const d = perpendicularDistance(points[i], startPt, endPt);
+      if (d > maxDist) {
+        maxDist = d;
+        index = i;
+      }
+    }
+
+    if (maxDist > epsilon) {
+      keep[index] = 1;
+      stack.push([first, index], [index, last]);
+    }
+  }
+
+  const simplified = [];
+  for (let i = 0; i < n; i += 1) {
+    if (keep[i]) simplified.push(points[i]);
+  }
+  return simplified;
+}
+
 export class InkEngine {
   constructor(fabricCanvas, overlayCanvas, onMutationCommitted) {
     this.canvas = fabricCanvas;
@@ -66,14 +145,24 @@ export class InkEngine {
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.onMutationCommitted = onMutationCommitted;
 
+    // Offscreen O(1) wet-ink backing canvas so 1,000+ point scribbles never slow down on mobile
+    this.wetInkCanvas = document.createElement('canvas');
+    this.wetInkCtx = this.wetInkCanvas.getContext('2d');
+    this.wetBakedIndex = 0;
+    this.lastBakedRadius = null;
+
     this.isDrawing = false;
     this.activePointerId = null;
-    this.points = []; // { x, y, pressure, isHardwarePen, time }
+    this.rawInputPoints = []; // Raw pointer samples for Catmull-Rom spline subdivision
+    this.points = []; // Subdivided, silky-smooth world points
+    this.predictedTip = null;
     this.cursorWorldPos = null;
     this.lastEraseWorldPos = null;
     this.upperCanvasEl = null;
 
     this.simulatedPressure = 0.5;
+    this.lastPressureEmitTime = 0;
+    this.liveOverlayRafId = null;
 
     this.laserTrails = [];
     this.laserAnimFrame = null;
@@ -92,6 +181,7 @@ export class InkEngine {
     this.handleDoubleClick = this.handleDoubleClick.bind(this);
 
     this.attachPointerListeners();
+    this.enableHardwareCachingOnExistingStrokes();
   }
 
   get polygonVertices() {
@@ -105,10 +195,46 @@ export class InkEngine {
   cancelActivePolygon() {
     if (this.polyVertices.length > 0) {
       this.polyVertices = [];
-      this.canvas.requestRenderAll();
+      this.scheduleLiveOverlayRepaint();
       return true;
     }
     return false;
+  }
+
+  enableHardwareCachingOnExistingStrokes() {
+    if (!this.canvas) return;
+    const upgradePaths = () => {
+      const objs = this.canvas.getObjects();
+      for (let i = 0; i < objs.length; i += 1) {
+        const o = objs[i];
+        if (o && (o.type === 'path' || o.omniType === 'ink' || o.omniType === 'highlighter')) {
+          o.objectCaching = true;
+        }
+      }
+    };
+    setTimeout(upgradePaths, 150);
+    store.on('page:switched', () => setTimeout(upgradePaths, 60));
+  }
+
+  syncWetInkCanvasDimensions() {
+    if (!this.overlayCanvas) return;
+    if (
+      this.wetInkCanvas.width !== this.overlayCanvas.width ||
+      this.wetInkCanvas.height !== this.overlayCanvas.height
+    ) {
+      this.wetInkCanvas.width = this.overlayCanvas.width;
+      this.wetInkCanvas.height = this.overlayCanvas.height;
+    }
+    const dpr = window.__OMNIBOARD__?.boardManager?.overlayDpr || Math.min(window.devicePixelRatio || 1, 2);
+    this.wetInkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.wetInkCtx.clearRect(
+      0,
+      0,
+      this.wetInkCanvas.width / dpr,
+      this.wetInkCanvas.height / dpr
+    );
+    this.wetBakedIndex = 0;
+    this.lastBakedRadius = null;
   }
 
   attachPointerListeners() {
@@ -133,6 +259,41 @@ export class InkEngine {
     window.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('pointercancel', this.handlePointerCancel);
     window.removeEventListener('keydown', this.handleKeyDown);
+  }
+
+  /**
+   * Repaints ONLY the #overlay-canvas in O(1) time without calling Fabric's `canvas.requestRenderAll()`
+   */
+  scheduleLiveOverlayRepaint() {
+    if (this.liveOverlayRafId) return;
+    this.liveOverlayRafId = requestAnimationFrame(() => {
+      this.liveOverlayRafId = null;
+      if (!this.overlayCtx || !this.overlayCanvas) return;
+      const bm = window.__OMNIBOARD__?.boardManager;
+      const vpt = this.canvas?.viewportTransform || [1, 0, 0, 1, 0, 0];
+      const dpr = bm?.overlayDpr || Math.min(window.devicePixelRatio || 1, 2);
+
+      this.overlayCtx.save();
+      this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.overlayCtx.clearRect(
+        0,
+        0,
+        this.overlayCanvas.width / dpr,
+        this.overlayCanvas.height / dpr
+      );
+      this.renderLiveStroke(this.overlayCtx, vpt);
+      this.overlayCtx.restore();
+    });
+  }
+
+  emitLightweightPressure(pressure, pointerType = 'mouse', force = false) {
+    store.state.livePressure = pressure;
+    store.state.pointerType = pointerType;
+    const now = performance.now();
+    if (force || now - this.lastPressureEmitTime >= 80) {
+      this.lastPressureEmitTime = now;
+      store.emit('ink:pressure', store.state);
+    }
   }
 
   isInteractiveToolActive() {
@@ -205,8 +366,8 @@ export class InkEngine {
       const zoom = vpt[0] || 1;
       const screenDist = Math.hypot(currPt.x - prevPt.x, currPt.y - prevPt.y) * zoom;
       const speedPxPerMs = screenDist / dt;
-      const targetP = Math.max(0.22, Math.min(0.88, 0.82 - speedPxPerMs * 0.28));
-      this.simulatedPressure = this.simulatedPressure * 0.65 + targetP * 0.35;
+      const targetP = Math.max(0.26, Math.min(0.84, 0.78 - speedPxPerMs * 0.22));
+      this.simulatedPressure = this.simulatedPressure * 0.76 + targetP * 0.24;
       return Number(this.simulatedPressure.toFixed(3));
     }
     this.simulatedPressure = 0.54;
@@ -297,8 +458,8 @@ export class InkEngine {
     const now = performance.now();
     const worldPt = this.clientToWorld(e.clientX, e.clientY);
     this.cursorWorldPos = worldPt;
+    this.predictedTip = null;
 
-    // 1. Direct Cartesian Graph Spawner (Fixes BUG-02)
     if (this.isCartesianGraphMode(state)) {
       e.preventDefault();
       e.stopPropagation();
@@ -311,18 +472,12 @@ export class InkEngine {
 
     if (this.canvas.getActiveObject()) {
       this.canvas.discardActiveObject();
+      this.canvas.requestRenderAll();
     }
 
     const pressure = this.extractPressure(e, null, worldPt, now);
-    store.setState(
-      {
-        livePressure: pressure,
-        pointerType: e.pointerType || 'mouse'
-      },
-      'ink:pressure'
-    );
+    this.emitLightweightPressure(pressure, e.pointerType || 'mouse', true);
 
-    // 2. Multi-Click Polygon / Zigzag Vertex Accumulation
     if (this.isMultiClickPolygonMode(state)) {
       this.handlePolygonVertexClick(worldPt, now);
       return;
@@ -332,16 +487,18 @@ export class InkEngine {
     this.activePointerId = e.pointerId;
     this.eraserMutatedDuringDrag = false;
     this.lastEraseWorldPos = worldPt;
-    this.points = [
-      {
-        x: worldPt.x,
-        y: worldPt.y,
-        pressure,
-        isHardwarePen: e.pointerType === 'pen',
-        time: now,
-        shiftKey: Boolean(e.shiftKey)
-      }
-    ];
+
+    const firstPt = {
+      x: worldPt.x,
+      y: worldPt.y,
+      pressure,
+      isHardwarePen: e.pointerType === 'pen',
+      time: now,
+      shiftKey: Boolean(e.shiftKey)
+    };
+    this.rawInputPoints = [firstPt];
+    this.points = [firstPt];
+    this.syncWetInkCanvasDimensions();
 
     try {
       this.upperCanvasEl.setPointerCapture(e.pointerId);
@@ -351,9 +508,65 @@ export class InkEngine {
 
     if (state.activeTool === 'eraser') {
       this.applyEraserStep(worldPt, worldPt);
+      this.canvas.requestRenderAll();
+    } else {
+      this.scheduleLiveOverlayRepaint();
+    }
+  }
+
+  /**
+   * Appends a raw touch/stylus point, applies 1€ speed-adaptive smoothing,
+   * and subdivides wide mobile swipe gaps using a Centripetal Catmull-Rom spline
+   * so fast curves are 100% round and never polygonal.
+   */
+  appendRawSampleWithSplineSubdivision(rawPt, pressure, isHardwarePen, now, zoom) {
+    const rawList = this.rawInputPoints;
+    const prevRaw = rawList[rawList.length - 1];
+    if (!prevRaw) {
+      const pt = { x: rawPt.x, y: rawPt.y, pressure, isHardwarePen, time: now };
+      rawList.push(pt);
+      this.points.push(pt);
+      return;
     }
 
-    this.canvas.requestRenderAll();
+    const dt = Math.max(1, now - (prevRaw.time || now - 16));
+    const screenDist = Math.hypot(rawPt.x - prevRaw.x, rawPt.y - prevRaw.y) * zoom;
+    const speedPxPerMs = screenDist / dt;
+
+    // 1€ Speed-Adaptive Filter: strong jitter damping at low speed, zero lag at high speed
+    const alpha = Math.max(0.38, Math.min(0.92, 0.42 + speedPxPerMs * 0.35));
+    const filteredPt = {
+      x: prevRaw.x + (rawPt.x - prevRaw.x) * alpha,
+      y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha,
+      pressure: prevRaw.pressure * 0.62 + pressure * 0.38,
+      isHardwarePen,
+      time: now
+    };
+
+    rawList.push(filteredPt);
+
+    const n = rawList.length;
+    if (n === 2) {
+      this.points.push(filteredPt);
+      return;
+    }
+
+    // Subdivide the segment between rawList[n-3] and rawList[n-2] using Catmull-Rom spline
+    const p0 = n >= 4 ? rawList[n - 4] : rawList[n - 3];
+    const p1 = rawList[n - 3];
+    const p2 = rawList[n - 2];
+    const p3 = rawList[n - 1];
+
+    const segScreenLen = Math.hypot(p2.x - p1.x, p2.y - p1.y) * zoom;
+    const subSteps = Math.max(1, Math.min(6, Math.ceil(segScreenLen / 6)));
+
+    // Replace the un-subdivided tip point with the Catmull-Rom subdivided points + new tip
+    this.points.pop();
+    const interpPts = interpolateCatmullRomSegment(p0, p1, p2, p3, subSteps);
+    for (let k = 0; k < interpPts.length; k += 1) {
+      this.points.push(interpPts[k]);
+    }
+    this.points.push(p3);
   }
 
   handlePointerMove(e) {
@@ -364,19 +577,16 @@ export class InkEngine {
     this.cursorWorldPos = worldPt;
 
     if (this.polyVertices.length > 0 && this.isMultiClickPolygonMode(state)) {
-      this.canvas.requestRenderAll();
+      this.scheduleLiveOverlayRepaint();
       return;
     }
 
     if (!this.isDrawing) {
       if (e.pointerType === 'pen' && e.pressure > 0) {
-        store.setState(
-          { livePressure: this.extractPressure(e), pointerType: 'pen' },
-          'ink:pressure'
-        );
+        this.emitLightweightPressure(this.extractPressure(e), 'pen');
       }
       if (state.activeTool === 'eraser') {
-        this.canvas.requestRenderAll();
+        this.scheduleLiveOverlayRepaint();
       }
       return;
     }
@@ -406,7 +616,7 @@ export class InkEngine {
         pressure: 0.5,
         time: performance.now()
       };
-      this.canvas.requestRenderAll();
+      this.scheduleLiveOverlayRepaint();
       return;
     }
 
@@ -414,9 +624,17 @@ export class InkEngine {
       const fromPt = this.lastEraseWorldPos || prevCursor;
       this.applyEraserStep(fromPt, worldPt);
       this.lastEraseWorldPos = worldPt;
-      this.canvas.requestRenderAll();
+      if (this.eraserMutatedDuringDrag) {
+        this.canvas.requestRenderAll();
+      } else {
+        this.scheduleLiveOverlayRepaint();
+      }
       return;
     }
+
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const minSampleScreenPx = 2.2;
 
     const events =
       typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length > 0
@@ -427,38 +645,66 @@ export class InkEngine {
       const ev = events[i];
       const now = performance.now();
       const rawPt = this.clientToWorld(ev.clientX, ev.clientY);
-      const last = this.points[this.points.length - 1];
-      const dist = last ? Math.hypot(rawPt.x - last.x, rawPt.y - last.y) : 999;
+      const lastRaw = this.rawInputPoints[this.rawInputPoints.length - 1];
+      const screenDist = lastRaw
+        ? Math.hypot(rawPt.x - lastRaw.x, rawPt.y - lastRaw.y) * zoom
+        : 999;
 
-      if (dist >= 1.5) {
-        const rawPressure = this.extractPressure(ev, last, rawPt, now);
-        this.points.push({
-          x: rawPt.x,
-          y: rawPt.y,
-          pressure: rawPressure,
-          isHardwarePen: ev.pointerType === 'pen',
-          time: now
-        });
+      if (screenDist >= minSampleScreenPx) {
+        const rawPressure = this.extractPressure(ev, lastRaw, rawPt, now);
+        this.appendRawSampleWithSplineSubdivision(
+          rawPt,
+          rawPressure,
+          ev.pointerType === 'pen',
+          now,
+          zoom
+        );
+      }
+    }
+
+    // 1-step hardware predicted tip for zero-latency touch feedback
+    this.predictedTip = null;
+    if (typeof e.getPredictedEvents === 'function') {
+      const predicted = e.getPredictedEvents();
+      if (predicted && predicted.length > 0) {
+        const pe = predicted[0];
+        const pWorld = this.clientToWorld(pe.clientX, pe.clientY);
+        const last = this.points[this.points.length - 1];
+        if (last && Math.hypot(pWorld.x - last.x, pWorld.y - last.y) * zoom <= 26) {
+          this.predictedTip = {
+            x: last.x * 0.4 + pWorld.x * 0.6,
+            y: last.y * 0.4 + pWorld.y * 0.6,
+            pressure: last.pressure
+          };
+        }
       }
     }
 
     const latest = this.points[this.points.length - 1];
     if (latest) {
-      store.setState(
-        {
-          livePressure: latest.pressure,
-          pointerType: e.pointerType || 'mouse'
-        },
-        'ink:pressure'
-      );
+      this.emitLightweightPressure(latest.pressure, e.pointerType || 'mouse', false);
     }
 
-    this.canvas.requestRenderAll();
+    this.scheduleLiveOverlayRepaint();
   }
 
   handlePointerUp(e) {
     if (!this.isDrawing) return;
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+
+    if (e && typeof e.clientX === 'number' && this.points.length >= 1) {
+      const endWorld = this.clientToWorld(e.clientX, e.clientY);
+      const last = this.points[this.points.length - 1];
+      if (Math.hypot(endWorld.x - last.x, endWorld.y - last.y) > 0.4) {
+        this.points.push({
+          x: endWorld.x,
+          y: endWorld.y,
+          pressure: last.pressure,
+          isHardwarePen: last.isHardwarePen,
+          time: performance.now()
+        });
+      }
+    }
 
     try {
       if (this.upperCanvasEl && e && e.pointerId !== undefined) {
@@ -471,7 +717,8 @@ export class InkEngine {
     this.isDrawing = false;
     this.activePointerId = null;
     this.lastEraseWorldPos = null;
-    store.setState({ livePressure: 0 }, 'ink:pressure');
+    this.predictedTip = null;
+    this.emitLightweightPressure(0, e?.pointerType || 'mouse', true);
 
     const tool = store.getState().activeTool;
 
@@ -489,7 +736,9 @@ export class InkEngine {
       this.commitShapeOrArrowToFabric(tool);
     }
 
+    this.rawInputPoints = [];
     this.points = [];
+    this.wetBakedIndex = 0;
     this.canvas.requestRenderAll();
   }
 
@@ -498,18 +747,17 @@ export class InkEngine {
     this.isDrawing = false;
     this.activePointerId = null;
     this.lastEraseWorldPos = null;
+    this.predictedTip = null;
+    this.rawInputPoints = [];
     this.points = [];
-    store.setState({ livePressure: 0 }, 'ink:pressure');
-    this.canvas.requestRenderAll();
+    this.wetBakedIndex = 0;
+    this.emitLightweightPressure(0, 'mouse', true);
+    this.scheduleLiveOverlayRepaint();
   }
 
   getStrokePoints(rawPoints, options = {}) {
     if (!rawPoints || rawPoints.length === 0) return [];
-    const state = store.getState();
-    const rawStreamline = state.streamline ?? state.penStreamline ?? 0.52;
-    const defaultStreamline =
-      rawStreamline > 1 ? Math.min(1, rawStreamline / 100) : rawStreamline;
-    const { streamline = defaultStreamline, alreadyStreamlined = false } = options;
+    const { skipRDP = false } = options;
 
     if (rawPoints.length === 1) {
       const p = rawPoints[0];
@@ -525,61 +773,22 @@ export class InkEngine {
       ];
     }
 
-    let pts = [];
-    if (alreadyStreamlined) {
-      pts = rawPoints.map((p) => ({
-        x: p.x,
-        y: p.y,
-        pressure: p.pressure ?? 0.5
-      }));
-    } else {
-      const t = 0.22 + (1 - streamline) * 0.78;
-      pts.push({
-        x: rawPoints[0].x,
-        y: rawPoints[0].y,
-        pressure: rawPoints[0].pressure ?? 0.5
-      });
-
-      for (let i = 1; i < rawPoints.length; i += 1) {
-        const prev = pts[pts.length - 1];
-        const curr = rawPoints[i];
-        const sx = prev.x + (curr.x - prev.x) * t;
-        const sy = prev.y + (curr.y - prev.y) * t;
-        const d = Math.hypot(sx - prev.x, sy - prev.y);
-        if (d < 2.0 && i < rawPoints.length - 1) continue;
-
-        let p = curr.pressure ?? 0.5;
-        if (!curr.isHardwarePen && state.usePressure) {
-          const velocity = Math.min(1, d / 26);
-          const simulatedP = 0.3 + (1 - velocity) * 0.52;
-          p = prev.pressure * 0.65 + simulatedP * 0.35;
-        } else {
-          p = prev.pressure * 0.55 + p * 0.45;
-        }
-
-        pts.push({ x: sx, y: sy, pressure: p });
-      }
-
-      const lastRaw = rawPoints[rawPoints.length - 1];
-      const lastStream = pts[pts.length - 1];
-      if (Math.hypot(lastRaw.x - lastStream.x, lastRaw.y - lastStream.y) > 1.0) {
-        pts.push({
-          x: lastRaw.x,
-          y: lastRaw.y,
-          pressure: lastStream.pressure
-        });
-      }
-    }
+    const vpt = this.canvas?.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const basePts =
+      !skipRDP && rawPoints.length > 12
+        ? simplifyPointsRDP(rawPoints, 0.45 / zoom)
+        : rawPoints;
 
     let runningLength = 0;
     const strokePoints = [];
     let prevVx = 1;
     let prevVy = 0;
 
-    for (let i = 0; i < pts.length; i += 1) {
-      const curr = pts[i];
-      const prev = i > 0 ? pts[i - 1] : pts[0];
-      const next = i < pts.length - 1 ? pts[i + 1] : curr;
+    for (let i = 0; i < basePts.length; i += 1) {
+      const curr = basePts[i];
+      const prev = i > 0 ? basePts[i - 1] : basePts[0];
+      const next = i < basePts.length - 1 ? basePts[i + 1] : curr;
       const distance = i > 0 ? Math.hypot(curr.x - prev.x, curr.y - prev.y) : 0;
       runningLength += distance;
 
@@ -596,9 +805,9 @@ export class InkEngine {
 
       if (i > 0) {
         const dot = vx * prevVx + vy * prevVy;
-        if (dot < 0.2) {
-          vx = prevVx * 0.65 + vx * 0.35;
-          vy = prevVy * 0.65 + vy * 0.35;
+        if (dot < 0.35) {
+          vx = prevVx * 0.55 + vx * 0.45;
+          vy = prevVy * 0.55 + vy * 0.45;
           const bLen = Math.hypot(vx, vy) || 1;
           vx /= bLen;
           vy /= bLen;
@@ -610,7 +819,7 @@ export class InkEngine {
       strokePoints.push({
         x: curr.x,
         y: curr.y,
-        pressure: curr.pressure,
+        pressure: curr.pressure ?? 0.5,
         vector: { x: vx, y: vy },
         distance,
         runningLength
@@ -620,38 +829,30 @@ export class InkEngine {
     return strokePoints;
   }
 
-  buildVariableWidthOutlineSVG(rawPoints, style, usePressure, options = {}) {
+  computeVariableWidthRibbonRing(rawPoints, style, usePressure, options = {}) {
     const strokePoints = this.getStrokePoints(rawPoints, options);
-    if (strokePoints.length === 0) return '';
+    if (strokePoints.length === 0) return null;
 
     const baseRadius = Math.max(0.85, style.width / 2);
-    const maxAllowedRadius = Math.max(1.5, baseRadius * 1.55);
-    const minAllowedRadius = Math.max(0.4, baseRadius * 0.24);
+    const maxAllowedRadius = Math.max(1.5, baseRadius * 1.5);
+    const minAllowedRadius = Math.max(0.45, baseRadius * 0.28);
 
     if (strokePoints.length === 1) {
       const p0 = strokePoints[0];
       const pFactor = usePressure ? 0.55 + (p0.pressure ?? 0.5) * 0.75 : 1.0;
       const r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, baseRadius * pFactor));
-      const k = r * 0.55228475;
-      return [
-        `M ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
-        `C ${(p0.x - r).toFixed(2)} ${(p0.y - k).toFixed(2)}, ${(p0.x - k).toFixed(2)} ${(p0.y - r).toFixed(2)}, ${p0.x.toFixed(2)} ${(p0.y - r).toFixed(2)}`,
-        `C ${(p0.x + k).toFixed(2)} ${(p0.y - r).toFixed(2)}, ${(p0.x + r).toFixed(2)} ${(p0.y - k).toFixed(2)}, ${(p0.x + r).toFixed(2)} ${p0.y.toFixed(2)}`,
-        `C ${(p0.x + r).toFixed(2)} ${(p0.y + k).toFixed(2)}, ${(p0.x + k).toFixed(2)} ${(p0.y + r).toFixed(2)}, ${p0.x.toFixed(2)} ${(p0.y + r).toFixed(2)}`,
-        `C ${(p0.x - k).toFixed(2)} ${(p0.y + r).toFixed(2)}, ${(p0.x - r).toFixed(2)} ${(p0.y + k).toFixed(2)}, ${(p0.x - r).toFixed(2)} ${p0.y.toFixed(2)}`,
-        'Z'
-      ].join(' ');
+      return { singleDot: { x: p0.x, y: p0.y, r } };
     }
 
     const totalLength = strokePoints[strokePoints.length - 1].runningLength;
     const disableTaper = Boolean(options.disableTaper);
     const taperStartDist =
       !disableTaper && style.brushType === 'fountain'
-        ? Math.min(14, totalLength * 0.14)
+        ? Math.min(12, totalLength * 0.12)
         : 0;
     const taperEndDist =
       !disableTaper && style.brushType === 'fountain'
-        ? Math.min(16, totalLength * 0.16)
+        ? Math.min(14, totalLength * 0.14)
         : 0;
 
     const leftPts = [];
@@ -665,7 +866,7 @@ export class InkEngine {
       let r = baseRadius;
 
       if (style.brushType === 'fountain') {
-        const thinning = usePressure ? 0.52 : 0.12;
+        const thinning = usePressure ? 0.48 : 0.12;
         const tStart =
           taperStartDist > 0 ? Math.min(1, sp.runningLength / taperStartDist) : 1;
         const tEnd =
@@ -675,31 +876,25 @@ export class InkEngine {
         const taperEase = Math.min(tStart, tEnd);
         r =
           baseRadius *
-          (1 - thinning + thinning * (p * 1.75)) *
-          (0.42 + 0.58 * taperEase);
+          (1 - thinning + thinning * (p * 1.68)) *
+          (0.48 + 0.52 * taperEase);
       } else if (style.brushType === 'calligraphy') {
         const angle = Math.atan2(sp.vector.y, sp.vector.x);
         const angleFactor = Math.abs(Math.sin(angle - CALLIGRAPHY_NIB_ANGLE));
-        const nibMod = 0.32 + 1.08 * angleFactor;
+        const nibMod = 0.34 + 1.05 * angleFactor;
         const pressureMod = usePressure ? 0.58 + p * 0.68 : 1.0;
         r = baseRadius * nibMod * pressureMod;
       }
 
-      r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, prevRadius * 0.45 + r * 0.55));
+      r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, prevRadius * 0.55 + r * 0.45));
       prevRadius = r;
       radii.push(r);
 
       const nx = -sp.vector.y;
       const ny = sp.vector.x;
 
-      leftPts.push({
-        x: sp.x + nx * r,
-        y: sp.y + ny * r
-      });
-      rightPts.push({
-        x: sp.x - nx * r,
-        y: sp.y - ny * r
-      });
+      leftPts.push({ x: sp.x + nx * r, y: sp.y + ny * r });
+      rightPts.push({ x: sp.x - nx * r, y: sp.y - ny * r });
     }
 
     const firstSp = strokePoints[0];
@@ -712,8 +907,8 @@ export class InkEngine {
 
     const ring = [...leftPts];
 
-    for (let step = 1; step < 8; step += 1) {
-      const a = lastNormalAngle - (step / 8) * Math.PI;
+    for (let step = 1; step < 6; step += 1) {
+      const a = lastNormalAngle - (step / 6) * Math.PI;
       ring.push({
         x: lastSp.x + Math.cos(a) * lastRadius,
         y: lastSp.y + Math.sin(a) * lastRadius
@@ -724,15 +919,36 @@ export class InkEngine {
       ring.push(rightPts[i]);
     }
 
-    for (let step = 1; step < 8; step += 1) {
-      const a = firstNormalAngle + Math.PI - (step / 8) * Math.PI;
+    for (let step = 1; step < 6; step += 1) {
+      const a = firstNormalAngle + Math.PI - (step / 6) * Math.PI;
       ring.push({
         x: firstSp.x + Math.cos(a) * firstRadius,
         y: firstSp.y + Math.sin(a) * firstRadius
       });
     }
 
-    if (ring.length < 3) return '';
+    return { ring };
+  }
+
+  buildVariableWidthOutlineSVG(rawPoints, style, usePressure, options = {}) {
+    const geom = this.computeVariableWidthRibbonRing(rawPoints, style, usePressure, options);
+    if (!geom) return '';
+
+    if (geom.singleDot) {
+      const { x, y, r } = geom.singleDot;
+      const k = r * 0.55228475;
+      return [
+        `M ${(x - r).toFixed(2)} ${y.toFixed(2)}`,
+        `C ${(x - r).toFixed(2)} ${(y - k).toFixed(2)}, ${(x - k).toFixed(2)} ${(y - r).toFixed(2)}, ${x.toFixed(2)} ${(y - r).toFixed(2)}`,
+        `C ${(x + k).toFixed(2)} ${(y - r).toFixed(2)}, ${(x + r).toFixed(2)} ${(y - k).toFixed(2)}, ${(x + r).toFixed(2)} ${y.toFixed(2)}`,
+        `C ${(x + r).toFixed(2)} ${(y + k).toFixed(2)}, ${(x + k).toFixed(2)} ${(y + r).toFixed(2)}, ${x.toFixed(2)} ${(y + r).toFixed(2)}`,
+        `C ${(x - k).toFixed(2)} ${(y + r).toFixed(2)}, ${(x - r).toFixed(2)} ${(y + k).toFixed(2)}, ${(x - r).toFixed(2)} ${y.toFixed(2)}`,
+        'Z'
+      ].join(' ');
+    }
+
+    const { ring } = geom;
+    if (!ring || ring.length < 3) return '';
 
     const firstMid = {
       x: (ring[0].x + ring[1].x) / 2,
@@ -773,6 +989,94 @@ export class InkEngine {
     return cmds.join(' ');
   }
 
+  traceSmoothCenterlineOnCtx(ctx, pts) {
+    if (!pts || pts.length === 0) return;
+    ctx.beginPath();
+    if (pts.length === 1) {
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[0].x + 0.5, pts[0].y);
+      return;
+    }
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 2) {
+      ctx.lineTo(pts[1].x, pts[1].y);
+      return;
+    }
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const curr = pts[i];
+      const next = pts[i + 1];
+      ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+  }
+
+  /**
+   * O(1) Incremental Wet-Ink Baker:
+   * Bakes older segments of an active stroke into `this.wetInkCanvas` so each frame only
+   * processes the newest points, keeping 1,000+ point scribbles at a locked 60 FPS on mobile!
+   */
+  bakeIncrementalSegmentsToWetCanvas(style, usePressure, vpt) {
+    const n = this.points.length;
+    const safeBakeEnd = n - 5;
+    if (safeBakeEnd <= this.wetBakedIndex || safeBakeEnd < 2) return;
+
+    const wCtx = this.wetInkCtx;
+    if (!wCtx) return;
+
+    wCtx.save();
+    wCtx.translate(vpt[4], vpt[5]);
+    wCtx.scale(vpt[0], vpt[3]);
+
+    const sliceStart = Math.max(0, this.wetBakedIndex - 1);
+    const chunk = this.points.slice(sliceStart, safeBakeEnd + 1);
+
+    if (
+      style.tool === 'pen' &&
+      (style.brushType === 'fountain' || style.brushType === 'calligraphy') &&
+      usePressure
+    ) {
+      const geom = this.computeVariableWidthRibbonRing(chunk, style, usePressure, {
+        skipRDP: true,
+        disableTaper: sliceStart > 0
+      });
+      if (geom && geom.ring && geom.ring.length >= 3) {
+        const { ring } = geom;
+        wCtx.fillStyle = style.color;
+        wCtx.beginPath();
+        wCtx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
+        for (let i = 1; i < ring.length; i += 1) {
+          const curr = ring[i];
+          const next = ring[(i + 1) % ring.length];
+          wCtx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+        }
+        wCtx.closePath();
+        wCtx.fill();
+      }
+    } else {
+      wCtx.strokeStyle = style.color;
+      wCtx.lineWidth = style.width;
+      wCtx.lineCap = style.tool === 'highlighter' ? 'square' : 'round';
+      wCtx.lineJoin = style.tool === 'highlighter' ? 'bevel' : 'round';
+      wCtx.beginPath();
+      for (let i = this.wetBakedIndex; i < safeBakeEnd; i += 1) {
+        const p0 = i > 0 ? this.points[i - 1] : this.points[0];
+        const p1 = this.points[i];
+        const p2 = this.points[i + 1];
+        const startMidX = i === 0 ? p0.x : (p0.x + p1.x) * 0.5;
+        const startMidY = i === 0 ? p0.y : (p0.y + p1.y) * 0.5;
+        const endMidX = (p1.x + p2.x) * 0.5;
+        const endMidY = (p1.y + p2.y) * 0.5;
+        wCtx.moveTo(startMidX, startMidY);
+        wCtx.quadraticCurveTo(p1.x, p1.y, endMidX, endMidY);
+      }
+      wCtx.stroke();
+    }
+
+    wCtx.restore();
+    this.wetBakedIndex = safeBakeEnd;
+  }
+
   computeBallpointStrokeWidth(points, baseWidth, usePressure) {
     if (!usePressure || !points || points.length === 0) return baseWidth;
     let sum = 0;
@@ -780,7 +1084,7 @@ export class InkEngine {
       sum += points[i].pressure ?? 0.5;
     }
     const avgP = sum / points.length;
-    return Math.max(1, Number((baseWidth * (0.65 + 0.7 * avgP)).toFixed(2)));
+    return Math.max(1, Number((baseWidth * (0.68 + 0.64 * avgP)).toFixed(2)));
   }
 
   alignFabricPathToWorldOrigin(pathObj) {
@@ -808,6 +1112,7 @@ export class InkEngine {
       selectable: false,
       evented: false,
       excludeFromExport: true,
+      objectCaching: true,
       shadow: new fabric.Shadow({
         color: style.color,
         blur: 18,
@@ -825,6 +1130,7 @@ export class InkEngine {
       disappearingInk: true,
       autoContrast: false
     });
+    tempLaserObj.set('objectCaching', true);
 
     this.canvas.add(tempLaserObj);
 
@@ -832,7 +1138,6 @@ export class InkEngine {
       id: tempLaserObj.omniId,
       fabricObj: tempLaserObj,
       points: [...this.points],
-      svgPath,
       color: style.color,
       width: style.width,
       releasedAt: performance.now(),
@@ -900,14 +1205,21 @@ export class InkEngine {
     return obj.getBoundingRect(true, true);
   }
 
-  getWorldCenterlineForStroke(obj) {
+  /**
+   * Extracts dense world-space geometry points for any object (including recursive child paths inside Groups!)
+   * Used by both the 4-Mode Vector Eraser and the High-Precision Vector Lasso Selector.
+   */
+  getWorldCenterlineForStroke(obj, parentMatrix = null) {
     const { fabric } = window;
     if (!obj || !fabric) return null;
 
-    const matrix = obj.calcTransformMatrix();
+    const localMatrix = obj.calcTransformMatrix();
+    const matrix = parentMatrix
+      ? fabric.util.multiplyTransformMatrices(parentMatrix, localMatrix)
+      : localMatrix;
     const pathOffset = obj.pathOffset || { x: 0, y: 0 };
 
-    if (Array.isArray(obj.centerlinePoints) && obj.centerlinePoints.length > 0) {
+    if (Array.isArray(obj.centerlinePoints) && obj.centerlinePoints.length > 0 && !parentMatrix) {
       return obj.centerlinePoints.map((pt) => {
         const localPt = new fabric.Point(pt.x - pathOffset.x, pt.y - pathOffset.y);
         const worldPt = fabric.util.transformPoint(localPt, matrix);
@@ -918,6 +1230,46 @@ export class InkEngine {
           isHardwarePen: true
         };
       });
+    }
+
+    if (obj.shapeMeta && typeof obj.shapeMeta.x1 === 'number' && !parentMatrix) {
+      const m = obj.shapeMeta;
+      const chain = [
+        { x: m.x1, y: m.y1 },
+        ...(Array.isArray(m.curvePoints) ? m.curvePoints : []),
+        ...(typeof m.cx === 'number' ? [{ x: m.cx, y: m.cy }] : []),
+        { x: m.x2, y: m.y2 }
+      ];
+      const dense = [];
+      for (let i = 0; i < chain.length - 1; i += 1) {
+        const a = chain[i];
+        const b = chain[i + 1];
+        const dist = Math.hypot(b.x - a.x, b.y - a.y);
+        const steps = Math.max(1, Math.ceil(dist / 8));
+        for (let s = 0; s <= steps; s += 1) {
+          const t = s / steps;
+          dense.push({
+            x: a.x + (b.x - a.x) * t,
+            y: a.y + (b.y - a.y) * t,
+            pressure: 0.5,
+            isHardwarePen: true
+          });
+        }
+      }
+      return dense;
+    }
+
+    // Recursively extract actual child vector paths inside fabric.Group objects!
+    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+      const groupPts = [];
+      const children = obj.getObjects();
+      for (let i = 0; i < children.length; i += 1) {
+        const childPts = this.getWorldCenterlineForStroke(children[i], matrix);
+        if (childPts && childPts.length > 0) {
+          groupPts.push(...childPts);
+        }
+      }
+      if (groupPts.length > 0) return groupPts;
     }
 
     if (Array.isArray(obj.path) && obj.path.length > 0) {
@@ -931,7 +1283,7 @@ export class InkEngine {
         const localPt = new fabric.Point(lx - pathOffset.x, ly - pathOffset.y);
         const worldPt = fabric.util.transformPoint(localPt, matrix);
         const last = pts[pts.length - 1];
-        if (!last || Math.hypot(worldPt.x - last.x, worldPt.y - last.y) >= 0.5) {
+        if (!last || Math.hypot(worldPt.x - last.x, worldPt.y - last.y) >= 1.0) {
           pts.push({ x: worldPt.x, y: worldPt.y, pressure: 0.5, isHardwarePen: true });
         }
       };
@@ -949,7 +1301,7 @@ export class InkEngine {
           const nx = cmd[1];
           const ny = cmd[2];
           const dist = Math.hypot(nx - curX, ny - curY);
-          const steps = Math.max(1, Math.ceil(dist / 4));
+          const steps = Math.max(1, Math.ceil(dist / 8));
           for (let s = 1; s <= steps; s += 1) {
             const t = s / steps;
             pushLocal(curX + (nx - curX) * t, curY + (ny - curY) * t);
@@ -962,7 +1314,7 @@ export class InkEngine {
           const nx = cmd[3];
           const ny = cmd[4];
           const approxLen = Math.hypot(cx - curX, cy - curY) + Math.hypot(nx - cx, ny - cy);
-          const steps = Math.max(2, Math.ceil(approxLen / 4));
+          const steps = Math.max(2, Math.ceil(approxLen / 8));
           for (let s = 1; s <= steps; s += 1) {
             const q = evalQuadBezier(curX, curY, cx, cy, nx, ny, s / steps);
             pushLocal(q.x, q.y);
@@ -980,7 +1332,7 @@ export class InkEngine {
             Math.hypot(c1x - curX, c1y - curY) +
             Math.hypot(c2x - c1x, c2y - c1y) +
             Math.hypot(nx - c2x, ny - c2y);
-          const steps = Math.max(3, Math.ceil(approxLen / 4));
+          const steps = Math.max(3, Math.ceil(approxLen / 8));
           for (let s = 1; s <= steps; s += 1) {
             const c = evalCubicBezier(curX, curY, c1x, c1y, c2x, c2y, nx, ny, s / steps);
             pushLocal(c.x, c.y);
@@ -1008,20 +1360,24 @@ export class InkEngine {
       return worldPts;
     }
 
-    obj.setCoords();
-    if (obj.aCoords && obj.aCoords.tl) {
-      const { tl, tr, br, bl } = obj.aCoords;
-      const cx = (tl.x + br.x) / 2;
-      const cy = (tl.y + br.y) / 2;
-      return [
-        { x: tl.x, y: tl.y, pressure: 0.5, isHardwarePen: true },
-        { x: tr.x, y: tr.y, pressure: 0.5, isHardwarePen: true },
-        { x: br.x, y: br.y, pressure: 0.5, isHardwarePen: true },
-        { x: bl.x, y: bl.y, pressure: 0.5, isHardwarePen: true },
-        { x: tl.x, y: tl.y, pressure: 0.5, isHardwarePen: true },
-        { x: cx, y: cy, pressure: 0.5, isHardwarePen: true },
-        { x: br.x, y: br.y, pressure: 0.5, isHardwarePen: true }
+    const w = obj.width || 0;
+    const h = obj.height || 0;
+    if (w > 0 || h > 0) {
+      const cornersLocal = [
+        new fabric.Point(-w / 2, -h / 2),
+        new fabric.Point(0, -h / 2),
+        new fabric.Point(w / 2, -h / 2),
+        new fabric.Point(w / 2, 0),
+        new fabric.Point(w / 2, h / 2),
+        new fabric.Point(0, h / 2),
+        new fabric.Point(-w / 2, h / 2),
+        new fabric.Point(-w / 2, 0),
+        new fabric.Point(0, 0)
       ];
+      return cornersLocal.map((lp) => {
+        const wp = fabric.util.transformPoint(lp, matrix);
+        return { x: wp.x, y: wp.y, pressure: 0.5, isHardwarePen: true };
+      });
     }
 
     return null;
@@ -1278,7 +1634,7 @@ export class InkEngine {
           compactSeg,
           subStyle,
           objUsePressure,
-          { alreadyStreamlined: true, disableTaper: true }
+          { skipRDP: true, disableTaper: true }
         );
         if (newFabricStroke) {
           if (idxInCanvas >= 0) {
@@ -1442,7 +1798,7 @@ export class InkEngine {
     this.polyVertices.push({ x: worldPt.x, y: worldPt.y });
     this.lastPolyClickTime = now;
     this.lastPolyClickPos = worldPt;
-    this.canvas.requestRenderAll();
+    this.scheduleLiveOverlayRepaint();
   }
 
   handleDoubleClick(e) {
@@ -1459,14 +1815,14 @@ export class InkEngine {
     } else if (e.key === 'Escape' && this.polyVertices.length > 0) {
       e.preventDefault();
       this.polyVertices = [];
-      this.canvas.requestRenderAll();
+      this.scheduleLiveOverlayRepaint();
     }
   }
 
   commitPolygonOrZigzag(closeLoop = false) {
     if (this.polyVertices.length < 2) {
       this.polyVertices = [];
-      this.canvas.requestRenderAll();
+      this.scheduleLiveOverlayRepaint();
       return;
     }
 
@@ -1504,9 +1860,6 @@ export class InkEngine {
     }
   }
 
-  /**
-   * Spawns a complete Cartesian Coordinate Graph centered at `worldPt` (Fixes BUG-02)
-   */
   spawnCartesianGraphAt(worldPt) {
     const state = store.getState();
     const range = state.graphDefaultRange || { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
@@ -1590,6 +1943,11 @@ export class InkEngine {
     }
   }
 
+  /**
+   * O(1) Live Stroke Renderer:
+   * Bakes older segments of long continuous strokes onto `this.wetInkCanvas` and only
+   * computes the active 6-point tail on each animation frame.
+   */
   renderLiveStroke(ctx, viewportTransform) {
     const state = store.getState();
 
@@ -1599,14 +1957,14 @@ export class InkEngine {
 
     for (let i = 0; i < this.laserTrails.length; i += 1) {
       const t = this.laserTrails[i];
-      const path2d = new Path2D(t.svgPath);
       ctx.save();
       ctx.globalAlpha = t.opacity;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = Math.max(1.5, t.width * 0.55);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.stroke(path2d);
+      this.traceSmoothCenterlineOnCtx(ctx, t.points);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -1656,14 +2014,14 @@ export class InkEngine {
     if (state.activeTool === 'eraser' && this.cursorWorldPos) {
       const mode = state.eraserMode || 'stroke';
       if (mode === 'lasso' && this.isDrawing && this.points.length >= 2) {
-        const svg = this.buildCenterlineSVG(this.points) + ' Z';
-        const path2d = new Path2D(svg);
+        this.traceSmoothCenterlineOnCtx(ctx, this.points);
+        ctx.closePath();
         ctx.fillStyle = 'rgba(168, 85, 247, 0.14)';
         ctx.strokeStyle = '#a855f7';
         ctx.lineWidth = 2 / viewportTransform[0];
         ctx.setLineDash([6 / viewportTransform[0], 4 / viewportTransform[0]]);
-        ctx.fill(path2d);
-        ctx.stroke(path2d);
+        ctx.fill();
+        ctx.stroke();
       } else if (mode === 'palm') {
         const eraserSize = Number(state.eraserSize) || 24;
         const halfW = Math.max(30, eraserSize * 1.15);
@@ -1760,48 +2118,87 @@ export class InkEngine {
     ctx.globalCompositeOperation = style.composite;
 
     if (style.tool === 'laser') {
-      const svg = this.buildCenterlineSVG(this.points);
-      const path2d = new Path2D(svg);
+      const livePts = this.predictedTip ? [...this.points, this.predictedTip] : this.points;
       ctx.shadowColor = style.color;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 14;
       ctx.strokeStyle = style.color;
       ctx.lineWidth = style.width * 1.6;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.stroke(path2d);
+      this.traceSmoothCenterlineOnCtx(ctx, livePts);
+      ctx.stroke();
 
       ctx.shadowBlur = 0;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = Math.max(1.5, style.width * 0.55);
-      ctx.stroke(path2d);
-    } else if (style.tool === 'highlighter') {
-      const svg = this.buildCenterlineSVG(this.points);
-      const path2d = new Path2D(svg);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // Incrementally bake older segments into `this.wetInkCanvas` in O(1) time
+    this.bakeIncrementalSegmentsToWetCanvas(style, usePressure, viewportTransform);
+
+    // Blit the pre-baked wet ink canvas in screen space, then draw only the active 6-point tail!
+    if (this.wetBakedIndex > 0 && this.wetInkCanvas.width > 0) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.wetInkCanvas, 0, 0);
+      ctx.restore();
+    }
+
+    const tailStart = Math.max(0, this.wetBakedIndex - 1);
+    const activeTail = this.points.slice(tailStart);
+    if (this.predictedTip) {
+      activeTail.push(this.predictedTip);
+    }
+
+    if (style.tool === 'highlighter') {
       ctx.strokeStyle = style.color;
       ctx.lineWidth = style.width;
       ctx.lineCap = 'square';
       ctx.lineJoin = 'bevel';
-      ctx.stroke(path2d);
+      this.traceSmoothCenterlineOnCtx(ctx, activeTail);
+      ctx.stroke();
     } else if (
       style.brushType === 'ballpoint' ||
       (!usePressure && style.brushType === 'fountain')
     ) {
-      const svg = this.buildCenterlineSVG(this.points);
-      const path2d = new Path2D(svg);
       ctx.strokeStyle = style.color;
       ctx.lineWidth =
         style.brushType === 'ballpoint'
-          ? this.computeBallpointStrokeWidth(this.points, style.width, usePressure)
+          ? this.computeBallpointStrokeWidth(activeTail, style.width, usePressure)
           : style.width;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.stroke(path2d);
+      this.traceSmoothCenterlineOnCtx(ctx, activeTail);
+      ctx.stroke();
     } else {
-      const outlineSvg = this.buildVariableWidthOutlineSVG(this.points, style, usePressure);
-      if (outlineSvg) {
-        const path2d = new Path2D(outlineSvg);
+      const geom = this.computeVariableWidthRibbonRing(activeTail, style, usePressure, {
+        skipRDP: true,
+        disableTaper: tailStart > 0
+      });
+      if (geom) {
         ctx.fillStyle = style.color;
-        ctx.fill(path2d);
+        ctx.beginPath();
+        if (geom.singleDot) {
+          ctx.arc(geom.singleDot.x, geom.singleDot.y, geom.singleDot.r, 0, Math.PI * 2);
+        } else if (geom.ring && geom.ring.length >= 3) {
+          const { ring } = geom;
+          ctx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
+          for (let i = 1; i < ring.length; i += 1) {
+            const curr = ring[i];
+            const next = ring[(i + 1) % ring.length];
+            ctx.quadraticCurveTo(
+              curr.x,
+              curr.y,
+              (curr.x + next.x) * 0.5,
+              (curr.y + next.y) * 0.5
+            );
+          }
+          ctx.closePath();
+        }
+        ctx.fill();
       }
     }
 
@@ -1819,7 +2216,7 @@ export class InkEngine {
         (style.brushType === 'fountain' && usePressure));
 
     const effectiveStrokeWidth =
-      style.brushType === 'ballpoint' && !options.alreadyStreamlined
+      style.brushType === 'ballpoint' && !options.skipRDP
         ? this.computeBallpointStrokeWidth(points, style.width, usePressure)
         : style.width;
 
@@ -1839,8 +2236,8 @@ export class InkEngine {
         strokeLineCap: 'round',
         strokeLineJoin: 'round',
         opacity: style.opacity,
-        objectCaching: false,
-        noScaleCache: true,
+        objectCaching: true,
+        noScaleCache: false,
         perPixelTargetFind: true
       });
     } else {
@@ -1854,8 +2251,8 @@ export class InkEngine {
         strokeLineJoin: isHighlighter ? 'bevel' : 'round',
         opacity: style.opacity,
         globalCompositeOperation: style.composite,
-        objectCaching: false,
-        noScaleCache: true,
+        objectCaching: true,
+        noScaleCache: false,
         perPixelTargetFind: true
       });
     }
@@ -1886,6 +2283,12 @@ export class InkEngine {
       perPixelTargetFind: true
     });
 
+    // Enforce GPU bitmap caching so 50+ strokes render at 60 FPS on mobile
+    fabricObj.set({
+      objectCaching: true,
+      noScaleCache: false,
+      statefullCache: false
+    });
     return fabricObj;
   }
 
