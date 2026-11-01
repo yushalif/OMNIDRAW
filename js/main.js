@@ -206,7 +206,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     switch (e.key.toLowerCase()) {
       case 'v':
         e.preventDefault();
-        store.setState({ activeTool: 'select' }, 'tool:changed');
+        toolbar.cycleSelectMode();
         break;
       case 'h':
         e.preventDefault();
@@ -232,8 +232,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         break;
       case 'e':
         e.preventDefault();
-        store.setState({ activeTool: 'eraser' }, 'tool:changed');
-        showStatusToast('🧹 Switched to Multi-Mode Eraser (E)');
+        toolbar.cycleEraserMode();
         break;
       case 'a':
         e.preventDefault();
@@ -271,6 +270,12 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'd':
         e.preventDefault();
         store.setState({ hudVisible: !store.getState().hudVisible }, 'hud:visibility');
+        break;
+      case 'r':
+        e.preventDefault();
+        const nextMinimap = !store.getState().minimapVisible;
+        store.setState({ minimapVisible: nextMinimap }, 'minimap:visibility');
+        showStatusToast(nextMinimap ? '🧭 Radar Minimap ON (R)' : '🧭 Radar Minimap OFF (R)');
         break;
       case 'enter':
         if (boardManager.inkEngine && boardManager.inkEngine.polygonVertices.length >= 2) {

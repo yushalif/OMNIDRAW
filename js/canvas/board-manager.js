@@ -151,7 +151,7 @@ export class BoardManager {
       seedDemoObjects(this.canvas);
       historyManager.recordInitialState(store.getCurrentPage().id);
       this.updateSelectionTelemetry();
-      this.captureCurrentPageSnapshot();
+      this.captureCurrentPageSnapshot(true);
       await this.persistFileDelta();
     }
   }
@@ -2216,18 +2216,24 @@ export class BoardManager {
   }
 
   scheduleThumbnailUpdate() {
-    // Update in-memory page JSON immediately (zero lag), but batch disk/IndexedDB/thumbnail save to 5 minutes (300,000ms)
     const currentPage = store.getCurrentPage();
     if (currentPage && this.canvas && !store.getState().isPageSwitching) {
       currentPage.fabricJSON = historyManager.serializeCleanCanvas();
     }
     store.setState({ autosaveStatus: 'Unsaved (5m)' }, 'autosave:status');
 
+    // Update the sidebar page thumbnail 350ms after any stroke or edit
+    if (this.fastThumbTimer) clearTimeout(this.fastThumbTimer);
+    this.fastThumbTimer = window.setTimeout(() => {
+      this.captureCurrentPageSnapshot(true);
+    }, 350);
+
+    // Batch heavy IndexedDB persistence to 5 minutes
     if (this.thumbTimer) clearTimeout(this.thumbTimer);
     this.thumbTimer = window.setTimeout(() => {
       this.captureCurrentPageSnapshot(true);
       this.persistFileDelta();
-    }, 300000); // 5 minutes
+    }, 300000);
   }
 
   async manualSaveNow() {
@@ -2293,27 +2299,30 @@ export class BoardManager {
       return;
     }
 
-    const savedVpt = this.canvas.viewportTransform
-      ? [...this.canvas.viewportTransform]
-      : [1, 0, 0, 1, 47, 62];
     try {
-      this.isExportingThumbnail = true;
-      const dataUrl = this.canvas.toDataURL({
-        format: 'jpeg',
-        quality: 0.65,
-        multiplier: 0.12,
-        enableRetinaScaling: false
-      });
-      this.isExportingThumbnail = false;
-      this.canvas.setViewportTransform(savedVpt);
-      this.gridRenderer.render(savedVpt);
-      this.renderScreenSpaceOverlay(savedVpt);
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = 288;
+      thumbCanvas.height = 162;
+      const tCtx = thumbCanvas.getContext('2d');
 
-      currentPage.thumbnail = dataUrl;
+      // 1. Draw the exact background color & grid from #grid-canvas
+      if (this.gridCanvasEl && this.gridCanvasEl.width > 0) {
+        tCtx.drawImage(this.gridCanvasEl, 0, 0, thumbCanvas.width, thumbCanvas.height);
+      } else {
+        tCtx.fillStyle = getComputedStyle(this.workspaceEl).backgroundColor || '#000000';
+        tCtx.fillRect(0, 0, thumbCanvas.width, thumbCanvas.height);
+      }
+
+      // 2. Composite the committed strokes & objects from Fabric's lowerCanvasEl on top
+      const boardSource = this.canvas.lowerCanvasEl || this.boardCanvasEl;
+      if (boardSource && boardSource.width > 0) {
+        tCtx.drawImage(boardSource, 0, 0, thumbCanvas.width, thumbCanvas.height);
+      }
+
+      currentPage.thumbnail = thumbCanvas.toDataURL('image/jpeg', 0.78);
       store.emit('pages:updated', store.getState().pages);
     } catch (_) {
-      this.isExportingThumbnail = false;
-      this.canvas.setViewportTransform(savedVpt);
+      // Ignore thumbnail canvas errors
     }
   }
 
@@ -2329,7 +2338,7 @@ export class BoardManager {
     this.closeTableCellEditor(true);
 
     if (!forceReload) {
-      this.captureCurrentPageSnapshot();
+      this.captureCurrentPageSnapshot(true);
     }
 
     store.setState({ isPageSwitching: true, currentPageIndex: targetIndex }, 'page:switching');

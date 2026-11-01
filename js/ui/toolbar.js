@@ -30,6 +30,14 @@ const BRUSH_META = {
   calligraphy: { icon: '🖋️', label: 'Calligraphy' }
 };
 
+const ERASER_MODES = ['stroke', 'split', 'lasso', 'palm'];
+const ERASER_META = {
+  stroke: { icon: '🧹', label: 'Whole Stroke', shortLabel: 'Stroke' },
+  split: { icon: '✂️', label: 'Point Split', shortLabel: 'Split' },
+  lasso: { icon: '➰', label: 'Lasso Loop', shortLabel: 'Lasso' },
+  palm: { icon: '✋', label: 'Palm Wipe', shortLabel: 'Palm' }
+};
+
 export class ToolbarController {
   constructor(boardManager, onToast) {
     this.boardManager = boardManager;
@@ -714,24 +722,28 @@ export class ToolbarController {
         const state = store.getState();
 
         if (requestedTool === state.activeTool) {
-          if (this.popoverDismissed) {
-            // Re-open the popover if it was auto-hidden by board usage
-            this.popoverDismissed = false;
-            this.syncToolbarUI();
-          } else if (requestedTool === 'pen') {
-            // If Pen popover is already visible, tapping Pen cycles the brush type
+          if (requestedTool === 'pen') {
             this.cyclePenBrushType();
+          } else if (requestedTool === 'eraser') {
+            this.cycleEraserMode();
+          } else if (requestedTool === 'select') {
+            this.cycleSelectMode();
           } else {
-            // Tapping the active tool button while its popover is open toggles it closed
-            this.popoverDismissed = true;
+            this.popoverDismissed = !this.popoverDismissed;
             this.syncToolbarUI();
           }
           return;
         }
 
-        // Switching to a tool via dock button opens its options popover
         this.popoverDismissed = false;
         store.setState({ activeTool: requestedTool }, 'tool:changed');
+        if (requestedTool === 'select') {
+          const webEmbedFeature = window.__OMNIBOARD__?.features?.get('web-youtube-embeds');
+          if (webEmbedFeature) {
+            webEmbedFeature.selectBarDismissed = false;
+            webEmbedFeature.syncSelectModeBarVisibility();
+          }
+        }
       });
     });
 
@@ -1331,6 +1343,46 @@ export class ToolbarController {
     }
   }
 
+  cycleEraserMode() {
+    const state = store.getState();
+    this.popoverDismissed = false;
+    if (state.activeTool !== 'eraser') {
+      store.setState({ activeTool: 'eraser' }, 'tool:changed');
+      const curMeta = ERASER_META[state.eraserMode] || ERASER_META.stroke;
+      if (this.onToast) {
+        this.onToast(`${curMeta.icon} Eraser Active: ${curMeta.label} (Press E to cycle)`);
+      }
+      return;
+    }
+    const currentIdx = ERASER_MODES.indexOf(state.eraserMode || 'stroke');
+    const nextMode = ERASER_MODES[(currentIdx + 1) % ERASER_MODES.length];
+    store.setState({ eraserMode: nextMode, activeTool: 'eraser' }, 'tool:changed');
+    const meta = ERASER_META[nextMode];
+    const eraserLabelEl = document.querySelector('.dock-tool-btn[data-tool="eraser"] .tool-name');
+    if (eraserLabelEl && meta) {
+      eraserLabelEl.textContent = meta.shortLabel;
+    }
+    if (this.onToast && meta) {
+      this.onToast(`${meta.icon} Switched Eraser to ${meta.label}`);
+    }
+  }
+
+  cycleSelectMode() {
+    const state = store.getState();
+    const webEmbedFeature = window.__OMNIBOARD__?.features?.get('web-youtube-embeds');
+    if (state.activeTool !== 'select') {
+      store.setState({ activeTool: 'select' }, 'tool:changed');
+      if (webEmbedFeature) {
+        webEmbedFeature.selectBarDismissed = false;
+        webEmbedFeature.syncSelectModeBarVisibility();
+      }
+      return;
+    }
+    if (webEmbedFeature && typeof webEmbedFeature.cycleSelectionSubMode === 'function') {
+      webEmbedFeature.cycleSelectionSubMode();
+    }
+  }
+
   renderSwatches() {
     const state = store.getState();
     const tool = state.activeTool;
@@ -1880,6 +1932,9 @@ export class ToolbarController {
 
       const thumbWrap = document.createElement('div');
       thumbWrap.className = 'page-thumb-wrap';
+      const pageThemeObj = resolveBoardTheme(page.theme, page.customBgColor);
+      thumbWrap.style.backgroundColor = pageThemeObj.background;
+      thumbWrap.style.color = pageThemeObj.isDark ? '#94a3b8' : '#475569';
       if (page.thumbnail) {
         const img = document.createElement('img');
         img.src = page.thumbnail;

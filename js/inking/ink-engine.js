@@ -1033,7 +1033,7 @@ export class InkEngine {
 
     if (
       style.tool === 'pen' &&
-      (style.brushType === 'fountain' || style.brushType === 'calligraphy') &&
+      style.brushType === 'calligraphy' &&
       usePressure
     ) {
       const geom = this.computeVariableWidthRibbonRing(chunk, style, usePressure, {
@@ -2162,13 +2162,10 @@ export class InkEngine {
       ctx.stroke();
     } else if (
       style.brushType === 'ballpoint' ||
-      (!usePressure && style.brushType === 'fountain')
+      style.brushType === 'fountain'
     ) {
       ctx.strokeStyle = style.color;
-      ctx.lineWidth =
-        style.brushType === 'ballpoint'
-          ? this.computeBallpointStrokeWidth(activeTail, style.width, usePressure)
-          : style.width;
+      ctx.lineWidth = this.computeBallpointStrokeWidth(activeTail, style.width, usePressure);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       this.traceSmoothCenterlineOnCtx(ctx, activeTail);
@@ -2211,12 +2208,10 @@ export class InkEngine {
 
     const isHighlighter = style.tool === 'highlighter';
     const useOutlinePolygon =
-      !isHighlighter &&
-      (style.brushType === 'calligraphy' ||
-        (style.brushType === 'fountain' && usePressure));
+      !isHighlighter && style.brushType === 'calligraphy';
 
     const effectiveStrokeWidth =
-      style.brushType === 'ballpoint' && !options.skipRDP
+      (style.brushType === 'ballpoint' || style.brushType === 'fountain') && !options.skipRDP
         ? this.computeBallpointStrokeWidth(points, style.width, usePressure)
         : style.width;
 

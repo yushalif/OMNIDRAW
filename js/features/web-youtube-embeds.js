@@ -1,10 +1,9 @@
 /**
- * OmniBoard PWA — Section L + Surgical Vector Lasso Selection & Screen Upgrade:
+ * OmniBoard PWA — Section L + Auto-Dismissing Surgical Vector Lasso Selection & Screen Upgrade:
  * 1. Borderless, Zero-Reload YouTube & Website Embeds with Draw-Over Mode & ★ Saved Bookmarks
- * 2. High-Precision Vector Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso)
- *    - Supports 🎯 Enclose Mode (>= 60% of true vector geometry inside loop) vs ⚡ Touch/Cross Mode
- *    - Live cyan highlight preview on candidate objects + live count badge while dragging the lasso
- *    - Prevents Fabric's rectangular marquee box or unselected object bounding boxes from hijacking lasso drags
+ * 2. Auto-Dismissing Vector Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso)
+ *    - Opens ONLY when clicking the Select dock button (or pressing V) and immediately disappears
+ *      as soon as you touch or click the board!
  * (`js/features/web-youtube-embeds.js`)
  */
 
@@ -388,7 +387,11 @@ export class WebYoutubeEmbedsFeature {
     this.bookmarks = this.loadBookmarksFromStorage();
 
     this.selectionSubMode = 'box'; // 'box' | 'lasso'
-    this.lassoHitRule = 'enclose'; // 'enclose' (>= 60% inside) | 'touch' (any intersection)
+    this.lassoHitRule = 'enclose'; // 'enclose' (>= 58% inside) | 'touch' (any intersection)
+    // Starts hidden so the board is clean on launch; opens when Select dock button is clicked,
+    // and disappears the moment the user touches/clicks the board.
+    this.selectBarDismissed = true;
+
     this.isLassoDrawing = false;
     this.lassoPointerId = null;
     this.lassoPointsWorld = [];
@@ -954,6 +957,8 @@ export class WebYoutubeEmbedsFeature {
     });
 
     store.on('page:switched', () => {
+      this.selectBarDismissed = true;
+      this.syncSelectModeBarVisibility();
       setTimeout(() => this.purgeLegacyGhostEmbedShapes(), 50);
     });
 
@@ -964,6 +969,9 @@ export class WebYoutubeEmbedsFeature {
             this.setCardBrowseMode(id, false, false);
           }
         });
+      }
+      if (state.activeTool !== 'select') {
+        this.selectBarDismissed = true;
       }
       this.syncSelectModeBarVisibility();
     });
@@ -1016,7 +1024,7 @@ export class WebYoutubeEmbedsFeature {
 
     const bar = document.createElement('div');
     bar.id = 'omni-select-mode-pillbar';
-    bar.className = 'omni-select-mode-pillbar';
+    bar.className = 'omni-select-mode-pillbar hidden';
     bar.innerHTML = `
       <div class="segmented-pill-group">
         <button type="button" class="seg-pill-btn active" data-sel-mode="box" title="Standard Rectangular Marquee Selection">
@@ -1026,7 +1034,7 @@ export class WebYoutubeEmbedsFeature {
           ➰ Lasso Select
         </button>
       </div>
-      <div id="lasso-rule-group" class="segmented-pill-group hidden" title="Lasso Precision Rule: Enclose (>=60% inside loop) vs Touch (any crossing)">
+      <div id="lasso-rule-group" class="segmented-pill-group hidden" title="Lasso Precision Rule: Enclose (>=58% inside loop) vs Touch (any crossing)">
         <button type="button" class="seg-pill-btn active" data-lasso-rule="enclose" title="Enclose Mode: Only selects objects predominantly inside your loop">
           🎯 Enclose
         </button>
@@ -1042,9 +1050,35 @@ export class WebYoutubeEmbedsFeature {
     this.selectModeBarEl = bar;
     this.lassoRuleGroupEl = document.getElementById('lasso-rule-group');
 
+    // Handled via toolbar.cycleSelectMode() on repeated Select dock clicks or 'V' key presses
+
+    // Dismiss the pillbar immediately as soon as the user touches/clicks the board canvas
+    this.workspaceEl.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (
+          e.target.closest('#omni-select-mode-pillbar') ||
+          e.target.closest('#bottom-dock-container')
+        ) {
+          return;
+        }
+        if (!this.selectBarDismissed) {
+          this.selectBarDismissed = true;
+          this.syncSelectModeBarVisibility();
+        }
+      },
+      { capture: true, passive: true }
+    );
+
     bar.querySelectorAll('[data-sel-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.setSelectionSubMode(btn.getAttribute('data-sel-mode'));
+        const chosenMode = btn.getAttribute('data-sel-mode');
+        this.setSelectionSubMode(chosenMode);
+        // If user chose Box Select, auto-dismiss the popup immediately so the board is clear
+        if (chosenMode === 'box') {
+          this.selectBarDismissed = true;
+          this.syncSelectModeBarVisibility();
+        }
       });
     });
 
@@ -1054,6 +1088,9 @@ export class WebYoutubeEmbedsFeature {
         bar.querySelectorAll('[data-lasso-rule]').forEach((b) =>
           b.classList.toggle('active', b === btn)
         );
+        // Auto-hide after picking the lasso rule so the user has full screen space
+        this.selectBarDismissed = true;
+        this.syncSelectModeBarVisibility();
         if (this.onToast) {
           this.onToast(
             this.lassoHitRule === 'enclose'
@@ -1065,14 +1102,32 @@ export class WebYoutubeEmbedsFeature {
     });
 
     document.getElementById('btn-pill-select-all')?.addEventListener('click', () => {
+      this.selectBarDismissed = true;
+      this.syncSelectModeBarVisibility();
       this.selectAllObjectsOnScreen();
     });
 
     this.syncSelectModeBarVisibility();
   }
 
+  cycleSelectionSubMode() {
+    const nextMode = this.selectionSubMode === 'box' ? 'lasso' : 'box';
+    this.selectBarDismissed = false;
+    this.setSelectionSubMode(nextMode);
+    this.syncSelectModeBarVisibility();
+
+    const selectLabelEl = document.querySelector('.dock-tool-btn[data-tool="select"] .tool-name');
+    if (selectLabelEl) {
+      selectLabelEl.textContent = nextMode === 'lasso' ? 'Lasso' : 'Select';
+    }
+  }
+
   setSelectionSubMode(mode) {
     this.selectionSubMode = mode === 'lasso' ? 'lasso' : 'box';
+    const selectLabelEl = document.querySelector('.dock-tool-btn[data-tool="select"] .tool-name');
+    if (selectLabelEl) {
+      selectLabelEl.textContent = this.selectionSubMode === 'lasso' ? 'Lasso' : 'Select';
+    }
     if (this.selectModeBarEl) {
       this.selectModeBarEl.querySelectorAll('[data-sel-mode]').forEach((btn) => {
         btn.classList.toggle('active', btn.getAttribute('data-sel-mode') === this.selectionSubMode);
@@ -1097,7 +1152,11 @@ export class WebYoutubeEmbedsFeature {
   syncSelectModeBarVisibility() {
     if (!this.selectModeBarEl) return;
     const state = store.getState();
-    const show = state.activeTool === 'select' && !state.presentationMode && !state.dockHidden;
+    const show =
+      state.activeTool === 'select' &&
+      !this.selectBarDismissed &&
+      !state.presentationMode &&
+      !state.dockHidden;
     this.selectModeBarEl.classList.toggle('hidden', !show);
     if (this.lassoRuleGroupEl) {
       this.lassoRuleGroupEl.classList.toggle('hidden', this.selectionSubMode !== 'lasso');
@@ -1136,13 +1195,6 @@ export class WebYoutubeEmbedsFeature {
     }
   }
 
-  /**
-   * Surgical Vector Lasso Hit-Test:
-   *  - Extracts true world-space vector vertices (including child paths inside Groups)
-   *  - In `enclose` mode: requires >= 58% of the object's true vector points (or its visual centroid + >= 40% of points)
-   *    to lie inside the closed lasso polygon, preventing accidental selection of neighboring strokes that the lasso line merely crossed!
-   *  - In `touch` mode: selects any object whose vector points lie inside or whose segments intersect the lasso loop.
-   */
   doesSelectionLassoCaptureObject(poly, lassoBBox, obj) {
     const inkEngine = this.boardManager.inkEngine;
     obj.setCoords();
@@ -1190,7 +1242,6 @@ export class WebYoutubeEmbedsFeature {
         return false;
       }
 
-      // 'touch' mode: any point inside or any segment crossing
       if (insideCount > 0) return true;
       for (let i = 0; i < worldPts.length - 1; i += 1) {
         if (
@@ -1208,7 +1259,6 @@ export class WebYoutubeEmbedsFeature {
       return false;
     }
 
-    // Fallback for standalone images/rects
     const corners = [
       { x: br.left, y: br.top },
       { x: br.left + br.width, y: br.top },
@@ -1293,7 +1343,6 @@ export class WebYoutubeEmbedsFeature {
 
     const upperEl = this.canvas.upperCanvasEl;
 
-    // Capture-phase listener so unselected object bounding boxes never hijack a Lasso drag!
     upperEl.addEventListener(
       'pointerdown',
       (e) => {
@@ -1307,11 +1356,12 @@ export class WebYoutubeEmbedsFeature {
           return;
         }
 
-        // Only allow standard Fabric drag/transform if clicking directly on the CURRENTLY selected object or its handles
         const activeObj = this.canvas.getActiveObject();
         if (activeObj) {
           const pointer = this.canvas.getPointer(e, true);
-          const corner = activeObj._findTargetCorner && activeObj._findTargetCorner(pointer, e.pointerType === 'touch');
+          const corner =
+            activeObj._findTargetCorner &&
+            activeObj._findTargetCorner(pointer, e.pointerType === 'touch');
           if (corner || activeObj.containsPoint(new window.fabric.Point(pointer.x, pointer.y))) {
             return;
           }
@@ -1319,6 +1369,8 @@ export class WebYoutubeEmbedsFeature {
 
         e.stopPropagation();
         this.boardManager.clearHoldTimer(false);
+        this.selectBarDismissed = true;
+        this.syncSelectModeBarVisibility();
 
         this.isLassoDrawing = true;
         this.lassoPointerId = e.pointerId;
@@ -1380,10 +1432,8 @@ export class WebYoutubeEmbedsFeature {
       this.lassoPointerId = null;
 
       const matched = this.computeCurrentLassoMatches();
-      const singleTapscreenDist =
-        this.lassoPointsScreen.length <= 3
-          ? 0
-          : this.lassoPointsScreen.length;
+      const singleTapScreenDist =
+        this.lassoPointsScreen.length <= 3 ? 0 : this.lassoPointsScreen.length;
 
       this.lassoPointsScreen = [];
       this.lassoPointsWorld = [];
@@ -1402,8 +1452,7 @@ export class WebYoutubeEmbedsFeature {
         if (this.onToast) {
           this.onToast(`➰ Lasso Selected ${matched.length} Object(s)`);
         }
-      } else if (singleTapscreenDist === 0 && e) {
-        // If user just tapped a single point without dragging a loop, allow point-selecting the object under cursor
+      } else if (singleTapScreenDist === 0 && e) {
         const target = this.canvas.findTarget(e, false);
         if (target && !target.omniLocked && !isWebEmbedObject(target)) {
           this.canvas.setActiveObject(target);
@@ -1427,7 +1476,6 @@ export class WebYoutubeEmbedsFeature {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 1. Highlight candidate matched objects in real time with a crisp cyan glow box
     if (this.lassoPreviewMatched && this.lassoPreviewMatched.length > 0) {
       ctx.save();
       ctx.strokeStyle = '#10b981';
@@ -1446,7 +1494,6 @@ export class WebYoutubeEmbedsFeature {
       ctx.restore();
     }
 
-    // 2. Draw smooth closed Lasso Loop
     ctx.beginPath();
     ctx.moveTo(this.lassoPointsScreen[0].x, this.lassoPointsScreen[0].y);
     for (let i = 1; i < this.lassoPointsScreen.length - 1; i += 1) {
@@ -1465,7 +1512,6 @@ export class WebYoutubeEmbedsFeature {
     ctx.setLineDash([6, 4]);
     ctx.stroke();
 
-    // 3. Draw live matched object count badge near cursor tip
     const count = this.lassoPreviewMatched ? this.lassoPreviewMatched.length : 0;
     if (count > 0) {
       ctx.setLineDash([]);

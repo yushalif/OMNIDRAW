@@ -4,7 +4,7 @@
  * Allowed imports: state.js
  */
 
-import { store, resolveBoardTheme } from '../core/state.js';
+import { store, resolveBoardTheme, resolveAutoContrastColor } from '../core/state.js';
 
 export class MinimapRadar {
   constructor(panelEl, canvasEl, boardManager) {
@@ -18,6 +18,7 @@ export class MinimapRadar {
     this.isDragging = false;
     this.isCollapsed = false;
 
+    this.panelEl.classList.toggle('hidden', !store.getState().minimapVisible);
     this.bindEvents();
     this.render();
   }
@@ -128,22 +129,55 @@ export class MinimapRadar {
     ctx.strokeRect(refX, refY, 1920 * mt.scale, 1080 * mt.scale);
     ctx.restore();
 
-    // Draw simplified object footprints
+    // Draw accurate stroke centerlines and object footprints
     const fabricCanvas = this.boardManager.canvas;
     const objects = fabricCanvas.getObjects();
+    const contrastColor = resolveAutoContrastColor(state.theme, state.customBgColor);
+
     for (let i = 0; i < objects.length; i += 1) {
       const obj = objects[i];
-      if (!obj.visible || obj.disappearingInk) continue;
-      const br = obj.getBoundingRect(false, true);
-      const ox = mt.offsetX + (br.left - mt.minX) * mt.scale;
-      const oy = mt.offsetY + (br.top - mt.minY) * mt.scale;
-      const ow = Math.max(3, br.width * mt.scale);
-      const oh = Math.max(3, br.height * mt.scale);
+      if (!obj.visible || obj.disappearingInk || obj.omniType === 'web-embed') continue;
 
-      ctx.fillStyle = obj.baseFillColor || obj.stroke || obj.fill || '#3b82f6';
-      ctx.fillRect(ox, oy, ow, oh);
+      const visColor = obj.autoContrast
+        ? contrastColor
+        : (obj.stroke && obj.stroke !== 'transparent' ? obj.stroke : null) ||
+          (typeof obj.fill === 'string' && obj.fill !== 'transparent' ? obj.fill : null) ||
+          '#38bdf8';
+
+      if (Array.isArray(obj.centerlinePoints) && obj.centerlinePoints.length > 1) {
+        const matrix = obj.calcTransformMatrix();
+        const pOff = obj.pathOffset || { x: 0, y: 0 };
+        ctx.save();
+        ctx.strokeStyle = visColor;
+        ctx.lineWidth = Math.max(1.2, (obj.baseStrokeWidth || obj.strokeWidth || 4) * mt.scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        const step = Math.max(1, Math.floor(obj.centerlinePoints.length / 40));
+        for (let k = 0; k < obj.centerlinePoints.length; k += step) {
+          const pt = obj.centerlinePoints[k];
+          const lx = pt.x - pOff.x;
+          const ly = pt.y - pOff.y;
+          const wx = matrix[0] * lx + matrix[2] * ly + matrix[4];
+          const wy = matrix[1] * lx + matrix[3] * ly + matrix[5];
+          const mx = mt.offsetX + (wx - mt.minX) * mt.scale;
+          const my = mt.offsetY + (wy - mt.minY) * mt.scale;
+          if (k === 0) ctx.moveTo(mx, my);
+          else ctx.lineTo(mx, my);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const br = obj.getBoundingRect(false, true);
+        const ox = mt.offsetX + (br.left - mt.minX) * mt.scale;
+        const oy = mt.offsetY + (br.top - mt.minY) * mt.scale;
+        const ow = Math.max(3, br.width * mt.scale);
+        const oh = Math.max(3, br.height * mt.scale);
+        ctx.strokeStyle = visColor;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(ox, oy, ow, oh);
+      }
     }
-
     // Draw live blue viewport radar box
     const vpt = fabricCanvas.viewportTransform || [1, 0, 0, 1, 0, 0];
     const zoom = vpt[0] || 1;

@@ -369,7 +369,7 @@ class Store {
       holdMenuStatus: 'Idle (Hold object 400ms or Right-Click)',
       objectCount: 0,
       fps: 60,
-      minimapVisible: true,
+      minimapVisible: false,
       hudVisible: true,
       lastErrorReport: null
     };
