@@ -579,7 +579,18 @@ export class PdfImportExportFeature {
           autoContrast: false
         });
 
-        imgObj.set('pdfSlideMeta', pdfSlideMeta);
+        imgObj.set({
+          omniLocked: true,
+          selectable: false,
+          hasControls: false,
+          hasBorders: false,
+          lockMovementX: true,
+          lockMovementY: true,
+          lockScalingX: true,
+          lockScalingY: true,
+          lockRotation: true,
+          pdfSlideMeta
+        });
         applyObjectInteractionState(imgObj);
 
         const serializedObj = imgObj.toObject(CUSTOM_FABRIC_PROPS);

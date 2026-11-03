@@ -471,12 +471,12 @@ export const WORD_STRUCTURES_RIBBON = [
     icon: `<span style="font-size:17px;">{( )}</span>`,
     label: 'Bracket',
     items: [
-      { title: 'Parentheses', preview: '( ⬚ )', cmd: '\\left( {#@} \\right)' },
-      { title: 'Square Brackets', preview: '[ ⬚ ]', cmd: '\\left[ {#@} \\right]' },
-      { title: 'Curly Braces', preview: '{ ⬚ }', cmd: '\\left\\{ {#@} \\right\\}' },
-      { title: 'Angle Brackets', preview: '⟨ ⬚ ⟩', cmd: '\\left\\langle {#@} \\right\\rangle' },
-      { title: 'Absolute Value / Bars', preview: '| ⬚ |', cmd: '\\left| {#@} \\right|' },
-      { title: 'Norm / Double Bars', preview: '‖ ⬚ ‖', cmd: '\\left\\| {#@} \\right\\|' },
+      { title: 'Auto-Expanding Parentheses', preview: '( ⬚ )', cmd: '\\left(#?\\right)' },
+      { title: 'Auto-Expanding Square Brackets', preview: '[ ⬚ ]', cmd: '\\left[#?\\right]' },
+      { title: 'Auto-Expanding Curly Braces', preview: '{ ⬚ }', cmd: '\\left\\{#?\\right\\}' },
+      { title: 'Auto-Expanding Angle Brackets', preview: '⟨ ⬚ ⟩', cmd: '\\left\\langle #? \\right\\rangle' },
+      { title: 'Auto-Expanding Vertical Bars', preview: '| ⬚ |', cmd: '\\left|#?\\right|' },
+      { title: 'Auto-Expanding Norm Bars', preview: '‖ ⬚ ‖', cmd: '\\left\\|#?\\right\\|' },
       { title: 'Piecewise Cases', preview: '{ f(x) = ...', cmd: '\\begin{cases} #? & \\text{if } #? \\\\ #? & \\text{otherwise} \\end{cases}' },
       { title: 'Binomial Coefficient', preview: '(n k)', cmd: '\\binom{#?}{#?}' }
     ]
@@ -655,7 +655,10 @@ export async function compileLatexToVectorSvgDataUrl({
       const cleanLatex = String(latex || '')
         .replace(/\\placeholder\{[^{}]*\}/g, '\\square')
         .replace(/#\?/g, '\\square')
-        .replace(/#@/g, '\\square');
+        .replace(/#@/g, '\\square')
+        // Upgrade standalone ( ... ) and [ ... ] around tall math into \left( ... \right)
+        .replace(/(?<!\\left)\(([^()]*\\(?:frac|binom|sum|int|prod|sqrt|begin)[^()]*)(?<!\\right)\)/g, '\\left($1\\right)')
+        .replace(/(?<!\\left)\[([^\[\]]*\\(?:frac|binom|sum|int|prod|sqrt|begin)[^\[\]]*)(?<!\\right)\]/g, '\\left[$1\\right]');
 
       const lines = cleanLatex
         .split(/\n+/)
@@ -848,30 +851,29 @@ function injectMsWordEquationRibbonStyles() {
       padding: 4px;
     }
 
-    /* MS Word Equation Ribbon Modal Container */
+    /* Docked Top MS Word Equation Ribbon (Zero Horizontal Scrollbar) */
     .msword-math-modal {
       position: fixed;
       left: 50%;
-      top: 46%;
-      transform: translate(-50%, -50%);
-      width: min(1040px, 97vw);
+      top: 52px;
+      transform: translateX(-50%);
+      width: min(1180px, 99vw);
       background: #d4d4d8;
       color: #18181b;
       border: 1.5px solid #52525b;
-      border-radius: 12px;
+      border-radius: 10px;
       z-index: 9400;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68);
+      box-shadow: 0 16px 42px rgba(0, 0, 0, 0.52);
       font-family: 'Segoe UI', Inter, system-ui, sans-serif;
     }
 
-    /* Top Title Bar */
     .msword-math-titlebar {
       background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
       color: #f4f4f5;
-      padding: 7px 14px;
-      border-radius: 10px 10px 0 0;
+      padding: 5px 12px;
+      border-radius: 8px 8px 0 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -882,7 +884,7 @@ function injectMsWordEquationRibbonStyles() {
       display: flex;
       align-items: center;
       gap: 10px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
     }
     .msword-math-badge {
@@ -891,26 +893,27 @@ function injectMsWordEquationRibbonStyles() {
       padding: 2px 8px;
       border-radius: 4px;
       font-family: 'Latin Modern Math', 'Cambria Math', serif;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
     }
 
-    /* Main MS Word Equation Ribbon Band (Matches Reference Images 4, 5 & 6) */
+    /* Full-Width Flex-Wrap Ribbon Band — NO Horizontal Scrollbar */
     .msword-ribbon-band {
       background: #d4d4d8;
-      border-bottom: 1px solid #a1a1aa;
-      padding: 6px 10px 4px 10px;
+      padding: 5px 8px 3px 8px;
       display: flex;
       align-items: stretch;
-      gap: 8px;
-      overflow-x: auto;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      overflow: visible !important;
     }
 
     .msword-ribbon-group {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding-right: 8px;
+      padding-right: 6px;
       border-right: 1px solid #a1a1aa;
       flex-shrink: 0;
     }
@@ -922,24 +925,23 @@ function injectMsWordEquationRibbonStyles() {
     .msword-group-content {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 2px;
       flex: 1;
     }
 
     .msword-group-caption {
       text-align: center;
-      font-size: 10.5px;
+      font-size: 10px;
       color: #3f3f46;
-      margin-top: 4px;
-      font-weight: 500;
+      margin-top: 2px;
+      font-weight: 600;
       user-select: none;
     }
 
-    /* Tools & Conversions Stack (Matches Image 6) */
     .msword-stack-col {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
       justify-content: center;
     }
 
@@ -948,12 +950,12 @@ function injectMsWordEquationRibbonStyles() {
       color: #18181b;
       border: 1px solid transparent;
       border-radius: 4px;
-      padding: 3px 8px;
-      font-size: 11.5px;
+      padding: 2px 6px;
+      font-size: 11px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       white-space: nowrap;
       text-align: left;
     }
@@ -968,7 +970,6 @@ function injectMsWordEquationRibbonStyles() {
       font-weight: 600;
     }
 
-    /* Tall Ribbon Dropdown Button (Structures & Convert — Matches Image 5 & 6) */
     .msword-struct-wrap {
       position: relative;
       display: inline-flex;
@@ -978,9 +979,9 @@ function injectMsWordEquationRibbonStyles() {
       color: #18181b;
       border: 1px solid transparent;
       border-radius: 4px;
-      width: 58px;
-      height: 68px;
-      padding: 4px 2px;
+      width: 48px;
+      height: 62px;
+      padding: 3px 1px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
@@ -996,19 +997,18 @@ function injectMsWordEquationRibbonStyles() {
     }
     .msword-struct-icon {
       font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif;
-      height: 30px;
+      height: 28px;
       display: flex;
       align-items: center;
       justify-content: center;
       color: #27272a;
     }
     .msword-struct-label {
-      font-size: 10.5px;
-      line-height: 1.1;
+      font-size: 9.5px;
+      line-height: 1.05;
       color: #18181b;
     }
 
-    /* Dropdown Flyout Menu for Structures & Equations */
     .msword-dropdown-menu {
       position: fixed;
       background: #f4f4f5;
@@ -1063,25 +1063,24 @@ function injectMsWordEquationRibbonStyles() {
       color: #52525b;
     }
 
-    /* Categorized Symbols Gallery Box (Matches Image 4) */
     .msword-symbols-box {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
       background: #e4e4e7;
       border: 1px solid #a1a1aa;
       border-radius: 4px;
-      padding: 4px 6px;
-      width: 315px;
+      padding: 3px 5px;
+      width: 265px;
     }
     .msword-symbols-toprow {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
     }
     .msword-symbols-cat-title {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       color: #27272a;
     }
@@ -1090,16 +1089,16 @@ function injectMsWordEquationRibbonStyles() {
       color: #18181b;
       border: 1px solid #71717a;
       border-radius: 3px;
-      font-size: 11px;
-      padding: 1px 5px;
+      font-size: 10.5px;
+      padding: 1px 4px;
       cursor: pointer;
       outline: none;
     }
     .msword-symbols-grid {
       display: grid;
-      grid-template-columns: repeat(11, 1fr);
+      grid-template-columns: repeat(10, 1fr);
       gap: 2px;
-      max-height: 54px;
+      max-height: 48px;
       overflow-y: auto;
       padding-right: 2px;
     }
@@ -1108,9 +1107,9 @@ function injectMsWordEquationRibbonStyles() {
       color: #18181b;
       border: 1px solid #a1a1aa;
       border-radius: 2px;
-      height: 23px;
+      height: 21px;
       font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif;
-      font-size: 13.5px;
+      font-size: 13px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -1123,38 +1122,44 @@ function injectMsWordEquationRibbonStyles() {
       color: #1d4ed8;
     }
 
-    /* Spacious White WYSIWYG Latin Modern Math Canvas */
+    /* Direct On-Canvas MS Word Live Equation Box (Positioned directly on the board!) */
     .msword-editor-stage {
-      background: #ffffff;
-      padding: 14px 20px;
-      min-height: 135px;
-      display: flex;
+      position: fixed;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+      min-width: 240px;
+      max-width: 90vw;
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px dashed #2563eb;
+      border-radius: 8px;
+      padding: 8px 14px;
+      z-index: 9395;
+      display: inline-flex;
       flex-direction: column;
-      justify-content: center;
-      gap: 8px;
-      border-bottom: 1px solid #a1a1aa;
+      gap: 6px;
+      box-shadow: 0 12px 32px rgba(37, 99, 235, 0.25);
       cursor: text;
     }
-    .msword-prompt-input {
-      width: 100%;
-      background: #f8fafc;
-      color: #0f172a;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      padding: 5px 10px;
-      font-family: 'Latin Modern Math', Georgia, serif;
-      font-size: 13.5px;
-      outline: none;
-    }
-    .msword-prompt-input:focus {
-      border-color: #2563eb;
+    .msword-oncanvas-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #2563eb;
+      border-bottom: 1px solid #dbeafe;
+      padding-bottom: 3px;
+      cursor: move;
+      user-select: none;
     }
 
     .msword-editor-stage math-field {
-      width: 100%;
-      min-height: 76px;
+      min-width: 210px;
+      min-height: 48px;
       font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif !important;
-      font-size: 32px;
+      font-size: 30px;
       color: #0f172a !important;
       background: transparent !important;
       border: none;
@@ -1172,28 +1177,28 @@ function injectMsWordEquationRibbonStyles() {
     }
 
     .msword-linear-input {
-      width: 100%;
-      min-height: 62px;
+      min-width: 240px;
+      min-height: 44px;
       background: #f8fafc;
       color: #0f172a;
       border: 1.5px solid #2563eb;
       border-radius: 6px;
-      padding: 8px 12px;
+      padding: 6px 10px;
       font-family: 'Latin Modern Math', 'JetBrains Mono', monospace;
       font-size: 18px;
       outline: none;
     }
 
-    /* Modal Footer */
     .msword-math-footer {
       background: #e4e4e7;
-      padding: 8px 14px;
-      border-radius: 0 0 10px 10px;
+      padding: 5px 12px;
+      border-radius: 0 0 8px 8px;
+      border-top: 1px solid #a1a1aa;
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
     .msword-footer-btn {
       background: #ffffff;
@@ -1616,50 +1621,53 @@ export class LatexMathAndFontsFeature {
         </div>
       </div>
 
-      <!-- Spacious White WYSIWYG Latin Modern Math Editor Stage -->
-      <div class="msword-editor-stage" id="msword-editor-stage">
-        <input
-          id="input-latex-problem-prompt"
-          type="text"
-          class="msword-prompt-input"
-          placeholder="Optional problem prompt / header (e.g. Evaluate the definite integral below:)"
-          autocomplete="off"
-        />
-        <math-field id="omni-mathlive-field" smart-mode="off">x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}</math-field>
-        <input
-          id="input-msword-linear-box"
-          type="text"
-          class="msword-linear-input hidden"
-          placeholder="Type linear Unicode or LaTeX expression here..."
-          spellcheck="false"
-        />
-      </div>
-
-      <!-- Modal Footer -->
+      <!-- Compact Ribbon Footer Bar -->
       <div class="msword-math-footer">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span style="font-size:11.5px;font-weight:700;color:#27272a;">Font: Latin Modern Math</span>
+          <span style="font-size:11px;font-weight:700;color:#27272a;">On-Canvas MS Word Equation Box • Latin Modern Math</span>
           <div style="display:inline-flex;align-items:center;gap:6px;">
-            <span style="font-size:11.5px;font-weight:600;color:#3f3f46;">Size:</span>
+            <span style="font-size:11px;font-weight:600;color:#3f3f46;">Size:</span>
             <input id="input-latex-font-size" type="range" min="18" max="64" value="28" style="width:90px;accent-color:#2563eb;" />
-            <span id="label-latex-font-size" style="font-family:var(--font-mono);font-size:11.5px;font-weight:700;color:#2563eb;">28px</span>
+            <span id="label-latex-font-size" style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#2563eb;">28px</span>
           </div>
           <button id="btn-latex-autocontrast" type="button" class="msword-footer-btn">
             ⚡ Auto-Contrast: ON
           </button>
-          <input id="input-latex-custom-color" type="color" value="#1e293b" title="Pick Custom Equation Color" style="width:28px;height:28px;border:1px solid #71717a;border-radius:5px;cursor:pointer;padding:0;" />
+          <input id="input-latex-custom-color" type="color" value="#1e293b" title="Pick Custom Equation Color" style="width:26px;height:26px;border:1px solid #71717a;border-radius:5px;cursor:pointer;padding:0;" />
         </div>
 
         <div style="display:flex;align-items:center;gap:8px;">
-          <button id="btn-cancel-latex-modal" type="button" class="msword-footer-btn">Cancel</button>
+          <button id="btn-cancel-latex-modal" type="button" class="msword-footer-btn">Cancel (Esc)</button>
           <button id="btn-commit-latex-board" type="button" class="msword-footer-btn primary">
-            π Insert Vector Equation
+            ✓ Done (Click Outside or Enter)
           </button>
         </div>
       </div>
     `;
 
     document.body.appendChild(modal);
+
+    // Direct On-Canvas MS Word Equation Box (Spawns right on the board canvas!)
+    document.getElementById('msword-editor-stage')?.remove();
+    const onCanvasStage = document.createElement('div');
+    onCanvasStage.id = 'msword-editor-stage';
+    onCanvasStage.className = 'msword-editor-stage hidden';
+    onCanvasStage.innerHTML = `
+      <div class="msword-oncanvas-header" id="msword-oncanvas-drag-handle">
+        <span>π Type Equation Directly on Canvas (Spacebar &amp; Auto-Brackets Active)</span>
+        <span style="font-size:9.5px;color:#64748b;">Drag header to move</span>
+      </div>
+      <math-field id="omni-mathlive-field"></math-field>
+      <input
+        id="input-msword-linear-box"
+        type="text"
+        class="msword-linear-input hidden"
+        placeholder="Type linear Unicode or LaTeX expression here..."
+        spellcheck="false"
+      />
+    `;
+    document.body.appendChild(onCanvasStage);
+    makeModalDraggable(onCanvasStage, onCanvasStage.querySelector('#msword-oncanvas-drag-handle'));
 
     const dropdownEl = document.createElement('div');
     dropdownEl.id = 'msword-floating-dropdown';
@@ -1925,7 +1933,7 @@ export class LatexMathAndFontsFeature {
     const applyShadowStyle = () => {
       try {
         mf.smartMode = false;
-        mf.smartFence = false;
+        mf.smartFence = true;
         mf.mathVirtualKeyboardPolicy = 'manual';
         if (mf.shadowRoot && !mf.shadowRoot.getElementById('omni-msword-mf-style')) {
           const s = document.createElement('style');
@@ -1960,6 +1968,174 @@ export class LatexMathAndFontsFeature {
     applyShadowStyle();
     if (window.customElements && window.customElements.whenDefined) {
       window.customElements.whenDefined('math-field').then(applyShadowStyle);
+    }
+
+    // Allow Spacebar to insert real spaces (\;) and Enter to commit equation to board
+    mf.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (typeof mf.executeCommand === 'function') {
+          mf.executeCommand(['insert', '\\;']);
+        }
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.commitMathToBoard();
+      } else if (e.key === '(') {
+        e.preventDefault();
+        if (typeof mf.executeCommand === 'function') {
+          mf.executeCommand(['insert', '\\left(#?\\right)']);
+        }
+      } else if (e.key === '[') {
+        e.preventDefault();
+        if (typeof mf.executeCommand === 'function') {
+          mf.executeCommand(['insert', '\\left[#?\\right]']);
+        }
+      }
+    });
+
+    // Two-way live sync from 2D Professional <math-field> -> 1D Linear input
+    mf.addEventListener('input', () => {
+      if (this.isSyncingFields || !this.linearInputEl) return;
+      this.isSyncingFields = true;
+      const tex = typeof mf.value === 'string' ? mf.value : mf.textContent || '';
+      this.linearInputEl.value =
+        this.conversionMode === 'unicode' ? latexToLinearUnicode(tex) : tex;
+      this.isSyncingFields = false;
+    });
+
+    // Two-way live sync from 1D Linear input -> 2D Professional <math-field>
+    if (this.linearInputEl) {
+      this.linearInputEl.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.commitMathToBoard();
+        }
+      });
+      this.linearInputEl.addEventListener('input', () => {
+        if (this.isSyncingFields) return;
+        this.isSyncingFields = true;
+        const raw = this.linearInputEl.value || '';
+        const nextTex =
+          this.conversionMode === 'unicode' ? linearUnicodeToLatex(raw) : raw;
+        try {
+          mf.value = nextTex;
+        } catch (_) {
+          mf.textContent = nextTex;
+        }
+        this.isSyncingFields = false;
+      });
+    }
+
+    // Stop propagation only in bubble phase so `<math-field>` receives native pointer clicks
+    mf.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      applyShadowStyle();
+    });
+    mf.addEventListener('mousedown', (e) => e.stopPropagation());
+    mf.addEventListener('click', (e) => e.stopPropagation());
+  }configureMathFieldMouseAndFont() {
+    const mf = this.mathFieldEl;
+    if (!mf || mf.__omniMsWordConfigured) return;
+    mf.__omniMsWordConfigured = true;
+
+    const applyShadowStyle = () => {
+      try {
+        mf.smartMode = false;
+        mf.smartFence = true;
+        mf.mathVirtualKeyboardPolicy = 'manual';
+        if (mf.shadowRoot && !mf.shadowRoot.getElementById('omni-msword-mf-style')) {
+          const s = document.createElement('style');
+          s.id = 'omni-msword-mf-style';
+          s.textContent = `
+            :host {
+              font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif !important;
+            }
+            * {
+              user-select: text !important;
+              -webkit-user-select: text !important;
+              touch-action: auto !important;
+            }
+            .ML__content, .ML__base, .ML__mathlive, .ML__strut {
+              cursor: text !important;
+              pointer-events: auto !important;
+              font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', serif !important;
+            }
+            .ML__placeholder {
+              border: 1.5px dotted #16a34a !important;
+              background: rgba(34, 197, 94, 0.08) !important;
+              color: #15803d !important;
+              border-radius: 3px !important;
+              padding: 0 3px !important;
+            }
+          `;
+          mf.shadowRoot.appendChild(s);
+        }
+      } catch (_) {}
+    };
+
+    applyShadowStyle();
+    if (window.customElements && window.customElements.whenDefined) {
+      window.customElements.whenDefined('math-field').then(applyShadowStyle);
+    }
+
+    // Allow Spacebar to insert real spaces (\;) and Enter to commit equation to board
+    mf.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (typeof mf.executeCommand === 'function') {
+          mf.executeCommand(['insert', '\\;']);
+        }
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.commitMathToBoard();
+      } else if (e.key === '(') {
+        e.preventDefault();
+        if (typeof mf.executeCommand === 'function') {
+          mf.executeCommand(['insert', '\\left(#?\\right)']);
+        }
+      } else if (e.key === '[') {
+        e.preventDefault();
+        if (typeof mf.executeCommand === 'function') {
+          mf.executeCommand(['insert', '\\left[#?\\right]']);
+        }
+      }
+    });
+
+    // Two-way live sync from 2D Professional <math-field> -> 1D Linear input
+    mf.addEventListener('input', () => {
+      if (this.isSyncingFields || !this.linearInputEl) return;
+      this.isSyncingFields = true;
+      const tex = typeof mf.value === 'string' ? mf.value : mf.textContent || '';
+      this.linearInputEl.value =
+        this.conversionMode === 'unicode' ? latexToLinearUnicode(tex) : tex;
+      this.isSyncingFields = false;
+    });
+
+    // Two-way live sync from 1D Linear input -> 2D Professional <math-field>
+    if (this.linearInputEl) {
+      this.linearInputEl.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.commitMathToBoard();
+        }
+      });
+      this.linearInputEl.addEventListener('input', () => {
+        if (this.isSyncingFields) return;
+        this.isSyncingFields = true;
+        const raw = this.linearInputEl.value || '';
+        const nextTex =
+          this.conversionMode === 'unicode' ? linearUnicodeToLatex(raw) : raw;
+        try {
+          mf.value = nextTex;
+        } catch (_) {
+          mf.textContent = nextTex;
+        }
+        this.isSyncingFields = false;
+      });
     }
 
     // Stop propagation only in bubble phase so `<math-field>` receives native pointer clicks
@@ -1999,8 +2175,8 @@ export class LatexMathAndFontsFeature {
     this.configureMathFieldMouseAndFont();
 
     this.editorStageEl?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
       if (
-        e.target === this.problemInputEl ||
         e.target === this.mathFieldEl ||
         this.mathFieldEl?.contains(e.target) ||
         e.target === this.linearInputEl
@@ -2011,6 +2187,25 @@ export class LatexMathAndFontsFeature {
         this.linearInputEl?.focus();
       } else {
         this.mathFieldEl?.focus();
+      }
+    });
+
+    // Clicking on the board canvas outside the equation box & ribbon automatically commits the equation (or closes if empty)
+    this.boardManager.workspaceEl?.addEventListener('pointerdown', (e) => {
+      if (!this.modalEl || this.modalEl.classList.contains('hidden')) return;
+      if (
+        e.target.closest('#latex-math-modal') ||
+        e.target.closest('#msword-editor-stage') ||
+        e.target.closest('#msword-floating-dropdown') ||
+        e.target.closest('.ML__keyboard')
+      ) {
+        return;
+      }
+      const hasContent = this.getEditorLatexValue().trim().length > 0;
+      if (hasContent) {
+        this.commitMathToBoard();
+      } else {
+        this.closeMathModal();
       }
     });
 
@@ -2097,7 +2292,7 @@ export class LatexMathAndFontsFeature {
   }
 
   openMathModal(existingMathObj = null) {
-    if (!this.modalEl) return;
+    if (!this.modalEl || !this.editorStageEl) return;
     this.closeFloatingDropdown();
     this.editingMathTarget = existingMathObj || null;
 
@@ -2105,9 +2300,6 @@ export class LatexMathAndFontsFeature {
       const meta = existingMathObj.mathMeta;
       this.setDisplayFormat('professional');
       this.setEditorLatexValue(meta.latex || '');
-      if (this.problemInputEl) {
-        this.problemInputEl.value = meta.problemPrompt || '';
-      }
       const fSize = Number(meta.fontSize) || 28;
       if (this.mathScaleSliderEl) this.mathScaleSliderEl.value = String(fSize);
       if (this.mathScaleLabelEl) this.mathScaleLabelEl.textContent = `${fSize}px`;
@@ -2119,33 +2311,45 @@ export class LatexMathAndFontsFeature {
       }
       this.syncAutoContrastButtonUI();
 
-      if (this.headingTextEl) {
-        this.headingTextEl.textContent = 'Edit Equation in Place (MS Word Ribbon • Latin Modern Math)';
-      }
-      if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = '✓ Update Vector Equation';
-      }
+      // Position the on-canvas equation box right over the existing equation on the board!
+      const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+      const br = existingMathObj.getBoundingRect(true, true);
+      this.editorStageEl.style.transform = 'none';
+      this.editorStageEl.style.left = `${Math.max(20, Math.round(rect.left + br.left))}px`;
+      this.editorStageEl.style.top = `${Math.max(175, Math.round(rect.top + br.top))}px`;
+      existingMathObj.set('opacity', 0.2);
+      this.canvas.requestRenderAll();
     } else {
       this.editingMathTarget = null;
       this.setDisplayFormat('professional');
-      if (this.headingTextEl) {
-        this.headingTextEl.textContent = 'MS Word Equation Studio — Latin Modern Math Vector Engine';
-      }
-      if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = 'π Insert Vector Equation';
-      }
+      this.setEditorLatexValue('');
+      this.editorStageEl.style.left = '50%';
+      this.editorStageEl.style.top = '54%';
+      this.editorStageEl.style.transform = 'translate(-50%, -50%)';
     }
 
     this.modalEl.classList.remove('hidden');
-    setTimeout(() => {
-      this.mathFieldEl?.focus();
-    }, 30);
+    this.editorStageEl.classList.remove('hidden');
+
+    // Focus the on-canvas math-field immediately so the user can type right away without clicking an upper box
+    requestAnimationFrame(() => {
+      if (this.displayFormat === 'linear') {
+        this.linearInputEl?.focus();
+      } else {
+        this.mathFieldEl?.focus();
+      }
+    });
   }
 
   closeMathModal() {
     if (!this.modalEl) return;
     this.closeFloatingDropdown();
+    if (this.editingMathTarget && this.canvas.getObjects().includes(this.editingMathTarget)) {
+      this.editingMathTarget.set('opacity', 1);
+      this.canvas.requestRenderAll();
+    }
     this.modalEl.classList.add('hidden');
+    this.editorStageEl?.classList.add('hidden');
     this.editingMathTarget = null;
   }
 

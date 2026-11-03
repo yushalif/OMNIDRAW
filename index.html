@@ -82,8 +82,7 @@
       <button type="button" class="eq-preset-chip" data-eq-preset="3*sin(x)">y = 3sin(x)</button>
       <button type="button" class="eq-preset-chip" data-eq-preset="cos(x)">y = cos(x)</button>
       <button type="button" class="eq-preset-chip" data-eq-preset="0.25*x^3 - x">y = ¼x³ − x</button>
-      <button type="button" class="eq-preset-chip" data-eq-preset="sqrt(x)">y = √x</button>
-      <button type="button" class="eq-preset-chip" data-eq-preset="1/x">y = 1/x</button>
+      <button type="button" class="eq-preset-chip" data-eq-preset="log_2(x)">y = log₂(x)</button>
     </div>
 
     <!-- Built-In Scientific & Algebraic Keypad -->
@@ -99,8 +98,8 @@
       <button type="button" class="eq-key-btn" data-eq-key="cos(">cos</button>
       <button type="button" class="eq-key-btn" data-eq-key="tan(">tan</button>
       <button type="button" class="eq-key-btn" data-eq-key="ln(">ln</button>
-      <button type="button" class="eq-key-btn" data-eq-key="log(">log</button>
-      <button type="button" class="eq-key-btn" data-eq-key="pi">π</button>
+      <button type="button" class="eq-key-btn" data-eq-key="log_b" title="Custom Base Logarithm: log_b(x) or log(b, x)">log<sub>b</sub></button>
+      <button type="button" class="eq-key-btn" data-eq-key="log(">log₁₀</button>
 
       <button type="button" class="eq-key-btn" data-eq-key="7">7</button>
       <button type="button" class="eq-key-btn" data-eq-key="8">8</button>
@@ -384,6 +383,10 @@
           <button type="button" data-action="toggle-fixed-width" class="ctx-btn" id="ctx-btn-fixed-width" style="grid-column: span 2;">
             <span class="ctx-icon">📏</span>
             <span class="ctx-label">Stroke Width: Fixed (No Scale)</span>
+          </button>
+          <button type="button" data-action="toggle-group" class="ctx-btn hidden" id="ctx-btn-group" style="grid-column: span 2;">
+            <span class="ctx-icon">🔗</span>
+            <span class="ctx-label" id="ctx-label-group">Group Selection (Ctrl+G)</span>
           </button>
         </div>
         <div class="ctx-divider"></div>

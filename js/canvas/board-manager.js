@@ -2012,7 +2012,7 @@ export class BoardManager {
     const omniLocked = items.every((i) => Boolean(i.omniLocked));
     const infiniteCloner = items.every((i) => Boolean(i.infiniteCloner));
     const autoContrast = items.every((i) => Boolean(i.autoContrast));
-    const fixedStrokeWidth = items.every((i) => i.fixedStrokeWidth !== false);
+    const fixedStrokeWidth = items.every((i) => Boolean(i.fixedStrokeWidth));
 
     const labelType =
       items.length > 1
@@ -2131,7 +2131,7 @@ export class BoardManager {
     const active = this.canvas.getActiveObject();
     if (!active) return;
     const items = active.type === 'activeSelection' ? active.getObjects() : [active];
-    const nextFixed = !items.every((i) => i.fixedStrokeWidth !== false);
+    const nextFixed = !items.every((i) => Boolean(i.fixedStrokeWidth));
 
     items.forEach((obj) => {
       obj.set({
@@ -2203,6 +2203,184 @@ export class BoardManager {
     if (this.onToast) {
       this.onToast('✨ Spawned 5 Interactive QA Test Shapes');
     }
+  }
+
+  copyActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active) return false;
+    const { fabric } = window;
+    this.pasteGeneration = 0;
+
+    active.setCoords();
+    const selBounds = active.getBoundingRect(false, true);
+    this.clipboardSelectionBounds = selBounds;
+
+    const isMulti = active.type === 'activeSelection';
+    const items = isMulti ? active.getObjects() : [active];
+
+    this.clipboardSerialized = items.map((obj) => {
+      const serialized = obj.toObject(CUSTOM_FABRIC_PROPS);
+      if (isMulti) {
+        // Convert group-relative ActiveSelection coordinates back into true World coordinates!
+        const matrix = obj.calcTransformMatrix();
+        const decomposed = fabric.util.qrDecompose(matrix);
+        const center = new fabric.Point(decomposed.translateX, decomposed.translateY);
+        const pos = obj.translateToOriginPoint(
+          center,
+          obj.originX || 'left',
+          obj.originY || 'top'
+        );
+        serialized.left = pos.x;
+        serialized.top = pos.y;
+        serialized.scaleX = decomposed.scaleX;
+        serialized.scaleY = decomposed.scaleY;
+        serialized.angle = decomposed.angle;
+      }
+      return serialized;
+    });
+
+    if (this.onToast) {
+      this.onToast(`📋 Copied ${items.length} item(s) to clipboard (Ctrl+C)`);
+    }
+    return true;
+  }
+
+  pasteClipboardSelection() {
+    if (!this.clipboardSerialized || this.clipboardSerialized.length === 0) return false;
+    const { fabric } = window;
+    this.pasteGeneration = (this.pasteGeneration || 0) + 1;
+
+    // Place pasted items right next to the original selection (24px gap) so they are close by without overlapping!
+    const baseW = this.clipboardSelectionBounds?.width || 80;
+    const stepX = Math.max(36, Math.min(340, Math.round(baseW + 24)));
+    const offsetX = stepX * this.pasteGeneration;
+    const offsetY = 12 * this.pasteGeneration;
+
+    fabric.util.enlivenObjects(this.clipboardSerialized, (enlivened) => {
+      if (!enlivened || enlivened.length === 0) return;
+      this.canvas.discardActiveObject();
+      const pastedObjs = [];
+
+      enlivened.forEach((cloned) => {
+        cloned.set({
+          left: (cloned.left || 0) + offsetX,
+          top: (cloned.top || 0) + offsetY,
+          omniId: generateOmniId(cloned.omniType || 'clone'),
+          infiniteCloner: false,
+          omniLocked: false
+        });
+        if (cloned.shapeMeta && typeof cloned.shapeMeta.x1 === 'number') {
+          cloned.shapeMeta = {
+            ...cloned.shapeMeta,
+            x1: cloned.shapeMeta.x1 + offsetX,
+            y1: cloned.shapeMeta.y1 + offsetY,
+            x2: cloned.shapeMeta.x2 + offsetX,
+            y2: cloned.shapeMeta.y2 + offsetY,
+            cx: typeof cloned.shapeMeta.cx === 'number' ? cloned.shapeMeta.cx + offsetX : undefined,
+            cy: typeof cloned.shapeMeta.cy === 'number' ? cloned.shapeMeta.cy + offsetY : undefined,
+            curvePoints: Array.isArray(cloned.shapeMeta.curvePoints)
+              ? cloned.shapeMeta.curvePoints.map((pt) => ({
+                  x: pt.x + offsetX,
+                  y: pt.y + offsetY
+                }))
+              : []
+          };
+        }
+        if (cloned.graphMeta && typeof cloned.graphMeta.ox === 'number') {
+          cloned.graphMeta = {
+            ...cloned.graphMeta,
+            ox: cloned.graphMeta.ox + offsetX,
+            oy: cloned.graphMeta.oy + offsetY
+          };
+        }
+        cloned.setCoords();
+        applyObjectInteractionState(cloned);
+        this.canvas.add(cloned);
+        this.checkElasticBoundsForObject(cloned);
+        pastedObjs.push(cloned);
+      });
+
+      if (pastedObjs.length === 1) {
+        this.canvas.setActiveObject(pastedObjs[0]);
+      } else if (pastedObjs.length > 1) {
+        const sel = new fabric.ActiveSelection(pastedObjs, { canvas: this.canvas });
+        this.canvas.setActiveObject(sel);
+      }
+
+      store.setState({ activeTool: 'select' }, 'tool:changed');
+      this.canvas.requestRenderAll();
+      this.updateSelectionTelemetry();
+      historyManager.saveState('object:pasted');
+      this.scheduleThumbnailUpdate();
+      if (this.onToast) {
+        this.onToast(`📋 Pasted ${pastedObjs.length} item(s) beside original (Ctrl+V)`);
+      }
+    });
+    return true;
+  }
+
+  duplicateActiveSelection() {
+    if (this.copyActiveSelection()) {
+      this.pasteClipboardSelection();
+    }
+  }
+
+  groupActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active || active.type !== 'activeSelection') {
+      if (this.onToast) this.onToast('ℹ️ Select 2 or more objects first to group them (Ctrl+G)');
+      return null;
+    }
+    const count = active.getObjects().length;
+    const group = active.toGroup();
+    stampOmniMetadata(group, {
+      omniId: generateOmniId('user-group'),
+      omniType: 'user-group',
+      autoContrast: false,
+      omniLocked: false,
+      infiniteCloner: false
+    });
+    group.set({ subTargetCheck: false, objectCaching: true });
+    applyObjectInteractionState(group);
+    this.canvas.setActiveObject(group);
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:grouped');
+    this.scheduleThumbnailUpdate();
+    if (this.onToast) {
+      this.onToast(`🔗 Grouped ${count} objects into 1 unit (Ctrl+Shift+G to Ungroup)`);
+    }
+    return group;
+  }
+
+  ungroupActiveSelection() {
+    const active = this.canvas.getActiveObject();
+    if (!active || active.type !== 'group') return false;
+    if (
+      active.tableMeta ||
+      active.graphMeta ||
+      active.shapeMeta ||
+      active.mindmapMeta ||
+      active.chemMeta ||
+      (active.omniType && active.omniType !== 'user-group' && active.omniType !== 'group')
+    ) {
+      if (this.onToast) this.onToast('⚠️ Only user-created groups can be ungrouped');
+      return false;
+    }
+    const items = active.getObjects();
+    const activeSel = active.toActiveSelection();
+    items.forEach((item) => {
+      if (!item.omniId) item.omniId = generateOmniId(item.type || 'item');
+      applyObjectInteractionState(item);
+    });
+    this.canvas.requestRenderAll();
+    this.updateSelectionTelemetry();
+    historyManager.saveState('object:ungrouped');
+    this.scheduleThumbnailUpdate();
+    if (this.onToast) {
+      this.onToast(`🔓 Ungrouped into ${items.length} individual objects`);
+    }
+    return activeSel;
   }
 
   clearCurrentPage() {

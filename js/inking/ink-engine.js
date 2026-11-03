@@ -966,6 +966,37 @@ export class InkEngine {
     return cmds.join(' ');
   }
 
+  /**
+   * Builds a compound SVG path of short overlapping variable-width ribbon capsules (8 points per sub-path).
+   * Because each sub-path is short and convex with matching clockwise winding, self-intersecting loops
+   * never cancel out or leave black triangular holes!
+   */
+  buildSegmentedVariableWidthSVG(rawPoints, style, usePressure, options = {}) {
+    const pts = this.getStrokePoints(rawPoints, options);
+    if (pts.length <= 8) {
+      return this.buildVariableWidthOutlineSVG(pts, style, usePressure, {
+        ...options,
+        skipRDP: true
+      });
+    }
+
+    const chunkSize = 6;
+    const subPaths = [];
+    for (let i = 0; i < pts.length - 1; i += chunkSize) {
+      const slice = pts.slice(i, Math.min(pts.length, i + chunkSize + 2));
+      if (slice.length < 2) continue;
+      const isFirst = i === 0;
+      const isLast = i + chunkSize + 2 >= pts.length;
+      const subSvg = this.buildVariableWidthOutlineSVG(slice, style, usePressure, {
+        ...options,
+        skipRDP: true,
+        disableTaper: !isFirst && !isLast
+      });
+      if (subSvg) subPaths.push(subSvg);
+    }
+    return subPaths.join(' ');
+  }
+
   buildCenterlineSVG(rawPoints, options = {}) {
     const pts = this.getStrokePoints(rawPoints, options);
     if (pts.length === 0) return '';
@@ -1033,8 +1064,7 @@ export class InkEngine {
 
     if (
       style.tool === 'pen' &&
-      style.brushType === 'calligraphy' &&
-      usePressure
+      (style.brushType === 'calligraphy' || style.brushType === 'fountain')
     ) {
       const geom = this.computeVariableWidthRibbonRing(chunk, style, usePressure, {
         skipRDP: true,
@@ -2160,12 +2190,10 @@ export class InkEngine {
       ctx.lineJoin = 'bevel';
       this.traceSmoothCenterlineOnCtx(ctx, activeTail);
       ctx.stroke();
-    } else if (
-      style.brushType === 'ballpoint' ||
-      style.brushType === 'fountain'
-    ) {
+    } else if (style.brushType === 'ballpoint') {
+      // Ballpoint is always a crisp, uniform technical pen
       ctx.strokeStyle = style.color;
-      ctx.lineWidth = this.computeBallpointStrokeWidth(activeTail, style.width, usePressure);
+      ctx.lineWidth = style.width;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       this.traceSmoothCenterlineOnCtx(ctx, activeTail);
@@ -2208,16 +2236,14 @@ export class InkEngine {
 
     const isHighlighter = style.tool === 'highlighter';
     const useOutlinePolygon =
-      !isHighlighter && style.brushType === 'calligraphy';
+      !isHighlighter &&
+      (style.brushType === 'calligraphy' || style.brushType === 'fountain');
 
-    const effectiveStrokeWidth =
-      (style.brushType === 'ballpoint' || style.brushType === 'fountain') && !options.skipRDP
-        ? this.computeBallpointStrokeWidth(points, style.width, usePressure)
-        : style.width;
+    const effectiveStrokeWidth = style.width;
 
     let fabricObj;
     if (useOutlinePolygon) {
-      const outlineSvg = this.buildVariableWidthOutlineSVG(
+      const outlineSvg = this.buildSegmentedVariableWidthSVG(
         points,
         style,
         usePressure,
@@ -2226,8 +2252,9 @@ export class InkEngine {
       if (!outlineSvg) return null;
       fabricObj = new fabric.Path(outlineSvg, {
         fill: style.color,
-        stroke: null,
-        strokeWidth: 0,
+        fillRule: 'nonzero',
+        stroke: style.color,
+        strokeWidth: 0.4,
         strokeLineCap: 'round',
         strokeLineJoin: 'round',
         opacity: style.opacity,

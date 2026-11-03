@@ -662,7 +662,7 @@ body.theme-blueprint {
 .minimap-panel {
   position: absolute;
   right: 14px;
-  bottom: 14px;
+  bottom: 86px;
   width: 234px;
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);

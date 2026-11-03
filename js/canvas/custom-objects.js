@@ -2216,6 +2216,16 @@ export function compileMathEquation(rawExpr) {
     .trim()
     .replace(/^y\s*=\s*/i, '')
     .replace(/^f\s*\(\s*x\s*\)\s*=\s*/i, '')
+    .replace(/₀/g, '0')
+    .replace(/₁/g, '1')
+    .replace(/₂/g, '2')
+    .replace(/₃/g, '3')
+    .replace(/₄/g, '4')
+    .replace(/₅/g, '5')
+    .replace(/₆/g, '6')
+    .replace(/₇/g, '7')
+    .replace(/₈/g, '8')
+    .replace(/₉/g, '9')
     .replace(/²/g, '^2')
     .replace(/³/g, '^3')
     .replace(/−/g, '-')
@@ -2223,7 +2233,11 @@ export function compileMathEquation(rawExpr) {
     .replace(/÷/g, '/')
     .replace(/π/g, 'pi')
     .replace(/√\s*\(/g, 'sqrt(')
-    .replace(/√\s*([a-zA-Z0-9.]+)/g, 'sqrt($1)');
+    .replace(/√\s*([a-zA-Z0-9.]+)/g, 'sqrt($1)')
+    // Convert log_b(expr) or log_{b}(expr) into two-argument log(b, expr)
+    .replace(/\blog_\{?\s*([a-zA-Z0-9.]+)\s*\}?\s*\(/gi, 'log($1, ')
+    // Convert shorthand log2(x), log3(x), log10(x) into log(2, x)
+    .replace(/\blog([0-9.]+)\s*\(/gi, 'log($1, ');
 
   if (!expr) return null;
 
@@ -2247,7 +2261,7 @@ export function compileMathEquation(rawExpr) {
     ['csc', '__CSC__'],
     ['cot', '__COT__'],
     ['abs', '__ABS__'],
-    ['log', '__LOG10__'],
+    ['log', '__OMNILOG__'],
     ['ln', '__LN__'],
     ['exp', '__EXP__'],
     ['pi', '__PI__']
@@ -2280,7 +2294,7 @@ export function compileMathEquation(rawExpr) {
     __CSC__: '(v=>1/Math.sin(v))',
     __COT__: '(v=>1/Math.tan(v))',
     __ABS__: 'Math.abs',
-    __LOG10__: 'Math.log10',
+    __OMNILOG__: '__omniLog',
     __LN__: 'Math.log',
     __EXP__: 'Math.exp',
     __PI__: 'Math.PI'
@@ -2294,8 +2308,13 @@ export function compileMathEquation(rawExpr) {
 
   try {
     // eslint-disable-next-line no-new-func
-    const fn = new Function('x', `"use strict"; return (${expr});`);
-    fn(1);
+    const fn = new Function(
+      'x',
+      `"use strict";
+       const __omniLog = (a, b) => (b === undefined ? Math.log10(a) : Math.log(b) / Math.log(a));
+       return (${expr});`
+    );
+    fn(2);
     return fn;
   } catch (_) {
     return null;

@@ -16,6 +16,8 @@ export class ContextMenu {
     this.clonerBtn = document.getElementById('ctx-btn-cloner');
     this.contrastBtn = document.getElementById('ctx-btn-contrast');
     this.fixedWidthBtn = document.getElementById('ctx-btn-fixed-width');
+    this.groupBtn = document.getElementById('ctx-btn-group');
+    this.groupLabelEl = document.getElementById('ctx-label-group');
 
     this.bindEvents();
   }
@@ -110,6 +112,25 @@ export class ContextMenu {
         ? 'Stroke Width: Fixed (No Scale)'
         : 'Stroke Width: Scales on Resize';
     }
+
+    if (this.groupBtn && this.groupLabelEl) {
+      const activeObj = this.boardManager.canvas.getActiveObject();
+      const canGroup = Boolean(activeObj && activeObj.type === 'activeSelection');
+      const canUngroup = Boolean(
+        activeObj &&
+          activeObj.type === 'group' &&
+          (activeObj.omniType === 'user-group' ||
+            (!activeObj.tableMeta &&
+              !activeObj.graphMeta &&
+              !activeObj.shapeMeta &&
+              !activeObj.mindmapMeta &&
+              !activeObj.chemMeta))
+      );
+      this.groupBtn.classList.toggle('hidden', !canGroup && !canUngroup);
+      this.groupLabelEl.textContent = canUngroup
+        ? 'Ungroup Items (Ctrl+Shift+G)'
+        : 'Group Selection (Ctrl+G)';
+    }
   }
 
   executeAction(action) {
@@ -135,6 +156,16 @@ export class ContextMenu {
         this.boardManager.toggleFixedStrokeWidthActive();
         this.syncButtonStates();
         break;
+      case 'toggle-group': {
+        const active = this.boardManager.canvas.getActiveObject();
+        if (active && active.type === 'activeSelection') {
+          this.boardManager.groupActiveSelection();
+        } else if (active && active.type === 'group') {
+          this.boardManager.ungroupActiveSelection();
+        }
+        this.hide();
+        break;
+      }
       case 'bring-front':
       case 'bring-forward':
       case 'send-backward':

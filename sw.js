@@ -60,12 +60,15 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
+      const validCached =
+        cachedResponse &&
+        !(cachedResponse.type === 'opaque' && event.request.mode !== 'no-cors')
+          ? cachedResponse
+          : null;
+
       const networkFetch = fetch(event.request)
         .then((networkResponse) => {
-          if (
-            networkResponse &&
-            (networkResponse.status === 200 || networkResponse.type === 'opaque')
-          ) {
+          if (networkResponse && networkResponse.status === 200) {
             const cloned = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(event.request, cloned);
@@ -73,9 +76,9 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
+        .catch(() => validCached);
 
-      return cachedResponse || networkFetch;
+      return validCached || networkFetch;
     })
   );
 });

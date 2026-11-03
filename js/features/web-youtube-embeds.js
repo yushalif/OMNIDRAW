@@ -1170,9 +1170,34 @@ export class WebYoutubeEmbedsFeature {
   selectAllObjectsOnScreen() {
     const { fabric } = window;
     store.setState({ activeTool: 'select' }, 'tool:changed');
-    const selectableObjs = this.canvas
-      .getObjects()
-      .filter((o) => o.visible && !o.disappearingInk && !o.omniLocked && !isWebEmbedObject(o));
+
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const viewLeft = -vpt[4] / zoom;
+    const viewTop = -vpt[5] / zoom;
+    const viewRight = (this.canvas.getWidth() - vpt[4]) / zoom;
+    const viewBottom = (this.canvas.getHeight() - vpt[5]) / zoom;
+
+    const selectableObjs = this.canvas.getObjects().filter((o) => {
+      if (
+        !o.visible ||
+        o.disappearingInk ||
+        o.omniLocked ||
+        o.omniType === 'pdf-slide' ||
+        Boolean(o.pdfSlideMeta) ||
+        isWebEmbedObject(o)
+      ) {
+        return false;
+      }
+      o.setCoords();
+      const br = o.getBoundingRect(false, true);
+      return (
+        br.left + br.width >= viewLeft &&
+        br.left <= viewRight &&
+        br.top + br.height >= viewTop &&
+        br.top <= viewBottom
+      );
+    });
 
     if (selectableObjs.length === 0) {
       if (this.onToast) this.onToast('ℹ️ No unlocked objects on screen to select');
@@ -1191,7 +1216,7 @@ export class WebYoutubeEmbedsFeature {
     this.canvas.requestRenderAll();
     this.boardManager.updateSelectionTelemetry();
     if (this.onToast) {
-      this.onToast(`☑️ Selected All ${selectableObjs.length} Object(s) on Screen (Ctrl+Shift+A)`);
+      this.onToast(`☑️ Selected ${selectableObjs.length} Unlocked Object(s) on Screen (Ctrl+A)`);
     }
   }
 
@@ -1323,6 +1348,8 @@ export class WebYoutubeEmbedsFeature {
     window.addEventListener(
       'keydown',
       (e) => {
+        const activeCanvasObj = this.canvas.getActiveObject();
+        if (activeCanvasObj && activeCanvasObj.isEditing) return;
         const tag = (e.target && e.target.tagName) || '';
         if (
           tag === 'INPUT' ||
@@ -1332,7 +1359,7 @@ export class WebYoutubeEmbedsFeature {
         ) {
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
           e.preventDefault();
           e.stopPropagation();
           this.selectAllObjectsOnScreen();

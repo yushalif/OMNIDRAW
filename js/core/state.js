@@ -303,7 +303,7 @@ class Store {
       shape3DType: 'cube', // 'cube' | 'cylinder' | 'cone' | 'pyramid' | 'sphere'
       shapeFillMode: 'outline', // 'outline' | 'filled'
       shapeFillColor: '#38bdf8',
-      fixedStrokeWidth: true,
+      fixedStrokeWidth: false,
       shapeColor: 'AUTO',
       shapeAutoContrast: true,
       shapeStrokeWidth: 4,
@@ -364,7 +364,7 @@ class Store {
         omniLocked: false,
         infiniteCloner: false,
         autoContrast: false,
-        fixedStrokeWidth: true
+        fixedStrokeWidth: false
       },
       holdMenuStatus: 'Idle (Hold object 400ms or Right-Click)',
       objectCount: 0,

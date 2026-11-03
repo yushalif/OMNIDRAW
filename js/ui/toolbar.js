@@ -565,6 +565,16 @@ export class ToolbarController {
         const input = this.equationExprInput;
         const start = input.selectionStart ?? input.value.length;
         const end = input.selectionEnd ?? input.value.length;
+
+        if (token === 'log_b') {
+          const snippet = 'log_2(x)';
+          input.value = input.value.slice(0, start) + snippet + input.value.slice(end);
+          input.focus();
+          // Select the base '2' so typing immediately replaces the base with any number!
+          input.setSelectionRange(start + 4, start + 5);
+          return;
+        }
+
         input.value = input.value.slice(0, start) + token + input.value.slice(end);
         input.focus();
         const nextPos = start + token.length;

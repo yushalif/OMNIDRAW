@@ -155,6 +155,13 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       return;
     }
 
+    if ((e.altKey || (e.shiftKey && !e.ctrlKey && !e.metaKey)) && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      boardManager.addNewPage();
+      showStatusToast('📄 Created New Page');
+      return;
+    }
+
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
     if (ctrlOrMeta) {
       const key = e.key.toLowerCase();
@@ -176,6 +183,39 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       if ((key === 'z' && e.shiftKey) || key === 'y') {
         e.preventDefault();
         historyManager.redo(() => boardManager.scheduleThumbnailUpdate());
+        return;
+      }
+      if (key === 'c' && !e.shiftKey) {
+        if (boardManager.copyActiveSelection()) {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (key === 'v' && !e.shiftKey) {
+        if (boardManager.clipboardSerialized && boardManager.clipboardSerialized.length > 0) {
+          e.preventDefault();
+          boardManager.pasteClipboardSelection();
+        }
+        return;
+      }
+      if (key === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          boardManager.ungroupActiveSelection();
+        } else {
+          const active = boardManager.canvas.getActiveObject();
+          if (active && active.type === 'group' && active.omniType === 'user-group') {
+            boardManager.ungroupActiveSelection();
+          } else {
+            boardManager.groupActiveSelection();
+          }
+        }
+        return;
+      }
+      if (key === 'n') {
+        e.preventDefault();
+        boardManager.addNewPage();
+        showStatusToast('📄 Created New Page (Ctrl+N)');
         return;
       }
       if (key === 'd') {
