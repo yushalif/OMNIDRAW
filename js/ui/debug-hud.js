@@ -30,6 +30,7 @@ export class DebugHud {
     this.frameCount = 0;
     this.lastFpsTick = performance.now();
 
+    this.hudEl.classList.toggle('hidden', !store.getState().hudVisible);
     this.bindEvents();
     this.startFpsLoop();
     this.render();

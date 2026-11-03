@@ -133,7 +133,7 @@
   <!-- Top Application Bar -->
   <header id="top-bar" class="top-bar">
     <div class="top-bar-left">
-      <button id="btn-toggle-pages" type="button" class="top-pill-btn active" title="Toggle Document Pages Sidebar">
+      <button id="btn-toggle-pages" type="button" class="top-pill-btn" title="Toggle Document Pages Sidebar">
         <span>📑</span>
         <span>Pages</span>
         <span id="badge-page-ratio" class="pill-count-badge">1 / 1</span>
@@ -151,6 +151,12 @@
       <button id="btn-toggle-magnetic-snap" type="button" class="top-pill-btn active" title="Toggle Magnetic Alignment Snapping &amp; Smart Guides (S)">
         <span>🧲</span>
         <span>Snap: ON</span>
+      </button>
+
+      <!-- Task 15: Canvas Viewport Lock Toggle (Prevents Zooming & Panning) -->
+      <button id="btn-toggle-canvas-lock" type="button" class="top-pill-btn" title="Lock Canvas Viewport (Prevents accidental panning or zooming while writing)">
+        <span>🔓</span>
+        <span>Canvas: Unlocked</span>
       </button>
     </div>
 
@@ -240,7 +246,7 @@
         <span>Clear Page</span>
       </button>
 
-      <button id="btn-toggle-hud" type="button" class="top-pill-btn active" title="Toggle QA Telemetry HUD (D)">
+      <button id="btn-toggle-hud" type="button" class="top-pill-btn" title="Toggle QA Telemetry HUD (D)">
         <span>🛠️</span>
         <span>QA HUD</span>
       </button>
@@ -250,7 +256,7 @@
   <!-- Main Workspace Layout (Left/Right Sidebar + Canvas Viewport) -->
   <div id="app-body" class="app-body">
     <!-- Document Pages Sidebar -->
-    <aside id="page-drawer" class="page-sidebar" aria-label="Document Pages">
+    <aside id="page-drawer" class="page-sidebar hidden" aria-label="Document Pages">
       <div class="sidebar-header">
         <span class="sidebar-title">DOCUMENT PAGES</span>
         <div class="sidebar-header-actions">
@@ -284,7 +290,7 @@
       <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
 
       <!-- Top-Left QA Telemetry HUD -->
-      <section id="debug-hud" class="debug-hud" aria-label="QA Telemetry HUD">
+      <section id="debug-hud" class="debug-hud hidden" aria-label="QA Telemetry HUD">
         <div class="hud-header">
           <div class="hud-title-wrap">
             <span class="hud-dot">●</span>
@@ -414,14 +420,14 @@
           <div class="options-row" id="options-row-top">
             <!-- Left Active Tool Badge Pill -->
             <div id="options-mode-badge" class="options-mode-badge">
-              <span>🖌️</span>
-              <span>Brush Pen</span>
+              <span>✒️</span>
+              <span>Ballpoint</span>
             </div>
 
             <!-- Pen Subtype Segmented Group (Shown in Pen Mode) -->
             <div id="pen-brush-group" class="segmented-pill-group">
-              <button type="button" class="seg-pill-btn" data-brush="ballpoint">✒️ Ballpoint</button>
-              <button type="button" class="seg-pill-btn active" data-brush="fountain">🖌️ Brush Pen</button>
+              <button type="button" class="seg-pill-btn active" data-brush="ballpoint">✒️ Ballpoint</button>
+              <button type="button" class="seg-pill-btn" data-brush="fountain">🖌️ Brush Pen</button>
               <button type="button" class="seg-pill-btn" data-brush="calligraphy">🖋️ Calligraphy</button>
             </div>
 
@@ -435,8 +441,8 @@
 
             <!-- Eraser Submode Group (Shown in Eraser Mode) -->
             <div id="eraser-mode-group" class="eraser-mode-group hidden">
-              <button type="button" class="eraser-mode-btn active" data-eraser="stroke">🗑️ Whole Stroke</button>
-              <button type="button" class="eraser-mode-btn" data-eraser="split">✂️ Point Split</button>
+              <button type="button" class="eraser-mode-btn" data-eraser="stroke">🗑️ Whole Stroke</button>
+              <button type="button" class="eraser-mode-btn active" data-eraser="split">✂️ Point Split</button>
               <button type="button" class="eraser-mode-btn" data-eraser="lasso">➰ Lasso Loop</button>
               <button type="button" class="eraser-mode-btn" data-eraser="palm">🖐️ Palm Wipe</button>
             </div>
@@ -498,9 +504,9 @@
 
               <!-- 2D Shapes Palette (Includes Multi-Click Polygon / Zigzag Tool) -->
               <div id="shapes-2d-palette" class="eraser-mode-group">
-                <button type="button" class="eraser-mode-btn active" data-shape-2d="right-triangle">📐 Rt. Triangle</button>
+                <button type="button" class="eraser-mode-btn" data-shape-2d="right-triangle">📐 Rt. Triangle</button>
                 <button type="button" class="eraser-mode-btn" data-shape-2d="iso-triangle">🔺 Iso. Triangle</button>
-                <button type="button" class="eraser-mode-btn" data-shape-2d="rectangle">▭ Rectangle</button>
+                <button type="button" class="eraser-mode-btn active" data-shape-2d="rectangle">▭ Rectangle</button>
                 <button type="button" class="eraser-mode-btn" data-shape-2d="circle">◯ Circle</button>
                 <button type="button" class="eraser-mode-btn" data-shape-2d="pentagon">⬠ Pentagon</button>
                 <button type="button" class="eraser-mode-btn" data-shape-2d="hexagon">⬢ Hexagon</button>
@@ -650,9 +656,9 @@
               <span class="tool-name">Pan</span>
             </button>
 
-            <button type="button" class="dock-tool-btn" data-tool="pen" title="Stylus Pen (P — Press P repeatedly to cycle Ballpoint, Brush Pen, Calligraphy)">
-              <span class="tool-icon" id="dock-pen-icon">🖌️</span>
-              <span class="tool-name" id="dock-pen-label">Brush Pen</span>
+            <button type="button" class="dock-tool-btn" data-tool="pen" title="Stylus Pen (P)">
+              <span class="tool-icon" id="dock-pen-icon">✒️</span>
+              <span class="tool-name" id="dock-pen-label">Ballpoint</span>
             </button>
 
             <button type="button" class="dock-tool-btn" data-tool="highlighter" title="Chisel Multiply Marker (M)">

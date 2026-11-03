@@ -291,6 +291,10 @@ export class MobilePerformanceFeature {
     if (!upperEl) return;
 
     const onPointerDownCapture = (e) => {
+      if (store.getState().viewportLocked) {
+        this.activeTouches.clear();
+        return;
+      }
       if (e.pointerType === 'touch') {
         this.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }

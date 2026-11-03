@@ -267,7 +267,7 @@ class Store {
       isSpacePanning: false,
 
       // Stylus Pen & Chisel Marker Configuration
-      penBrushType: 'fountain', // 'ballpoint' | 'fountain' | 'calligraphy'
+      penBrushType: 'ballpoint', // 'ballpoint' | 'fountain' | 'calligraphy'
       penColor: 'AUTO',
       penAutoContrast: true,
       penWidth: 6,
@@ -283,7 +283,7 @@ class Store {
       laserWidth: 6,
 
       // Multi-Mode Eraser ('eraser' / E)
-      eraserMode: 'stroke', // 'stroke' | 'split' | 'lasso' | 'palm'
+      eraserMode: 'split', // 'stroke' | 'split' | 'lasso' | 'palm'
       eraserSize: 32,
 
       // Dedicated Lines & Arrows Tool ('arrows' / A)
@@ -299,7 +299,7 @@ class Store {
 
       // Categorized 2D & 3D Shapes Tool ('shapes' / S)
       shapeCategory: '2d', // '2d' | '3d'
-      shape2DType: 'right-triangle', // 'right-triangle' | 'iso-triangle' | 'rectangle' | 'circle' | 'pentagon' | 'hexagon' | 'polygon'
+      shape2DType: 'rectangle', // 'right-triangle' | 'iso-triangle' | 'rectangle' | 'circle' | 'pentagon' | 'hexagon' | 'polygon'
       shape3DType: 'cube', // 'cube' | 'cylinder' | 'cone' | 'pyramid' | 'sphere'
       shapeFillMode: 'outline', // 'outline' | 'filled'
       shapeFillColor: '#38bdf8',
@@ -337,6 +337,7 @@ class Store {
       zoom: 1,
       panX: 47,
       panY: 62,
+      viewportLocked: false,
       referenceFrame: { width: 1920, height: 1080 },
       worldBounds: { ...firstPage.worldBounds },
 
@@ -344,7 +345,7 @@ class Store {
       pages: [firstPage],
       currentPageIndex: 0,
       isPageSwitching: false,
-      pageDrawerOpen: true,
+      pageDrawerOpen: false,
       sidebarPosition: 'left', // 'left' | 'right'
 
       // Full-Screen Presentation Mode (Hides all UI while keeping active tool)
@@ -370,7 +371,7 @@ class Store {
       objectCount: 0,
       fps: 60,
       minimapVisible: false,
-      hudVisible: true,
+      hudVisible: false,
       lastErrorReport: null
     };
 

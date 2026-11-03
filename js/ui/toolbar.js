@@ -68,6 +68,7 @@ export class ToolbarController {
     this.clearPageBtn = document.getElementById('btn-clear-page');
     this.toggleHudBtn = document.getElementById('btn-toggle-hud');
     this.magneticSnapBtn = document.getElementById('btn-toggle-magnetic-snap');
+    this.canvasLockBtn = document.getElementById('btn-toggle-canvas-lock');
 
     // Phase 4 File Library Modal elements
     this.libraryModal = document.getElementById('library-modal');
@@ -181,14 +182,15 @@ export class ToolbarController {
     this.bindBoardAutoDismissEvents();
     this.bindStoreListeners();
 
+    this.pageDrawer.classList.toggle('hidden', !store.getState().pageDrawerOpen);
+    this.togglePagesBtn.classList.toggle('active', Boolean(store.getState().pageDrawerOpen));
+    if (this.toggleHudBtn) {
+      this.toggleHudBtn.classList.toggle('active', Boolean(store.getState().hudVisible));
+    }
+
     this.syncToolbarUI();
     this.renderPageDrawer();
-
-    if (window.innerWidth <= 768) {
-      store.setState({ pageDrawerOpen: false, hudVisible: false }, 'drawer:toggled');
-      this.pageDrawer.classList.add('hidden');
-      this.togglePagesBtn.classList.remove('active');
-    }
+    setTimeout(() => this.boardManager.resizeAllCanvases(), 20);
   }
 
   /**
@@ -732,12 +734,12 @@ export class ToolbarController {
         const state = store.getState();
 
         if (requestedTool === state.activeTool) {
-          if (requestedTool === 'pen') {
-            this.cyclePenBrushType();
-          } else if (requestedTool === 'eraser') {
-            this.cycleEraserMode();
-          } else if (requestedTool === 'select') {
-            this.cycleSelectMode();
+          if (requestedTool === 'select') {
+            const webEmbedFeature = window.__OMNIBOARD__?.features?.get('web-youtube-embeds');
+            if (webEmbedFeature) {
+              webEmbedFeature.selectBarDismissed = !webEmbedFeature.selectBarDismissed;
+              webEmbedFeature.syncSelectModeBarVisibility();
+            }
           } else {
             this.popoverDismissed = !this.popoverDismissed;
             this.syncToolbarUI();
@@ -1134,6 +1136,22 @@ export class ToolbarController {
         this.magneticSnapBtn.innerHTML = `<span>🧲</span><span>Snap: ${nextSnap ? 'ON' : 'OFF'}</span>`;
         if (this.onToast) {
           this.onToast(nextSnap ? '🧲 Magnetic Snapping & Smart Guides: ON' : '🧲 Magnetic Snapping: OFF');
+        }
+      });
+    }
+
+    if (this.canvasLockBtn) {
+      this.canvasLockBtn.addEventListener('click', () => {
+        const nextLocked = !store.getState().viewportLocked;
+        store.setState({ viewportLocked: nextLocked }, 'viewport:lock');
+        this.canvasLockBtn.classList.toggle('active', nextLocked);
+        this.canvasLockBtn.innerHTML = `<span>${nextLocked ? '🔒' : '🔓'}</span><span>${nextLocked ? 'Canvas: Locked' : 'Canvas: Unlocked'}</span>`;
+        if (this.onToast) {
+          this.onToast(
+            nextLocked
+              ? '🔒 Canvas View Locked (Panning & Zooming Disabled)'
+              : '🔓 Canvas View Unlocked (Panning & Zooming Enabled)'
+          );
         }
       });
     }

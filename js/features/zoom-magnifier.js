@@ -356,6 +356,10 @@ export class ZoomMagnifierFeature {
     upperEl.addEventListener('pointerdown', (e) => {
       const state = store.getState();
       if (state.activeTool !== 'zoom' || state.isSpacePanning) return;
+      if (state.viewportLocked) {
+        if (this.onToast) this.onToast('🔒 Canvas View is locked — unlock in Top Bar to zoom');
+        return;
+      }
       if (e.button !== 0 && e.button !== 2) return;
 
       e.preventDefault();

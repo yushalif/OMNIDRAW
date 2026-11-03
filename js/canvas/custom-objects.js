@@ -66,6 +66,18 @@ export function isTableObject(obj) {
   return obj.omniType === 'interactive-table' || Boolean(obj.tableMeta);
 }
 
+export function isBoardImageObject(obj) {
+  if (!obj) return false;
+  if (obj.omniType === 'latex-math' || Boolean(obj.mathMeta)) return false;
+  return (
+    obj.type === 'image' ||
+    obj.omniType === 'local-image' ||
+    obj.omniType === 'pdf-slide' ||
+    Boolean(obj.pdfSlideMeta) ||
+    Boolean(obj.mediaMeta && obj.mediaMeta.kind === 'image')
+  );
+}
+
 export function configureFabricDefaults() {
   if (!window.fabric) {
     throw new Error('Fabric.js v5.3.0 failed to load on window.fabric.');
@@ -297,6 +309,45 @@ export function applyObjectInteractionState(obj) {
       borderDashArray: isLocked ? [6, 4] : null,
       perPixelTargetFind: false
     });
+    return;
+  }
+
+  if (isBoardImageObject(obj)) {
+    if (isLocked) {
+      obj.__omniAllowSelect = false;
+      obj.set({
+        lockMovementX: true,
+        lockMovementY: true,
+        lockRotation: true,
+        lockScalingX: true,
+        lockScalingY: true,
+        lockSkewingX: true,
+        lockSkewingY: true,
+        hasControls: false,
+        hasBorders: false,
+        selectable: false,
+        evented: false,
+        borderColor: '#f59e0b',
+        borderDashArray: [6, 4]
+      });
+    } else {
+      const allowSelect = Boolean(obj.__omniAllowSelect);
+      obj.set({
+        lockMovementX: false,
+        lockMovementY: false,
+        lockRotation: false,
+        lockScalingX: false,
+        lockScalingY: false,
+        lockSkewingX: false,
+        lockSkewingY: false,
+        hasControls: true,
+        hasBorders: true,
+        selectable: allowSelect,
+        evented: allowSelect,
+        borderColor: isCloner ? '#10b981' : '#2563eb',
+        borderDashArray: isCloner ? [5, 3] : null
+      });
+    }
     return;
   }
 

@@ -16,6 +16,7 @@ import {
   isArrowObject,
   isGraphObject,
   isTableObject,
+  isBoardImageObject,
   getGraphAxisEndpointsWorld,
   buildCartesianGraphGroup,
   buildInteractiveTableGroup,
@@ -964,7 +965,26 @@ export class BoardManager {
       store.emit('canvas:rendered', { viewportTransform: vpt });
     });
 
-    const onSelectionChange = () => this.updateSelectionTelemetry();
+    const syncBoardImagesSelectability = () => {
+      const active = this.canvas.getActiveObject();
+      const selectedSet = new Set(
+        active ? (active.type === 'activeSelection' ? active.getObjects() : [active]) : []
+      );
+      this.canvas.getObjects().forEach((obj) => {
+        if (isBoardImageObject(obj)) {
+          const isNowSelected = selectedSet.has(obj) && !obj.omniLocked;
+          if (Boolean(obj.__omniAllowSelect) !== isNowSelected) {
+            obj.__omniAllowSelect = isNowSelected;
+            applyObjectInteractionState(obj);
+          }
+        }
+      });
+    };
+
+    const onSelectionChange = () => {
+      syncBoardImagesSelectability();
+      this.updateSelectionTelemetry();
+    };
     this.canvas.on('selection:created', onSelectionChange);
     this.canvas.on('selection:updated', onSelectionChange);
     this.canvas.on('selection:cleared', onSelectionChange);
@@ -1103,7 +1123,68 @@ export class BoardManager {
         }
       }
 
-      const target = opt.target;
+      if (state.activeTool === 'select' && evt.button === 0 && !opt.target) {
+        this.marqueeStartWorld = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+      } else {
+        this.marqueeStartWorld = null;
+      }
+
+      let target = opt.target;
+      // Allow Right-Click or 400ms Press-and-Hold to target an unselected board image under the cursor
+      // without letting normal left-click drags accidentally move the image!
+      if (!target && state.activeTool === 'select') {
+        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        const objs = this.canvas.getObjects();
+        for (let i = objs.length - 1; i >= 0; i -= 1) {
+          const cand = objs[i];
+          if (!cand || !cand.visible || !isBoardImageObject(cand)) continue;
+          cand.setCoords();
+          const br = cand.getBoundingRect(false, true);
+          if (
+            pt.x >= br.left &&
+            pt.x <= br.left + br.width &&
+            pt.y >= br.top &&
+            pt.y <= br.top + br.height
+          ) {
+            if (opt.button === 3 || evt.button === 2) {
+              if (!cand.omniLocked) {
+                cand.__omniAllowSelect = true;
+                applyObjectInteractionState(cand);
+              }
+              this.canvas.setActiveObject(cand);
+              this.canvas.requestRenderAll();
+              this.updateSelectionTelemetry();
+              if (this.onContextMenuRequest) {
+                this.onContextMenuRequest(cand, evt.clientX, evt.clientY);
+              }
+              return;
+            }
+            // Start 400ms hold timer on the image (only activates if cursor does not drag a selection box!)
+            const startX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
+            const startY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
+            this.holdStartPos = { x: startX, y: startY };
+            this.holdTarget = cand;
+            this.holdTimer = window.setTimeout(() => {
+              if (!this.holdTarget) return;
+              this.marqueeStartWorld = null;
+              this.canvas._groupSelector = null;
+              if (!this.holdTarget.omniLocked) {
+                this.holdTarget.__omniAllowSelect = true;
+                applyObjectInteractionState(this.holdTarget);
+              }
+              this.canvas.setActiveObject(this.holdTarget);
+              this.canvas.requestRenderAll();
+              this.updateSelectionTelemetry();
+              if (this.onContextMenuRequest) {
+                this.onContextMenuRequest(this.holdTarget, this.holdStartPos.x, this.holdStartPos.y);
+              }
+              this.clearHoldTimer(true);
+            }, HOLD_DURATION_MS);
+            return;
+          }
+        }
+      }
+
       if (!target) {
         store.setState(
           { holdMenuStatus: 'Idle (Hold object 400ms or Right-Click)' },
@@ -1352,6 +1433,60 @@ export class BoardManager {
         historyManager.saveState('arrow:anchor-modified');
         this.scheduleThumbnailUpdate();
       }
+      if (this.marqueeStartWorld && store.getState().activeTool === 'select') {
+        const endEvt = window.event;
+        const endPt =
+          endEvt && typeof endEvt.clientX === 'number'
+            ? this.inkEngine.clientToWorld(endEvt.clientX, endEvt.clientY)
+            : this.inkEngine.cursorWorldPos;
+        if (endPt) {
+          const boxLeft = Math.min(this.marqueeStartWorld.x, endPt.x);
+          const boxRight = Math.max(this.marqueeStartWorld.x, endPt.x);
+          const boxTop = Math.min(this.marqueeStartWorld.y, endPt.y);
+          const boxBottom = Math.max(this.marqueeStartWorld.y, endPt.y);
+
+          if (boxRight - boxLeft > 8 && boxBottom - boxTop > 8) {
+            const { fabric } = window;
+            const enclosedImages = this.canvas.getObjects().filter((obj) => {
+              if (!obj || !obj.visible || obj.omniLocked || !isBoardImageObject(obj)) {
+                return false;
+              }
+              obj.setCoords();
+              const br = obj.getBoundingRect(false, true);
+              return (
+                br.left >= boxLeft &&
+                br.top >= boxTop &&
+                br.left + br.width <= boxRight &&
+                br.top + br.height <= boxBottom
+              );
+            });
+
+            if (enclosedImages.length > 0) {
+              enclosedImages.forEach((img) => {
+                img.__omniAllowSelect = true;
+                applyObjectInteractionState(img);
+              });
+              const curActive = this.canvas.getActiveObject();
+              const existingItems = curActive
+                ? curActive.type === 'activeSelection'
+                  ? curActive.getObjects()
+                  : [curActive]
+                : [];
+              const merged = Array.from(new Set([...existingItems, ...enclosedImages]));
+              this.canvas.discardActiveObject();
+              if (merged.length === 1) {
+                this.canvas.setActiveObject(merged[0]);
+              } else if (merged.length > 1) {
+                const sel = new fabric.ActiveSelection(merged, { canvas: this.canvas });
+                this.canvas.setActiveObject(sel);
+              }
+              this.updateSelectionTelemetry();
+            }
+          }
+        }
+        this.marqueeStartWorld = null;
+      }
+
       if (this.canvas._groupSelector) {
         this.canvas._groupSelector = null;
         this.canvas.requestRenderAll();
@@ -1570,6 +1705,43 @@ export class BoardManager {
     }
     if (activeObj && isGraphObject(activeObj) && activeObj.graphMeta && !activeObj.omniLocked) {
       this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
+    }
+
+    // One-Click '✕' Delete Button on Top-Right of Selection Boundary
+    this.activeDeleteBtnScreenPos = null;
+    if (activeObj && !activeObj.isEditing) {
+      const selItems =
+        activeObj.type === 'activeSelection' ? activeObj.getObjects() : [activeObj];
+      const hasUnlocked = selItems.some((item) => !item.omniLocked);
+      if (hasUnlocked) {
+        activeObj.setCoords();
+        const br = activeObj.getBoundingRect(true, true);
+        const btnX = Math.max(24, Math.min(this.canvas.getWidth() - 18, br.left + br.width + 14));
+        const btnY = Math.max(18, Math.min(this.canvas.getHeight() - 24, br.top - 14));
+        const btnR = 11;
+        this.activeDeleteBtnScreenPos = { x: btnX, y: btnY, r: btnR };
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(btnX, btnY, btnR, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        const d = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(btnX - d, btnY - d);
+        ctx.lineTo(btnX + d, btnY + d);
+        ctx.moveTo(btnX + d, btnY - d);
+        ctx.lineTo(btnX - d, btnY + d);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     if (Array.isArray(this.activeMagneticGuides) && this.activeMagneticGuides.length > 0) {
@@ -1839,6 +2011,7 @@ export class BoardManager {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (store.getState().viewportLocked) return;
         this.closeTableCellEditor();
         const delta = e.deltaY;
         let zoom = this.canvas.getZoom();
@@ -1855,7 +2028,31 @@ export class BoardManager {
 
     const upperEl = this.canvas.upperCanvasEl;
 
+    // Capture-phase click/tap handler for the one-click '✕' Selection Delete Button
+    upperEl.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.activeDeleteBtnScreenPos && (e.button === 0 || e.pointerType !== 'mouse')) {
+          const rect = this.boardCanvasEl.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          const { x, y, r } = this.activeDeleteBtnScreenPos;
+          if (Math.hypot(sx - x, sy - y) <= r + 5) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.activeDeleteBtnScreenPos = null;
+            this.deleteActiveSelection();
+            return;
+          }
+        }
+      },
+      { capture: true }
+    );
+
     upperEl.addEventListener('pointerdown', (e) => {
+      const state = store.getState();
+      if (state.viewportLocked) return;
+
       this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (this.touchCache.size === 2) {
@@ -1864,7 +2061,6 @@ export class BoardManager {
         return;
       }
 
-      const state = store.getState();
       const isMiddleClick = e.button === 1;
       const shouldPan =
         state.activeTool === 'pan' || state.isSpacePanning || isMiddleClick;
@@ -1878,6 +2074,10 @@ export class BoardManager {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (store.getState().viewportLocked) {
+        this.isPanning = false;
+        return;
+      }
       if (this.touchCache.has(e.pointerId)) {
         this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
@@ -1951,6 +2151,10 @@ export class BoardManager {
   }
 
   setZoomLevel(targetZoom) {
+    if (store.getState().viewportLocked) {
+      if (this.onToast) this.onToast('🔒 Canvas View is locked — unlock in Top Bar to zoom');
+      return;
+    }
     const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
     const center = new window.fabric.Point(this.canvas.getWidth() / 2, this.canvas.getHeight() / 2);
     this.canvas.zoomToPoint(center, clamped);
@@ -1958,6 +2162,12 @@ export class BoardManager {
   }
 
   fitReferenceFrame(animate = false) {
+    if (store.getState().viewportLocked) {
+      if (animate && this.onToast) {
+        this.onToast('🔒 Canvas View is locked — unlock in Top Bar to move/zoom');
+      }
+      return;
+    }
     const w = this.canvas.getWidth();
     const h = this.canvas.getHeight();
     const refW = 1920;
@@ -1977,6 +2187,7 @@ export class BoardManager {
   }
 
   panWorldCenterTo(worldX, worldY) {
+    if (store.getState().viewportLocked) return;
     const zoom = this.canvas.getZoom();
     const w = this.canvas.getWidth();
     const h = this.canvas.getHeight();
@@ -2239,6 +2450,9 @@ export class BoardManager {
       return serialized;
     });
 
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText('__OMNIBOARD_CLIPBOARD__').catch(() => {});
+    }
     if (this.onToast) {
       this.onToast(`📋 Copied ${items.length} item(s) to clipboard (Ctrl+C)`);
     }

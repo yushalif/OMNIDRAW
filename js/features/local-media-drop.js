@@ -1044,6 +1044,8 @@ export class LocalMediaDropFeature {
     });
 
     window.addEventListener('paste', async (e) => {
+      const activeCanvasObj = this.canvas.getActiveObject();
+      if (activeCanvasObj && activeCanvasObj.isEditing) return;
       const tag = (e.target && e.target.tagName) || '';
       if (
         tag === 'INPUT' ||
@@ -1053,8 +1055,12 @@ export class LocalMediaDropFeature {
       ) {
         return;
       }
+
+      this.boardManager.__pasteEventFired = true;
+
       const items = Array.from(e.clipboardData?.items || []);
-      const mediaFiles = items
+      const directFiles = Array.from(e.clipboardData?.files || []);
+      const itemFiles = items
         .filter(
           (item) =>
             item.kind === 'file' &&
@@ -1063,13 +1069,35 @@ export class LocalMediaDropFeature {
         .map((item) => item.getAsFile())
         .filter(Boolean);
 
+      const mediaFiles =
+        itemFiles.length > 0
+          ? itemFiles
+          : directFiles.filter(
+              (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
+            );
+
+      // 1. External Image/Video in OS Clipboard ALWAYS overrides old internal copied strokes!
       if (mediaFiles.length > 0) {
         e.preventDefault();
+        this.boardManager.clipboardSerialized = null;
         const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
         const zoom = vpt[0] || 1;
         const cx = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
         const cy = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
         await this.handleMediaFilesList(mediaFiles, cx, cy);
+        return;
+      }
+
+      // 2. If no external image/video and not a web embed URL, paste internal OmniBoard strokes!
+      const plainText = (e.clipboardData?.getData('text/plain') || '').trim();
+      const isExternalUrl = /^https?:\/\//i.test(plainText);
+      if (
+        !isExternalUrl &&
+        this.boardManager.clipboardSerialized &&
+        this.boardManager.clipboardSerialized.length > 0
+      ) {
+        e.preventDefault();
+        this.boardManager.pasteClipboardSelection();
       }
     });
   }
@@ -1140,10 +1168,9 @@ export class LocalMediaDropFeature {
             naturalHeight: naturalH
           });
 
+          imgObj.__omniAllowSelect = false;
           applyObjectInteractionState(imgObj);
           this.canvas.add(imgObj);
-          this.canvas.setActiveObject(imgObj);
-          store.setState({ activeTool: 'select' }, 'tool:changed');
           this.canvas.requestRenderAll();
 
           this.boardManager.checkElasticBoundsForObject(imgObj);

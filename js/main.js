@@ -192,10 +192,18 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         return;
       }
       if (key === 'v' && !e.shiftKey) {
-        if (boardManager.clipboardSerialized && boardManager.clipboardSerialized.length > 0) {
-          e.preventDefault();
-          boardManager.pasteClipboardSelection();
-        }
+        // Do NOT call e.preventDefault() here so the browser always fires the native 'paste' event
+        // (allowing external clipboard images to override internal copied strokes).
+        boardManager.__pasteEventFired = false;
+        window.setTimeout(() => {
+          if (
+            !boardManager.__pasteEventFired &&
+            boardManager.clipboardSerialized &&
+            boardManager.clipboardSerialized.length > 0
+          ) {
+            boardManager.pasteClipboardSelection();
+          }
+        }, 50);
         return;
       }
       if (key === 'g') {
@@ -246,7 +254,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     switch (e.key.toLowerCase()) {
       case 'v':
         e.preventDefault();
-        toolbar.cycleSelectMode();
+        store.setState({ activeTool: 'select' }, 'tool:changed');
         break;
       case 'h':
         e.preventDefault();
@@ -259,7 +267,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         break;
       case 'p':
         e.preventDefault();
-        toolbar.cyclePenBrushType();
+        store.setState({ activeTool: 'pen' }, 'tool:changed');
         break;
       case 'm':
         e.preventDefault();
@@ -272,7 +280,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         break;
       case 'e':
         e.preventDefault();
-        toolbar.cycleEraserMode();
+        store.setState({ activeTool: 'eraser' }, 'tool:changed');
         break;
       case 'a':
         e.preventDefault();

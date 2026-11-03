@@ -14,7 +14,8 @@ import {
   generateOmniId,
   buildPhase3ShapeGroup,
   buildCustomPolygonOrZigzag,
-  buildCartesianGraphGroup
+  buildCartesianGraphGroup,
+  isBoardImageObject
 } from '../canvas/custom-objects.js';
 
 const CALLIGRAPHY_NIB_ANGLE = Math.PI / 4; // 45 deg italic nib
@@ -444,21 +445,75 @@ export class InkEngine {
     };
   }
 
+  clearShapeHoldTimer() {
+    if (this.shapeHoldTimer) {
+      clearTimeout(this.shapeHoldTimer);
+      this.shapeHoldTimer = null;
+    }
+    this.shapeHoldOrigin = null;
+  }
+
+  findDrawnShapeAtWorldPoint(worldPt) {
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const objects = this.canvas.getObjects();
+    for (let i = objects.length - 1; i >= 0; i -= 1) {
+      const obj = objects[i];
+      if (!obj || !obj.visible || obj.disappearingInk) continue;
+      const isShapeObj =
+        String(obj.omniType || '').startsWith('shape-') ||
+        String(obj.omniType || '').startsWith('test-') ||
+        Boolean(obj.shapeMeta) ||
+        obj.type === 'polygon' ||
+        obj.type === 'polyline' ||
+        obj.type === 'rect' ||
+        obj.type === 'circle';
+      if (!isShapeObj) continue;
+
+      if (this.doesCapsuleHitObjectPrecise(worldPt.x, worldPt.y, worldPt.x, worldPt.y, 10 / zoom, obj)) {
+        return obj;
+      }
+    }
+    return null;
+  }
+
+  openHoldMenuForShape(targetShape, clientX, clientY) {
+    this.handlePointerCancel();
+    const bm = window.__OMNIBOARD__?.boardManager;
+    this.canvas.setActiveObject(targetShape);
+    this.canvas.requestRenderAll();
+    bm?.updateSelectionTelemetry();
+    if (bm && typeof bm.onContextMenuRequest === 'function') {
+      bm.onContextMenuRequest(targetShape, clientX, clientY);
+    }
+  }
+
   handlePointerDown(e) {
     if (!this.isInteractiveToolActive()) return;
+    const state = store.getState();
+    const worldPt = this.clientToWorld(e.clientX, e.clientY);
+
     if (e.button !== 0 && e.pointerType === 'mouse') {
       if (this.polyVertices.length >= 2) {
         e.preventDefault();
         this.commitPolygonOrZigzag(false);
+        return;
+      }
+      if (e.button === 2 && (state.activeTool === 'shapes' || state.activeTool === 'arrows')) {
+        const hitShape = this.findDrawnShapeAtWorldPoint(worldPt);
+        if (hitShape) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.openHoldMenuForShape(hitShape, e.clientX, e.clientY);
+        }
       }
       return;
     }
 
-    const state = store.getState();
     const now = performance.now();
-    const worldPt = this.clientToWorld(e.clientX, e.clientY);
     this.cursorWorldPos = worldPt;
     this.predictedTip = null;
+    this.clearShapeHoldTimer();
 
     if (this.isCartesianGraphMode(state)) {
       e.preventDefault();
@@ -469,6 +524,20 @@ export class InkEngine {
 
     e.preventDefault();
     e.stopPropagation();
+
+    // When drawing shapes/arrows on phone or tablet, pressing & holding 400ms on an existing drawn shape opens its Context Menu!
+    if (state.activeTool === 'shapes' || state.activeTool === 'arrows') {
+      const hitShape = this.findDrawnShapeAtWorldPoint(worldPt);
+      if (hitShape) {
+        const startClientX = e.clientX;
+        const startClientY = e.clientY;
+        this.shapeHoldOrigin = { x: startClientX, y: startClientY };
+        this.shapeHoldTimer = window.setTimeout(() => {
+          this.shapeHoldTimer = null;
+          this.openHoldMenuForShape(hitShape, startClientX, startClientY);
+        }, 400);
+      }
+    }
 
     if (this.canvas.getActiveObject()) {
       this.canvas.discardActiveObject();
@@ -595,6 +664,16 @@ export class InkEngine {
       return;
     }
 
+    if (this.shapeHoldOrigin) {
+      const movedPx = Math.hypot(
+        e.clientX - this.shapeHoldOrigin.x,
+        e.clientY - this.shapeHoldOrigin.y
+      );
+      if (movedPx > 8) {
+        this.clearShapeHoldTimer();
+      }
+    }
+
     e.preventDefault();
 
     if (state.activeTool === 'shapes' || state.activeTool === 'arrows') {
@@ -689,6 +768,7 @@ export class InkEngine {
   }
 
   handlePointerUp(e) {
+    this.clearShapeHoldTimer();
     if (!this.isDrawing) return;
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
 
@@ -743,6 +823,7 @@ export class InkEngine {
   }
 
   handlePointerCancel() {
+    this.clearShapeHoldTimer();
     if (!this.isDrawing) return;
     this.isDrawing = false;
     this.activePointerId = null;
@@ -1509,7 +1590,7 @@ export class InkEngine {
 
       for (let i = objects.length - 1; i >= 0; i -= 1) {
         const obj = objects[i];
-        if (!obj || obj.omniLocked || obj.disappearingInk) continue;
+        if (!obj || obj.omniLocked || obj.disappearingInk || isBoardImageObject(obj)) continue;
         if (this.doesCapsuleHitObjectPrecise(x1, y1, x2, y2, radius, obj)) {
           this.canvas.remove(obj);
           this.eraserMutatedDuringDrag = true;
@@ -1569,7 +1650,7 @@ export class InkEngine {
 
     for (let i = objects.length - 1; i >= 0; i -= 1) {
       const obj = objects[i];
-      if (!obj || obj.omniLocked || obj.disappearingInk) continue;
+      if (!obj || obj.omniLocked || obj.disappearingInk || isBoardImageObject(obj)) continue;
 
       const isInkOrMarker =
         obj.omniType === 'ink' ||
@@ -1699,7 +1780,7 @@ export class InkEngine {
 
       for (let i = objects.length - 1; i >= 0; i -= 1) {
         const obj = objects[i];
-        if (!obj || obj.omniLocked || obj.disappearingInk) continue;
+        if (!obj || obj.omniLocked || obj.disappearingInk || isBoardImageObject(obj)) continue;
         if (this.doesLassoCaptureObject(poly, lassoBBox, obj)) {
           this.canvas.remove(obj);
           this.eraserMutatedDuringDrag = true;

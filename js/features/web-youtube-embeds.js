@@ -12,6 +12,8 @@ import { historyManager } from '../core/history.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
+  applyObjectInteractionState,
+  isBoardImageObject,
   generateOmniId
 } from '../canvas/custom-objects.js';
 
@@ -1191,6 +1193,15 @@ export class WebYoutubeEmbedsFeature {
       }
       o.setCoords();
       const br = o.getBoundingRect(false, true);
+      if (isBoardImageObject(o)) {
+        // Only include unlocked board images in Ctrl+A if the entire image is visible inside the screen viewport
+        return (
+          br.left >= viewLeft &&
+          br.top >= viewTop &&
+          br.left + br.width <= viewRight &&
+          br.top + br.height <= viewBottom
+        );
+      }
       return (
         br.left + br.width >= viewLeft &&
         br.left <= viewRight &&
@@ -1203,6 +1214,13 @@ export class WebYoutubeEmbedsFeature {
       if (this.onToast) this.onToast('ℹ️ No unlocked objects on screen to select');
       return;
     }
+
+    selectableObjs.forEach((o) => {
+      if (isBoardImageObject(o)) {
+        o.__omniAllowSelect = true;
+        applyObjectInteractionState(o);
+      }
+    });
 
     this.canvas.discardActiveObject();
     if (selectableObjs.length === 1) {
@@ -1221,6 +1239,7 @@ export class WebYoutubeEmbedsFeature {
   }
 
   doesSelectionLassoCaptureObject(poly, lassoBBox, obj) {
+    if (obj.omniLocked) return false;
     const inkEngine = this.boardManager.inkEngine;
     obj.setCoords();
     const br = inkEngine
@@ -1234,6 +1253,17 @@ export class WebYoutubeEmbedsFeature {
       br.top > lassoBBox.maxY
     ) {
       return false;
+    }
+
+    // Pasted/dropped images are ignored by Lasso unless the lasso boundary completely covers all 4 corners!
+    if (isBoardImageObject(obj)) {
+      const imgCorners = [
+        { x: br.left, y: br.top },
+        { x: br.left + br.width, y: br.top },
+        { x: br.left + br.width, y: br.top + br.height },
+        { x: br.left, y: br.top + br.height }
+      ];
+      return imgCorners.every((c) => pointInPolygon(c.x, c.y, poly));
     }
 
     const worldPts =
@@ -1468,6 +1498,12 @@ export class WebYoutubeEmbedsFeature {
 
       const { fabric } = window;
       if (matched.length > 0) {
+        matched.forEach((o) => {
+          if (isBoardImageObject(o)) {
+            o.__omniAllowSelect = true;
+            applyObjectInteractionState(o);
+          }
+        });
         this.canvas.discardActiveObject();
         if (matched.length === 1) {
           this.canvas.setActiveObject(matched[0]);
