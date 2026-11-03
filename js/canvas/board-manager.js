@@ -353,7 +353,7 @@ export class BoardManager {
     let all = await this.refreshFilesList();
     if (all.length <= 1) {
       this.clearCurrentPage();
-      if (this.onToast) this.onToast('🗑 Cleared current file');
+      if (this.onToast) this.onToast('Cleared current file');
       return;
     }
     try {
@@ -370,6 +370,82 @@ export class BoardManager {
     if (store.getState().currentFileId === fileId && all.length > 0) {
       await this.applyLoadedFileRecord(all[0], true);
     }
+  }
+
+  async renameFileInDB(fileId, newTitle) {
+    const cleanTitle = String(newTitle || '').trim();
+    if (!fileId || !cleanTitle) return false;
+
+    const all = await this.refreshFilesList();
+    const target = all.find((f) => f.id === fileId);
+    if (!target) return false;
+
+    target.title = cleanTitle;
+    target.updatedAt = Date.now();
+
+    try {
+      if (this.db) {
+        await this.db.files.put(target);
+      }
+    } catch (_) {
+      // Ignore Dexie error
+    }
+
+    this.writeLocalStorageFiles(all);
+
+    const state = store.getState();
+    if (state.currentFileId === fileId) {
+      store.setState(
+        { currentFileTitle: cleanTitle, filesList: all },
+        'autosave:status'
+      );
+    } else {
+      store.setState({ filesList: all }, 'library:updated');
+    }
+
+    if (this.onToast) {
+      this.onToast(`Renamed file to "${cleanTitle}"`);
+    }
+    return true;
+  }
+
+  async renameFolderInDB(oldFolderName, newFolderName) {
+    const cleanOld = String(oldFolderName || '').trim() || 'STEM Classroom';
+    const cleanNew = String(newFolderName || '').trim();
+    if (!cleanNew || cleanNew === cleanOld) return false;
+
+    const all = await this.refreshFilesList();
+    const updatedRecords = [];
+
+    all.forEach((fileRec) => {
+      const folder = (fileRec.courseFolder || 'STEM Classroom').trim();
+      if (folder === cleanOld) {
+        fileRec.courseFolder = cleanNew;
+        updatedRecords.push(fileRec);
+      }
+    });
+
+    if (this.db && updatedRecords.length > 0) {
+      try {
+        await Promise.all(updatedRecords.map((rec) => this.db.files.put(rec)));
+      } catch (_) {
+        // Ignore Dexie error
+      }
+    }
+
+    this.writeLocalStorageFiles(all);
+
+    const state = store.getState();
+    const patch = { filesList: all };
+    if ((state.currentCourseFolder || 'STEM Classroom').trim() === cleanOld) {
+      patch.currentCourseFolder = cleanNew;
+    }
+    store.setState(patch, 'library:updated');
+
+    if (this.onToast) {
+      this.onToast(`Renamed folder "${cleanOld}" to "${cleanNew}"`);
+    }
+    return true;
   }
 
   exportCurrentFileJSON() {
@@ -1707,7 +1783,7 @@ export class BoardManager {
       this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
     }
 
-    // One-Click '✕' Delete Button on Top-Right of Selection Boundary
+    // Minimalist Whitish '✕' Delete Button Anchored to the Right of the Top-Right Selection Corner
     this.activeDeleteBtnScreenPos = null;
     if (activeObj && !activeObj.isEditing) {
       const selItems =
@@ -1715,25 +1791,54 @@ export class BoardManager {
       const hasUnlocked = selItems.some((item) => !item.omniLocked);
       if (hasUnlocked) {
         activeObj.setCoords();
-        const br = activeObj.getBoundingRect(true, true);
-        const btnX = Math.max(24, Math.min(this.canvas.getWidth() - 18, br.left + br.width + 14));
-        const btnY = Math.max(18, Math.min(this.canvas.getHeight() - 24, br.top - 14));
-        const btnR = 11;
+        const zoom = vpt[0] || 1;
+        let topRightWorldX = (activeObj.left || 0) + (activeObj.width || 0) * (activeObj.scaleX || 1);
+        let topRightWorldY = activeObj.top || 0;
+
+        if (activeObj.aCoords && activeObj.aCoords.tl && activeObj.aCoords.br) {
+          const xs = [
+            activeObj.aCoords.tl.x,
+            activeObj.aCoords.tr.x,
+            activeObj.aCoords.br.x,
+            activeObj.aCoords.bl.x
+          ];
+          const ys = [
+            activeObj.aCoords.tl.y,
+            activeObj.aCoords.tr.y,
+            activeObj.aCoords.br.y,
+            activeObj.aCoords.bl.y
+          ];
+          topRightWorldX = Math.max(...xs);
+          topRightWorldY = Math.min(...ys);
+        }
+
+        const cornerScreenX = topRightWorldX * zoom + vpt[4];
+        const cornerScreenY = topRightWorldY * zoom + vpt[5];
+
+        const btnX = Math.max(
+          20,
+          Math.min(this.canvas.getWidth() - 16, cornerScreenX + 18)
+        );
+        const btnY = Math.max(
+          16,
+          Math.min(this.canvas.getHeight() - 20, cornerScreenY + 2)
+        );
+        const btnR = 9.5;
         this.activeDeleteBtnScreenPos = { x: btnX, y: btnY, r: btnR };
 
         ctx.save();
         ctx.beginPath();
         ctx.arc(btnX, btnY, btnR, 0, Math.PI * 2);
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.72)';
         ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.48)';
         ctx.stroke();
 
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+        ctx.lineWidth = 1.5;
         ctx.lineCap = 'round';
-        const d = 4.2;
+        const d = 3.2;
         ctx.beginPath();
         ctx.moveTo(btnX - d, btnY - d);
         ctx.lineTo(btnX + d, btnY + d);
@@ -1928,11 +2033,26 @@ export class BoardManager {
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
 
+    ctx.strokeStyle = textColor;
     ctx.fillStyle = textColor;
-    ctx.font = '700 10px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(symbol, x, y + 0.5);
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (symbol === '🔒') {
+      // Crisp vector padlock
+      ctx.strokeRect(x - 3.5, y - 0.5, 7, 5);
+      ctx.beginPath();
+      ctx.arc(x, y - 0.5, 2.3, Math.PI, 0, false);
+      ctx.stroke();
+    } else {
+      // Crisp vector infinity symbol
+      ctx.beginPath();
+      ctx.arc(x - 2.6, y, 2.1, 0, Math.PI * 2);
+      ctx.moveTo(x + 4.7, y);
+      ctx.arc(x + 2.6, y, 2.1, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

@@ -49,7 +49,29 @@ export const SVG_ICONS = {
   clone: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
   infinite: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg>`,
   contrast: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0 0 20z" fill="currentColor"/></svg>`,
-  ruler: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>`
+  ruler: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>`,
+  scissors: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`,
+  lasso: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8c-1.2 0-2.3-.2-3.4-.5"/><path d="M5 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>`,
+  arcLine: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-9 11-9 18-3"/><polyline points="16 9 21 14 15 17"/></svg>`,
+  elbowLine: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h8V6h8"/><polyline points="16 2 20 6 16 10"/></svg>`,
+  plusCircle: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
+  rtTriangle: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="4 4 4 20 20 20"/></svg>`,
+  isoTriangle: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 4 21 20 3 20"/></svg>`,
+  rectShape: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1"/></svg>`,
+  circleShape: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>`,
+  pentagon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 3 21 9.5 17.5 20 6.5 20 3 9.5"/></svg>`,
+  hexagon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/></svg>`,
+  polygon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 18 9 7 15 15 20 5"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="5" r="2"/></svg>`,
+  cube3d: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
+  cylinder3d: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/></svg>`,
+  cone3d: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><ellipse cx="12" cy="19" rx="8" ry="3"/><path d="M4 19L12 3l8 16"/></svg>`,
+  pyramid3d: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 2 19 12 22 22 19"/><line x1="12" y1="2" x2="12" y2="22"/></svg>`,
+  sphere3d: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/></svg>`,
+  outlineBox: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>`,
+  filledBox: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>`,
+  linkGroup: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6h4a2 2 0 0 1 2 2v6"/><path d="M14 18h-4a2 2 0 0 1-2-2v-6"/></svg>`,
+  compass: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+  saveCheck: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`
 };
 
 function injectVectorUIStyles() {
@@ -60,10 +82,23 @@ function injectVectorUIStyles() {
     .dock-tool-btn .tool-icon,
     .dock-ctrl-btn,
     .top-pill-btn span:first-child,
-    .ctx-btn .ctx-icon {
+    .ctx-btn .ctx-icon,
+    .seg-pill-btn,
+    .eraser-mode-btn,
+    .pressure-pill-btn,
+    .ctx-mini-btn,
+    .options-mode-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 5px;
+    }
+    .seg-pill-btn svg,
+    .eraser-mode-btn svg,
+    .pressure-pill-btn svg,
+    .ctx-mini-btn svg,
+    .options-mode-badge svg {
+      flex-shrink: 0;
     }
 
     /* Hide the 5 cluttered individual select wrappers in the top bar (now unified inside #omni-appearance-popover) */
@@ -326,13 +361,14 @@ export class VectorUIAndMenusFeature {
    * 1. Replaces emojis across Top Bar, Main Dock, Submenus, and Context Menu with crisp 1.75px SVGs
    */
   replaceAllEmojisWithVectorSVGs() {
-    // Top bar icon replacements
+    // 1. Top bar icon replacements
     const topIconMap = [
       ['#btn-toggle-pages span:first-child', SVG_ICONS.pages],
       ['#btn-open-library span:first-child', SVG_ICONS.folder],
       ['#btn-top-import-pdf span:first-child', SVG_ICONS.pdfImport],
       ['#btn-top-export-pdf span:first-child', SVG_ICONS.pdfExport],
       ['#btn-toggle-magnetic-snap span:first-child', SVG_ICONS.magnet],
+      ['#btn-toggle-canvas-lock span:first-child', store.getState().viewportLocked ? SVG_ICONS.lock : SVG_ICONS.unlock],
       ['#btn-expand-canvas span:first-child', SVG_ICONS.expand],
       ['#btn-presentation-mode span:first-child', SVG_ICONS.present],
       ['#btn-clear-page span:first-child', SVG_ICONS.trash],
@@ -344,7 +380,30 @@ export class VectorUIAndMenusFeature {
       if (el) el.innerHTML = svg;
     });
 
-    // Main Dock left control buttons
+    const autosaveEl = document.getElementById('badge-autosave');
+    if (autosaveEl) {
+      autosaveEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${SVG_ICONS.saveCheck}<span>${store.getState().autosaveStatus || 'Saved'}</span></span>`;
+    }
+
+    // 2. File & Course Library Modal buttons & header
+    const libTitle = document.getElementById('library-modal-title');
+    if (libTitle) {
+      libTitle.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px;">${SVG_ICONS.folder}<span>OpenBoard File &amp; Course Library</span></span>`;
+    }
+    const modalBtnMap = [
+      ['#btn-lib-import-pdf', SVG_ICONS.pdfImport, 'Import Vector PDF'],
+      ['#btn-lib-export-pdf', SVG_ICONS.pdfExport, 'Export Vector PDF (1080p)'],
+      ['#btn-export-session', SVG_ICONS.pdfExport, 'Export File (.json)'],
+      ['#library-modal .library-export-group label span:first-child', SVG_ICONS.pdfImport, 'Import File (.json)']
+    ];
+    modalBtnMap.forEach(([sel, svg, label]) => {
+      const el = document.querySelector(sel);
+      if (el) {
+        el.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${svg}<span>${label}</span></span>`;
+      }
+    });
+
+    // 3. Main Dock left control buttons
     const dragBtn = document.getElementById('btn-dock-drag');
     if (dragBtn) dragBtn.innerHTML = SVG_ICONS.grip;
 
@@ -356,12 +415,12 @@ export class VectorUIAndMenusFeature {
 
     this.syncDockLockVectorIcon();
 
-    // Main Dock tool buttons
+    // 4. Main Dock tool buttons
     const dockToolIconMap = {
       select: SVG_ICONS.select,
       pan: SVG_ICONS.pan,
       zoom: SVG_ICONS.zoom,
-      pen: SVG_ICONS.pen,
+      pen: SVG_ICONS.ballpoint,
       highlighter: SVG_ICONS.highlighter,
       laser: SVG_ICONS.laser,
       eraser: SVG_ICONS.eraser,
@@ -378,6 +437,7 @@ export class VectorUIAndMenusFeature {
       const iconEl = document.querySelector(`.dock-tool-btn[data-tool="${toolId}"] .tool-icon`);
       if (iconEl) iconEl.innerHTML = svg;
     });
+    this.syncPenBrushVectorIcon();
 
     const testShapesIcon = document.querySelector('#btn-dock-test-shapes .tool-icon');
     if (testShapesIcon) testShapesIcon.innerHTML = SVG_ICONS.sparkles;
@@ -391,18 +451,96 @@ export class VectorUIAndMenusFeature {
     const fitIcon = document.querySelector('#btn-zoom-fit .tool-icon');
     if (fitIcon) fitIcon.innerHTML = SVG_ICONS.fitPage;
 
-    // Context Menu (Note 3 400ms Hold Menu) icons
+    // 5. Contextual Tool Options Submenu Buttons (Pen, Eraser, Lines/Arrows, 2D/3D Shapes, Graph, Color Palette)
+    const subButtonMap = [
+      // Pen brushes
+      ['.seg-pill-btn[data-brush="ballpoint"]', SVG_ICONS.ballpoint, 'Ballpoint'],
+      ['.seg-pill-btn[data-brush="fountain"]', SVG_ICONS.pen, 'Brush Pen'],
+      ['.seg-pill-btn[data-brush="calligraphy"]', SVG_ICONS.calligraphy, 'Calligraphy'],
+      // Eraser modes
+      ['.eraser-mode-btn[data-eraser="stroke"]', SVG_ICONS.trash, 'Whole Stroke'],
+      ['.eraser-mode-btn[data-eraser="split"]', SVG_ICONS.scissors, 'Point Split'],
+      ['.eraser-mode-btn[data-eraser="lasso"]', SVG_ICONS.lasso, 'Lasso Loop'],
+      ['.eraser-mode-btn[data-eraser="palm"]', SVG_ICONS.pan, 'Palm Wipe'],
+      // Lines & Arrows
+      ['.seg-pill-btn[data-arrow-type="arrow"]', SVG_ICONS.arrows, 'Line'],
+      ['.seg-pill-btn[data-arrow-type="curved-arrow"]', SVG_ICONS.arcLine, 'Arc'],
+      ['.seg-pill-btn[data-arrow-type="elbow-arrow"]', SVG_ICONS.elbowLine, 'Elbow'],
+      ['#btn-add-curve-point', SVG_ICONS.plusCircle, 'Add Curve Point'],
+      // 2D & 3D Shapes
+      ['.seg-pill-btn[data-shape-cat="2d"]', SVG_ICONS.rtTriangle, '2D Shapes'],
+      ['.seg-pill-btn[data-shape-cat="3d"]', SVG_ICONS.cube3d, '3D Solids'],
+      ['.eraser-mode-btn[data-shape-2d="right-triangle"]', SVG_ICONS.rtTriangle, 'Rt. Triangle'],
+      ['.eraser-mode-btn[data-shape-2d="iso-triangle"]', SVG_ICONS.isoTriangle, 'Iso. Triangle'],
+      ['.eraser-mode-btn[data-shape-2d="rectangle"]', SVG_ICONS.rectShape, 'Rectangle'],
+      ['.eraser-mode-btn[data-shape-2d="circle"]', SVG_ICONS.circleShape, 'Circle'],
+      ['.eraser-mode-btn[data-shape-2d="pentagon"]', SVG_ICONS.pentagon, 'Pentagon'],
+      ['.eraser-mode-btn[data-shape-2d="hexagon"]', SVG_ICONS.hexagon, 'Hexagon'],
+      ['.eraser-mode-btn[data-shape-2d="polygon"]', SVG_ICONS.polygon, 'Polygon / Zigzag'],
+      ['.eraser-mode-btn[data-shape-3d="cube"]', SVG_ICONS.cube3d, '3D Cube'],
+      ['.eraser-mode-btn[data-shape-3d="cylinder"]', SVG_ICONS.cylinder3d, 'Cylinder'],
+      ['.eraser-mode-btn[data-shape-3d="cone"]', SVG_ICONS.cone3d, '3D Cone'],
+      ['.eraser-mode-btn[data-shape-3d="pyramid"]', SVG_ICONS.pyramid3d, 'Pyramid'],
+      ['.eraser-mode-btn[data-shape-3d="sphere"]', SVG_ICONS.sphere3d, 'Sphere'],
+      ['.seg-pill-btn[data-shape-fill="outline"]', SVG_ICONS.outlineBox, 'Outline'],
+      ['.seg-pill-btn[data-shape-fill="filled"]', SVG_ICONS.filledBox, 'Filled'],
+      // Graph & Select & Zoom bars
+      ['#btn-spawn-graph', SVG_ICONS.graph, '+ Spawn Axes'],
+      ['#omni-select-mode-pillbar [data-sel-mode="box"]', SVG_ICONS.rectShape, 'Box Select'],
+      ['#omni-select-mode-pillbar [data-sel-mode="lasso"]', SVG_ICONS.lasso, 'Lasso Select'],
+      ['#zoom-tool-options-bar .options-mode-badge', SVG_ICONS.zoom, 'Magnifier'],
+      ['#btn-zoom-to-selection', SVG_ICONS.fitPage, 'Fit Content'],
+      ['#btn-zoom-bar-fit-page', SVG_ICONS.expand, 'Fit 1080p']
+    ];
+
+    subButtonMap.forEach(([sel, svg, label]) => {
+      const btn = document.querySelector(sel);
+      if (btn) {
+        btn.innerHTML = `${svg}<span>${label}</span>`;
+      }
+    });
+
+    const customColorIcon = document.querySelector('#custom-color-label span:first-child');
+    if (customColorIcon) {
+      customColorIcon.innerHTML = SVG_ICONS.paletteGrid;
+    }
+
+    const minimapTitle = document.querySelector('#minimap-panel .minimap-title');
+    if (minimapTitle) {
+      minimapTitle.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${SVG_ICONS.compass}<span>Radar Minimap</span></span>`;
+    }
+
+    const exitPresBtn = document.getElementById('btn-exit-presentation');
+    if (exitPresBtn) {
+      exitPresBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${SVG_ICONS.present}<span>Exit Presentation</span></span>`;
+    }
+
+    // 6. Context Menu (Note 3 400ms Hold Menu) icons
     const ctxIconMap = [
       ['#ctx-btn-lock .ctx-icon', SVG_ICONS.lock],
       ['[data-action="clone"] .ctx-icon', SVG_ICONS.clone],
       ['#ctx-btn-cloner .ctx-icon', SVG_ICONS.infinite],
       ['#ctx-btn-contrast .ctx-icon', SVG_ICONS.contrast],
       ['#ctx-btn-fixed-width .ctx-icon', SVG_ICONS.ruler],
+      ['#ctx-btn-group .ctx-icon', SVG_ICONS.linkGroup],
       ['[data-action="delete"] .ctx-icon', SVG_ICONS.trash]
     ];
     ctxIconMap.forEach(([sel, svg]) => {
       const el = document.querySelector(sel);
       if (el) el.innerHTML = svg;
+    });
+
+    const ctxMiniMap = [
+      ['[data-action="bring-front"]', 'Front'],
+      ['[data-action="bring-forward"]', 'Fwd'],
+      ['[data-action="send-backward"]', 'Back'],
+      ['[data-action="send-back"]', 'Bottom'],
+      ['[data-action="flip-h"]', 'Flip H'],
+      ['[data-action="flip-v"]', 'Flip V']
+    ];
+    ctxMiniMap.forEach(([sel, text]) => {
+      const btn = document.querySelector(sel);
+      if (btn) btn.textContent = text;
     });
   }
 

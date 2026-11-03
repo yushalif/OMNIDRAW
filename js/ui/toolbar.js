@@ -24,18 +24,40 @@ import {
   buildInteractiveTableGroup
 } from '../canvas/custom-objects.js';
 
+const TOOLBAR_SVGS = {
+  ballpoint: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
+  fountain: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/></svg>`,
+  calligraphy: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>`,
+  highlighter: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>`,
+  laser: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>`,
+  eraser: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`,
+  arrows: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg>`,
+  shapes: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><circle cx="17.5" cy="6.5" r="3.5"/><polygon points="6.5 14 10 21 3 21"/><path d="M14 14h7v7h-7z"/></svg>`,
+  graph: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="21"/><path d="M4 17c3-8 5-8 8 0s5 8 8 0"/></svg>`,
+  table: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>`,
+  text: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>`,
+  bolt: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  lock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  unlock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`,
+  ruler: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>`,
+  plusNode: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
+  magnet: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/></svg>`,
+  saveCheck: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
+  orient: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`
+};
+
 const BRUSH_META = {
-  ballpoint: { icon: '✒️', label: 'Ballpoint' },
-  fountain: { icon: '🖌️', label: 'Brush Pen' },
-  calligraphy: { icon: '🖋️', label: 'Calligraphy' }
+  ballpoint: { icon: TOOLBAR_SVGS.ballpoint, label: 'Ballpoint' },
+  fountain: { icon: TOOLBAR_SVGS.fountain, label: 'Brush Pen' },
+  calligraphy: { icon: TOOLBAR_SVGS.calligraphy, label: 'Calligraphy' }
 };
 
 const ERASER_MODES = ['stroke', 'split', 'lasso', 'palm'];
 const ERASER_META = {
-  stroke: { icon: '🧹', label: 'Whole Stroke', shortLabel: 'Stroke' },
-  split: { icon: '✂️', label: 'Point Split', shortLabel: 'Split' },
-  lasso: { icon: '➰', label: 'Lasso Loop', shortLabel: 'Lasso' },
-  palm: { icon: '✋', label: 'Palm Wipe', shortLabel: 'Palm' }
+  stroke: { icon: TOOLBAR_SVGS.eraser, label: 'Whole Stroke', shortLabel: 'Stroke' },
+  split: { icon: TOOLBAR_SVGS.eraser, label: 'Point Split', shortLabel: 'Split' },
+  lasso: { icon: TOOLBAR_SVGS.eraser, label: 'Lasso Loop', shortLabel: 'Lasso' },
+  palm: { icon: TOOLBAR_SVGS.eraser, label: 'Palm Wipe', shortLabel: 'Palm' }
 };
 
 export class ToolbarController {
@@ -459,6 +481,10 @@ export class ToolbarController {
 
   renderLibraryModal() {
     if (!this.librarySessionList) return;
+    if (!this.collapsedFolders) {
+      this.collapsedFolders = new Set();
+    }
+
     const state = store.getState();
     const files = state.filesList || [];
     this.librarySessionList.innerHTML = '';
@@ -470,59 +496,216 @@ export class ToolbarController {
             {
               id: state.currentFileId,
               title: state.currentFileTitle,
-              courseFolder: state.currentCourseFolder,
+              courseFolder: state.currentCourseFolder || 'STEM Classroom',
               pages: state.pages,
               updatedAt: Date.now()
             }
           ];
 
+    const folderMap = new Map();
     listToRender.forEach((fileRec) => {
-      const card = document.createElement('div');
-      card.className = `session-card ${fileRec.id === state.currentFileId ? 'active' : ''}`;
-      const timeStr = new Date(fileRec.updatedAt || Date.now()).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit'
-      });
+      const folderName = (fileRec.courseFolder || 'STEM Classroom').trim() || 'STEM Classroom';
+      if (!folderMap.has(folderName)) {
+        folderMap.set(folderName, []);
+      }
+      folderMap.get(folderName).push(fileRec);
+    });
 
-      const headerRow = document.createElement('div');
-      headerRow.style.display = 'flex';
-      headerRow.style.justifyContent = 'space-between';
-      headerRow.style.alignItems = 'center';
+    const penSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
+    const folderSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+    const fileDocSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
-      const folderTag = document.createElement('span');
-      folderTag.className = 'session-folder-tag';
-      folderTag.textContent = `📁 ${fileRec.courseFolder || 'STEM Classroom'}`;
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'page-mini-btn';
-      delBtn.title = 'Delete File';
-      delBtn.textContent = '✕';
-      delBtn.addEventListener('click', async (e) => {
+    const attachInlineRename = (labelEl, penBtn, currentValue, onCommit) => {
+      penBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        await this.boardManager.deleteFileFromDB(fileRec.id);
-        this.renderLibraryModal();
+        if (labelEl.querySelector('input')) return;
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'library-inline-rename-input';
+        input.value = currentValue;
+
+        const originalText = labelEl.textContent;
+        labelEl.textContent = '';
+        labelEl.appendChild(input);
+        penBtn.classList.add('hidden');
+
+        let finished = false;
+        const finish = async (save) => {
+          if (finished) return;
+          finished = true;
+          const nextVal = input.value.trim();
+          if (save && nextVal && nextVal !== currentValue) {
+            await onCommit(nextVal);
+            this.renderLibraryModal();
+          } else {
+            labelEl.textContent = originalText;
+            penBtn.classList.remove('hidden');
+          }
+        };
+
+        input.addEventListener('click', (ev) => ev.stopPropagation());
+        input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        input.addEventListener('keydown', (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            finish(true);
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            finish(false);
+          }
+        });
+        input.addEventListener('blur', () => finish(true));
+
+        input.focus();
+        input.select();
+      });
+    };
+
+    folderMap.forEach((folderFiles, folderName) => {
+      const isCollapsed = this.collapsedFolders.has(folderName);
+      const sectionEl = document.createElement('div');
+      sectionEl.className = 'library-folder-section';
+
+      const folderHeader = document.createElement('div');
+      folderHeader.className = 'library-folder-header';
+
+      const leftGroup = document.createElement('div');
+      leftGroup.className = 'library-folder-left';
+
+      const chevronEl = document.createElement('span');
+      chevronEl.className = 'library-folder-chevron';
+      chevronEl.textContent = isCollapsed ? '▸' : '▾';
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'library-folder-icon';
+      iconWrap.innerHTML = folderSvg;
+
+      const folderNameEl = document.createElement('span');
+      folderNameEl.className = 'library-folder-title';
+      folderNameEl.textContent = folderName;
+
+      const renameFolderBtn = document.createElement('button');
+      renameFolderBtn.type = 'button';
+      renameFolderBtn.className = 'library-rename-pen-btn';
+      renameFolderBtn.title = 'Rename Folder';
+      renameFolderBtn.innerHTML = penSvg;
+
+      attachInlineRename(folderNameEl, renameFolderBtn, folderName, async (nextFolderName) => {
+        if (this.collapsedFolders.has(folderName)) {
+          this.collapsedFolders.delete(folderName);
+          this.collapsedFolders.add(nextFolderName);
+        }
+        if (this.courseFolderInput && this.courseFolderInput.value.trim() === folderName) {
+          this.courseFolderInput.value = nextFolderName;
+        }
+        await this.boardManager.renameFolderInDB(folderName, nextFolderName);
       });
 
-      headerRow.append(folderTag, delBtn);
+      const countBadge = document.createElement('span');
+      countBadge.className = 'library-folder-count';
+      countBadge.textContent = `${folderFiles.length} ${folderFiles.length === 1 ? 'file' : 'files'}`;
 
-      const titleEl = document.createElement('div');
-      titleEl.className = 'session-card-title';
-      titleEl.textContent = fileRec.title || 'Untitled File';
+      leftGroup.append(chevronEl, iconWrap, folderNameEl, renameFolderBtn, countBadge);
 
-      const metaEl = document.createElement('div');
-      metaEl.className = 'session-card-meta';
-      const pageCount = Array.isArray(fileRec.pages) ? fileRec.pages.length : 1;
-      metaEl.innerHTML = `<span>📄 ${pageCount} Page(s)</span><span>Saved ${timeStr}</span>`;
+      const rightGroup = document.createElement('div');
+      rightGroup.className = 'library-folder-actions';
 
-      card.append(headerRow, titleEl, metaEl);
-
-      card.addEventListener('click', async () => {
-        await this.boardManager.loadFileFromDB(fileRec.id);
+      const addInFolderBtn = document.createElement('button');
+      addInFolderBtn.type = 'button';
+      addInFolderBtn.className = 'library-folder-add-btn';
+      addInFolderBtn.title = `Create a new board file inside "${folderName}"`;
+      addInFolderBtn.textContent = '+ New File Here';
+      addInFolderBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const customTitle = this.sessionTitleInput ? this.sessionTitleInput.value.trim() : '';
+        await this.boardManager.createNewFile(customTitle, folderName);
+        if (this.sessionTitleInput) this.sessionTitleInput.value = '';
+        this.renderLibraryModal();
         this.libraryModal.classList.add('hidden');
       });
 
-      this.librarySessionList.appendChild(card);
+      rightGroup.appendChild(addInFolderBtn);
+      folderHeader.append(leftGroup, rightGroup);
+
+      folderHeader.addEventListener('click', () => {
+        if (this.collapsedFolders.has(folderName)) {
+          this.collapsedFolders.delete(folderName);
+        } else {
+          this.collapsedFolders.add(folderName);
+        }
+        this.renderLibraryModal();
+      });
+
+      const filesGrid = document.createElement('div');
+      filesGrid.className = `library-folder-grid ${isCollapsed ? 'hidden' : ''}`;
+
+      folderFiles.forEach((fileRec) => {
+        const card = document.createElement('div');
+        card.className = `session-card ${fileRec.id === state.currentFileId ? 'active' : ''}`;
+        const timeStr = new Date(fileRec.updatedAt || Date.now()).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'session-card-title-row';
+
+        const titleLeft = document.createElement('div');
+        titleLeft.className = 'session-card-title-wrap';
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'session-card-title';
+        titleEl.textContent = fileRec.title || 'Untitled File';
+
+        const renameFileBtn = document.createElement('button');
+        renameFileBtn.type = 'button';
+        renameFileBtn.className = 'library-rename-pen-btn';
+        renameFileBtn.title = 'Rename File';
+        renameFileBtn.innerHTML = penSvg;
+
+        attachInlineRename(
+          titleEl,
+          renameFileBtn,
+          fileRec.title || 'Untitled File',
+          async (nextFileTitle) => {
+            await this.boardManager.renameFileInDB(fileRec.id, nextFileTitle);
+          }
+        );
+
+        titleLeft.append(titleEl, renameFileBtn);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'page-mini-btn';
+        delBtn.title = 'Delete File';
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await this.boardManager.deleteFileFromDB(fileRec.id);
+          this.renderLibraryModal();
+        });
+
+        titleRow.append(titleLeft, delBtn);
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'session-card-meta';
+        const pageCount = Array.isArray(fileRec.pages) ? fileRec.pages.length : 1;
+        metaEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${fileDocSvg}<span>${pageCount} Page(s)</span></span><span>Saved ${timeStr}</span>`;
+
+        card.append(titleRow, metaEl);
+
+        card.addEventListener('click', async () => {
+          await this.boardManager.loadFileFromDB(fileRec.id);
+          this.libraryModal.classList.add('hidden');
+        });
+
+        filesGrid.appendChild(card);
+      });
+
+      sectionEl.append(folderHeader, filesGrid);
+      this.librarySessionList.appendChild(sectionEl);
     });
   }
 
@@ -1133,9 +1316,9 @@ export class ToolbarController {
         const nextSnap = store.getState().magneticSnapOn === false;
         store.setState({ magneticSnapOn: nextSnap }, 'snap:toggled');
         this.magneticSnapBtn.classList.toggle('active', nextSnap);
-        this.magneticSnapBtn.innerHTML = `<span>🧲</span><span>Snap: ${nextSnap ? 'ON' : 'OFF'}</span>`;
+        this.magneticSnapBtn.innerHTML = `<span>${TOOLBAR_SVGS.magnet}</span><span>Snap: ${nextSnap ? 'ON' : 'OFF'}</span>`;
         if (this.onToast) {
-          this.onToast(nextSnap ? '🧲 Magnetic Snapping & Smart Guides: ON' : '🧲 Magnetic Snapping: OFF');
+          this.onToast(nextSnap ? 'Magnetic Snapping & Smart Guides: ON' : 'Magnetic Snapping: OFF');
         }
       });
     }
@@ -1145,12 +1328,12 @@ export class ToolbarController {
         const nextLocked = !store.getState().viewportLocked;
         store.setState({ viewportLocked: nextLocked }, 'viewport:lock');
         this.canvasLockBtn.classList.toggle('active', nextLocked);
-        this.canvasLockBtn.innerHTML = `<span>${nextLocked ? '🔒' : '🔓'}</span><span>${nextLocked ? 'Canvas: Locked' : 'Canvas: Unlocked'}</span>`;
+        this.canvasLockBtn.innerHTML = `<span>${nextLocked ? TOOLBAR_SVGS.lock : TOOLBAR_SVGS.unlock}</span><span>${nextLocked ? 'Canvas: Locked' : 'Canvas: Unlocked'}</span>`;
         if (this.onToast) {
           this.onToast(
             nextLocked
-              ? '🔒 Canvas View Locked (Panning & Zooming Disabled)'
-              : '🔓 Canvas View Unlocked (Panning & Zooming Enabled)'
+              ? 'Canvas View Locked (Panning & Zooming Disabled)'
+              : 'Canvas View Unlocked (Panning & Zooming Enabled)'
           );
         }
       });
@@ -1541,7 +1724,7 @@ export class ToolbarController {
     store.on('state:changed', () => this.syncToolbarUI());
     store.on('autosave:status', (state) => {
       if (this.badgeAutosave) {
-        this.badgeAutosave.textContent = `💾 ${state.autosaveStatus}`;
+        this.badgeAutosave.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.saveCheck}<span>${state.autosaveStatus}</span></span>`;
       }
       if (this.labelActiveFile) {
         this.labelActiveFile.textContent = `Files (${state.currentFileTitle})`;
@@ -1645,8 +1828,8 @@ export class ToolbarController {
       btn.classList.toggle('active', t === effectiveTool);
     });
 
-    const brushMeta = BRUSH_META[state.penBrushType] || BRUSH_META.fountain;
-    if (this.dockPenIcon) this.dockPenIcon.textContent = brushMeta.icon;
+    const brushMeta = BRUSH_META[state.penBrushType] || BRUSH_META.ballpoint;
+    if (this.dockPenIcon) this.dockPenIcon.innerHTML = brushMeta.icon;
     if (this.dockPenLabel) this.dockPenLabel.textContent = brushMeta.label;
 
     const tool = state.activeTool;
@@ -1688,22 +1871,22 @@ export class ToolbarController {
       if (isPen) {
         this.optionsModeBadge.innerHTML = `<span>${brushMeta.icon}</span><span>${brushMeta.label}</span>`;
       } else if (isHighlighter) {
-        this.optionsModeBadge.innerHTML = `<span>🖍️</span><span>Chisel Marker</span>`;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.highlighter}</span><span>Chisel Marker</span>`;
       } else if (isLaser) {
-        this.optionsModeBadge.innerHTML = `<span>🔦</span><span>Laser Ink</span>`;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.laser}</span><span>Laser Ink</span>`;
       } else if (isEraser) {
-        this.optionsModeBadge.innerHTML = `<span>🧹</span><span>Multi-Eraser</span>`;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.eraser}</span><span>Multi-Eraser</span>`;
       } else if (isArrows) {
-        this.optionsModeBadge.innerHTML = `<span>╱↗</span><span>Lines &amp; Arrows</span>`;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.arrows}</span><span>Lines &amp; Arrows</span>`;
       } else if (isShapes) {
-        this.optionsModeBadge.innerHTML = `<span>📐</span><span>2D / 3D Shapes</span>`;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.shapes}</span><span>2D / 3D Shapes</span>`;
       } else if (isGraphMode) {
-        this.optionsModeBadge.innerHTML = `<span>📈</span><span>Cartesian Axes</span>`;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.graph}</span><span>Cartesian Axes</span>`;
       } else if (isTextOrTableMode) {
         this.optionsModeBadge.innerHTML =
           isTableSelected || tool === 'table'
-            ? `<span>⊞</span><span>Interactive Table</span>`
-            : `<span>T</span><span>Rich Text</span>`;
+            ? `<span>${TOOLBAR_SVGS.table}</span><span>Interactive Table</span>`
+            : `<span>${TOOLBAR_SVGS.text}</span><span>Rich Text</span>`;
       }
 
       this.penBrushGroup.classList.toggle('hidden', !isPen);
@@ -1776,9 +1959,7 @@ export class ToolbarController {
           ? Boolean(targetG.graphMeta.showGrid)
           : Boolean(state.graphShowGrid);
         this.graphGridToggleBtn.classList.toggle('active', gridOn);
-        this.graphGridToggleBtn.textContent = gridOn
-          ? '⊞ Graph Grid: ON'
-          : '⬜ Graph Grid: OFF';
+        this.graphGridToggleBtn.innerHTML = `${TOOLBAR_SVGS.table}<span>Graph Grid: ${gridOn ? 'ON' : 'OFF'}</span>`;
       }
 
       document.querySelectorAll('.seg-pill-btn[data-brush]').forEach((btn) => {
@@ -1801,9 +1982,9 @@ export class ToolbarController {
       });
       if (this.addCurvePointBtn) {
         this.addCurvePointBtn.classList.toggle('active', Boolean(state.addCurvaturePointMode));
-        this.addCurvePointBtn.textContent = state.addCurvaturePointMode
-          ? '➕ Curve Point: ON'
-          : '➕ Add Curve Point';
+        this.addCurvePointBtn.innerHTML = `${TOOLBAR_SVGS.plusNode}<span>${
+          state.addCurvaturePointMode ? 'Curve Point: ON' : 'Add Curve Point'
+        }</span>`;
       }
       document.querySelectorAll('.seg-pill-btn[data-shape-cat]').forEach((btn) => {
         btn.classList.toggle('active', btn.getAttribute('data-shape-cat') === state.shapeCategory);
@@ -1833,14 +2014,16 @@ export class ToolbarController {
 
       if (this.fixedWidthToggleBtn) {
         this.fixedWidthToggleBtn.classList.toggle('active', state.fixedStrokeWidth);
-        this.fixedWidthToggleBtn.textContent = state.fixedStrokeWidth
-          ? '🔒 Fixed Width'
-          : '📐 Scale Width';
+        this.fixedWidthToggleBtn.innerHTML = state.fixedStrokeWidth
+          ? `${TOOLBAR_SVGS.lock}<span>Fixed Width</span>`
+          : `${TOOLBAR_SVGS.ruler}<span>Scale Width</span>`;
       }
 
       this.pressureToggleBtn.classList.toggle('active', state.usePressure);
       if (this.pressurePillLabel) {
-        this.pressurePillLabel.textContent = `⚡ Pressure: ${state.usePressure ? 'ON' : 'OFF'}`;
+        this.pressurePillLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.bolt}<span>Pressure: ${
+          state.usePressure ? 'ON' : 'OFF'
+        }</span></span>`;
       }
 
       let widthVal = state.penWidth;
@@ -1935,11 +2118,11 @@ export class ToolbarController {
     const isVert = state.dockOrientation === 'vertical';
     this.dockContainer.classList.toggle('dock-vertical', isVert);
     if (this.dockOrientationBtn) {
-      this.dockOrientationBtn.textContent = isVert ? '↔' : '↕';
+      this.dockOrientationBtn.innerHTML = TOOLBAR_SVGS.orient;
       this.dockOrientationBtn.classList.toggle('active', isVert);
     }
 
-    this.dockLockBtn.textContent = state.dockLocked ? '🔒' : '🔓';
+    this.dockLockBtn.innerHTML = state.dockLocked ? TOOLBAR_SVGS.lock : TOOLBAR_SVGS.unlock;
     this.dockLockBtn.classList.toggle('locked', state.dockLocked);
     this.dockDragBtn.classList.toggle('unlocked', !state.dockLocked);
     this.dockContainer.classList.toggle('hidden', state.dockHidden);
