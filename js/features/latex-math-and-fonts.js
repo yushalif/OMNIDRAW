@@ -2147,18 +2147,128 @@ export class LatexMathAndFontsFeature {
     mf.addEventListener('click', (e) => e.stopPropagation());
   }
 
+  focusMathFieldImmediate() {
+    if (!this.modalEl || this.modalEl.classList.contains('hidden')) return;
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+      document.activeElement.blur();
+    }
+    if (this.displayFormat === 'linear') {
+      this.linearInputEl?.focus();
+      return;
+    }
+    const mf = this.mathFieldEl;
+    if (!mf) return;
+    try {
+      mf.focus();
+      const shadowSink =
+        mf.shadowRoot &&
+        mf.shadowRoot.querySelector('textarea, [contenteditable="true"], input');
+      if (shadowSink && typeof shadowSink.focus === 'function') {
+        shadowSink.focus();
+      }
+    } catch (_) {}
+  }
+
   bindModalEvents() {
     document.getElementById('btn-close-latex-modal')?.addEventListener('click', () => this.closeMathModal());
     document.getElementById('btn-cancel-latex-modal')?.addEventListener('click', () => this.closeMathModal());
 
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.modalEl && !this.modalEl.classList.contains('hidden')) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.closeFloatingDropdown();
-        this.closeMathModal();
-      }
-    });
+    // Capture-phase listener: while the Math Equation Studio is open, intercept stray keystrokes
+    // (when focus hasn't landed inside <math-field> yet) and route them directly into the equation!
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.modalEl || this.modalEl.classList.contains('hidden')) return;
+
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeFloatingDropdown();
+          this.closeMathModal();
+          return;
+        }
+
+        const activeEl = document.activeElement;
+        const isInsideMathField =
+          activeEl === this.mathFieldEl ||
+          this.mathFieldEl?.contains(activeEl) ||
+          activeEl === this.linearInputEl;
+        const isOtherFormControl =
+          activeEl &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'SELECT' ||
+            activeEl.tagName === 'TEXTAREA') &&
+          activeEl !== this.linearInputEl;
+
+        if (isInsideMathField || isOtherFormControl) {
+          return;
+        }
+
+        // Route immediate typing directly into the active equation editor
+        this.focusMathFieldImmediate();
+
+        if (this.displayFormat === 'linear' && this.linearInputEl) {
+          if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.linearInputEl.value += e.key;
+            this.linearInputEl.dispatchEvent(new Event('input'));
+          } else if (e.key === 'Backspace') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.linearInputEl.value = this.linearInputEl.value.slice(0, -1);
+            this.linearInputEl.dispatchEvent(new Event('input'));
+          } else if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.commitMathToBoard();
+          }
+          return;
+        }
+
+        const mf = this.mathFieldEl;
+        if (!mf) return;
+
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.commitMathToBoard();
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof mf.executeCommand === 'function') {
+            mf.executeCommand('deleteBackward');
+          }
+        } else if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof mf.executeCommand === 'function') {
+            mf.executeCommand(['insert', '\\;']);
+          }
+        } else if (e.key === '(' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof mf.executeCommand === 'function') {
+            mf.executeCommand(['insert', '\\left(#?\\right)']);
+          }
+        } else if (e.key === '[' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof mf.executeCommand === 'function') {
+            mf.executeCommand(['insert', '\\left[#?\\right]']);
+          }
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof mf.executeCommand === 'function') {
+            mf.executeCommand(['insert', e.key]);
+          } else {
+            this.setEditorLatexValue(`${this.getEditorLatexValue()}${e.key}`);
+          }
+        }
+      },
+      true
+    );
 
     window.addEventListener('pointerdown', (e) => {
       if (
@@ -2331,13 +2441,11 @@ export class LatexMathAndFontsFeature {
     this.modalEl.classList.remove('hidden');
     this.editorStageEl.classList.remove('hidden');
 
-    // Focus the on-canvas math-field immediately so the user can type right away without clicking an upper box
+    // Multi-pass focus ensures <math-field> (and its Shadow DOM sink) captures keyboard input immediately
+    this.focusMathFieldImmediate();
     requestAnimationFrame(() => {
-      if (this.displayFormat === 'linear') {
-        this.linearInputEl?.focus();
-      } else {
-        this.mathFieldEl?.focus();
-      }
+      this.focusMathFieldImmediate();
+      setTimeout(() => this.focusMathFieldImmediate(), 40);
     });
   }
 

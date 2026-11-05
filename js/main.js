@@ -122,6 +122,20 @@ function installVisualQAErrorTrap() {
 
 function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
   window.addEventListener('keydown', (e) => {
+    const mathModal = document.getElementById('latex-math-modal');
+    const mathStage = document.getElementById('msword-editor-stage');
+    const chemModal = document.getElementById('chem-equation-modal');
+    const eqPadModal = document.getElementById('equation-pad-modal');
+    const isEquationStudioOpen = Boolean(
+      (mathModal && !mathModal.classList.contains('hidden')) ||
+        (mathStage && !mathStage.classList.contains('hidden')) ||
+        (chemModal && !chemModal.classList.contains('hidden')) ||
+        (eqPadModal && !eqPadModal.classList.contains('hidden'))
+    );
+    if (isEquationStudioOpen) {
+      return;
+    }
+
     const activeCanvasObj = boardManager.canvas.getActiveObject();
     const isEditingText = Boolean(activeCanvasObj && activeCanvasObj.isEditing);
     const tag = (e.target && e.target.tagName) || '';
