@@ -1838,15 +1838,232 @@ function injectChemicalRibbonStyles() {
       border-color: #22c55e;
     }
 
-    /* Skeletal Builder inside Tab 5 */
+    /* MolDraw 2D Skeletal Structure & Reaction Studio (Tab 5) */
+    .chem-ribbon-modal.moldraw-mode {
+      width: min(1040px, 97vw);
+    }
+
+    .moldraw-linear-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 8px;
+      width: 100%;
+    }
+
+    .moldraw-linear-input {
+      flex: 1;
+      min-width: 220px;
+      background: #090d16;
+      color: #f8fafc;
+      border: 1.5px solid #38bdf8;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      outline: none;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
+
+    .moldraw-iupac-banner {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #34d399;
+      border-radius: 999px;
+      padding: 3px 11px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+
+    .moldraw-studio-shell {
+      display: grid;
+      grid-template-columns: 84px 1fr 88px;
+      grid-template-rows: 320px auto;
+      gap: 6px;
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 6px;
+      color: #f8fafc;
+      position: relative;
+    }
+
+    .moldraw-left-bar {
+      grid-column: 1;
+      grid-row: 1 / span 2;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 4px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-rows: 32px;
+      gap: 3px;
+      align-content: start;
+      overflow-y: auto;
+    }
+
+    .moldraw-canvas-wrap {
+      grid-column: 2;
+      grid-row: 1;
+      position: relative;
+      background: #090d16;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     .skeletal-ribbon-stage {
       width: 100%;
-      height: 155px;
-      background: #0f172a;
-      border: 1px solid #475569;
-      border-radius: 8px;
+      height: 100%;
+      background: radial-gradient(circle at center, #0f172a 0%, #090d16 100%);
       cursor: crosshair;
       display: block;
+    }
+
+    .moldraw-top-overlay {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      gap: 6px;
+    }
+
+    .moldraw-top-overlay > * {
+      pointer-events: auto;
+    }
+
+    .moldraw-formula-pill {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #38bdf8;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: 'Latin Modern Math', Inter, sans-serif;
+    }
+
+    .moldraw-bottom-bar {
+      grid-column: 2;
+      grid-row: 2;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .moldraw-right-bar {
+      grid-column: 3;
+      grid-row: 1 / span 2;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 4px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-rows: 29px;
+      gap: 3px;
+      align-content: start;
+      overflow-y: auto;
+    }
+
+    .moldraw-btn {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 0 4px;
+      transition: all 0.1s ease;
+    }
+
+    .moldraw-btn:hover {
+      background: #334155;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .moldraw-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.4);
+    }
+
+    .moldraw-ring-btn {
+      height: 30px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
+    .moldraw-ptable-popover {
+      position: absolute;
+      inset: 10px;
+      background: rgba(15, 23, 42, 0.98);
+      border: 1.5px solid #38bdf8;
+      border-radius: 10px;
+      padding: 10px;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    }
+
+    .moldraw-ptable-grid {
+      display: grid;
+      grid-template-columns: repeat(18, 1fr);
+      gap: 2px;
+      flex: 1;
+      overflow: auto;
+    }
+
+    .moldraw-pt-cell {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 2px 0;
+      min-height: 26px;
+    }
+
+    .moldraw-pt-cell:hover {
+      background: #2563eb;
+      border-color: #93c5fd;
     }
 
     /* Floating On-Canvas Edit Bar */
@@ -2373,36 +2590,160 @@ export class ChemicalEquationsFeature {
           </div>
         </div>
 
-        <!-- TAB 5: ⛓ Interactive 2D Skeletal Hydrocarbon Chain & Aromatic Ring Builder -->
-        <div class="chem-ribbon-panel hidden" data-chem-panel="skeletal" style="flex-direction:column;gap:6px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span style="font-size:11px;font-weight:800;color:#1e293b;">Chain:</span>
-              <input id="input-skeletal-length" type="range" min="2" max="12" value="6" style="width:85px;" />
-              <span id="label-skeletal-length" style="font-size:11.5px;font-weight:800;color:#2563eb;">C₆ (Hexane)</span>
-              <button type="button" class="chem-rbtn" data-skel-ring="3" style="font-size:11px;">△ C₃</button>
-              <button type="button" class="chem-rbtn" data-skel-ring="4" style="font-size:11px;">□ C₄</button>
-              <button type="button" class="chem-rbtn" data-skel-ring="5" style="font-size:11px;">⬠ C₅</button>
-              <button type="button" class="chem-rbtn" data-skel-ring="6" style="font-size:11px;">⬡ C₆</button>
-              <select id="select-skeletal-group" class="chem-font-select" style="height:26px;font-size:11px;">
-                <option value="cycle">🔄 Click Vertex to Cycle Group</option>
-                ${substOptionsHtml}
-              </select>
-              <button type="button" id="btn-skeletal-add-carbon" class="chem-rbtn" style="font-size:11px;">+ Sprout C</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-              <button type="button" class="chem-rbtn" data-spawn-organic="kekule-benzene" style="font-size:11px;">⬡ Benzene</button>
-              <button type="button" class="chem-rbtn" data-spawn-organic="delocalized-benzene" style="font-size:11px;">◎ Delocalized</button>
-              <button type="button" class="chem-rbtn" data-spawn-organic="phenol" style="font-size:11px;">⬡—OH Phenol</button>
-              <button type="button" class="chem-rbtn" data-spawn-organic="benzene-resonance" style="font-size:11px;background:#fef2f2;border-color:#ef4444;color:#b91c1c;">⚡ Resonance ↷</button>
+        <!-- TAB 5: MolDraw 2D Skeletal Chemical Structure & Reaction Studio -->
+        <div class="chem-ribbon-panel hidden" data-chem-panel="skeletal" style="flex-direction:column;gap:5px;">
+          <!-- Linear Condensed Formula -> 2D Skeletal Generator Bar -->
+          <div class="moldraw-linear-bar">
+            <span style="font-size:11px;font-weight:800;color:#93c5fd;white-space:nowrap;">Linear Formula → 2D:</span>
+            <input
+              id="input-moldraw-linear-formula"
+              type="text"
+              class="moldraw-linear-input"
+              value="CH3-CH(CH3)-CH2-COOH"
+              placeholder="e.g. CH3-CH(OH)-CH2-COOH, CH3-CH=CH-CHO, CH3COCH3, (CH3)2CH-Cl, C6H5-OH..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" id="btn-moldraw-build-linear" class="chem-footer-btn primary" style="height:28px;padding:0 10px;">
+              Build 2D
+            </button>
+            <div style="display:inline-flex;gap:3px;flex-wrap:wrap;">
+              <button type="button" class="moldraw-btn" data-linear-preset="CH3-CH2-CH2-OH" style="height:24px;padding:0 6px;font-size:10px;">1-Propanol</button>
+              <button type="button" class="moldraw-btn" data-linear-preset="CH3-CH(CH3)-CH2-COOH" style="height:24px;padding:0 6px;font-size:10px;">3-Methylbutanoic</button>
+              <button type="button" class="moldraw-btn" data-linear-preset="CH3-CO-CH2-CH3" style="height:24px;padding:0 6px;font-size:10px;">Butanone</button>
+              <button type="button" class="moldraw-btn" data-linear-preset="CH3-CH=CH-CHO" style="height:24px;padding:0 6px;font-size:10px;">But-2-enal</button>
+              <button type="button" class="moldraw-btn" data-linear-preset="C6H5-COOH" style="height:24px;padding:0 6px;font-size:10px;">Benzoic Acid</button>
             </div>
           </div>
-          <canvas id="skeletal-preview-canvas" width="820" height="150" class="skeletal-ribbon-stage"></canvas>
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span id="skeletal-formula-readout" style="font-size:11px;font-weight:700;color:#334155;">Click any Bond to cycle Single/Double/Triple • Click any Vertex dot to attach group • Click empty space to sprout C</span>
-            <button type="button" id="btn-insert-skeletal-board" class="chem-footer-btn primary" style="height:28px;">
-              ⛓ Insert Skeletal Structure on Board
-            </button>
+
+          <div class="moldraw-studio-shell">
+            <!-- LEFT TOOLBAR: Select, Eraser, Charges, Radicals/LP, Bonds, Chain, Arrows, Text, Brackets, Orbitals -->
+            <div class="moldraw-left-bar">
+              <button type="button" class="moldraw-btn" data-moldraw-tool="select" title="Select / Move Atom or Fragment">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+              </button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="eraser" title="Eraser (Click Atom, Bond, or Annotation)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/></svg>
+              </button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="charge-plus" title="Positive Formal Charge (⊕)">⊕</button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="charge-minus" title="Negative Formal Charge (⊖)">⊖</button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="radical" title="Cycle Radical (•) / Lone Pair (••)" style="grid-column: span 2;">• / •• LP</button>
+
+              <button type="button" class="moldraw-btn active" data-moldraw-tool="bond-single" title="Single Covalent Bond (Click or Drag)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="4" y1="18" x2="20" y2="6"/></svg>
+              </button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="bond-double" title="Double Covalent Bond (=)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="16" x2="19" y2="4"/><line x1="6" y1="20" x2="22" y2="8"/></svg>
+              </button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="bond-triple" title="Triple Covalent Bond (≡)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="14" x2="17" y2="3"/><line x1="5" y1="17" x2="19" y2="6"/><line x1="7" y1="20" x2="21" y2="9"/></svg>
+              </button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="chain" title="Alkane Zigzag Chain Tool (Drag to grow Cₙ chain)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="2 16 8 8 15 16 22 8"/></svg>
+              </button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="bond-wedge" title="Up Solid Wedge Stereobond (Click existing wedge to flip)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="3 19 19 4 22 9"/></svg>
+              </button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="bond-hash" title="Down Hashed Wedge Stereobond (Click existing hash to flip)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="18" x2="6" y2="20"/><line x1="8" y1="14" x2="11" y2="17"/><line x1="12" y1="10" x2="16" y2="14"/><line x1="16" y1="6" x2="21" y2="11"/></svg>
+              </button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="bond-wavy" title="Wavy Stereobond (Unknown E/Z or R/S)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c2-4 4 2 6-2s4 2 6-2 4 2 6-2"/></svg>
+              </button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="arrow" title="Reaction / Mechanism Arrow (Drag on canvas)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="12" x2="21" y2="12"/><polyline points="15 6 21 12 15 18"/></svg>
+              </button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="text" title="Label Atom or Functional Group Text">T</button>
+              <button type="button" class="moldraw-btn" data-moldraw-tool="bracket" title="Polymer / Repeat Brackets [ ]ₙ (Drag box)">[ ]ₙ</button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-tool="orbital" title="p-Orbital Lobe (Click Atom)" style="grid-column: span 2;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 12c-4-7-4-10 0-10s4 3 0 10zm0 0c4 7 4 10 0 10s-4-3 0-10z"/></svg>
+                <span>Orbital</span>
+              </button>
+            </div>
+
+            <!-- CENTER 2D SKELETAL CANVAS -->
+            <div class="moldraw-canvas-wrap">
+              <canvas id="skeletal-preview-canvas" width="760" height="316" class="skeletal-ribbon-stage"></canvas>
+              <div class="moldraw-top-overlay">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span id="skeletal-iupac-readout" class="moldraw-iupac-banner">IUPAC: benzene</span>
+                  <span id="skeletal-formula-readout" class="moldraw-formula-pill">C₆H₆ • 78.11 g/mol</span>
+                </div>
+                <div style="display:flex;gap:4px;align-items:center;">
+                  <button type="button" id="btn-moldraw-toggle-ch" class="moldraw-btn" style="height:24px;padding:0 8px;border-color:#38bdf8;color:#38bdf8;" title="Toggle Carbon &amp; Hydrogen Display Mode (Skeletal Line vs. Terminal CH₃ vs. Show All C &amp; H)">
+                    C/H: Skeletal
+                  </button>
+                  <button type="button" id="btn-moldraw-undo" class="moldraw-btn" style="height:24px;padding:0 8px;" title="Undo (Ctrl+Z)">↶ Undo</button>
+                  <button type="button" id="btn-moldraw-redo" class="moldraw-btn" style="height:24px;padding:0 8px;" title="Redo (Ctrl+Y)">↷ Redo</button>
+                  <button type="button" id="btn-moldraw-center" class="moldraw-btn" style="height:24px;padding:0 8px;" title="Center Structure">⌖ Center</button>
+                  <button type="button" id="btn-moldraw-clear" class="moldraw-btn" style="height:24px;padding:0 8px;color:#fca5a5;" title="Clear MolDraw Canvas">✕ Clear</button>
+                </div>
+              </div>
+
+              <!-- Interactive Periodic Table Popover -->
+              <div id="moldraw-ptable-popover" class="moldraw-ptable-popover hidden">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:12px;font-weight:800;color:#38bdf8;">Periodic Table of Elements (Click any element to assign)</span>
+                  <button type="button" id="btn-close-moldraw-ptable" class="moldraw-btn" style="height:22px;padding:0 8px;">✕ Close</button>
+                </div>
+                <div id="moldraw-ptable-grid" class="moldraw-ptable-grid"></div>
+              </div>
+            </div>
+
+            <!-- BOTTOM RING BAR: C3 to C8 + Benzene + Delocalized + Naphthalene + Label Toggle -->
+            <div class="moldraw-bottom-bar">
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="3" title="Cyclopropane Ring (Click canvas, atom, or bond to fuse)">△ C₃</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="4" title="Cyclobutane Ring">□ C₄</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="5" title="Cyclopentane Ring">⬠ C₅</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="6" title="Cyclohexane Ring">⬡ C₆</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="7" title="Cycloheptane Ring">⬡₇ C₇</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="8" title="Cyclooctane Ring">⯃ C₈</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="benzene" title="Kekulé Benzene Ring (Click bond to fuse aromatic ring!)">⬡ Benzene</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="delocalized" title="Delocalized Aromatic Ring">◎ Aromatic</button>
+                <button type="button" class="moldraw-btn moldraw-ring-btn" data-moldraw-ring="naphthalene" title="Fused Bicyclic Naphthalene">⬡⬡ Bicyclic</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <label style="font-size:11px;font-weight:700;color:#cbd5e1;display:inline-flex;align-items:center;gap:4px;cursor:pointer;" title="Include procedural IUPAC technical name underneath structure on board">
+                  <input type="checkbox" id="chk-moldraw-include-iupac" checked />
+                  <span>Include IUPAC Label</span>
+                </label>
+                <button type="button" id="btn-insert-skeletal-board" class="chem-footer-btn primary" style="height:30px;">
+                  ✓ Insert Structure on Board
+                </button>
+              </div>
+            </div>
+
+            <!-- RIGHT ELEMENT BAR: H, C, N, O, S, P, F, Cl, Br, I + Functional Groups + Periodic Table -->
+            <div class="moldraw-right-bar">
+              <button type="button" class="moldraw-btn active" data-moldraw-el="C" style="color:#38bdf8;">C</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="H" style="color:#f8fafc;">H</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="N" style="color:#818cf8;">N</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="O" style="color:#f87171;">O</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="S" style="color:#fbbf24;">S</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="P" style="color:#fb923c;">P</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="F" style="color:#4ade80;">F</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="Cl" style="color:#4ade80;">Cl</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="Br" style="color:#fb7185;">Br</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="I" style="color:#c084fc;">I</button>
+
+              <button type="button" class="moldraw-btn" data-moldraw-el="OH" title="Hydroxyl Group (-OH)">OH</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="NH2" title="Amino Group (-NH₂)">NH₂</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="COOH" title="Carboxyl Group (-COOH)" style="grid-column: span 2;">COOH</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="NO2" title="Nitro Group (-NO₂)">NO₂</button>
+              <button type="button" class="moldraw-btn" data-moldraw-el="CN" title="Cyano Group (-CN)">CN</button>
+
+              <button type="button" id="btn-moldraw-ptable" class="moldraw-btn" style="grid-column: span 2;background:#1e3a8a;border-color:#3b82f6;color:#93c5fd;height:32px;" title="Open Full Periodic Table">
+                ⊞ Periodic
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2501,13 +2842,13 @@ export class ChemicalEquationsFeature {
 
   switchRibbonTab(tabId) {
     this.activeTab = tabId;
+    this.modalEl.classList.toggle('moldraw-mode', tabId === 'skeletal');
     this.modalEl.querySelectorAll('[data-chem-tab]').forEach((tabBtn) => {
       tabBtn.classList.toggle('active', tabBtn.getAttribute('data-chem-tab') === tabId);
     });
     this.modalEl.querySelectorAll('[data-chem-panel]').forEach((panel) => {
       panel.classList.toggle('hidden', panel.getAttribute('data-chem-panel') !== tabId);
     });
-    // Hide the white formula stage only when viewing the full-width 2D Skeletal canvas tab
     if (this.wysiwygStageEl) {
       this.wysiwygStageEl.classList.toggle('hidden', tabId === 'skeletal');
     }
@@ -2892,75 +3233,1442 @@ export class ChemicalEquationsFeature {
     });
 
     this.commitBtnEl?.addEventListener('click', () => {
-      this.commitChemicalPartOrFullToBoard('full');
+      if (this.activeTab === 'skeletal') {
+        this.commitSkeletalStructureToBoard();
+      } else {
+        this.commitChemicalPartOrFullToBoard('full');
+      }
     });
   }
 
-  /* ============================================================================
-   * Skeletal Hydrocarbon & Aromatic Ring Methods
+/* ============================================================================
+   * MolDraw 2D Skeletal Chemical Structure, Linear Parser & Procedural IUPAC Engine
    * ============================================================================ */
+  ensureMolDrawStateInitialized() {
+    if (this.molDrawInitialized) return;
+    this.molDrawInitialized = true;
+    this.molDrawTool = 'bond-single';
+    this.molDrawActiveElement = 'C';
+    this.molDrawActiveRing = null;
+    this.molDrawShowCHMode = 'skeletal'; // 'skeletal' | 'terminal' | 'all'
+    this.skeletalAnnotations = [];
+    this.molDrawUndoStack = [];
+    this.molDrawRedoStack = [];
+    this.hoverNodeIdx = -1;
+    this.hoverBondIdx = -1;
+    this.dragState = null;
+    this.currentProceduralIUPAC = 'benzene';
+  }
+
+  pushMolDrawUndoSnapshot() {
+    this.ensureMolDrawStateInitialized();
+    this.molDrawUndoStack.push(
+      JSON.stringify({
+        nodes: this.skeletalNodes,
+        bonds: this.skeletalBonds,
+        annotations: this.skeletalAnnotations || []
+      })
+    );
+    if (this.molDrawUndoStack.length > 50) {
+      this.molDrawUndoStack.shift();
+    }
+    this.molDrawRedoStack = [];
+  }
+
+  undoMolDrawStep() {
+    if (!this.molDrawUndoStack || this.molDrawUndoStack.length === 0) {
+      if (this.onToast) this.onToast('Nothing to undo in MolDraw');
+      return;
+    }
+    try {
+      this.molDrawRedoStack.push(
+        JSON.stringify({
+          nodes: this.skeletalNodes,
+          bonds: this.skeletalBonds,
+          annotations: this.skeletalAnnotations || []
+        })
+      );
+      const snap = JSON.parse(this.molDrawUndoStack.pop());
+      this.skeletalNodes = snap.nodes || [];
+      this.skeletalBonds = snap.bonds || [];
+      this.skeletalAnnotations = snap.annotations || [];
+      this.renderSkeletalPreviewCanvas();
+    } catch (_) {}
+  }
+
+  redoMolDrawStep() {
+    if (!this.molDrawRedoStack || this.molDrawRedoStack.length === 0) return;
+    try {
+      this.molDrawUndoStack.push(
+        JSON.stringify({
+          nodes: this.skeletalNodes,
+          bonds: this.skeletalBonds,
+          annotations: this.skeletalAnnotations || []
+        })
+      );
+      const snap = JSON.parse(this.molDrawRedoStack.pop());
+      this.skeletalNodes = snap.nodes || [];
+      this.skeletalBonds = snap.bonds || [];
+      this.skeletalAnnotations = snap.annotations || [];
+      this.renderSkeletalPreviewCanvas();
+    } catch (_) {}
+  }
+
+  getMaxValenceForElement(el) {
+    const clean = String(el || 'C').trim();
+    const valenceTable = {
+      C: 4,
+      Si: 4,
+      N: 3,
+      P: 5,
+      O: 2,
+      S: 6,
+      B: 3,
+      H: 1,
+      F: 1,
+      Cl: 1,
+      Br: 1,
+      I: 1,
+      Na: 1,
+      K: 1,
+      Li: 1,
+      OH: 1,
+      NH2: 1,
+      COOH: 1,
+      CHO: 1,
+      NO2: 1,
+      CN: 1,
+      CH3: 1,
+      C2H5: 1
+    };
+    return valenceTable[clean] !== undefined ? valenceTable[clean] : 4;
+  }
+
+  canNodeAcceptExtraBondOrder(nodeIdx, additionalOrder = 1) {
+    const raw = this.skeletalNodes[nodeIdx];
+    if (!raw) return false;
+    const n = this.normalizeMolDrawNode(raw);
+    const maxV = this.getMaxValenceForElement(n.el);
+    const curSum = this.getNodeBondOrderSum(nodeIdx);
+    return curSum + additionalOrder <= maxV;
+  }
+
+  normalizeMolDrawNode(n) {
+    if (!n) return { x: 380, y: 158, el: 'C', charge: 0, lonePairs: 0, radical: 0 };
+    let el = n.el || 'C';
+    if (n.group && n.group !== 'none') {
+      el = n.group === 'Me' ? 'CH3' : n.group === 'Et' ? 'C2H5' : n.group.replace('=', '');
+    }
+    if (el === 'OH') el = 'O';
+    if (el === 'NH2') el = 'N';
+    return {
+      x: Number(n.x) || 380,
+      y: Number(n.y) || 158,
+      el,
+      charge: Number(n.charge) || 0,
+      lonePairs: Number(n.lonePairs) || 0,
+      radical: Number(n.radical) || 0,
+      orbital: Boolean(n.orbital)
+    };
+  }
+
   generateZigzagSkeletalChain(numCarbons = 6) {
-    const n = Math.max(2, Math.min(12, Number(numCarbons) || 6));
-    this.skeletalChainLength = n;
-    this.skeletalNodes = [];
-    this.skeletalBonds = [];
+    this.ensureMolDrawStateInitialized();
+    this.buildSkeletalFromLinearFormula('CH3-CH(CH3)-CH2-COOH', false);
+  }
 
-    const bondLen = 46;
-    const angleRad = Math.PI / 6;
-    const dx = Math.cos(angleRad) * bondLen;
-    const dy = Math.sin(angleRad) * bondLen;
+  /**
+   * Sprouts a real multi-atom functional group (`COOH`, `CHO`, `NO2`, `CN`, `OH`, `NH2`)
+   * from a Carbon node `anchorIdx` while enforcing chemical valence!
+   */
+  attachFunctionalGroupToNode(anchorIdx, groupCode) {
+    const anchor = this.skeletalNodes[anchorIdx];
+    if (!anchor) return false;
 
-    const totalWidth = (n - 1) * dx;
-    const startX = Math.round((820 - totalWidth) / 2);
-    const centerY = 76;
+    const bSum = this.getNodeBondOrderSum(anchorIdx);
+    const bondLen = 44;
 
-    for (let i = 0; i < n; i += 1) {
+    if (groupCode === 'COOH') {
+      // If clicking a terminal un-substituted carbon (bondSum <= 1), turn THIS carbon into the COOH carbonyl carbon!
+      let carbIdx = anchorIdx;
+      if (bSum > 1) {
+        if (!this.canNodeAcceptExtraBondOrder(anchorIdx, 1)) {
+          if (this.onToast) this.onToast('⚠️ Valence limit: Carbon already has 4 bonds');
+          return false;
+        }
+        const ang = this.getPreferredSproutAngle(anchorIdx);
+        this.skeletalNodes.push({
+          x: Math.round(anchor.x + Math.cos(ang) * bondLen),
+          y: Math.round(anchor.y + Math.sin(ang) * bondLen),
+          el: 'C',
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        carbIdx = this.skeletalNodes.length - 1;
+        this.skeletalBonds.push({ a: anchorIdx, b: carbIdx, order: 1, stereo: 'none' });
+      }
+      const cNode = this.skeletalNodes[carbIdx];
+      cNode.el = 'C';
+      const baseAngle = this.getPreferredSproutAngle(carbIdx);
+      const oDoubleAngle = baseAngle - Math.PI / 6;
+      const oSingleAngle = baseAngle + Math.PI / 3;
+
       this.skeletalNodes.push({
-        x: Math.round(startX + i * dx),
-        y: Math.round(centerY + (i % 2 === 0 ? dy / 2 : -dy / 2)),
-        group: 'none'
+        x: Math.round(cNode.x + Math.cos(oDoubleAngle) * bondLen),
+        y: Math.round(cNode.y + Math.sin(oDoubleAngle) * bondLen),
+        el: 'O',
+        charge: 0,
+        lonePairs: 0,
+        radical: 0
       });
-      if (i > 0) {
-        this.skeletalBonds.push({ a: i - 1, b: i, order: 1 });
+      const o1Idx = this.skeletalNodes.length - 1;
+      this.skeletalBonds.push({ a: carbIdx, b: o1Idx, order: 2, stereo: 'none' });
+
+      this.skeletalNodes.push({
+        x: Math.round(cNode.x + Math.cos(oSingleAngle) * bondLen),
+        y: Math.round(cNode.y + Math.sin(oSingleAngle) * bondLen),
+        el: 'O',
+        charge: 0,
+        lonePairs: 0,
+        radical: 0
+      });
+      const o2Idx = this.skeletalNodes.length - 1;
+      this.skeletalBonds.push({ a: carbIdx, b: o2Idx, order: 1, stereo: 'none' });
+      return true;
+    }
+
+    if (groupCode === 'CHO') {
+      if (bSum <= 2 && anchor.el === 'C') {
+        const ang = this.getPreferredSproutAngle(anchorIdx);
+        this.skeletalNodes.push({
+          x: Math.round(anchor.x + Math.cos(ang) * bondLen),
+          y: Math.round(anchor.y + Math.sin(ang) * bondLen),
+          el: 'O',
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        this.skeletalBonds.push({
+          a: anchorIdx,
+          b: this.skeletalNodes.length - 1,
+          order: 2,
+          stereo: 'none'
+        });
+        return true;
       }
     }
-    this.selectedSkeletalNodeIdx = n - 1;
-    this.renderSkeletalPreviewCanvas();
+
+    if (groupCode === 'CN') {
+      let cIdx = anchorIdx;
+      if (bSum > 1) {
+        if (!this.canNodeAcceptExtraBondOrder(anchorIdx, 1)) {
+          if (this.onToast) this.onToast('⚠️ Valence limit: Carbon already has 4 bonds');
+          return false;
+        }
+        const ang = this.getPreferredSproutAngle(anchorIdx);
+        this.skeletalNodes.push({
+          x: Math.round(anchor.x + Math.cos(ang) * bondLen),
+          y: Math.round(anchor.y + Math.sin(ang) * bondLen),
+          el: 'C',
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        cIdx = this.skeletalNodes.length - 1;
+        this.skeletalBonds.push({ a: anchorIdx, b: cIdx, order: 1, stereo: 'none' });
+      }
+      const cNode = this.skeletalNodes[cIdx];
+      const ang = this.getPreferredSproutAngle(cIdx);
+      this.skeletalNodes.push({
+        x: Math.round(cNode.x + Math.cos(ang) * bondLen),
+        y: Math.round(cNode.y + Math.sin(ang) * bondLen),
+        el: 'N',
+        charge: 0,
+        lonePairs: 0,
+        radical: 0
+      });
+      this.skeletalBonds.push({
+        a: cIdx,
+        b: this.skeletalNodes.length - 1,
+        order: 3,
+        stereo: 'none'
+      });
+      return true;
+    }
+
+    const mappedEl = groupCode === 'OH' ? 'O' : groupCode === 'NH2' ? 'N' : groupCode;
+    const newMaxVal = this.getMaxValenceForElement(mappedEl);
+
+    // If the clicked vertex is a terminal carbon (1 bond) and the new element can handle its current bonds, convert in place OR sprout if internal!
+    if (bSum === 1 && newMaxVal >= 1 && anchor.el === 'C' && mappedEl !== 'C') {
+      anchor.el = mappedEl;
+      return true;
+    }
+
+    if (!this.canNodeAcceptExtraBondOrder(anchorIdx, 1)) {
+      if (this.onToast) {
+        this.onToast(
+          `⚠️ Invalid Bond: ${anchor.el} already has ${bSum} bond(s) (max valence ${this.getMaxValenceForElement(anchor.el)})`
+        );
+      }
+      return false;
+    }
+
+    const ang = this.getPreferredSproutAngle(anchorIdx);
+    this.skeletalNodes.push({
+      x: Math.round(anchor.x + Math.cos(ang) * bondLen),
+      y: Math.round(anchor.y + Math.sin(ang) * bondLen),
+      el: mappedEl,
+      charge: 0,
+      lonePairs: 0,
+      radical: 0
+    });
+    this.skeletalBonds.push({
+      a: anchorIdx,
+      b: this.skeletalNodes.length - 1,
+      order: 1,
+      stereo: 'none'
+    });
+    return true;
   }
 
-  generateCycloalkaneSkeletalRing(ringSize = 6) {
-    const n = Math.max(3, Math.min(8, Number(ringSize) || 6));
+  /**
+   * ============================================================================
+   * LINEAR CONDENSED FORMULA -> 2D SKELETAL GRAPH PARSER
+   * Supports:
+   *  - CH3-CH2-CH2-OH, CH3CH2OH, (CH3)2CH-CH2-Cl, CH3-C(CH3)2-CH2-COOH
+   *  - Double/Triple bonds: CH2=CH-CH=CH2, CH3-CH=CH-CHO, HC#C-CH2-OH, CH≡C-CH3
+   *  - Carbonyls & Esters: CH3-CO-CH3, CH3-CHO, CH3-COOH, CH3-COO-CH2-CH3
+   *  - Ethers & Amines: CH3-O-CH2-CH3, CH3-NH-CH3, CH3-CH2-NH2
+   *  - Aromatics: C6H5-OH, C6H5-COOH, C6H5-CHO, C6H5-CH3, Ph-Cl, benzene
+   *  - Molecular formulas: C4H10, C5H12, C6H14, C6H12, C6H6
+   * ============================================================================
+   */
+  buildSkeletalFromLinearFormula(rawFormula, showNotification = true) {
+    this.ensureMolDrawStateInitialized();
+    let str = String(rawFormula || '').trim();
+    if (!str) return false;
+
+    this.pushMolDrawUndoSnapshot();
     this.skeletalNodes = [];
     this.skeletalBonds = [];
-    const cx = 410;
-    const cy = 76;
-    const r = 46;
+    this.skeletalAnnotations = [];
+
+    const bondLen = 44;
+
+    // 1. Check common named shortcuts
+    const lower = str.toLowerCase();
+    const namedPresets = {
+      benzene: 'C6H6',
+      phenol: 'C6H5-OH',
+      toluene: 'C6H5-CH3',
+      aniline: 'C6H5-NH2',
+      'benzoic acid': 'C6H5-COOH',
+      benzaldehyde: 'C6H5-CHO',
+      methane: 'CH4',
+      ethane: 'CH3-CH3',
+      propane: 'CH3-CH2-CH3',
+      butane: 'CH3-CH2-CH2-CH3',
+      pentane: 'CH3-CH2-CH2-CH2-CH3',
+      hexane: 'CH3-CH2-CH2-CH2-CH2-CH3',
+      ethanol: 'CH3-CH2-OH',
+      'ethanoic acid': 'CH3-COOH',
+      'acetic acid': 'CH3-COOH',
+      acetone: 'CH3-CO-CH3',
+      propanone: 'CH3-CO-CH3',
+      butanone: 'CH3-CO-CH2-CH3'
+    };
+    if (namedPresets[lower]) {
+      str = namedPresets[lower];
+    }
+
+    // Normalize Unicode bonds and subscripts
+    str = str
+      .replace(/[₀₁₂₃₄₅₆₇₈₉]/g, (d) => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(d)))
+      .replace(/[—–]/g, '-')
+      .replace(/≡/g, '#')
+      .replace(/\s+/g, '');
+
+    // Rewrite leading (X)2CH... or (X)3C... into CH(X)2... or C(X)3...
+    str = str.replace(/^\(([A-Za-z0-9]+)\)(\d+)(CH?)/, '$3($1)$2');
+
+    // 2. Check Pure Molecular Formula (e.g. C6H6, C5H12, C4H8, C4H6)
+    const molMatch = str.match(/^C(\d+)H(\d+)$/i);
+    if (molMatch) {
+      const cCount = parseInt(molMatch[1], 10);
+      const hCount = parseInt(molMatch[2], 10);
+      if (cCount === 6 && hCount === 6) {
+        this.stampOrFuseRingAt('benzene', 380, 158, -1, -1);
+        return true;
+      }
+      if (cCount >= 1 && cCount <= 16) {
+        const parts = [];
+        for (let k = 0; k < cCount; k += 1) parts.push('C');
+        const firstOrder = hCount === 2 * cCount ? '=' : hCount === 2 * cCount - 2 ? '#' : '-';
+        str = parts.map((p, idx) => (idx === 1 ? `${firstOrder}${p}` : idx > 1 ? `-${p}` : p)).join('');
+      }
+    }
+
+    let prevBackboneIdx = -1;
+    let chainStep = 0;
+    let curX = 200;
+    let curY = 165;
+
+    // 3. Check Phenyl / Benzene prefix: C6H5-... or Ph-...
+    const phenylMatch = str.match(/^(?:C6H5|Ph)-?(.*)$/i);
+    if (phenylMatch) {
+      this.stampOrFuseRingAt('benzene', 310, 165, -1, -1);
+      // Right-most vertex on the benzene ring is node index 1
+      prevBackboneIdx = 1;
+      curX = this.skeletalNodes[1].x;
+      curY = this.skeletalNodes[1].y;
+      str = phenylMatch[1] || '';
+      if (!str) {
+        this.centerMolDrawStructure();
+        this.renderSkeletalPreviewCanvas();
+        return true;
+      }
+    }
+
+    const addBackboneAtom = (el, orderFromPrev = 1) => {
+      if (prevBackboneIdx >= 0) {
+        const prevNode = this.skeletalNodes[prevBackboneIdx];
+        const zigAngle = chainStep % 2 === 0 ? -Math.PI / 6 : Math.PI / 6;
+        curX = Math.round(prevNode.x + Math.cos(zigAngle) * bondLen);
+        curY = Math.round(prevNode.y + Math.sin(zigAngle) * bondLen);
+        chainStep += 1;
+      }
+      this.skeletalNodes.push({
+        x: curX,
+        y: curY,
+        el,
+        charge: 0,
+        lonePairs: 0,
+        radical: 0
+      });
+      const newIdx = this.skeletalNodes.length - 1;
+      if (prevBackboneIdx >= 0) {
+        this.skeletalBonds.push({
+          a: prevBackboneIdx,
+          b: newIdx,
+          order: orderFromPrev,
+          stereo: 'none'
+        });
+      }
+      prevBackboneIdx = newIdx;
+      return newIdx;
+    };
+
+    const addSideBranch = (parentIdx, branchStr, branchSlot = 0) => {
+      const parent = this.skeletalNodes[parentIdx];
+      if (!parent) return;
+      const cleanB = branchStr.replace(/^-/, '');
+
+      // Determine vertical/angled direction away from the backbone vertex
+      const isPeak = chainStep % 2 === 1;
+      const baseDir = isPeak ? -Math.PI / 2 : Math.PI / 2;
+      const branchAngle =
+        branchSlot === 0
+          ? baseDir
+          : branchSlot === 1
+          ? baseDir + (isPeak ? Math.PI / 5 : -Math.PI / 5)
+          : baseDir - (isPeak ? Math.PI / 5 : -Math.PI / 5);
+
+      if (cleanB === '=O' || cleanB === 'O=') {
+        this.skeletalNodes.push({
+          x: Math.round(parent.x + Math.cos(branchAngle) * bondLen),
+          y: Math.round(parent.y + Math.sin(branchAngle) * bondLen),
+          el: 'O',
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        this.skeletalBonds.push({
+          a: parentIdx,
+          b: this.skeletalNodes.length - 1,
+          order: 2,
+          stereo: 'none'
+        });
+        return;
+      }
+
+      if (cleanB === 'C2H5' || cleanB === 'CH2CH3' || cleanB === 'Et') {
+        const c1x = Math.round(parent.x + Math.cos(branchAngle) * bondLen);
+        const c1y = Math.round(parent.y + Math.sin(branchAngle) * bondLen);
+        this.skeletalNodes.push({ x: c1x, y: c1y, el: 'C', charge: 0, lonePairs: 0, radical: 0 });
+        const c1Idx = this.skeletalNodes.length - 1;
+        this.skeletalBonds.push({ a: parentIdx, b: c1Idx, order: 1, stereo: 'none' });
+
+        const c2Angle = branchAngle + Math.PI / 6;
+        this.skeletalNodes.push({
+          x: Math.round(c1x + Math.cos(c2Angle) * bondLen),
+          y: Math.round(c1y + Math.sin(c2Angle) * bondLen),
+          el: 'C',
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        this.skeletalBonds.push({
+          a: c1Idx,
+          b: this.skeletalNodes.length - 1,
+          order: 1,
+          stereo: 'none'
+        });
+        return;
+      }
+
+      if (cleanB === 'COOH' || cleanB === 'CO2H') {
+        this.attachFunctionalGroupToNode(parentIdx, 'COOH');
+        return;
+      }
+
+      const elName =
+        cleanB === 'CH3' || cleanB === 'Me'
+          ? 'C'
+          : cleanB === 'OH'
+          ? 'O'
+          : cleanB === 'NH2'
+          ? 'N'
+          : cleanB;
+
+      this.skeletalNodes.push({
+        x: Math.round(parent.x + Math.cos(branchAngle) * bondLen),
+        y: Math.round(parent.y + Math.sin(branchAngle) * bondLen),
+        el: elName,
+        charge: 0,
+        lonePairs: 0,
+        radical: 0
+      });
+      this.skeletalBonds.push({
+        a: parentIdx,
+        b: this.skeletalNodes.length - 1,
+        order: 1,
+        stereo: 'none'
+      });
+    };
+
+    let i = 0;
+    let pendingOrder = 1;
+
+    while (i < str.length) {
+      const ch = str[i];
+      if (ch === '-') {
+        pendingOrder = 1;
+        i += 1;
+        continue;
+      }
+      if (ch === '=') {
+        pendingOrder = 2;
+        i += 1;
+        continue;
+      }
+      if (ch === '#') {
+        pendingOrder = 3;
+        i += 1;
+        continue;
+      }
+
+      // Parenthetical side branch on the just-created backbone atom: e.g. (CH3)2, (OH), (Cl)
+      if (ch === '(') {
+        let depth = 1;
+        let j = i + 1;
+        while (j < str.length && depth > 0) {
+          if (str[j] === '(') depth += 1;
+          else if (str[j] === ')') depth -= 1;
+          j += 1;
+        }
+        const inside = str.slice(i + 1, j - 1);
+        let multStr = '';
+        while (j < str.length && /\d/.test(str[j])) {
+          multStr += str[j];
+          j += 1;
+        }
+        const mult = multStr ? Math.min(3, parseInt(multStr, 10)) : 1;
+        if (prevBackboneIdx >= 0) {
+          for (let m = 0; m < mult; m += 1) {
+            addSideBranch(prevBackboneIdx, inside, m);
+          }
+        }
+        i = j;
+        continue;
+      }
+
+      const rem = str.slice(i);
+
+      // 1. Carboxylic Acid: COOH or CO2H
+      const coohMatch = rem.match(/^(?:COOH|CO2H)/i);
+      if (coohMatch) {
+        const cIdx = addBackboneAtom('C', pendingOrder);
+        pendingOrder = 1;
+        addSideBranch(cIdx, '=O', 0);
+        addBackboneAtom('O', 1);
+        i += coohMatch[0].length;
+        continue;
+      }
+
+      // 2. Ester linkage: COO (when followed by carbon/alkyl)
+      const cooMatch = rem.match(/^COO(?=[-A-Za-z])/i);
+      if (cooMatch) {
+        const cIdx = addBackboneAtom('C', pendingOrder);
+        addSideBranch(cIdx, '=O', 0);
+        addBackboneAtom('O', 1);
+        pendingOrder = 1;
+        i += 3;
+        continue;
+      }
+
+      // 3. Aldehyde: CHO
+      const choMatch = rem.match(/^CHO/i);
+      if (choMatch) {
+        const cIdx = addBackboneAtom('C', pendingOrder);
+        addSideBranch(cIdx, '=O', 0);
+        pendingOrder = 1;
+        i += 3;
+        continue;
+      }
+
+      // 4. Ketone Carbonyl: CO (followed by - or C)
+      const coMatch = rem.match(/^CO(?=[-C(])/);
+      if (coMatch) {
+        const cIdx = addBackboneAtom('C', pendingOrder);
+        addSideBranch(cIdx, '=O', 0);
+        pendingOrder = 1;
+        i += 2;
+        continue;
+      }
+
+      // 5. Nitrile: CN
+      const cnMatch = rem.match(/^CN/i);
+      if (cnMatch) {
+        addBackboneAtom('C', pendingOrder);
+        addBackboneAtom('N', 3);
+        pendingOrder = 1;
+        i += 2;
+        continue;
+      }
+
+      // 6. Nitro: NO2
+      const no2Match = rem.match(/^NO2/i);
+      if (no2Match) {
+        if (prevBackboneIdx >= 0) {
+          addSideBranch(prevBackboneIdx, 'NO2', 0);
+        } else {
+          addBackboneAtom('NO2', pendingOrder);
+        }
+        pendingOrder = 1;
+        i += 3;
+        continue;
+      }
+
+      // 7. Hydroxyl / Ether Oxygen: OH or O
+      const ohMatch = rem.match(/^(?:OH|HO)/);
+      if (ohMatch) {
+        if (prevBackboneIdx >= 0 && i + ohMatch[0].length >= str.length) {
+          addBackboneAtom('O', pendingOrder);
+        } else {
+          addBackboneAtom('O', pendingOrder);
+        }
+        pendingOrder = 1;
+        i += ohMatch[0].length;
+        continue;
+      }
+
+      // 8. Amine: NH2, NH, N
+      const nhMatch = rem.match(/^NH\d*|^N(?![a-z])/);
+      if (nhMatch) {
+        addBackboneAtom('N', pendingOrder);
+        pendingOrder = 1;
+        i += nhMatch[0].length;
+        continue;
+      }
+
+      // 9. Halogens: Cl, Br, F, I
+      const halMatch = rem.match(/^(?:Cl|Br|F|I)/);
+      if (halMatch) {
+        if (prevBackboneIdx >= 0) {
+          addSideBranch(prevBackboneIdx, halMatch[0], 0);
+        } else {
+          addBackboneAtom(halMatch[0], pendingOrder);
+        }
+        pendingOrder = 1;
+        i += halMatch[0].length;
+        continue;
+      }
+
+      // 10. Carbon unit: CH3, CH2, CH, C, or H3C, HC
+      const cUnitMatch = rem.match(/^(?:H\d*C|CH\d*|C(?![a-z]))/);
+      if (cUnitMatch) {
+        addBackboneAtom('C', pendingOrder);
+        pendingOrder = 1;
+        i += cUnitMatch[0].length;
+        continue;
+      }
+
+      // 11. Other Heteroatoms (O, S, P)
+      const hetMatch = rem.match(/^(?:SH?|O|P)/);
+      if (hetMatch) {
+        addBackboneAtom(hetMatch[0][0], pendingOrder);
+        pendingOrder = 1;
+        i += hetMatch[0].length;
+        continue;
+      }
+
+      i += 1;
+    }
+
+    this.centerMolDrawStructure();
+    this.renderSkeletalPreviewCanvas();
+    if (showNotification && this.onToast) {
+      this.onToast(`Generated 2D Skeletal Structure (${this.currentProceduralIUPAC})`);
+    }
+    return true;
+  }
+
+  centerMolDrawStructure() {
+    if (!this.skeletalNodes || this.skeletalNodes.length === 0) return;
+    const meanX =
+      this.skeletalNodes.reduce((s, n) => s + n.x, 0) / this.skeletalNodes.length;
+    const meanY =
+      this.skeletalNodes.reduce((s, n) => s + n.y, 0) / this.skeletalNodes.length;
+    const dx = Math.round(380 - meanX);
+    const dy = Math.round(158 - meanY);
+    this.skeletalNodes.forEach((n) => {
+      n.x += dx;
+      n.y += dy;
+    });
+    (this.skeletalAnnotations || []).forEach((a) => {
+      if (typeof a.cx === 'number') {
+        a.cx += dx;
+        a.cy += dy;
+      }
+      if (typeof a.x1 === 'number') {
+        a.x1 += dx;
+        a.y1 += dy;
+        a.x2 += dx;
+        a.y2 += dy;
+      }
+    });
+  }
+
+  /**
+   * ============================================================================
+   * PROCEDURAL IUPAC NOMENCLATURE ENGINE
+   * Analyzes the 2D molecular graph (nodes + bonds) to generate the systematic
+   * IUPAC name in real time!
+   * ============================================================================
+   */
+  computeProceduralIUPACName() {
+    if (!this.skeletalNodes || this.skeletalNodes.length === 0) return 'Empty canvas';
+
+    const nodes = this.skeletalNodes.map((n) => this.normalizeMolDrawNode(n));
+    const bonds = this.skeletalBonds || [];
+    const nCount = nodes.length;
+
+    const adj = Array.from({ length: nCount }, () => []);
+    bonds.forEach((b) => {
+      if (b.a >= 0 && b.a < nCount && b.b >= 0 && b.b < nCount) {
+        adj[b.a].push({ to: b.b, order: Number(b.order) || 1 });
+        adj[b.b].push({ to: b.a, order: Number(b.order) || 1 });
+      }
+    });
+
+    const stems = {
+      1: 'meth', 2: 'eth', 3: 'prop', 4: 'but', 5: 'pent', 6: 'hex',
+      7: 'hept', 8: 'oct', 9: 'non', 10: 'dec', 11: 'undec', 12: 'dodec'
+    };
+    const multPrefixes = { 1: '', 2: 'di', 3: 'tri', 4: 'tetra', 5: 'penta', 6: 'hexa' };
+
+    const carbonIdxs = [];
+    nodes.forEach((n, idx) => {
+      if (n.el === 'C') carbonIdxs.push(idx);
+    });
+
+    if (carbonIdxs.length === 0) {
+      return nodes.map((n) => n.el).join('-');
+    }
+
+    // Classify functional features on each carbon node
+    const cFeatures = new Map();
+    carbonIdxs.forEach((cIdx) => {
+      const neighbors = adj[cIdx];
+      let hasDoubleO = false;
+      let doubleOIdx = -1;
+      let hasSingleOH = false;
+      let singleOHIdx = -1;
+      let hasTripleN = false;
+      let tripleNIdx = -1;
+      let hasNH2 = false;
+      let nh2Idx = -1;
+      const cNeighbors = [];
+      const halogens = [];
+
+      neighbors.forEach(({ to, order }) => {
+        const nb = nodes[to];
+        if (!nb) return;
+        if (nb.el === 'C') {
+          cNeighbors.push({ to, order });
+        } else if (nb.el === 'O' && order === 2 && adj[to].length === 1) {
+          hasDoubleO = true;
+          doubleOIdx = to;
+        } else if (nb.el === 'O' && order === 1 && adj[to].length === 1) {
+          hasSingleOH = true;
+          singleOHIdx = to;
+        } else if (nb.el === 'N' && order === 3 && adj[to].length === 1) {
+          hasTripleN = true;
+          tripleNIdx = to;
+        } else if (nb.el === 'N' && order === 1 && adj[to].length === 1) {
+          hasNH2 = true;
+          nh2Idx = to;
+        } else if (nb.el === 'NO2') {
+          halogens.push('nitro');
+        } else if (nb.el === 'F') {
+          halogens.push('fluoro');
+        } else if (nb.el === 'Cl') {
+          halogens.push('chloro');
+        } else if (nb.el === 'Br') {
+          halogens.push('bromo');
+        } else if (nb.el === 'I') {
+          halogens.push('iodo');
+        } else if (nb.el === 'COOH') {
+          hasDoubleO = true;
+          hasSingleOH = true;
+        } else if (nb.el === 'CHO') {
+          hasDoubleO = true;
+        }
+      });
+
+      let fg = 'none';
+      let priority = 99;
+      const consumedHetero = new Set();
+
+      if (hasDoubleO && hasSingleOH) {
+        fg = 'acid';
+        priority = 1;
+        if (doubleOIdx >= 0) consumedHetero.add(doubleOIdx);
+        if (singleOHIdx >= 0) consumedHetero.add(singleOHIdx);
+      } else if (hasTripleN) {
+        fg = 'nitrile';
+        priority = 2;
+        if (tripleNIdx >= 0) consumedHetero.add(tripleNIdx);
+      } else if (hasDoubleO && cNeighbors.length <= 1) {
+        fg = 'aldehyde';
+        priority = 3;
+        if (doubleOIdx >= 0) consumedHetero.add(doubleOIdx);
+      } else if (hasDoubleO && cNeighbors.length >= 2) {
+        fg = 'ketone';
+        priority = 4;
+        if (doubleOIdx >= 0) consumedHetero.add(doubleOIdx);
+      } else if (hasSingleOH) {
+        fg = 'alcohol';
+        priority = 5;
+        if (singleOHIdx >= 0) consumedHetero.add(singleOHIdx);
+      } else if (hasNH2) {
+        fg = 'amine';
+        priority = 6;
+        if (nh2Idx >= 0) consumedHetero.add(nh2Idx);
+      }
+
+      cFeatures.set(cIdx, {
+        fg,
+        priority,
+        hasDoubleO,
+        hasSingleOH,
+        hasNH2,
+        halogens,
+        cNeighbors,
+        consumedHetero
+      });
+    });
+
+    // Check for Carbon Rings (Benzene or Cycloalkanes)
+    const cEdges = bonds.filter(
+      (b) => nodes[b.a]?.el === 'C' && nodes[b.b]?.el === 'C'
+    );
+    const hasCycle = cEdges.length >= carbonIdxs.length && carbonIdxs.length >= 3;
+
+    if (hasCycle) {
+      // Find a cycle using DFS
+      let ringCycle = null;
+      const findCycle = (start, curr, visited, path) => {
+        for (const { to } of cFeatures.get(curr)?.cNeighbors || []) {
+          if (to === start && path.length >= 3) {
+            ringCycle = [...path];
+            return true;
+          }
+          if (!visited.has(to)) {
+            visited.add(to);
+            path.push(to);
+            if (findCycle(start, to, visited, path)) return true;
+            path.pop();
+            visited.delete(to);
+          }
+        }
+        return false;
+      };
+      for (const cStart of carbonIdxs) {
+        if (findCycle(cStart, cStart, new Set([cStart]), [cStart])) break;
+      }
+
+      if (ringCycle && ringCycle.length >= 3 && ringCycle.length <= 8) {
+        const ringSet = new Set(ringCycle);
+        const rLen = ringCycle.length;
+        let ringDoubleBonds = 0;
+        bonds.forEach((b) => {
+          if (ringSet.has(b.a) && ringSet.has(b.b) && b.order === 2) {
+            ringDoubleBonds += 1;
+          }
+        });
+        const isDeloc = (this.skeletalAnnotations || []).some((a) => a.type === 'delocalized');
+
+        // Benzene & Aromatic Derivatives
+        if (rLen === 6 && (ringDoubleBonds === 3 || isDeloc)) {
+          // Check attached groups on the 6 benzene carbons
+          const ringSubs = [];
+          let parentName = 'benzene';
+
+          ringCycle.forEach((rC) => {
+            const feat = cFeatures.get(rC);
+            if (feat.fg === 'alcohol') parentName = 'phenol';
+            else if (feat.fg === 'amine' && parentName === 'benzene') parentName = 'aniline';
+            feat.halogens.forEach((h) => ringSubs.push(h));
+
+            // Check exocyclic carbon attached to this ring carbon
+            feat.cNeighbors.forEach(({ to }) => {
+              if (!ringSet.has(to)) {
+                const exFeat = cFeatures.get(to);
+                if (exFeat?.fg === 'acid') parentName = 'benzoic acid';
+                else if (exFeat?.fg === 'aldehyde' && parentName !== 'benzoic acid') {
+                  parentName = 'benzaldehyde';
+                } else {
+                  ringSubs.push('methyl');
+                }
+              }
+            });
+          });
+
+          if (parentName === 'benzene' && ringSubs.length === 1 && ringSubs[0] === 'methyl') {
+            return 'toluene (methylbenzene)';
+          }
+          if (ringSubs.length === 0) return parentName;
+          const uniqueSubs = Array.from(new Set(ringSubs)).sort();
+          const subStr = uniqueSubs
+            .map((s) => {
+              const cnt = ringSubs.filter((x) => x === s).length;
+              return `${multPrefixes[cnt] || ''}${s}`;
+            })
+            .join('');
+          return `${subStr}${parentName}`;
+        }
+
+        // Alicyclic Cycloalkane / Cycloalkene
+        if (ringCycle.length === carbonIdxs.length) {
+          const stem = stems[rLen] || `alk-${rLen}`;
+          const fgs = ringCycle.map((c) => cFeatures.get(c)?.fg).filter((f) => f && f !== 'none');
+          if (fgs.includes('ketone')) return `cyclo${stem}anone`;
+          if (fgs.includes('alcohol')) return `cyclo${stem}anol`;
+          if (ringDoubleBonds === 1) return `cyclo${stem}ene`;
+          return `cyclo${stem}ane`;
+        }
+      }
+    }
+
+    // Acyclic IUPAC Nomenclature:
+    // 1. Determine Highest-Priority Principal Functional Group
+    let bestPriority = 99;
+    carbonIdxs.forEach((cIdx) => {
+      const p = cFeatures.get(cIdx)?.priority ?? 99;
+      if (p < bestPriority) bestPriority = p;
+    });
+
+    // 2. Enumerate all simple carbon-to-carbon paths to find the Principal Chain
+    const allPaths = [];
+    const dfsPaths = (curr, visited, path) => {
+      const neighbors = (cFeatures.get(curr)?.cNeighbors || []).filter(
+        (nb) => !visited.has(nb.to)
+      );
+      if (neighbors.length === 0) {
+        allPaths.push([...path]);
+        return;
+      }
+      neighbors.forEach((nb) => {
+        visited.add(nb.to);
+        path.push(nb.to);
+        dfsPaths(nb.to, visited, path);
+        path.pop();
+        visited.delete(nb.to);
+      });
+    };
+
+    carbonIdxs.forEach((cStart) => {
+      dfsPaths(cStart, new Set([cStart]), [cStart]);
+    });
+
+    const scorePath = (path) => {
+      const pathSet = new Set(path);
+      let fgCount = 0;
+      path.forEach((c) => {
+        if (bestPriority < 99 && cFeatures.get(c)?.priority === bestPriority) {
+          fgCount += 1;
+        }
+      });
+      let multBonds = 0;
+      for (let i = 0; i < path.length - 1; i += 1) {
+        const edge = adj[path[i]].find((e) => e.to === path[i + 1]);
+        if (edge && edge.order > 1) multBonds += 1;
+      }
+      let branchCount = 0;
+      path.forEach((c) => {
+        (cFeatures.get(c)?.cNeighbors || []).forEach(({ to }) => {
+          if (!pathSet.has(to)) branchCount += 1;
+        });
+      });
+      return [fgCount, multBonds, path.length, branchCount];
+    };
+
+    allPaths.sort((a, b) => {
+      const sa = scorePath(a);
+      const sb = scorePath(b);
+      for (let k = 0; k < sa.length; k += 1) {
+        if (sb[k] !== sa[k]) return sb[k] - sa[k];
+      }
+      return 0;
+    });
+
+    const bestChain = allPaths[0] || carbonIdxs;
+
+    // Helper to evaluate a numbering direction of bestChain
+    const buildNameForDirection = (chain) => {
+      const L = chain.length;
+      const chainSet = new Set(chain);
+      const fgLocants = [];
+      const doubleLocants = [];
+      const tripleLocants = [];
+      const substituents = []; // { loc: number, name: string }
+
+      const countSubtreeCarbons = (startC, blockedSet) => {
+        let count = 0;
+        const q = [startC];
+        const vis = new Set([...blockedSet, startC]);
+        while (q.length > 0) {
+          const cur = q.shift();
+          if (nodes[cur]?.el === 'C') count += 1;
+          adj[cur].forEach(({ to }) => {
+            if (!vis.has(to) && nodes[to]?.el === 'C') {
+              vis.add(to);
+              q.push(to);
+            }
+          });
+        }
+        return count;
+      };
+
+      for (let i = 0; i < L; i += 1) {
+        const cIdx = chain[i];
+        const pos = i + 1;
+        const feat = cFeatures.get(cIdx);
+
+        if (bestPriority < 99 && feat.priority === bestPriority) {
+          fgLocants.push(pos);
+        } else {
+          // Subordinate functional groups become prefixes!
+          if (feat.fg === 'ketone' || feat.fg === 'aldehyde') {
+            substituents.push({ loc: pos, name: 'oxo' });
+          } else if (feat.fg === 'alcohol') {
+            substituents.push({ loc: pos, name: 'hydroxy' });
+          } else if (feat.fg === 'amine') {
+            substituents.push({ loc: pos, name: 'amino' });
+          }
+          if (feat.fg !== 'alcohol' && feat.hasSingleOH && feat.fg !== 'acid') {
+            substituents.push({ loc: pos, name: 'hydroxy' });
+          }
+          if (feat.fg !== 'amine' && feat.hasNH2) {
+            substituents.push({ loc: pos, name: 'amino' });
+          }
+        }
+
+        feat.halogens.forEach((hName) => {
+          substituents.push({ loc: pos, name: hName });
+        });
+
+        // Check Alkoxy (-O-R) or Alkyl branches attached to cIdx
+        adj[cIdx].forEach(({ to, order }) => {
+          if (chainSet.has(to)) return;
+          const nb = nodes[to];
+          if (nb?.el === 'O' && order === 1 && adj[to].length === 2) {
+            const other = adj[to].find((x) => x.to !== cIdx);
+            if (other && nodes[other.to]?.el === 'C') {
+              const alkC = countSubtreeCarbons(other.to, new Set([cIdx, to]));
+              const alkName =
+                alkC === 1 ? 'methoxy' : alkC === 2 ? 'ethoxy' : `${stems[alkC] || 'alk'}oxy`;
+              substituents.push({ loc: pos, name: alkName });
+            }
+          } else if (nb?.el === 'C') {
+            const bSize = countSubtreeCarbons(to, chainSet);
+            const alkylNames = {
+              1: 'methyl',
+              2: 'ethyl',
+              3: 'propyl',
+              4: 'butyl',
+              5: 'pentyl'
+            };
+            substituents.push({ loc: pos, name: alkylNames[bSize] || 'alkyl' });
+          }
+        });
+
+        if (i < L - 1) {
+          const nextC = chain[i + 1];
+          const edge = adj[cIdx].find((e) => e.to === nextC);
+          if (edge?.order === 2) doubleLocants.push(pos);
+          else if (edge?.order === 3) tripleLocants.push(pos);
+        }
+      }
+
+      const multLocants = [...doubleLocants, ...tripleLocants].sort((a, b) => a - b);
+      const subLocants = substituents.map((s) => s.loc).sort((a, b) => a - b);
+
+      return {
+        chain,
+        L,
+        fgLocants,
+        doubleLocants,
+        tripleLocants,
+        multLocants,
+        substituents,
+        subLocants
+      };
+    };
+
+    const compareLocantArrays = (arrA, arrB) => {
+      const len = Math.min(arrA.length, arrB.length);
+      for (let i = 0; i < len; i += 1) {
+        if (arrA[i] !== arrB[i]) return arrA[i] - arrB[i];
+      }
+      return 0;
+    };
+
+    const fwd = buildNameForDirection(bestChain);
+    const rev = buildNameForDirection([...bestChain].reverse());
+
+    let chosen = fwd;
+    let cmp = compareLocantArrays(fwd.fgLocants, rev.fgLocants);
+    if (cmp === 0) cmp = compareLocantArrays(fwd.multLocants, rev.multLocants);
+    if (cmp === 0) cmp = compareLocantArrays(fwd.subLocants, rev.subLocants);
+    if (cmp > 0) chosen = rev;
+
+    // Format Substituents Alphabetically
+    const groupedSubs = new Map();
+    chosen.substituents.forEach(({ loc, name }) => {
+      if (!groupedSubs.has(name)) groupedSubs.set(name, []);
+      groupedSubs.get(name).push(loc);
+    });
+
+    const sortedSubNames = Array.from(groupedSubs.keys()).sort();
+    const prefixParts = sortedSubNames.map((name) => {
+      const locs = groupedSubs.get(name).sort((a, b) => a - b);
+      const mult = multPrefixes[locs.length] || '';
+      return `${locs.join(',')}-${mult}${name}`;
+    });
+    const prefixStr = prefixParts.join('-');
+
+    // Format Root Stem + Saturation Infix (an / en / yn)
+    const L = chosen.L;
+    let stem = stems[L] || `alk-${L}`;
+    const dCount = chosen.doubleLocants.length;
+    const tCount = chosen.tripleLocants.length;
+    if ((dCount > 1 || tCount > 1) && !stem.endsWith('a')) {
+      stem = `${stem}a`;
+    }
+
+    let satInfix = 'an';
+    if (dCount > 0 && tCount === 0) {
+      const dMult = multPrefixes[dCount] || '';
+      const needLoc = L > 2 || dCount > 1;
+      satInfix = needLoc ? `-${chosen.doubleLocants.join(',')}-${dMult}en` : 'en';
+    } else if (tCount > 0 && dCount === 0) {
+      const tMult = multPrefixes[tCount] || '';
+      const needLoc = L > 2 || tCount > 1;
+      satInfix = needLoc ? `-${chosen.tripleLocants.join(',')}-${tMult}yn` : 'yn';
+    } else if (dCount > 0 && tCount > 0) {
+      satInfix = `-${chosen.doubleLocants.join(',')}-en-${chosen.tripleLocants.join(',')}-yn`;
+    }
+
+    // Format Principal Suffix
+    let suffix = 'e';
+    if (bestPriority < 99) {
+      const fgC = chosen.chain[chosen.fgLocants[0] - 1];
+      const fgType = cFeatures.get(fgC)?.fg;
+      const locs = chosen.fgLocants;
+      const fMult = multPrefixes[locs.length] || '';
+
+      if (fgType === 'acid') {
+        suffix = locs.length > 1 ? `e-${fMult}oic acid` : 'oic acid';
+      } else if (fgType === 'nitrile') {
+        suffix = `e${fMult}nitrile`;
+      } else if (fgType === 'aldehyde') {
+        suffix = locs.length > 1 ? `e-${fMult}al` : 'al';
+      } else if (fgType === 'ketone') {
+        const needLoc = L > 3 || locs.length > 1;
+        suffix = needLoc ? `-${locs.join(',')}-${fMult}one` : 'one';
+      } else if (fgType === 'alcohol') {
+        const needLoc = L > 2 || locs.length > 1;
+        suffix = needLoc ? `-${locs.join(',')}-${fMult}ol` : 'ol';
+      } else if (fgType === 'amine') {
+        const needLoc = L > 2 || locs.length > 1;
+        suffix = needLoc ? `-${locs.join(',')}-${fMult}amine` : 'amine';
+      }
+    }
+
+    const rawName = `${prefixStr}${stem}${satInfix}${suffix}`
+      .replace(/--+/g, '-')
+      .replace(/^-/, '');
+
+    return rawName;
+  }
+
+  stampOrFuseRingAt(ringKind, cx = 380, cy = 158, fuseBondIdx = -1, attachNodeIdx = -1) {
+    this.pushMolDrawUndoSnapshot();
+    const bondLen = 44;
+
+    if (ringKind === 'naphthalene') {
+      this.stampOrFuseRingAt('benzene', cx - 38, cy, -1, -1);
+      const sharedBondIdx = this.skeletalBonds.findIndex((b) => {
+        const na = this.skeletalNodes[b.a];
+        const nb = this.skeletalNodes[b.b];
+        return na && nb && Math.abs(na.x - nb.x) < 4 && na.x > cx - 38;
+      });
+      if (sharedBondIdx >= 0) {
+        this.stampOrFuseRingAt('benzene', cx + 38, cy, sharedBondIdx, -1);
+      }
+      return;
+    }
+
+    const isBenzene = ringKind === 'benzene';
+    const isDelocalized = ringKind === 'delocalized';
+    const n = isBenzene || isDelocalized ? 6 : Math.max(3, Math.min(8, Number(ringKind) || 6));
+    const r = bondLen / (2 * Math.sin(Math.PI / n));
+
+    if (fuseBondIdx >= 0 && this.skeletalBonds[fuseBondIdx]) {
+      const bond = this.skeletalBonds[fuseBondIdx];
+      const na = this.skeletalNodes[bond.a];
+      const nb = this.skeletalNodes[bond.b];
+      if (na && nb) {
+        const midX = (na.x + nb.x) / 2;
+        const midY = (na.y + nb.y) / 2;
+        const dx = nb.x - na.x;
+        const dy = nb.y - na.y;
+        const bLen = Math.hypot(dx, dy) || bondLen;
+        let nx = -dy / bLen;
+        let ny = dx / bLen;
+
+        const meanX =
+          this.skeletalNodes.reduce((s, pt) => s + pt.x, 0) / this.skeletalNodes.length;
+        const meanY =
+          this.skeletalNodes.reduce((s, pt) => s + pt.y, 0) / this.skeletalNodes.length;
+        if ((midX + nx * 20 - meanX) * nx + (midY + ny * 20 - meanY) * ny < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+
+        const apothem = r * Math.cos(Math.PI / n);
+        const ringCx = midX + nx * apothem;
+        const ringCy = midY + ny * apothem;
+        const startAngle = Math.atan2(na.y - ringCy, na.x - ringCx);
+        const endAngle = Math.atan2(nb.y - ringCy, nb.x - ringCx);
+        let stepAngle = (2 * Math.PI) / n;
+        const diff = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle));
+        if (diff > 0) stepAngle = -stepAngle;
+
+        const ringIdxs = [bond.a, bond.b];
+        for (let k = 2; k < n; k += 1) {
+          const ang = startAngle + stepAngle * k;
+          const vx = Math.round(ringCx + Math.cos(ang) * r);
+          const vy = Math.round(ringCy + Math.sin(ang) * r);
+          const existingIdx = this.findNodeNear(vx, vy, 10);
+          if (existingIdx >= 0) {
+            ringIdxs.push(existingIdx);
+          } else {
+            this.skeletalNodes.push({
+              x: vx,
+              y: vy,
+              el: 'C',
+              charge: 0,
+              lonePairs: 0,
+              radical: 0
+            });
+            ringIdxs.push(this.skeletalNodes.length - 1);
+          }
+        }
+
+        for (let k = 1; k < n; k += 1) {
+          const u = ringIdxs[k];
+          const v = ringIdxs[(k + 1) % n];
+          const order = isBenzene && k % 2 === 0 ? 2 : 1;
+          this.addOrUpdateBond(u, v, order, 'none');
+        }
+        if (isDelocalized) {
+          this.skeletalAnnotations.push({
+            type: 'delocalized',
+            cx: Math.round(ringCx),
+            cy: Math.round(ringCy),
+            r: Math.round(r * 0.56)
+          });
+        }
+        this.renderSkeletalPreviewCanvas();
+        return;
+      }
+    }
+
+    let ringCenterX = cx;
+    let ringCenterY = cy;
+    let existingVertexSlot = -1;
+    if (attachNodeIdx >= 0 && this.skeletalNodes[attachNodeIdx]) {
+      const anchor = this.skeletalNodes[attachNodeIdx];
+      const outAngle = this.getPreferredSproutAngle(attachNodeIdx);
+      ringCenterX = anchor.x + Math.cos(outAngle) * r;
+      ringCenterY = anchor.y + Math.sin(outAngle) * r;
+      existingVertexSlot = attachNodeIdx;
+    }
+
+    const baseAngle =
+      existingVertexSlot >= 0
+        ? Math.atan2(
+            this.skeletalNodes[existingVertexSlot].y - ringCenterY,
+            this.skeletalNodes[existingVertexSlot].x - ringCenterX
+          )
+        : -Math.PI / 2;
+
+    const ringIndices = [];
+    for (let i = 0; i < n; i += 1) {
+      if (i === 0 && existingVertexSlot >= 0) {
+        ringIndices.push(existingVertexSlot);
+        continue;
+      }
+      const a = baseAngle + (i * Math.PI * 2) / n;
+      const vx = Math.round(ringCenterX + Math.cos(a) * r);
+      const vy = Math.round(ringCenterY + Math.sin(a) * r);
+      const nearIdx = this.findNodeNear(vx, vy, 10);
+      if (nearIdx >= 0) {
+        ringIndices.push(nearIdx);
+      } else {
+        this.skeletalNodes.push({
+          x: vx,
+          y: vy,
+          el: 'C',
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        ringIndices.push(this.skeletalNodes.length - 1);
+      }
+    }
 
     for (let i = 0; i < n; i += 1) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
-      this.skeletalNodes.push({
-        x: Math.round(cx + Math.cos(a) * r),
-        y: Math.round(cy + Math.sin(a) * r),
-        group: 'none'
-      });
-      this.skeletalBonds.push({ a: i, b: (i + 1) % n, order: 1 });
+      const u = ringIndices[i];
+      const v = ringIndices[(i + 1) % n];
+      const order = isBenzene && i % 2 === 0 ? 2 : 1;
+      this.addOrUpdateBond(u, v, order, 'none');
     }
-    this.selectedSkeletalNodeIdx = 0;
+
+    if (isDelocalized) {
+      this.skeletalAnnotations.push({
+        type: 'delocalized',
+        cx: Math.round(ringCenterX),
+        cy: Math.round(ringCenterY),
+        r: Math.round(r * 0.56)
+      });
+    }
+
     this.renderSkeletalPreviewCanvas();
   }
 
-  sproutCarbonFromNode(nodeIdx) {
-    const baseNode = this.skeletalNodes[nodeIdx];
-    if (!baseNode) return;
+  findNodeNear(px, py, radius = 14) {
+    for (let i = 0; i < this.skeletalNodes.length; i += 1) {
+      const n = this.skeletalNodes[i];
+      if (n && Math.hypot(px - n.x, py - n.y) <= radius) return i;
+    }
+    return -1;
+  }
 
+  findBondNear(px, py, maxDist = 10) {
+    for (let i = 0; i < this.skeletalBonds.length; i += 1) {
+      const b = this.skeletalBonds[i];
+      const na = this.skeletalNodes[b.a];
+      const nb = this.skeletalNodes[b.b];
+      if (!na || !nb) continue;
+      const dx = nb.x - na.x;
+      const dy = nb.y - na.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1) continue;
+      const t = Math.max(0.14, Math.min(0.86, ((px - na.x) * dx + (py - na.y) * dy) / lenSq));
+      const projX = na.x + t * dx;
+      const projY = na.y + t * dy;
+      if (Math.hypot(px - projX, py - projY) <= maxDist) return i;
+    }
+    return -1;
+  }
+
+  addOrUpdateBond(aIdx, bIdx, order = 1, stereo = 'none') {
+    if (aIdx === bIdx || aIdx < 0 || bIdx < 0) return false;
+    const existing = this.skeletalBonds.find(
+      (b) => (b.a === aIdx && b.b === bIdx) || (b.a === bIdx && b.b === aIdx)
+    );
+    if (existing) {
+      const delta = order - (existing.order || 1);
+      if (
+        delta > 0 &&
+        (!this.canNodeAcceptExtraBondOrder(aIdx, delta) ||
+          !this.canNodeAcceptExtraBondOrder(bIdx, delta))
+      ) {
+        if (this.onToast) {
+          this.onToast('⚠️ Valence limit reached: Cannot increase bond order further');
+        }
+        return false;
+      }
+      existing.order = order;
+      existing.stereo = stereo;
+      return true;
+    }
+
+    if (
+      !this.canNodeAcceptExtraBondOrder(aIdx, order) ||
+      !this.canNodeAcceptExtraBondOrder(bIdx, order)
+    ) {
+      if (this.onToast) {
+        this.onToast('⚠️ Invalid Bond: Atom valence limit exceeded');
+      }
+      return false;
+    }
+
+    this.skeletalBonds.push({
+      a: aIdx,
+      b: bIdx,
+      order,
+      stereo,
+      invertStereo: false
+    });
+    return true;
+  }
+
+  getPreferredSproutAngle(nodeIdx) {
+    const baseNode = this.skeletalNodes[nodeIdx];
+    if (!baseNode) return -Math.PI / 6;
     const connectedAngles = this.skeletalBonds
       .filter((b) => b.a === nodeIdx || b.b === nodeIdx)
       .map((b) => {
         const other = this.skeletalNodes[b.a === nodeIdx ? b.b : b.a];
-        return Math.atan2(other.y - baseNode.y, other.x - baseNode.x);
+        return other ? Math.atan2(other.y - baseNode.y, other.x - baseNode.x) : 0;
       });
 
-    const candidateAngles = [
+    if (connectedAngles.length === 0) return -Math.PI / 6;
+    if (connectedAngles.length === 1) {
+      const inAngle = connectedAngles[0];
+      const cand1 = inAngle + (2 * Math.PI) / 3;
+      const cand2 = inAngle - (2 * Math.PI) / 3;
+      return Math.abs(Math.sin(cand1)) < Math.abs(Math.sin(cand2)) ? cand1 : cand2;
+    }
+
+    const candidates = [
       -Math.PI / 6,
       Math.PI / 6,
       -Math.PI / 2,
@@ -2968,58 +4676,230 @@ export class ChemicalEquationsFeature {
       (-5 * Math.PI) / 6,
       (5 * Math.PI) / 6
     ];
-
-    let bestAngle = candidateAngles[0];
+    let best = candidates[0];
     let maxMinDiff = -1;
-    candidateAngles.forEach((cand) => {
-      if (connectedAngles.length === 0) return;
+    candidates.forEach((c) => {
       const minDiff = Math.min(
         ...connectedAngles.map((ca) => {
-          let diff = Math.abs(cand - ca);
-          if (diff > Math.PI) diff = 2 * Math.PI - diff;
-          return diff;
+          let d = Math.abs(c - ca);
+          if (d > Math.PI) d = 2 * Math.PI - d;
+          return d;
         })
       );
       if (minDiff > maxMinDiff) {
         maxMinDiff = minDiff;
-        bestAngle = cand;
+        best = c;
       }
     });
+    return best;
+  }
 
-    const bondLen = 44;
-    const newX = Math.max(36, Math.min(784, Math.round(baseNode.x + Math.cos(bestAngle) * bondLen)));
-    const newY = Math.max(22, Math.min(130, Math.round(baseNode.y + Math.sin(bestAngle) * bondLen)));
+  populateMolDrawPeriodicTable() {
+    const grid = document.getElementById('moldraw-ptable-grid');
+    if (!grid || grid.children.length > 0) return;
 
-    const newIdx = this.skeletalNodes.length;
-    this.skeletalNodes.push({ x: newX, y: newY, group: 'none' });
-    this.skeletalBonds.push({ a: nodeIdx, b: newIdx, order: 1 });
-    this.selectedSkeletalNodeIdx = newIdx;
-    this.renderSkeletalPreviewCanvas();
+    const ptableRows = [
+      ['H', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'He'],
+      ['Li', 'Be', '', '', '', '', '', '', '', '', '', '', 'B', 'C', 'N', 'O', 'F', 'Ne'],
+      ['Na', 'Mg', '', '', '', '', '', '', '', '', '', '', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar'],
+      ['K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Ga', 'Ge', 'As', 'Se', 'Br', 'Kr'],
+      ['Rb', 'Sr', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn', 'Sb', 'Te', 'I', 'Xe'],
+      ['Cs', 'Ba', 'La', 'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Tl', 'Pb', 'Bi', 'Po', 'At', 'Rn']
+    ];
+
+    ptableRows.forEach((row) => {
+      row.forEach((sym) => {
+        if (!sym) {
+          const empty = document.createElement('div');
+          grid.appendChild(empty);
+          return;
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'moldraw-pt-cell';
+        btn.textContent = sym;
+        const cpk = classifyElementColor(sym, DARK_THEME_ELEMENT_COLORS);
+        if (cpk) btn.style.color = cpk;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.setActiveMolDrawElement(sym);
+          document.getElementById('moldraw-ptable-popover')?.classList.add('hidden');
+        });
+        grid.appendChild(btn);
+      });
+    });
+  }
+
+  setActiveMolDrawTool(toolId) {
+    this.ensureMolDrawStateInitialized();
+    this.molDrawTool = toolId;
+    this.molDrawActiveRing = null;
+    this.modalEl.querySelectorAll('[data-moldraw-tool]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-moldraw-tool') === toolId);
+    });
+    this.modalEl.querySelectorAll('[data-moldraw-ring]').forEach((b) => {
+      b.classList.remove('active');
+    });
+  }
+
+  setActiveMolDrawElement(elSymbol) {
+    this.ensureMolDrawStateInitialized();
+    this.molDrawActiveElement = elSymbol;
+    this.modalEl.querySelectorAll('[data-moldraw-el]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-moldraw-el') === elSymbol);
+    });
+    if (this.molDrawTool === 'eraser' || this.molDrawTool === 'select') {
+      this.setActiveMolDrawTool('bond-single');
+    }
   }
 
   bindSkeletalBuilderEvents() {
-    const lenSlider = document.getElementById('input-skeletal-length');
-    const lenLabel = document.getElementById('label-skeletal-length');
-    const alkaneNames = {
-      2: 'Ethane', 3: 'Propane', 4: 'Butane', 5: 'Pentane', 6: 'Hexane',
-      7: 'Heptane', 8: 'Octane', 9: 'Nonane', 10: 'Decane', 11: 'Undecane', 12: 'Dodecane'
-    };
+    this.ensureMolDrawStateInitialized();
+    this.populateMolDrawPeriodicTable();
 
-    lenSlider?.addEventListener('input', (e) => {
-      const n = Number(e.target.value) || 6;
-      if (lenLabel) lenLabel.textContent = `C${n} (${alkaneNames[n] || 'Alkane'})`;
-      this.generateZigzagSkeletalChain(n);
+    // Capture-phase keyboard handler so Ctrl+Z, Ctrl+Y, and Delete work inside MolDraw!
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.modalEl || this.modalEl.classList.contains('hidden')) return;
+        if (this.activeTab !== 'skeletal') return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.undoMolDrawStep();
+          return;
+        }
+        if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.redoMolDrawStep();
+          return;
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (this.hoverNodeIdx >= 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.pushMolDrawUndoSnapshot();
+            const delIdx = this.hoverNodeIdx;
+            this.hoverNodeIdx = -1;
+            this.skeletalBonds = this.skeletalBonds
+              .filter((b) => b.a !== delIdx && b.b !== delIdx)
+              .map((b) => ({
+                ...b,
+                a: b.a > delIdx ? b.a - 1 : b.a,
+                b: b.b > delIdx ? b.b - 1 : b.b
+              }));
+            this.skeletalNodes.splice(delIdx, 1);
+            this.renderSkeletalPreviewCanvas();
+          } else if (this.hoverBondIdx >= 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.pushMolDrawUndoSnapshot();
+            this.skeletalBonds.splice(this.hoverBondIdx, 1);
+            this.hoverBondIdx = -1;
+            this.renderSkeletalPreviewCanvas();
+          }
+        }
+      },
+      true
+    );
+
+    // Linear Formula -> 2D Generator bindings
+    const linearInput = document.getElementById('input-moldraw-linear-formula');
+    const buildLinearBtn = document.getElementById('btn-moldraw-build-linear');
+    buildLinearBtn?.addEventListener('click', () => {
+      if (linearInput) {
+        this.buildSkeletalFromLinearFormula(linearInput.value, true);
+      }
     });
-
-    this.modalEl.querySelectorAll('[data-skel-ring]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const rSize = Number(btn.getAttribute('data-skel-ring')) || 6;
-        this.generateCycloalkaneSkeletalRing(rSize);
+    linearInput?.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.buildSkeletalFromLinearFormula(linearInput.value, true);
+      }
+    });
+    this.modalEl.querySelectorAll('[data-linear-preset]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const formula = chip.getAttribute('data-linear-preset');
+        if (linearInput) linearInput.value = formula;
+        this.buildSkeletalFromLinearFormula(formula, true);
       });
     });
 
-    document.getElementById('btn-skeletal-add-carbon')?.addEventListener('click', () => {
-      this.sproutCarbonFromNode(this.selectedSkeletalNodeIdx);
+    // 3-Way Carbon & Hydrogen Display Mode Toggle
+    const chToggleBtn = document.getElementById('btn-moldraw-toggle-ch');
+    chToggleBtn?.addEventListener('click', () => {
+      const modes = ['skeletal', 'terminal', 'all'];
+      const labels = {
+        skeletal: 'C/H: Skeletal',
+        terminal: 'C/H: Terminal CH₃',
+        all: 'C/H: All C & H'
+      };
+      const nextIdx = (modes.indexOf(this.molDrawShowCHMode || 'skeletal') + 1) % modes.length;
+      this.molDrawShowCHMode = modes[nextIdx];
+      chToggleBtn.textContent = labels[this.molDrawShowCHMode];
+      this.renderSkeletalPreviewCanvas();
+    });
+
+    this.modalEl.querySelectorAll('[data-moldraw-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setActiveMolDrawTool(btn.getAttribute('data-moldraw-tool'));
+      });
+    });
+
+    this.modalEl.querySelectorAll('[data-moldraw-el]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const el = btn.getAttribute('data-moldraw-el');
+        this.setActiveMolDrawElement(el);
+      });
+    });
+
+    this.modalEl.querySelectorAll('[data-moldraw-ring]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ringKind = btn.getAttribute('data-moldraw-ring');
+        this.molDrawActiveRing = ringKind;
+        this.molDrawTool = 'ring';
+        this.modalEl.querySelectorAll('[data-moldraw-tool]').forEach((b) => b.classList.remove('active'));
+        this.modalEl.querySelectorAll('[data-moldraw-ring]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        if (this.skeletalNodes.length === 0) {
+          this.stampOrFuseRingAt(ringKind, 380, 158, -1, -1);
+        }
+      });
+    });
+
+    document.getElementById('btn-moldraw-ptable')?.addEventListener('click', () => {
+      const pop = document.getElementById('moldraw-ptable-popover');
+      pop?.classList.toggle('hidden');
+    });
+    document.getElementById('btn-close-moldraw-ptable')?.addEventListener('click', () => {
+      document.getElementById('moldraw-ptable-popover')?.classList.add('hidden');
+    });
+
+    document.getElementById('btn-moldraw-undo')?.addEventListener('click', () => {
+      this.undoMolDrawStep();
+    });
+    document.getElementById('btn-moldraw-redo')?.addEventListener('click', () => {
+      this.redoMolDrawStep();
+    });
+
+    document.getElementById('btn-moldraw-clear')?.addEventListener('click', () => {
+      this.pushMolDrawUndoSnapshot();
+      this.skeletalNodes = [];
+      this.skeletalBonds = [];
+      this.skeletalAnnotations = [];
+      this.renderSkeletalPreviewCanvas();
+    });
+
+    document.getElementById('btn-moldraw-center')?.addEventListener('click', () => {
+      this.centerMolDrawStructure();
+      this.renderSkeletalPreviewCanvas();
     });
 
     document.getElementById('btn-insert-skeletal-board')?.addEventListener('click', () => {
@@ -3028,145 +4908,829 @@ export class ChemicalEquationsFeature {
 
     if (!this.skeletalCanvasEl) return;
 
-    this.skeletalCanvasEl.addEventListener('pointerdown', (e) => {
+    const getCanvasCoords = (e) => {
       const rect = this.skeletalCanvasEl.getBoundingClientRect();
-      const scaleX = this.skeletalCanvasEl.width / rect.width;
-      const scaleY = this.skeletalCanvasEl.height / rect.height;
-      const px = (e.clientX - rect.left) * scaleX;
-      const py = (e.clientY - rect.top) * scaleY;
+      return {
+        x: ((e.clientX - rect.left) * this.skeletalCanvasEl.width) / Math.max(1, rect.width),
+        y: ((e.clientY - rect.top) * this.skeletalCanvasEl.height) / Math.max(1, rect.height)
+      };
+    };
 
-      for (let i = 0; i < this.skeletalNodes.length; i += 1) {
-        const n = this.skeletalNodes[i];
-        if (Math.hypot(px - n.x, py - n.y) <= 13) {
-          this.selectedSkeletalNodeIdx = i;
-          const brushMode = document.getElementById('select-skeletal-group')?.value || 'cycle';
-          const groupIds = SKELETAL_SUBSTITUENTS.map((s) => s.id);
-          if (brushMode === 'cycle') {
-            const currIdx = groupIds.indexOf(n.group || 'none');
-            n.group = groupIds[(currIdx + 1) % groupIds.length];
+    this.skeletalCanvasEl.addEventListener('pointerdown', (e) => {
+      const { x: px, y: py } = getCanvasCoords(e);
+      const hitNode = this.findNodeNear(px, py, 13);
+      const hitBond = hitNode < 0 ? this.findBondNear(px, py, 10) : -1;
+      const tool = this.molDrawTool || 'bond-single';
+
+      if (tool === 'ring' && this.molDrawActiveRing) {
+        this.stampOrFuseRingAt(this.molDrawActiveRing, px, py, hitBond, hitNode);
+        return;
+      }
+
+      if (tool === 'eraser') {
+        this.pushMolDrawUndoSnapshot();
+        if (hitNode >= 0) {
+          this.skeletalBonds = this.skeletalBonds
+            .filter((b) => b.a !== hitNode && b.b !== hitNode)
+            .map((b) => ({
+              ...b,
+              a: b.a > hitNode ? b.a - 1 : b.a,
+              b: b.b > hitNode ? b.b - 1 : b.b
+            }));
+          this.skeletalNodes.splice(hitNode, 1);
+          this.renderSkeletalPreviewCanvas();
+        } else if (hitBond >= 0) {
+          this.skeletalBonds.splice(hitBond, 1);
+          this.renderSkeletalPreviewCanvas();
+        } else if (this.skeletalAnnotations?.length > 0) {
+          this.skeletalAnnotations.pop();
+          this.renderSkeletalPreviewCanvas();
+        }
+        return;
+      }
+
+      if (tool === 'charge-plus' || tool === 'charge-minus') {
+        if (hitNode >= 0) {
+          this.pushMolDrawUndoSnapshot();
+          const n = this.skeletalNodes[hitNode];
+          const delta = tool === 'charge-plus' ? 1 : -1;
+          n.charge =
+            (n.charge || 0) + delta > 3 || (n.charge || 0) + delta < -3
+              ? 0
+              : (n.charge || 0) + delta;
+          this.renderSkeletalPreviewCanvas();
+        }
+        return;
+      }
+
+      if (tool === 'radical') {
+        if (hitNode >= 0) {
+          this.pushMolDrawUndoSnapshot();
+          const n = this.skeletalNodes[hitNode];
+          if (!n.radical && !n.lonePairs) {
+            n.radical = 1;
+          } else if (n.radical) {
+            n.radical = 0;
+            n.lonePairs = 1;
+          } else if (n.lonePairs === 1) {
+            n.lonePairs = 2;
           } else {
-            n.group = n.group === brushMode ? 'none' : brushMode;
+            n.lonePairs = 0;
           }
           this.renderSkeletalPreviewCanvas();
-          return;
         }
+        return;
       }
 
-      for (let i = 0; i < this.skeletalBonds.length; i += 1) {
-        const b = this.skeletalBonds[i];
-        const na = this.skeletalNodes[b.a];
-        const nb = this.skeletalNodes[b.b];
-        if (!na || !nb) continue;
-        const dx = nb.x - na.x;
-        const dy = nb.y - na.y;
-        const lenSq = dx * dx + dy * dy;
-        if (lenSq < 1) continue;
-        const t = Math.max(0.15, Math.min(0.85, ((px - na.x) * dx + (py - na.y) * dy) / lenSq));
-        const projX = na.x + t * dx;
-        const projY = na.y + t * dy;
-        if (Math.hypot(px - projX, py - projY) <= 11) {
-          b.order = (b.order % 3) + 1;
+      if (tool === 'orbital') {
+        if (hitNode >= 0) {
+          this.pushMolDrawUndoSnapshot();
+          const n = this.skeletalNodes[hitNode];
+          n.orbital = !n.orbital;
           this.renderSkeletalPreviewCanvas();
-          return;
         }
+        return;
       }
 
-      const baseNode = this.skeletalNodes[this.selectedSkeletalNodeIdx];
-      if (baseNode) {
-        const angle = Math.atan2(py - baseNode.y, px - baseNode.x);
-        const snappedAngle = Math.round(angle / (Math.PI / 6)) * (Math.PI / 6);
-        const bondLen = 44;
-        const newX = Math.max(30, Math.min(790, Math.round(baseNode.x + Math.cos(snappedAngle) * bondLen)));
-        const newY = Math.max(22, Math.min(130, Math.round(baseNode.y + Math.sin(snappedAngle) * bondLen)));
-        const newIdx = this.skeletalNodes.length;
-        this.skeletalNodes.push({ x: newX, y: newY, group: 'none' });
-        this.skeletalBonds.push({ a: this.selectedSkeletalNodeIdx, b: newIdx, order: 1 });
-        this.selectedSkeletalNodeIdx = newIdx;
+      if (tool === 'text') {
+        this.pushMolDrawUndoSnapshot();
+        const customLabel = window.prompt(
+          'Enter atom or functional group label (e.g. COOH, CHO, NO2, OH, NH2):',
+          this.molDrawActiveElement || 'OH'
+        );
+        if (customLabel && customLabel.trim()) {
+          if (hitNode >= 0) {
+            this.attachFunctionalGroupToNode(hitNode, customLabel.trim());
+          } else {
+            this.skeletalNodes.push({
+              x: Math.round(px),
+              y: Math.round(py),
+              el: customLabel.trim(),
+              charge: 0,
+              lonePairs: 0,
+              radical: 0
+            });
+          }
+          this.renderSkeletalPreviewCanvas();
+        }
+        return;
+      }
+
+      if (tool === 'select') {
+        if (hitNode >= 0) {
+          this.pushMolDrawUndoSnapshot();
+          this.dragState = {
+            mode: 'move-node',
+            nodeIdx: hitNode,
+            startX: px,
+            startY: py
+          };
+        } else {
+          this.pushMolDrawUndoSnapshot();
+          this.dragState = {
+            mode: 'pan-all',
+            startX: px,
+            startY: py
+          };
+        }
+        return;
+      }
+
+      if (tool === 'arrow' || tool === 'bracket') {
+        this.pushMolDrawUndoSnapshot();
+        this.dragState = {
+          mode: tool,
+          x1: px,
+          y1: py,
+          x2: px,
+          y2: py
+        };
+        return;
+      }
+
+      if (tool === 'chain') {
+        this.pushMolDrawUndoSnapshot();
+        let startIdx = hitNode;
+        if (startIdx < 0) {
+          this.skeletalNodes.push({
+            x: Math.round(px),
+            y: Math.round(py),
+            el: 'C',
+            charge: 0,
+            lonePairs: 0,
+            radical: 0
+          });
+          startIdx = this.skeletalNodes.length - 1;
+        }
+        this.dragState = {
+          mode: 'chain',
+          startNodeIdx: startIdx,
+          startX: this.skeletalNodes[startIdx].x,
+          startY: this.skeletalNodes[startIdx].y,
+          currX: px,
+          currY: py
+        };
+        return;
+      }
+
+      const bondOrder = tool === 'bond-double' ? 2 : tool === 'bond-triple' ? 3 : 1;
+      const bondStereo =
+        tool === 'bond-wedge'
+          ? 'wedge'
+          : tool === 'bond-hash'
+          ? 'hash'
+          : tool === 'bond-wavy'
+          ? 'wavy'
+          : 'none';
+
+      // Clicking an existing bond cycles its order ONLY if both atoms' valence limits permit!
+      if (hitBond >= 0) {
+        this.pushMolDrawUndoSnapshot();
+        const b = this.skeletalBonds[hitBond];
+        if (bondStereo !== 'none') {
+          if (b.stereo === bondStereo) {
+            b.invertStereo = !b.invertStereo;
+          } else {
+            b.order = 1;
+            b.stereo = bondStereo;
+            b.invertStereo = false;
+          }
+        } else if (tool === 'bond-single' && b.stereo === 'none') {
+          const nextOrder = (b.order % 3) + 1;
+          const delta = nextOrder - b.order;
+          if (
+            delta > 0 &&
+            (!this.canNodeAcceptExtraBondOrder(b.a, delta) ||
+              !this.canNodeAcceptExtraBondOrder(b.b, delta))
+          ) {
+            b.order = 1;
+          } else {
+            b.order = nextOrder;
+          }
+        } else {
+          this.addOrUpdateBond(b.a, b.b, bondOrder, 'none');
+        }
+        this.renderSkeletalPreviewCanvas();
+        return;
+      }
+
+      this.pushMolDrawUndoSnapshot();
+      let fromIdx = hitNode;
+      if (fromIdx >= 0) {
+        this.dragState = {
+          mode: 'bond-drag',
+          fromIdx,
+          startX: this.skeletalNodes[fromIdx].x,
+          startY: this.skeletalNodes[fromIdx].y,
+          currX: this.skeletalNodes[fromIdx].x,
+          currY: this.skeletalNodes[fromIdx].y,
+          moved: false,
+          order: bondOrder,
+          stereo: bondStereo
+        };
+      } else {
+        const initEl =
+          ['COOH', 'CHO', 'CN', 'OH', 'NH2'].includes(this.molDrawActiveElement)
+            ? 'C'
+            : this.molDrawActiveElement || 'C';
+        this.skeletalNodes.push({
+          x: Math.round(px),
+          y: Math.round(py),
+          el: initEl,
+          charge: 0,
+          lonePairs: 0,
+          radical: 0
+        });
+        fromIdx = this.skeletalNodes.length - 1;
+        this.dragState = {
+          mode: 'bond-drag',
+          fromIdx,
+          startX: px,
+          startY: py,
+          currX: px,
+          currY: py,
+          moved: false,
+          order: bondOrder,
+          stereo: bondStereo
+        };
         this.renderSkeletalPreviewCanvas();
       }
     });
+
+    this.skeletalCanvasEl.addEventListener('pointermove', (e) => {
+      const { x: px, y: py } = getCanvasCoords(e);
+
+      if (!this.dragState) {
+        const nextNode = this.findNodeNear(px, py, 13);
+        const nextBond = nextNode < 0 ? this.findBondNear(px, py, 10) : -1;
+        if (nextNode !== this.hoverNodeIdx || nextBond !== this.hoverBondIdx) {
+          this.hoverNodeIdx = nextNode;
+          this.hoverBondIdx = nextBond;
+          this.renderSkeletalPreviewCanvas();
+        }
+        return;
+      }
+
+      if (this.dragState.mode === 'move-node') {
+        const n = this.skeletalNodes[this.dragState.nodeIdx];
+        if (n) {
+          n.x = Math.round(px);
+          n.y = Math.round(py);
+          this.renderSkeletalPreviewCanvas();
+        }
+      } else if (this.dragState.mode === 'pan-all') {
+        const dx = px - this.dragState.startX;
+        const dy = py - this.dragState.startY;
+        this.dragState.startX = px;
+        this.dragState.startY = py;
+        this.skeletalNodes.forEach((n) => {
+          n.x += dx;
+          n.y += dy;
+        });
+        (this.skeletalAnnotations || []).forEach((a) => {
+          if (typeof a.cx === 'number') {
+            a.cx += dx;
+            a.cy += dy;
+          }
+          if (typeof a.x1 === 'number') {
+            a.x1 += dx;
+            a.y1 += dy;
+            a.x2 += dx;
+            a.y2 += dy;
+          }
+        });
+        this.renderSkeletalPreviewCanvas();
+      } else if (this.dragState.mode === 'arrow' || this.dragState.mode === 'bracket') {
+        this.dragState.x2 = px;
+        this.dragState.y2 = py;
+        this.renderSkeletalPreviewCanvas();
+      } else if (this.dragState.mode === 'chain') {
+        this.dragState.currX = px;
+        this.dragState.currY = py;
+        this.renderSkeletalPreviewCanvas();
+      } else if (this.dragState.mode === 'bond-drag') {
+        const dist = Math.hypot(px - this.dragState.startX, py - this.dragState.startY);
+        if (dist > 10) {
+          this.dragState.moved = true;
+          const snapNode = this.findNodeNear(px, py, 14);
+          if (snapNode >= 0 && snapNode !== this.dragState.fromIdx) {
+            this.dragState.currX = this.skeletalNodes[snapNode].x;
+            this.dragState.currY = this.skeletalNodes[snapNode].y;
+            this.dragState.snapTargetIdx = snapNode;
+          } else {
+            const rawAngle = Math.atan2(
+              py - this.dragState.startY,
+              px - this.dragState.startX
+            );
+            const snappedAngle = Math.round(rawAngle / (Math.PI / 6)) * (Math.PI / 6);
+            const bLen = 44;
+            this.dragState.currX = Math.round(
+              this.dragState.startX + Math.cos(snappedAngle) * bLen
+            );
+            this.dragState.currY = Math.round(
+              this.dragState.startY + Math.sin(snappedAngle) * bLen
+            );
+            this.dragState.snapTargetIdx = -1;
+          }
+          this.renderSkeletalPreviewCanvas();
+        }
+      }
+    });
+
+    const finishPointerGesture = () => {
+      if (!this.dragState) return;
+      const ds = this.dragState;
+      this.dragState = null;
+
+      if (ds.mode === 'arrow') {
+        if (Math.hypot(ds.x2 - ds.x1, ds.y2 - ds.y1) > 16) {
+          this.skeletalAnnotations.push({
+            type: 'arrow',
+            x1: Math.round(ds.x1),
+            y1: Math.round(ds.y1),
+            x2: Math.round(ds.x2),
+            y2: Math.round(ds.y2)
+          });
+        }
+      } else if (ds.mode === 'bracket') {
+        if (Math.abs(ds.x2 - ds.x1) > 18 && Math.abs(ds.y2 - ds.y1) > 18) {
+          this.skeletalAnnotations.push({
+            type: 'bracket',
+            x1: Math.round(Math.min(ds.x1, ds.x2)),
+            y1: Math.round(Math.min(ds.y1, ds.y2)),
+            x2: Math.round(Math.max(ds.x1, ds.x2)),
+            y2: Math.round(Math.max(ds.y1, ds.y2)),
+            subscript: 'n'
+          });
+        }
+      } else if (ds.mode === 'chain') {
+        const pts = this.computePreviewChainPoints(ds.startX, ds.startY, ds.currX, ds.currY);
+        let prevIdx = ds.startNodeIdx;
+        for (let i = 1; i < pts.length; i += 1) {
+          if (!this.canNodeAcceptExtraBondOrder(prevIdx, 1)) break;
+          const p = pts[i];
+          const nearIdx = this.findNodeNear(p.x, p.y, 12);
+          let nextIdx = nearIdx;
+          if (nextIdx < 0) {
+            this.skeletalNodes.push({
+              x: p.x,
+              y: p.y,
+              el: 'C',
+              charge: 0,
+              lonePairs: 0,
+              radical: 0
+            });
+            nextIdx = this.skeletalNodes.length - 1;
+          }
+          if (this.addOrUpdateBond(prevIdx, nextIdx, 1, 'none')) {
+            prevIdx = nextIdx;
+          }
+        }
+      } else if (ds.mode === 'bond-drag') {
+        const activeEl = this.molDrawActiveElement || 'C';
+        if (ds.moved) {
+          if (!this.canNodeAcceptExtraBondOrder(ds.fromIdx, ds.order)) {
+            if (this.onToast) {
+              this.onToast('⚠️ Valence limit reached on starting atom');
+            }
+          } else {
+            let toIdx = ds.snapTargetIdx ?? -1;
+            if (toIdx < 0) {
+              const targetEl =
+                activeEl === 'OH' ? 'O' : activeEl === 'NH2' ? 'N' : activeEl;
+              this.skeletalNodes.push({
+                x: ds.currX,
+                y: ds.currY,
+                el: targetEl,
+                charge: 0,
+                lonePairs: 0,
+                radical: 0
+              });
+              toIdx = this.skeletalNodes.length - 1;
+            }
+            this.addOrUpdateBond(ds.fromIdx, toIdx, ds.order, ds.stereo);
+          }
+        } else {
+          // Single click on an atom: attach the selected element/functional group with strict valence checking!
+          this.attachFunctionalGroupToNode(ds.fromIdx, activeEl);
+        }
+      }
+
+      this.renderSkeletalPreviewCanvas();
+    };
+
+    window.addEventListener('pointerup', finishPointerGesture);
+  }
+
+  computePreviewChainPoints(x0, y0, x1, y1) {
+    const bondLen = 44;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    const segments = Math.max(1, Math.min(14, Math.round(dist / (bondLen * 0.86))));
+    const baseAngle = Math.atan2(dy, dx);
+    const pts = [{ x: Math.round(x0), y: Math.round(y0) }];
+    let curX = x0;
+    let curY = y0;
+    for (let i = 0; i < segments; i += 1) {
+      const zig = (i % 2 === 0 ? 1 : -1) * (Math.PI / 6);
+      const a = baseAngle + zig;
+      curX += Math.cos(a) * bondLen;
+      curY += Math.sin(a) * bondLen;
+      pts.push({ x: Math.round(curX), y: Math.round(curY) });
+    }
+    return pts;
+  }
+
+  getNodeBondOrderSum(nodeIdx) {
+    return this.skeletalBonds.reduce((sum, b) => {
+      if (b.a === nodeIdx || b.b === nodeIdx) {
+        return sum + (Number(b.order) || 1);
+      }
+      return sum;
+    }, 0);
+  }
+
+  getNodeDegree(nodeIdx) {
+    return this.skeletalBonds.reduce((cnt, b) => {
+      return b.a === nodeIdx || b.b === nodeIdx ? cnt + 1 : cnt;
+    }, 0);
+  }
+
+  formatNodeDisplayLabel(nodeIdx, modeOverride = null) {
+    const raw = this.skeletalNodes[nodeIdx];
+    if (!raw) return '';
+    const n = this.normalizeMolDrawNode(raw);
+    const bondSum = this.getNodeBondOrderSum(nodeIdx);
+    const degree = this.getNodeDegree(nodeIdx);
+    const chMode = modeOverride || this.molDrawShowCHMode || 'skeletal';
+
+    if (n.el === 'C' && !n.charge && !n.lonePairs && !n.radical) {
+      if (chMode === 'skeletal' && bondSum >= 1) {
+        return '';
+      }
+      if (chMode === 'terminal' && degree > 1) {
+        return '';
+      }
+    }
+
+    const subDigits = (num) =>
+      String(num).replace(/[0-9]/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]);
+
+    const standardValence = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1 };
+    const val = standardValence[n.el];
+    if (val !== undefined) {
+      const hCount = Math.max(0, val - bondSum - Math.abs(n.charge || 0) - (n.radical || 0));
+      if (hCount === 0) return n.el;
+      if (hCount === 1) return `${n.el}H`;
+      return `${n.el}H${subDigits(hCount)}`;
+    }
+
+    return n.el.replace(/([A-Za-z])(\d+)/g, (_, a, d) => `${a}${subDigits(d)}`);
+  }
+
+  computeMolDrawFormulaReadout() {
+    const readoutEl = document.getElementById('skeletal-formula-readout');
+    const iupacEl = document.getElementById('skeletal-iupac-readout');
+
+    this.currentProceduralIUPAC = this.computeProceduralIUPACName();
+    if (iupacEl) {
+      iupacEl.textContent = `IUPAC: ${this.currentProceduralIUPAC}`;
+    }
+
+    if (!readoutEl) return;
+    if (!this.skeletalNodes || this.skeletalNodes.length === 0) {
+      readoutEl.textContent = '0 atoms';
+      return;
+    }
+
+    const counts = {};
+    const addEl = (sym, c) => {
+      if (c > 0) counts[sym] = (counts[sym] || 0) + c;
+    };
+    const standardValence = { C: 4, N: 3, O: 2, S: 2, P: 3, F: 1, Cl: 1, Br: 1, I: 1, H: 1 };
+
+    this.skeletalNodes.forEach((raw, idx) => {
+      const n = this.normalizeMolDrawNode(raw);
+      const bSum = this.getNodeBondOrderSum(idx);
+      if (standardValence[n.el] !== undefined) {
+        addEl(n.el, 1);
+        if (n.el !== 'H') {
+          const h = Math.max(0, standardValence[n.el] - bSum - Math.abs(n.charge || 0) - (n.radical || 0));
+          addEl('H', h);
+        }
+      } else {
+        const parsed = parseChemicalFormulaCounts(n.el);
+        Object.entries(parsed).forEach(([k, v]) => addEl(k, v));
+      }
+    });
+
+    const atomicMass = {
+      H: 1.008, C: 12.011, N: 14.007, O: 15.999, S: 32.06, P: 30.974,
+      F: 18.998, Cl: 35.45, Br: 79.904, I: 126.90, Na: 22.99, K: 39.098, Mg: 24.305, Fe: 55.845
+    };
+    let mw = 0;
+    Object.entries(counts).forEach(([el, c]) => {
+      mw += (atomicMass[el] || 12) * c;
+    });
+
+    const subDigits = (num) =>
+      num <= 1 ? '' : String(num).replace(/[0-9]/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]);
+
+    const order = [];
+    if (counts.C) order.push(`C${subDigits(counts.C)}`);
+    if (counts.H) order.push(`H${subDigits(counts.H)}`);
+    Object.keys(counts)
+      .filter((k) => k !== 'C' && k !== 'H')
+      .sort()
+      .forEach((k) => order.push(`${k}${subDigits(counts[k])}`));
+
+    readoutEl.textContent = `${order.join('') || 'Structure'} • ${mw.toFixed(2)} g/mol`;
   }
 
   renderSkeletalPreviewCanvas() {
+    this.ensureMolDrawStateInitialized();
     const ctx = this.skeletalCtx;
-    if (!ctx) return;
-    ctx.clearRect(0, 0, 820, 150);
+    if (!ctx || !this.skeletalCanvasEl) return;
+    const W = this.skeletalCanvasEl.width;
+    const H = this.skeletalCanvasEl.height;
+    ctx.clearRect(0, 0, W, H);
 
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
+    this.computeMolDrawFormulaReadout();
 
-    this.skeletalBonds.forEach((b) => {
+    (this.skeletalAnnotations || []).forEach((ann) => {
+      ctx.save();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2.2;
+      if (ann.type === 'delocalized') {
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(ann.cx, ann.cy, ann.r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ann.type === 'arrow') {
+        const angle = Math.atan2(ann.y2 - ann.y1, ann.x2 - ann.x1);
+        ctx.beginPath();
+        ctx.moveTo(ann.x1, ann.y1);
+        ctx.lineTo(ann.x2, ann.y2);
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(ann.x2, ann.y2);
+        ctx.lineTo(ann.x2 - 11 * Math.cos(angle - 0.42), ann.y2 - 11 * Math.sin(angle - 0.42));
+        ctx.lineTo(ann.x2 - 11 * Math.cos(angle + 0.42), ann.y2 - 11 * Math.sin(angle + 0.42));
+        ctx.closePath();
+        ctx.fill();
+      } else if (ann.type === 'bracket') {
+        const bw = 8;
+        ctx.beginPath();
+        ctx.moveTo(ann.x1 + bw, ann.y1);
+        ctx.lineTo(ann.x1, ann.y1);
+        ctx.lineTo(ann.x1, ann.y2);
+        ctx.lineTo(ann.x1 + bw, ann.y2);
+        ctx.moveTo(ann.x2 - bw, ann.y1);
+        ctx.lineTo(ann.x2, ann.y1);
+        ctx.lineTo(ann.x2, ann.y2);
+        ctx.lineTo(ann.x2 - bw, ann.y2);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = "700 13px 'Latin Modern Math', serif";
+        ctx.fillText(ann.subscript || 'n', ann.x2 + 4, ann.y2 + 4);
+      }
+      ctx.restore();
+    });
+
+    this.skeletalBonds.forEach((b, bIdx) => {
       const na = this.skeletalNodes[b.a];
       const nb = this.skeletalNodes[b.b];
       if (!na || !nb) return;
-      const dx = nb.x - na.x;
-      const dy = nb.y - na.y;
+      const p1 = b.invertStereo ? nb : na;
+      const p2 = b.invertStereo ? na : nb;
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
       const len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len;
       const ny = dx / len;
 
-      ctx.beginPath();
-      ctx.moveTo(na.x, na.y);
-      ctx.lineTo(nb.x, nb.y);
-      ctx.stroke();
-
-      if (b.order === 2 || b.order === 3) {
-        const off = 4.5;
+      ctx.save();
+      if (bIdx === this.hoverBondIdx) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(na.x + nx * off * 0.85, na.y + ny * off * 0.85);
-        ctx.lineTo(nb.x + nx * off * 0.85, nb.y + ny * off * 0.85);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
       }
-      if (b.order === 3) {
-        const off = -4.5;
-        ctx.beginPath();
-        ctx.moveTo(na.x + nx * off * 0.85, na.y + ny * off * 0.85);
-        ctx.lineTo(nb.x + nx * off * 0.85, nb.y + ny * off * 0.85);
-        ctx.stroke();
-      }
-    });
 
-    this.skeletalNodes.forEach((n, idx) => {
-      const isSelected = idx === this.selectedSkeletalNodeIdx;
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, isSelected ? 5.5 : 3.8, 0, Math.PI * 2);
-      ctx.fillStyle = isSelected ? '#34d399' : '#38bdf8';
-      ctx.fill();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.fillStyle = '#f8fafc';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
 
-      if (n.group && n.group !== 'none') {
-        const dirY = idx % 2 === 0 ? 1 : -1;
-        const branchEndY = n.y + dirY * 24;
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2.2;
+      if (b.stereo === 'wedge') {
+        const wHalf = 5.5;
         ctx.beginPath();
-        if (n.group === '=O') {
-          ctx.moveTo(n.x - 2.5, n.y);
-          ctx.lineTo(n.x - 2.5, branchEndY);
-          ctx.moveTo(n.x + 2.5, n.y);
-          ctx.lineTo(n.x + 2.5, branchEndY);
-        } else {
-          ctx.moveTo(n.x, n.y);
-          ctx.lineTo(n.x, branchEndY);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x + nx * wHalf, p2.y + ny * wHalf);
+        ctx.lineTo(p2.x - nx * wHalf, p2.y - ny * wHalf);
+        ctx.closePath();
+        ctx.fill();
+      } else if (b.stereo === 'hash') {
+        const steps = 6;
+        const wHalf = 5.5;
+        ctx.beginPath();
+        for (let s = 1; s <= steps; s += 1) {
+          const t = s / steps;
+          const hx = p1.x + dx * t;
+          const hy = p1.y + dy * t;
+          const hw = wHalf * t;
+          ctx.moveTo(hx - nx * hw, hy - ny * hw);
+          ctx.lineTo(hx + nx * hw, hy + ny * hw);
         }
         ctx.stroke();
+      } else if (b.stereo === 'wavy') {
+        const waves = 7;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        for (let s = 1; s <= waves; s += 1) {
+          const t = s / waves;
+          const midT = (s - 0.5) / waves;
+          const side = (s % 2 === 0 ? 1 : -1) * 4.5;
+          ctx.quadraticCurveTo(
+            p1.x + dx * midT + nx * side,
+            p1.y + dy * midT + ny * side,
+            p1.x + dx * t,
+            p1.y + dy * t
+          );
+        }
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
 
-        const labelText =
-          n.group === '=O' ? 'O' : n.group === 'Me' ? 'CH₃' : n.group === 'Et' ? 'C₂H₅' : n.group;
-        ctx.fillStyle = n.group.includes('O') ? '#f87171' : n.group.includes('N') ? '#818cf8' : '#4ade80';
-        ctx.font = "700 12px 'Latin Modern Math', serif";
+        if (b.order === 2 || b.order === 3) {
+          const off = 4.6;
+          ctx.beginPath();
+          ctx.moveTo(p1.x + nx * off, p1.y + ny * off);
+          ctx.lineTo(p2.x + nx * off, p2.y + ny * off);
+          ctx.stroke();
+        }
+        if (b.order === 3) {
+          const off = -4.6;
+          ctx.beginPath();
+          ctx.moveTo(p1.x + nx * off, p1.y + ny * off);
+          ctx.lineTo(p2.x + nx * off, p2.y + ny * off);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    });
+
+    if (this.dragState) {
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      if (this.dragState.mode === 'bond-drag' && this.dragState.moved) {
+        ctx.beginPath();
+        ctx.moveTo(this.dragState.startX, this.dragState.startY);
+        ctx.lineTo(this.dragState.currX, this.dragState.currY);
+        ctx.stroke();
+      } else if (this.dragState.mode === 'chain') {
+        const pts = this.computePreviewChainPoints(
+          this.dragState.startX,
+          this.dragState.startY,
+          this.dragState.currX,
+          this.dragState.currY
+        );
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '700 11px Inter, sans-serif';
+        ctx.fillText(`C${pts.length}`, pts[pts.length - 1].x + 8, pts[pts.length - 1].y - 8);
+      } else if (this.dragState.mode === 'arrow') {
+        ctx.beginPath();
+        ctx.moveTo(this.dragState.x1, this.dragState.y1);
+        ctx.lineTo(this.dragState.x2, this.dragState.y2);
+        ctx.stroke();
+      } else if (this.dragState.mode === 'bracket') {
+        ctx.strokeRect(
+          Math.min(this.dragState.x1, this.dragState.x2),
+          Math.min(this.dragState.y1, this.dragState.y2),
+          Math.abs(this.dragState.x2 - this.dragState.x1),
+          Math.abs(this.dragState.y2 - this.dragState.y1)
+        );
+      }
+      ctx.restore();
+    }
+
+    this.skeletalNodes.forEach((raw, idx) => {
+      const n = this.normalizeMolDrawNode(raw);
+      const label = this.formatNodeDisplayLabel(idx);
+      const isHovered = idx === this.hoverNodeIdx;
+
+      if (isHovered) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (n.orbital) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(n.x, n.y - 16, 6, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(n.x, n.y + 16, 6, 13, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (label) {
+        ctx.save();
+        ctx.font = "700 13.5px 'Latin Modern Math', Inter, sans-serif";
+        const textW = Math.max(18, ctx.measureText(label).width + 6);
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath();
+        ctx.roundRect?.(n.x - textW / 2, n.y - 9, textW, 18, 6) ||
+          ctx.fillRect(n.x - textW / 2, n.y - 9, textW, 18);
+        ctx.fill();
+
+        const cpkColor =
+          classifyElementColor(n.el, DARK_THEME_ELEMENT_COLORS) || '#f8fafc';
+        ctx.fillStyle = cpkColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(labelText, n.x, branchEndY + dirY * 9);
+        ctx.fillText(label, n.x, n.y + 0.5);
+        ctx.restore();
+      }
+
+      if (n.charge) {
+        const chStr =
+          n.charge === 1
+            ? '⊕'
+            : n.charge === -1
+            ? '⊖'
+            : n.charge > 1
+            ? `${n.charge}+`
+            : `${Math.abs(n.charge)}−`;
+        ctx.save();
+        ctx.fillStyle = n.charge > 0 ? '#f87171' : '#38bdf8';
+        ctx.font = '800 12px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(chStr, n.x + 12, n.y - 11);
+        ctx.restore();
+      }
+
+      if (n.radical) {
+        ctx.save();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(n.x, n.y - 13, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (n.lonePairs >= 1) {
+        ctx.save();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(n.x - 3.5, n.y - 13, 2.3, 0, Math.PI * 2);
+        ctx.arc(n.x + 3.5, n.y - 13, 2.3, 0, Math.PI * 2);
+        if (n.lonePairs >= 2) {
+          ctx.arc(n.x - 3.5, n.y + 13, 2.3, 0, Math.PI * 2);
+          ctx.arc(n.x + 3.5, n.y + 13, 2.3, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
       }
     });
   }
 
   commitSkeletalStructureToBoard() {
-    if (this.skeletalNodes.length < 2) return;
+    if (!this.skeletalNodes || this.skeletalNodes.length === 0) {
+      if (this.onToast) this.onToast('Draw a structure on the MolDraw canvas first');
+      return;
+    }
     const { fabric } = window;
     const state = store.getState();
     const strokeColor = resolveAutoContrastColor(state.theme, state.customBgColor);
+    const bgEraseColor =
+      strokeColor === NEUTRAL_DARK_INK ? '#f8fafc' : '#0f172a';
 
     const cxMean =
       this.skeletalNodes.reduce((s, n) => s + n.x, 0) / this.skeletalNodes.length;
@@ -3174,106 +5738,301 @@ export class ChemicalEquationsFeature {
       this.skeletalNodes.reduce((s, n) => s + n.y, 0) / this.skeletalNodes.length;
 
     const items = [];
+    let maxRelY = -Infinity;
+
+    (this.skeletalAnnotations || []).forEach((ann) => {
+      if (ann.type === 'delocalized') {
+        items.push(
+          new fabric.Circle({
+            left: ann.cx - cxMean,
+            top: ann.cy - cyMean,
+            radius: ann.r,
+            fill: 'transparent',
+            stroke: strokeColor,
+            strokeWidth: 2.2,
+            strokeDashArray: [5, 4],
+            originX: 'center',
+            originY: 'center'
+          })
+        );
+      } else if (ann.type === 'arrow') {
+        const x1 = ann.x1 - cxMean;
+        const y1 = ann.y1 - cyMean;
+        const x2 = ann.x2 - cxMean;
+        const y2 = ann.y2 - cyMean;
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const h1x = x2 - 11 * Math.cos(angle - 0.42);
+        const h1y = y2 - 11 * Math.sin(angle - 0.42);
+        const h2x = x2 - 11 * Math.cos(angle + 0.42);
+        const h2y = y2 - 11 * Math.sin(angle + 0.42);
+        items.push(
+          new fabric.Path(`M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`, {
+            fill: 'transparent',
+            stroke: strokeColor,
+            strokeWidth: 2.4,
+            strokeLineCap: 'round'
+          }),
+          new fabric.Path(
+            `M ${x2.toFixed(1)} ${y2.toFixed(1)} L ${h1x.toFixed(1)} ${h1y.toFixed(1)} L ${h2x.toFixed(1)} ${h2y.toFixed(1)} Z`,
+            { fill: strokeColor, stroke: strokeColor, strokeWidth: 1 }
+          )
+        );
+      } else if (ann.type === 'bracket') {
+        const x1 = ann.x1 - cxMean;
+        const y1 = ann.y1 - cyMean;
+        const x2 = ann.x2 - cxMean;
+        const y2 = ann.y2 - cyMean;
+        const bw = 8;
+        const bSvg = `M ${x1 + bw} ${y1} L ${x1} ${y1} L ${x1} ${y2} L ${x1 + bw} ${y2} M ${x2 - bw} ${y1} L ${x2} ${y1} L ${x2} ${y2} L ${x2 - bw} ${y2}`;
+        items.push(
+          new fabric.Path(bSvg, {
+            fill: 'transparent',
+            stroke: strokeColor,
+            strokeWidth: 2.2,
+            strokeLineCap: 'round'
+          }),
+          new fabric.Text(ann.subscript || 'n', {
+            left: x2 + 6,
+            top: y2 + 2,
+            fontFamily: this.selectedFontFamily,
+            fontSize: 14,
+            fontWeight: '700',
+            fill: strokeColor,
+            originX: 'left',
+            originY: 'center'
+          })
+        );
+      }
+    });
 
     this.skeletalBonds.forEach((b) => {
       const na = this.skeletalNodes[b.a];
       const nb = this.skeletalNodes[b.b];
       if (!na || !nb) return;
-      const x1 = na.x - cxMean;
-      const y1 = na.y - cyMean;
-      const x2 = nb.x - cxMean;
-      const y2 = nb.y - cyMean;
+      const p1 = b.invertStereo ? nb : na;
+      const p2 = b.invertStereo ? na : nb;
+      const x1 = p1.x - cxMean;
+      const y1 = p1.y - cyMean;
+      const x2 = p2.x - cxMean;
+      const y2 = p2.y - cyMean;
+      maxRelY = Math.max(maxRelY, y1, y2);
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len;
       const ny = dx / len;
 
-      items.push(
-        new fabric.Path(`M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`, {
-          fill: 'transparent',
-          stroke: strokeColor,
-          strokeWidth: 2.6,
-          strokeLineCap: 'round'
-        })
-      );
-
-      if (b.order === 2 || b.order === 3) {
-        const off = 5;
+      if (b.stereo === 'wedge') {
+        const wHalf = 5.5;
+        const wedgeSvg = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${(x2 + nx * wHalf).toFixed(1)} ${(y2 + ny * wHalf).toFixed(1)} L ${(x2 - nx * wHalf).toFixed(1)} ${(y2 - ny * wHalf).toFixed(1)} Z`;
         items.push(
-          new fabric.Path(
-            `M ${(x1 + nx * off).toFixed(1)} ${(y1 + ny * off).toFixed(1)} L ${(x2 + nx * off).toFixed(1)} ${(y2 + ny * off).toFixed(1)}`,
-            {
-              fill: 'transparent',
-              stroke: strokeColor,
-              strokeWidth: 2.5,
-              strokeLineCap: 'round'
-            }
-          )
+          new fabric.Path(wedgeSvg, {
+            fill: strokeColor,
+            stroke: strokeColor,
+            strokeWidth: 1,
+            strokeLineJoin: 'round'
+          })
         );
-      }
-      if (b.order === 3) {
-        const off = -5;
+      } else if (b.stereo === 'hash') {
+        const steps = 6;
+        const wHalf = 5.5;
+        const hashCmds = [];
+        for (let s = 1; s <= steps; s += 1) {
+          const t = s / steps;
+          const hx = x1 + dx * t;
+          const hy = y1 + dy * t;
+          const hw = wHalf * t;
+          hashCmds.push(
+            `M ${(hx - nx * hw).toFixed(1)} ${(hy - ny * hw).toFixed(1)} L ${(hx + nx * hw).toFixed(1)} ${(hy + ny * hw).toFixed(1)}`
+          );
+        }
         items.push(
-          new fabric.Path(
-            `M ${(x1 + nx * off).toFixed(1)} ${(y1 + ny * off).toFixed(1)} L ${(x2 + nx * off).toFixed(1)} ${(y2 + ny * off).toFixed(1)}`,
-            {
-              fill: 'transparent',
-              stroke: strokeColor,
-              strokeWidth: 2.5,
-              strokeLineCap: 'round'
-            }
-          )
+          new fabric.Path(hashCmds.join(' '), {
+            fill: 'transparent',
+            stroke: strokeColor,
+            strokeWidth: 2.2,
+            strokeLineCap: 'round'
+          })
         );
-      }
-    });
-
-    this.skeletalNodes.forEach((n, idx) => {
-      if (!n.group || n.group === 'none') return;
-      const x = n.x - cxMean;
-      const y = n.y - cyMean;
-      const dirY = idx % 2 === 0 ? 1 : -1;
-      const branchEndY = y + dirY * 26;
-
-      if (n.group === '=O') {
+      } else if (b.stereo === 'wavy') {
+        const waves = 7;
+        const cmds = [`M ${x1.toFixed(1)} ${y1.toFixed(1)}`];
+        for (let s = 1; s <= waves; s += 1) {
+          const t = s / waves;
+          const midT = (s - 0.5) / waves;
+          const side = (s % 2 === 0 ? 1 : -1) * 4.5;
+          cmds.push(
+            `Q ${(x1 + dx * midT + nx * side).toFixed(1)} ${(y1 + dy * midT + ny * side).toFixed(1)} ${(x1 + dx * t).toFixed(1)} ${(y1 + dy * t).toFixed(1)}`
+          );
+        }
         items.push(
-          new fabric.Path(
-            `M ${(x - 2.5).toFixed(1)} ${y.toFixed(1)} L ${(x - 2.5).toFixed(1)} ${branchEndY.toFixed(1)} M ${(x + 2.5).toFixed(1)} ${y.toFixed(1)} L ${(x + 2.5).toFixed(1)} ${branchEndY.toFixed(1)}`,
-            {
-              fill: 'transparent',
-              stroke: strokeColor,
-              strokeWidth: 2.4,
-              strokeLineCap: 'round'
-            }
-          )
+          new fabric.Path(cmds.join(' '), {
+            fill: 'transparent',
+            stroke: strokeColor,
+            strokeWidth: 2.3,
+            strokeLineCap: 'round'
+          })
         );
       } else {
         items.push(
-          new fabric.Path(`M ${x.toFixed(1)} ${y.toFixed(1)} L ${x.toFixed(1)} ${branchEndY.toFixed(1)}`, {
+          new fabric.Path(`M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`, {
             fill: 'transparent',
             stroke: strokeColor,
-            strokeWidth: 2.5,
+            strokeWidth: 2.6,
             strokeLineCap: 'round'
+          })
+        );
+        if (b.order === 2 || b.order === 3) {
+          const off = 4.8;
+          items.push(
+            new fabric.Path(
+              `M ${(x1 + nx * off).toFixed(1)} ${(y1 + ny * off).toFixed(1)} L ${(x2 + nx * off).toFixed(1)} ${(y2 + ny * off).toFixed(1)}`,
+              { fill: 'transparent', stroke: strokeColor, strokeWidth: 2.4, strokeLineCap: 'round' }
+            )
+          );
+        }
+        if (b.order === 3) {
+          const off = -4.8;
+          items.push(
+            new fabric.Path(
+              `M ${(x1 + nx * off).toFixed(1)} ${(y1 + ny * off).toFixed(1)} L ${(x2 + nx * off).toFixed(1)} ${(y2 + ny * off).toFixed(1)}`,
+              { fill: 'transparent', stroke: strokeColor, strokeWidth: 2.4, strokeLineCap: 'round' }
+            )
+          );
+        }
+      }
+    });
+
+    this.skeletalNodes.forEach((raw, idx) => {
+      const n = this.normalizeMolDrawNode(raw);
+      const x = n.x - cxMean;
+      const y = n.y - cyMean;
+      maxRelY = Math.max(maxRelY, y + 14);
+      const label = this.formatNodeDisplayLabel(idx);
+
+      if (n.orbital) {
+        items.push(
+          new fabric.Ellipse({
+            left: x,
+            top: y - 16,
+            rx: 6,
+            ry: 13,
+            fill: 'rgba(56, 189, 248, 0.25)',
+            stroke: '#38bdf8',
+            strokeWidth: 1.6,
+            originX: 'center',
+            originY: 'center'
+          }),
+          new fabric.Ellipse({
+            left: x,
+            top: y + 16,
+            rx: 6,
+            ry: 13,
+            fill: 'transparent',
+            stroke: '#38bdf8',
+            strokeWidth: 1.6,
+            originX: 'center',
+            originY: 'center'
           })
         );
       }
 
-      const labelText =
-        n.group === '=O' ? 'O' : n.group === 'Me' ? 'CH₃' : n.group === 'Et' ? 'C₂H₅' : n.group;
+      if (label) {
+        const atomColor = this.colorizeElements
+          ? classifyElementColor(n.el, DARK_THEME_ELEMENT_COLORS) || strokeColor
+          : strokeColor;
+        items.push(
+          new fabric.Rect({
+            left: x,
+            top: y,
+            width: Math.max(18, label.length * 10 + 4),
+            height: 18,
+            rx: 5,
+            ry: 5,
+            fill: bgEraseColor,
+            opacity: 0.9,
+            originX: 'center',
+            originY: 'center'
+          }),
+          new fabric.Text(label, {
+            left: x,
+            top: y,
+            fontFamily: this.selectedFontFamily,
+            fontSize: 15,
+            fontWeight: '700',
+            fill: atomColor,
+            originX: 'center',
+            originY: 'center'
+          })
+        );
+      }
 
+      if (n.charge) {
+        const chStr =
+          n.charge === 1
+            ? '⊕'
+            : n.charge === -1
+            ? '⊖'
+            : n.charge > 1
+            ? `${n.charge}+`
+            : `${Math.abs(n.charge)}−`;
+        items.push(
+          new fabric.Text(chStr, {
+            left: x + 12,
+            top: y - 11,
+            fontFamily: 'Inter, sans-serif',
+            fontSize: 13,
+            fontWeight: '800',
+            fill: n.charge > 0 ? '#ef4444' : '#0284c7',
+            originX: 'center',
+            originY: 'center'
+          })
+        );
+      }
+
+      if (n.radical) {
+        items.push(
+          new fabric.Circle({
+            left: x,
+            top: y - 13,
+            radius: 2.6,
+            fill: '#f59e0b',
+            originX: 'center',
+            originY: 'center'
+          })
+        );
+      }
+
+      if (n.lonePairs >= 1) {
+        items.push(
+          new fabric.Circle({ left: x - 3.5, top: y - 13, radius: 2.2, fill: '#f59e0b', originX: 'center', originY: 'center' }),
+          new fabric.Circle({ left: x + 3.5, top: y - 13, radius: 2.2, fill: '#f59e0b', originX: 'center', originY: 'center' })
+        );
+        if (n.lonePairs >= 2) {
+          items.push(
+            new fabric.Circle({ left: x - 3.5, top: y + 13, radius: 2.2, fill: '#f59e0b', originX: 'center', originY: 'center' }),
+            new fabric.Circle({ left: x + 3.5, top: y + 13, radius: 2.2, fill: '#f59e0b', originX: 'center', originY: 'center' })
+          );
+        }
+      }
+    });
+
+    // Optional Procedural IUPAC Label underneath the structure on the board
+    const includeIupac = document.getElementById('chk-moldraw-include-iupac')?.checked !== false;
+    if (includeIupac && this.currentProceduralIUPAC) {
       items.push(
-        new fabric.Text(labelText, {
-          left: x,
-          top: branchEndY + dirY * 12,
+        new fabric.Text(this.currentProceduralIUPAC, {
+          left: 0,
+          top: (Number.isFinite(maxRelY) ? maxRelY : 40) + 22,
           fontFamily: this.selectedFontFamily,
-          fontSize: 16,
-          fontWeight: 'normal',
+          fontSize: 15,
+          fontWeight: '700',
           fill: strokeColor,
           originX: 'center',
           originY: 'center'
         })
       );
-    });
+    }
 
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
@@ -3286,8 +6045,8 @@ export class ChemicalEquationsFeature {
         : null;
 
     const groupObj = new fabric.Group(items, {
-      left: targetToReplace ? targetToReplace.left : centerWorldX - 140,
-      top: targetToReplace ? targetToReplace.top : centerWorldY - 60,
+      left: targetToReplace ? targetToReplace.left : centerWorldX - 110,
+      top: targetToReplace ? targetToReplace.top : centerWorldY - 80,
       scaleX: targetToReplace ? targetToReplace.scaleX : 1.15,
       scaleY: targetToReplace ? targetToReplace.scaleY : 1.15,
       angle: targetToReplace ? targetToReplace.angle : 0,
@@ -3295,7 +6054,7 @@ export class ChemicalEquationsFeature {
     });
 
     stampOmniMetadata(groupObj, {
-      omniId: targetToReplace?.omniId || generateOmniId('skeletal-chain'),
+      omniId: targetToReplace?.omniId || generateOmniId('skeletal-mol'),
       omniType: 'skeletal-structure',
       autoContrast: true,
       baseStrokeColor: NEUTRAL_DARK_INK
@@ -3304,6 +6063,9 @@ export class ChemicalEquationsFeature {
     groupObj.set('chemMeta', {
       skeletalNodes: JSON.parse(JSON.stringify(this.skeletalNodes)),
       skeletalBonds: JSON.parse(JSON.stringify(this.skeletalBonds)),
+      skeletalAnnotations: JSON.parse(JSON.stringify(this.skeletalAnnotations || [])),
+      molDrawShowCHMode: this.molDrawShowCHMode,
+      iupacName: this.currentProceduralIUPAC,
       skeletalChainLength: this.skeletalChainLength
     });
     applyObjectInteractionState(groupObj);
@@ -3326,15 +6088,24 @@ export class ChemicalEquationsFeature {
 
     this.closeChemModal();
     if (this.onToast) {
-      this.onToast('⛓ Inserted Vector Skeletal Hydrocarbon Structure!');
+      this.onToast(`Inserted ${this.currentProceduralIUPAC} — Double-click anytime to edit!`);
     }
   }
 
   openSkeletalEditorForObject(skelObj) {
     if (!skelObj || !skelObj.chemMeta?.skeletalNodes) return;
+    this.ensureMolDrawStateInitialized();
     this.editingChemTarget = skelObj;
-    this.skeletalNodes = JSON.parse(JSON.stringify(skelObj.chemMeta.skeletalNodes));
+    this.skeletalNodes = JSON.parse(JSON.stringify(skelObj.chemMeta.skeletalNodes)).map((n) =>
+      this.normalizeMolDrawNode(n)
+    );
     this.skeletalBonds = JSON.parse(JSON.stringify(skelObj.chemMeta.skeletalBonds || []));
+    this.skeletalAnnotations = JSON.parse(
+      JSON.stringify(skelObj.chemMeta.skeletalAnnotations || [])
+    );
+    if (skelObj.chemMeta.molDrawShowCHMode) {
+      this.molDrawShowCHMode = skelObj.chemMeta.molDrawShowCHMode;
+    }
     this.selectedSkeletalNodeIdx = 0;
 
     this.modalEl.classList.remove('hidden');
