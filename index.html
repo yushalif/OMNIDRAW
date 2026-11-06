@@ -439,6 +439,11 @@
               </span>
             </button>
 
+            <!-- Task 25: Pen Zoom-Scaling vs Screen-Constant Toggle -->
+            <button id="btn-toggle-pen-zoom-scale" type="button" class="pressure-pill-btn" title="Toggle whether pen stroke size stays constant on screen when zooming or scales with canvas zoom">
+              <span>📏 Constant Size</span>
+            </button>
+
             <!-- Eraser Submode Group (Shown in Eraser Mode) -->
             <div id="eraser-mode-group" class="eraser-mode-group hidden">
               <button type="button" class="eraser-mode-btn" data-eraser="stroke">🗑️ Whole Stroke</button>
@@ -528,6 +533,11 @@
                 <button type="button" class="seg-pill-btn" data-shape-fill="filled">🟦 Filled</button>
               </div>
               <input id="input-shape-fill-color" type="color" value="#38bdf8" class="top-inline-color-input hidden" title="Pick Shape Fill Color" />
+
+              <!-- Task 21: Post-Draw Mode Toggle (Select After Draw vs. Keep Drawing) -->
+              <button id="btn-toggle-continuous-shape" type="button" class="pressure-pill-btn" title="Toggle between switching to Select mode right after drawing a shape vs. staying in Shapes mode to draw continuously">
+                <span>↖ Select After Draw</span>
+              </button>
 
               <!-- Chunk B2: Finish Open Zigzag Button (Shown when placing Polygon/Zigzag vertices) -->
               <button id="btn-finish-polygon" type="button" class="top-pill-btn top-pill-blue hidden" title="Commit current points as an open Zigzag Polyline (Enter / Double-Click)">

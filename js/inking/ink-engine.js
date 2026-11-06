@@ -433,13 +433,17 @@ export class InkEngine {
       state.theme
     );
 
+    const rawPenWidth = Number(state.penWidth) || 4;
+    const zoom = this.canvas.getZoom() || 1;
+    const effectivePenWidth = state.penZoomScaling ? rawPenWidth : Math.max(1, rawPenWidth / zoom);
+
     return {
       tool: 'pen',
       brushType: state.penBrushType || 'fountain',
       color,
       baseStrokeColor,
       autoContrast,
-      width: Number(state.penWidth) || 4,
+      width: effectivePenWidth,
       opacity: 1.0,
       composite: 'source-over'
     };
@@ -515,6 +519,21 @@ export class InkEngine {
     this.predictedTip = null;
     this.clearShapeHoldTimer();
 
+    // Task 23: If in 'arrows' mode and the user clicks directly on an existing line/curve anchor,
+    // yield to BoardManager so the user can bend or move that anchor immediately!
+    if (state.activeTool === 'arrows' && e.button === 0) {
+      const bm = window.__OMNIBOARD__?.boardManager;
+      const nearHit = bm?.findArrowAndAnchorNearClient?.(e.clientX, e.clientY);
+      if (nearHit && nearHit.anchor && nearHit.arrowObj) {
+        this.canvas.setActiveObject(nearHit.arrowObj);
+        bm.activeArrowAnchor = nearHit.anchor;
+        bm.activeArrowObject = nearHit.arrowObj;
+        this.canvas.selection = false;
+        this.canvas.requestRenderAll();
+        return;
+      }
+    }
+
     if (this.isCartesianGraphMode(state)) {
       e.preventDefault();
       e.stopPropagation();
@@ -522,10 +541,47 @@ export class InkEngine {
       return;
     }
 
+    // Task 21: When in 'shapes' mode and hovering/clicking directly on the boundary of an existing drawn shape
+    // (while not in the middle of placing multi-click polygon vertices), let Fabric select/move/resize that shape!
+    if (state.activeTool === 'shapes' && this.polyVertices.length === 0) {
+      const activeObj = this.canvas.getActiveObject();
+      let isClickingActiveControl = false;
+      if (activeObj && activeObj._findTargetCorner) {
+        const pointer = this.canvas.getPointer(e, true);
+        isClickingActiveControl = Boolean(
+          activeObj._findTargetCorner(pointer, e.pointerType === 'touch')
+        );
+      }
+      const hitShape = isClickingActiveControl
+        ? activeObj
+        : this.findDrawnShapeAtWorldPoint(worldPt);
+
+      if (hitShape && !hitShape.omniLocked) {
+        const startClientX = e.clientX;
+        const startClientY = e.clientY;
+        this.shapeHoldOrigin = { x: startClientX, y: startClientY };
+        this.shapeHoldTimer = window.setTimeout(() => {
+          this.shapeHoldTimer = null;
+          this.openHoldMenuForShape(hitShape, startClientX, startClientY);
+        }, 400);
+
+        this.isHoveringExistingShapeInShapeMode = true;
+        this.canvas.skipTargetFind = false;
+        this.canvas.selection = true;
+        if (!isClickingActiveControl) {
+          this.canvas.setActiveObject(hitShape);
+          this.canvas.requestRenderAll();
+          window.__OMNIBOARD__?.boardManager?.updateSelectionTelemetry();
+        }
+        // Return without calling stopPropagation() so Fabric's native drag/move/scale handles this pointerdown!
+        return;
+      }
+    }
+
     e.preventDefault();
     e.stopPropagation();
 
-    // When drawing shapes/arrows on phone or tablet, pressing & holding 400ms on an existing drawn shape opens its Context Menu!
+    // When drawing arrows (or locked shapes) on phone/tablet, pressing & holding 400ms opens its Context Menu!
     if (state.activeTool === 'shapes' || state.activeTool === 'arrows') {
       const hitShape = this.findDrawnShapeAtWorldPoint(worldPt);
       if (hitShape) {
@@ -650,12 +706,52 @@ export class InkEngine {
       return;
     }
 
+    if (this.shapeHoldOrigin) {
+      const movedPx = Math.hypot(
+        e.clientX - this.shapeHoldOrigin.x,
+        e.clientY - this.shapeHoldOrigin.y
+      );
+      if (movedPx > 8) {
+        this.clearShapeHoldTimer();
+      }
+    }
+
     if (!this.isDrawing) {
+      const bm = window.__OMNIBOARD__?.boardManager;
+      if (bm && bm.activeArrowAnchor && bm.activeArrowObject) {
+        return;
+      }
       if (e.pointerType === 'pen' && e.pressure > 0) {
         this.emitLightweightPressure(this.extractPressure(e), 'pen');
       }
       if (state.activeTool === 'eraser') {
         this.scheduleLiveOverlayRepaint();
+      }
+      // Task 21: In 'shapes' mode, auto-detect hovering over a drawn shape's boundary to allow immediate select/move
+      if (state.activeTool === 'shapes' && this.polyVertices.length === 0 && e.buttons === 0) {
+        const activeObj = this.canvas.getActiveObject();
+        let overControl = false;
+        if (activeObj && activeObj._findTargetCorner) {
+          const pointer = this.canvas.getPointer(e, true);
+          overControl = Boolean(activeObj._findTargetCorner(pointer, false));
+        }
+        const hitShape = overControl
+          ? activeObj
+          : this.findDrawnShapeAtWorldPoint(worldPt);
+        const shouldEnableSelect = Boolean(hitShape && !hitShape.omniLocked);
+
+        if (shouldEnableSelect !== Boolean(this.isHoveringExistingShapeInShapeMode)) {
+          this.isHoveringExistingShapeInShapeMode = shouldEnableSelect;
+          const bm = window.__OMNIBOARD__?.boardManager;
+          this.canvas.skipTargetFind = !shouldEnableSelect;
+          this.canvas.selection = shouldEnableSelect;
+          if (bm && bm.workspaceEl) {
+            bm.workspaceEl.classList.toggle('cursor-crosshair', !shouldEnableSelect);
+          }
+          if (this.upperCanvasEl) {
+            this.upperCanvasEl.style.cursor = shouldEnableSelect ? 'move' : '';
+          }
+        }
       }
       return;
     }
@@ -1964,6 +2060,9 @@ export class InkEngine {
     if (polyObj) {
       this.canvas.add(polyObj);
       this.canvas.setActiveObject(polyObj);
+      if (!state.continuousShapeDraw) {
+        store.setState({ activeTool: 'select' }, 'tool:changed');
+      }
       this.canvas.requestRenderAll();
       if (typeof this.onMutationCommitted === 'function') {
         this.onMutationCommitted(polyObj, isClosed ? 'shapes:polygon' : 'shapes:zigzag');
@@ -2047,6 +2146,9 @@ export class InkEngine {
 
     this.canvas.add(shapeGroup);
     this.canvas.setActiveObject(shapeGroup);
+    if (tool === 'shapes' && !state.continuousShapeDraw) {
+      store.setState({ activeTool: 'select' }, 'tool:changed');
+    }
     this.canvas.requestRenderAll();
 
     if (typeof this.onMutationCommitted === 'function') {

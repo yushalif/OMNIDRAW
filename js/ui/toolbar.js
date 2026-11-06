@@ -127,6 +127,7 @@ export class ToolbarController {
     this.pressureToggleBtn = document.getElementById('btn-toggle-pressure');
     this.pressurePillLabel = document.getElementById('pressure-pill-label');
     this.pressureMeterFill = document.getElementById('pressure-meter-fill');
+    this.penZoomScaleBtn = document.getElementById('btn-toggle-pen-zoom-scale');
 
     this.eraserModeGroup = document.getElementById('eraser-mode-group');
     this.arrowsTypeGroup = document.getElementById('arrows-type-group');
@@ -138,6 +139,7 @@ export class ToolbarController {
     this.shapes2DPalette = document.getElementById('shapes-2d-palette');
     this.shapes3DPalette = document.getElementById('shapes-3d-palette');
     this.shapeFillColorInput = document.getElementById('input-shape-fill-color');
+    this.continuousShapeBtn = document.getElementById('btn-toggle-continuous-shape');
     this.finishPolygonBtn = document.getElementById('btn-finish-polygon');
 
     this.graphModeGroup = document.getElementById('graph-mode-group');
@@ -1074,6 +1076,21 @@ export class ToolbarController {
       });
     }
 
+    if (this.continuousShapeBtn) {
+      this.continuousShapeBtn.addEventListener('click', () => {
+        const nextCont = !store.getState().continuousShapeDraw;
+        store.setState({ continuousShapeDraw: nextCont }, 'ink:config');
+        this.syncToolbarUI();
+        if (this.onToast) {
+          this.onToast(
+            nextCont
+              ? 'Keep Drawing ON: Stay in Shapes tool to draw multiple shapes in a row'
+              : 'Select After Draw ON: Automatically switch to Select/Move after drawing a shape'
+          );
+        }
+      });
+    }
+
     if (this.finishPolygonBtn) {
       this.finishPolygonBtn.addEventListener('click', () => {
         this.boardManager.inkEngine.finishActivePolygon(false);
@@ -1399,6 +1416,22 @@ export class ToolbarController {
         this.onToast(`⚡ Hardware Stylus Pressure: ${next ? 'ON' : 'OFF'}`);
       }
     });
+
+    if (this.penZoomScaleBtn) {
+      this.penZoomScaleBtn.addEventListener('click', () => {
+        const next = !store.getState().penZoomScaling;
+        store.setState({ penZoomScaling: next }, 'ink:config');
+        this.penZoomScaleBtn.classList.toggle('active', next);
+        this.penZoomScaleBtn.innerHTML = `<span>${next ? '📐 Scale with Zoom' : '📏 Constant Size'}</span>`;
+        if (this.onToast) {
+          this.onToast(
+            next
+              ? '📐 Pen width scales proportionally with zoom'
+              : '📏 Pen width stays constant on screen regardless of zoom'
+          );
+        }
+      });
+    }
 
     this.dockTestShapesBtn.addEventListener('click', () => {
       this.boardManager.spawnTestShapes();
@@ -2007,6 +2040,13 @@ export class ToolbarController {
           this.shapeFillColorInput.value = state.shapeFillColor;
         }
       }
+      if (this.continuousShapeBtn) {
+        const isCont = Boolean(state.continuousShapeDraw);
+        this.continuousShapeBtn.classList.toggle('active', isCont);
+        this.continuousShapeBtn.innerHTML = isCont
+          ? `${TOOLBAR_SVGS.shapes}<span>Keep Drawing</span>`
+          : `<span>↖ Select After Draw</span>`;
+      }
       if (this.finishPolygonBtn) {
         const polyPts = this.boardManager.inkEngine?.polygonVertices?.length || 0;
         this.finishPolygonBtn.classList.toggle('hidden', !(isShapes && polyPts >= 2));
@@ -2024,6 +2064,10 @@ export class ToolbarController {
         this.pressurePillLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.bolt}<span>Pressure: ${
           state.usePressure ? 'ON' : 'OFF'
         }</span></span>`;
+      }
+      if (this.penZoomScaleBtn) {
+        this.penZoomScaleBtn.classList.toggle('active', state.penZoomScaling);
+        this.penZoomScaleBtn.innerHTML = `<span>${state.penZoomScaling ? '📐 Scale with Zoom' : '📏 Constant Size'}</span>`;
       }
 
       let widthVal = state.penWidth;

@@ -811,7 +811,7 @@ export class BoardManager {
     const worldY = (screenY - vpt[5]) / zoom;
 
     const meta = arrowObj.shapeMeta;
-    const hitRadius = 13 / zoom;
+    const hitRadius = 15 / zoom;
 
     if (Array.isArray(meta.curvePoints)) {
       for (let i = 0; i < meta.curvePoints.length; i += 1) {
@@ -827,12 +827,36 @@ export class BoardManager {
     if (Math.hypot(worldX - meta.x1, worldY - meta.y1) <= hitRadius) {
       return 'tail';
     }
+
+    const midX = typeof meta.cx === 'number' ? meta.cx : (meta.x1 + meta.x2) / 2;
+    const midY = typeof meta.cy === 'number' ? meta.cy : (meta.y1 + meta.y2) / 2;
     if (
-      (meta.shapeType === 'curved-arrow' || meta.shapeType === 'elbow-arrow') &&
-      typeof meta.cx === 'number' &&
-      Math.hypot(worldX - meta.cx, worldY - meta.cy) <= hitRadius
+      (!Array.isArray(meta.curvePoints) || meta.curvePoints.length === 0) &&
+      Math.hypot(worldX - midX, worldY - midY) <= hitRadius
     ) {
       return 'curve';
+    }
+    return null;
+  }
+
+  findArrowAndAnchorNearClient(clientX, clientY) {
+    const active = this.canvas.getActiveObject();
+    if (active && isArrowObject(active) && !active.omniLocked) {
+      const hit = this.hitTestArrowAnchor(active, clientX, clientY);
+      if (hit) return { arrowObj: active, anchor: hit };
+    }
+
+    const objects = this.canvas.getObjects();
+    for (let i = objects.length - 1; i >= 0; i -= 1) {
+      const obj = objects[i];
+      if (!obj || !obj.visible || obj.omniLocked || !isArrowObject(obj)) continue;
+      const hit = this.hitTestArrowAnchor(obj, clientX, clientY);
+      if (hit) return { arrowObj: obj, anchor: hit };
+    }
+
+    const closest = this.findClosestLinePointForCurvature(clientX, clientY);
+    if (closest && closest.arrowObj) {
+      return { arrowObj: closest.arrowObj, anchor: null };
     }
     return null;
   }
@@ -1088,10 +1112,10 @@ export class BoardManager {
       const state = store.getState();
       const canInteractWithLines =
         state.activeTool === 'select' ||
+        state.activeTool === 'arrows' ||
         state.activeTool === 'graph' ||
         state.activeTool === 'text' ||
-        state.activeTool === 'table' ||
-        (state.activeTool === 'arrows' && state.addCurvaturePointMode);
+        state.activeTool === 'table';
       if (!canInteractWithLines || state.isSpacePanning) {
         return;
       }
@@ -1145,16 +1169,19 @@ export class BoardManager {
         }
       }
 
-      const currentActive = this.canvas.getActiveObject();
-      if (currentActive && isArrowObject(currentActive) && evt.button === 0) {
-        const hitAnchor = this.hitTestArrowAnchor(currentActive, evt.clientX, evt.clientY);
-        if (hitAnchor) {
+      // Task 23: Auto-detect and grab any line/curve anchor on the board (even before selecting the line!)
+      if (evt.button === 0 && (state.activeTool === 'select' || state.activeTool === 'arrows')) {
+        const nearHit = this.findArrowAndAnchorNearClient(evt.clientX, evt.clientY);
+        if (nearHit && nearHit.anchor && nearHit.arrowObj) {
+          const targetArrow = nearHit.arrowObj;
+          const hitAnchor = nearHit.anchor;
+          this.canvas.setActiveObject(targetArrow);
           if (evt.shiftKey && hitAnchor.startsWith('curvePoint:')) {
             const removeIdx = Number(hitAnchor.split(':')[1]);
-            const nextPts = [...(currentActive.shapeMeta.curvePoints || [])];
+            const nextPts = [...(targetArrow.shapeMeta.curvePoints || [])];
             nextPts.splice(removeIdx, 1);
-            rebuildArrowFromAnchors(this.canvas, currentActive, {
-              ...currentActive.shapeMeta,
+            rebuildArrowFromAnchors(this.canvas, targetArrow, {
+              ...targetArrow.shapeMeta,
               curvePoints: nextPts
             });
             this.canvas.requestRenderAll();
@@ -1162,10 +1189,15 @@ export class BoardManager {
             return;
           }
           this.activeArrowAnchor = hitAnchor;
-          this.activeArrowObject = currentActive;
+          this.activeArrowObject = targetArrow;
           this.canvas.selection = false;
+          this.canvas.requestRenderAll();
           return;
         }
+      }
+
+      if (state.activeTool === 'arrows' && !state.addCurvaturePointMode) {
+        return;
       }
 
       if ((state.addCurvaturePointMode || evt.altKey) && evt.button === 0) {
@@ -1298,11 +1330,48 @@ export class BoardManager {
         return;
       }
 
-      if (target.infiniteCloner && !target.omniLocked) {
+      const isCtrlCloneDrag = Boolean(
+        state.activeTool === 'select' &&
+          (evt.ctrlKey || evt.metaKey) &&
+          evt.button === 0 &&
+          !target.omniLocked
+      );
+
+      if ((target.infiniteCloner || isCtrlCloneDrag) && !target.omniLocked) {
+        const activeTarget = this.canvas.getActiveObject() || target;
+        const rawItems =
+          activeTarget.type === 'activeSelection'
+            ? activeTarget.getObjects()
+            : [target];
+        const unlockedItems = rawItems.filter((it) => !it.omniLocked);
+        const { fabric } = window;
+
+        const serializedSnapshots = unlockedItems.map((obj) => {
+          const s = obj.toObject(CUSTOM_FABRIC_PROPS);
+          if (activeTarget.type === 'activeSelection') {
+            const matrix = obj.calcTransformMatrix();
+            const dec = fabric.util.qrDecompose(matrix);
+            const center = new fabric.Point(dec.translateX, dec.translateY);
+            const pos = obj.translateToOriginPoint(
+              center,
+              obj.originX || 'left',
+              obj.originY || 'top'
+            );
+            s.left = pos.x;
+            s.top = pos.y;
+            s.scaleX = dec.scaleX;
+            s.scaleY = dec.scaleY;
+            s.angle = dec.angle;
+          }
+          return s;
+        });
+
         this.clonerOrigin = {
-          target,
-          left: target.left,
-          top: target.top,
+          target: activeTarget,
+          left: activeTarget.left,
+          top: activeTarget.top,
+          isCtrlDrag: isCtrlCloneDrag,
+          serializedSnapshots,
           spawned: false
         };
       } else {
@@ -1430,6 +1499,9 @@ export class BoardManager {
             meta.cy = (wy + meta.y2) / 2;
           }
         } else if (this.activeArrowAnchor === 'curve') {
+          if (meta.shapeType === 'arrow') {
+            meta.shapeType = 'curved-arrow';
+          }
           meta.cx = wx;
           meta.cy = wy;
         } else if (this.activeArrowAnchor.startsWith('curvePoint:')) {
@@ -1453,6 +1525,27 @@ export class BoardManager {
       }
 
       const st = store.getState();
+      // Task 23: Auto-detect hovering near any line/curve or its anchors in 'select' or 'arrows' mode
+      if ((st.activeTool === 'select' || st.activeTool === 'arrows') && evt.buttons === 0) {
+        const hoverHit = this.findArrowAndAnchorNearClient(evt.clientX, evt.clientY);
+        const nextHoverArrow = hoverHit?.arrowObj || null;
+        const nextHoverAnchor = hoverHit?.anchor || null;
+        if (
+          nextHoverArrow !== this.hoveredArrowObject ||
+          nextHoverAnchor !== this.hoveredArrowAnchorName
+        ) {
+          this.hoveredArrowObject = nextHoverArrow;
+          this.hoveredArrowAnchorName = nextHoverAnchor;
+          if (this.canvas.upperCanvasEl) {
+            this.canvas.upperCanvasEl.style.cursor = nextHoverAnchor ? 'pointer' : '';
+          }
+          this.canvas.requestRenderAll();
+        }
+      } else if (this.hoveredArrowObject) {
+        this.hoveredArrowObject = null;
+        this.hoveredArrowAnchorName = null;
+      }
+
       if (st.addCurvaturePointMode || evt.altKey) {
         const cand = this.findClosestLinePointForCurvature(evt.clientX, evt.clientY);
         if (cand !== this.hoverLineCurveCandidate) {
@@ -1473,7 +1566,8 @@ export class BoardManager {
       }
     });
 
-    this.canvas.on('mouse:up', () => {
+    this.canvas.on('mouse:up', (opt) => {
+      const evt = opt?.e;
       if (this.activeGraphAxisHandle && this.activeGraphObject) {
         let modifiedGraph = this.activeGraphObject;
         if (!this.graphAxisWasDragged && modifiedGraph.graphMeta) {
@@ -1510,10 +1604,9 @@ export class BoardManager {
         this.scheduleThumbnailUpdate();
       }
       if (this.marqueeStartWorld && store.getState().activeTool === 'select') {
-        const endEvt = window.event;
         const endPt =
-          endEvt && typeof endEvt.clientX === 'number'
-            ? this.inkEngine.clientToWorld(endEvt.clientX, endEvt.clientY)
+          evt && typeof evt.clientX === 'number'
+            ? this.inkEngine.clientToWorld(evt.clientX, evt.clientY)
             : this.inkEngine.cursorWorldPos;
         if (endPt) {
           const boxLeft = Math.min(this.marqueeStartWorld.x, endPt.x);
@@ -1691,45 +1784,68 @@ export class BoardManager {
         if (dx > 4 || dy > 4) {
           this.clonerOrigin.spawned = true;
           this.isSpawningCloner = true;
-          const origLeft = this.clonerOrigin.left;
-          const origTop = this.clonerOrigin.top;
 
-          target.clone((anchoredCopy) => {
-            stampOmniMetadata(anchoredCopy, {
-              omniId: generateOmniId(target.omniType || 'cloner'),
-              omniType: target.omniType,
-              brushType: target.brushType,
-              omniLocked: false,
-              infiniteCloner: true,
-              autoContrast: target.autoContrast,
-              baseStrokeColor: target.baseStrokeColor,
-              baseFillColor: target.baseFillColor,
-              disappearingInk: false,
-              perPixelTargetFind: target.perPixelTargetFind,
-              fixedStrokeWidth: target.fixedStrokeWidth,
-              arrowHeadStyle: target.arrowHeadStyle,
-              shapeMeta: target.shapeMeta ? { ...target.shapeMeta } : null,
-              graphMeta: target.graphMeta ? { ...target.graphMeta } : null,
-              tableMeta: target.tableMeta ? { ...target.tableMeta } : null
+          // Task 22: If Ctrl+Dragging a single or multi-object selection, leave stationary copies at the start positions!
+          if (this.clonerOrigin.isCtrlDrag && Array.isArray(this.clonerOrigin.serializedSnapshots)) {
+            const { fabric } = window;
+            fabric.util.enlivenObjects(this.clonerOrigin.serializedSnapshots, (enlivened) => {
+              (enlivened || []).forEach((copyObj) => {
+                copyObj.set({
+                  omniId: generateOmniId(copyObj.omniType || 'clone'),
+                  omniLocked: false
+                });
+                copyObj.setCoords();
+                applyObjectInteractionState(copyObj);
+                this.canvas.add(copyObj);
+                this.canvas.sendBackwards(copyObj);
+              });
+              this.isSpawningCloner = false;
+              this.canvas.requestRenderAll();
+              if (this.onToast) {
+                this.onToast(`Duplicated ${enlivened.length} item(s) via Ctrl+Drag`);
+              }
             });
-            anchoredCopy.set({
-              left: origLeft,
-              top: origTop,
-              evented: true
-            });
+          } else {
+            const origLeft = this.clonerOrigin.left;
+            const origTop = this.clonerOrigin.top;
 
-            target.set({
-              omniId: generateOmniId(target.omniType || 'clone'),
-              infiniteCloner: false
-            });
-            applyObjectInteractionState(target);
+            target.clone((anchoredCopy) => {
+              stampOmniMetadata(anchoredCopy, {
+                omniId: generateOmniId(target.omniType || 'cloner'),
+                omniType: target.omniType,
+                brushType: target.brushType,
+                omniLocked: false,
+                infiniteCloner: true,
+                autoContrast: target.autoContrast,
+                baseStrokeColor: target.baseStrokeColor,
+                baseFillColor: target.baseFillColor,
+                disappearingInk: false,
+                perPixelTargetFind: target.perPixelTargetFind,
+                fixedStrokeWidth: target.fixedStrokeWidth,
+                arrowHeadStyle: target.arrowHeadStyle,
+                shapeMeta: target.shapeMeta ? { ...target.shapeMeta } : null,
+                graphMeta: target.graphMeta ? { ...target.graphMeta } : null,
+                tableMeta: target.tableMeta ? { ...target.tableMeta } : null
+              });
+              anchoredCopy.set({
+                left: origLeft,
+                top: origTop,
+                evented: true
+              });
 
-            this.canvas.add(anchoredCopy);
-            this.canvas.sendBackwards(anchoredCopy);
-            this.isSpawningCloner = false;
-            this.updateSelectionTelemetry();
-            this.canvas.requestRenderAll();
-          }, CUSTOM_FABRIC_PROPS);
+              target.set({
+                omniId: generateOmniId(target.omniType || 'clone'),
+                infiniteCloner: false
+              });
+              applyObjectInteractionState(target);
+
+              this.canvas.add(anchoredCopy);
+              this.canvas.sendBackwards(anchoredCopy);
+              this.isSpawningCloner = false;
+              this.updateSelectionTelemetry();
+              this.canvas.requestRenderAll();
+            }, CUSTOM_FABRIC_PROPS);
+          }
         }
       }
     });
@@ -1776,8 +1892,16 @@ export class BoardManager {
     this.inkEngine.renderLiveStroke(ctx, vpt);
 
     const activeObj = this.canvas.getActiveObject();
-    if (activeObj && isArrowObject(activeObj) && activeObj.shapeMeta && !activeObj.omniLocked) {
-      this.drawArrowAnchorsOverlay(ctx, activeObj.shapeMeta, vpt);
+    const arrowToHighlight =
+      activeObj && isArrowObject(activeObj) && activeObj.shapeMeta && !activeObj.omniLocked
+        ? activeObj
+        : this.hoveredArrowObject &&
+          this.hoveredArrowObject.shapeMeta &&
+          !this.hoveredArrowObject.omniLocked
+        ? this.hoveredArrowObject
+        : null;
+    if (arrowToHighlight) {
+      this.drawArrowAnchorsOverlay(ctx, arrowToHighlight.shapeMeta, vpt);
     }
     if (activeObj && isGraphObject(activeObj) && activeObj.graphMeta && !activeObj.omniLocked) {
       this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
@@ -1922,11 +2046,10 @@ export class BoardManager {
 
     ctx.save();
 
-    if (
-      (meta.shapeType === 'curved-arrow' || meta.shapeType === 'elbow-arrow') &&
-      typeof meta.cx === 'number'
-    ) {
-      const curvePt = toScreen(meta.cx, meta.cy);
+    if (!Array.isArray(meta.curvePoints) || meta.curvePoints.length === 0) {
+      const midWx = typeof meta.cx === 'number' ? meta.cx : (meta.x1 + meta.x2) / 2;
+      const midWy = typeof meta.cy === 'number' ? meta.cy : (meta.y1 + meta.y2) / 2;
+      const curvePt = toScreen(midWx, midWy);
       ctx.beginPath();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
@@ -1937,8 +2060,9 @@ export class BoardManager {
       ctx.stroke();
       ctx.setLineDash([]);
 
+      const isHoveringCurve = this.hoveredArrowAnchorName === 'curve';
       ctx.beginPath();
-      ctx.arc(curvePt.x, curvePt.y, 7.5, 0, Math.PI * 2);
+      ctx.arc(curvePt.x, curvePt.y, isHoveringCurve ? 9.5 : 7.5, 0, Math.PI * 2);
       ctx.fillStyle = '#f59e0b';
       ctx.fill();
       ctx.lineWidth = 2;
@@ -2149,6 +2273,7 @@ export class BoardManager {
     const upperEl = this.canvas.upperCanvasEl;
 
     // Capture-phase click/tap handler for the one-click '✕' Selection Delete Button
+    // AND Task 26: Shift+Z + Click-Drag on blank canvas to Zoom In (downward) / Zoom Out (upward)
     upperEl.addEventListener(
       'pointerdown',
       (e) => {
@@ -2162,6 +2287,34 @@ export class BoardManager {
             e.stopPropagation();
             this.activeDeleteBtnScreenPos = null;
             this.deleteActiveSelection();
+            return;
+          }
+        }
+
+        if (this.isShiftZHeld && e.shiftKey && e.button === 0) {
+          if (store.getState().viewportLocked) {
+            if (this.onToast) {
+              this.onToast('Canvas View is locked — unlock in Top Bar to zoom');
+            }
+            return;
+          }
+          const hitObj = this.canvas.findTarget(e, false);
+          if (!hitObj) {
+            e.preventDefault();
+            e.stopPropagation();
+            const rect = this.boardCanvasEl.getBoundingClientRect();
+            this.shiftZZoomDrag = {
+              pointerId: e.pointerId,
+              startClientY: e.clientY,
+              startZoom: this.canvas.getZoom() || 1,
+              anchorPoint: new window.fabric.Point(
+                e.clientX - rect.left,
+                e.clientY - rect.top
+              )
+            };
+            try {
+              upperEl.setPointerCapture(e.pointerId);
+            } catch (_) {}
             return;
           }
         }
@@ -2196,8 +2349,24 @@ export class BoardManager {
     window.addEventListener('pointermove', (e) => {
       if (store.getState().viewportLocked) {
         this.isPanning = false;
+        this.shiftZZoomDrag = null;
         return;
       }
+
+      if (this.shiftZZoomDrag && e.pointerId === this.shiftZZoomDrag.pointerId) {
+        e.preventDefault();
+        const dy = e.clientY - this.shiftZZoomDrag.startClientY;
+        // Moving cursor downward (dy > 0) zooms IN; moving cursor upward (dy < 0) zooms OUT
+        const zoomFactor = Math.pow(1.0065, dy);
+        const nextZoom = Math.max(
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, this.shiftZZoomDrag.startZoom * zoomFactor)
+        );
+        this.canvas.zoomToPoint(this.shiftZZoomDrag.anchorPoint, nextZoom);
+        this.syncViewportToStore();
+        return;
+      }
+
       if (this.touchCache.has(e.pointerId)) {
         this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
@@ -2239,6 +2408,12 @@ export class BoardManager {
     });
 
     const endPanOrTouch = (e) => {
+      if (this.shiftZZoomDrag && e.pointerId === this.shiftZZoomDrag.pointerId) {
+        try {
+          upperEl.releasePointerCapture(e.pointerId);
+        } catch (_) {}
+        this.shiftZZoomDrag = null;
+      }
       this.touchCache.delete(e.pointerId);
       if (this.touchCache.size < 2) {
         this.lastPinchDist = null;
@@ -2672,9 +2847,16 @@ export class BoardManager {
       omniType: 'user-group',
       autoContrast: false,
       omniLocked: false,
-      infiniteCloner: false
+      infiniteCloner: false,
+      fixedStrokeWidth: false
     });
-    group.set({ subTargetCheck: false, objectCaching: true });
+    group.set({ subTargetCheck: false, objectCaching: true, strokeUniform: false });
+    if (typeof group.getObjects === 'function') {
+      group.getObjects().forEach((child) => {
+        child.set('strokeUniform', false);
+        child.fixedStrokeWidth = false;
+      });
+    }
     applyObjectInteractionState(group);
     this.canvas.setActiveObject(group);
     this.canvas.requestRenderAll();

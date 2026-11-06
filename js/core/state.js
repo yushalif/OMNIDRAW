@@ -304,6 +304,7 @@ class Store {
       shapeFillMode: 'outline', // 'outline' | 'filled'
       shapeFillColor: '#38bdf8',
       fixedStrokeWidth: false,
+      continuousShapeDraw: false, // false = switch to Select after drawing; true = keep drawing shapes
       shapeColor: 'AUTO',
       shapeAutoContrast: true,
       shapeStrokeWidth: 4,

@@ -276,6 +276,13 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         break;
       case 'z':
         e.preventDefault();
+        if (e.shiftKey) {
+          if (!boardManager.isShiftZHeld) {
+            boardManager.isShiftZHeld = true;
+            showStatusToast('🔍 Shift+Z Active: Click & drag DOWN on blank canvas to Zoom In, UP to Zoom Out');
+          }
+          break;
+        }
         store.setState({ activeTool: 'zoom' }, 'tool:changed');
         showStatusToast('🔍 Switched to Zoom / Magnifier Tool (Z — Click, Alt+Click, or Drag Box)');
         break;
@@ -379,6 +386,14 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
   });
 
   window.addEventListener('keyup', (e) => {
+    if (e.key && e.key.toLowerCase() === 'z') {
+      boardManager.isShiftZHeld = false;
+      boardManager.shiftZZoomDrag = null;
+    }
+    if (e.key === 'Shift') {
+      boardManager.isShiftZHeld = false;
+      boardManager.shiftZZoomDrag = null;
+    }
     if (e.code === 'Space') {
       const state = store.getState();
       if (state.isSpacePanning) {
@@ -392,6 +407,11 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         );
       }
     }
+  });
+
+  window.addEventListener('blur', () => {
+    boardManager.isShiftZHeld = false;
+    boardManager.shiftZZoomDrag = null;
   });
 }
 

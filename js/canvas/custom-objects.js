@@ -142,12 +142,18 @@ export function stampOmniMetadata(obj, options = {}) {
   const perPixelTargetFind = Boolean(
     options.perPixelTargetFind ?? obj.perPixelTargetFind ?? false
   );
+  const isInkOrGroup =
+    omniType === 'ink' ||
+    omniType === 'highlighter' ||
+    omniType === 'user-group';
+  const defaultFixed = isInkOrGroup ? false : true;
+
   const fixedStrokeWidth =
     options.fixedStrokeWidth !== undefined
       ? Boolean(options.fixedStrokeWidth)
       : obj.fixedStrokeWidth !== undefined
       ? Boolean(obj.fixedStrokeWidth)
-      : true;
+      : defaultFixed;
   const arrowHeadStyle =
     options.arrowHeadStyle || obj.arrowHeadStyle || store.getState().arrowEndHeadStyle || 'stealth';
   const arrowStartHeadStyle =
