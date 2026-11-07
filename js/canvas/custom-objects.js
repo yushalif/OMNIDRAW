@@ -47,9 +47,11 @@ export function isArrowObject(obj) {
   const t = obj.omniType || '';
   const st = obj.shapeMeta?.shapeType || '';
   return (
+    t === 'shape-straight-line' ||
     t === 'shape-arrow' ||
     t === 'shape-curved-arrow' ||
     t === 'shape-elbow-arrow' ||
+    st === 'straight-line' ||
     st === 'arrow' ||
     st === 'curved-arrow' ||
     st === 'elbow-arrow'
@@ -1001,26 +1003,32 @@ export function buildPhase3ShapeGroup(
   const resolvedFill =
     fillMode === 'filled' ? hexToRgbaTint(fillColor, 0.28) : 'transparent';
 
-  const startHeadStyle =
-    lineOptions?.startHeadStyle !== undefined
-      ? lineOptions.startHeadStyle
-      : arrowHeadStyle === 'double'
-      ? 'triangle'
-      : state.arrowStartHeadStyle || 'none';
+  const isPureStraight = shapeType === 'straight-line';
 
-  const endHeadStyle =
-    lineOptions?.endHeadStyle !== undefined
-      ? lineOptions.endHeadStyle
-      : state.arrowEndHeadStyle !== undefined
-      ? state.arrowEndHeadStyle
-      : arrowHeadStyle || 'stealth';
+  const startHeadStyle = isPureStraight
+    ? 'none'
+    : lineOptions?.startHeadStyle !== undefined
+    ? lineOptions.startHeadStyle
+    : arrowHeadStyle === 'double'
+    ? 'triangle'
+    : state.arrowStartHeadStyle || 'none';
+
+  const endHeadStyle = isPureStraight
+    ? 'none'
+    : lineOptions?.endHeadStyle !== undefined
+    ? lineOptions.endHeadStyle
+    : state.arrowEndHeadStyle !== undefined
+    ? state.arrowEndHeadStyle
+    : arrowHeadStyle || 'stealth';
 
   const lineDashMode =
     lineOptions?.lineDashMode !== undefined
       ? lineOptions.lineDashMode
       : state.lineDashMode || 'solid';
 
-  const curvePoints = Array.isArray(lineOptions?.curvePoints)
+  const curvePoints = isPureStraight
+    ? []
+    : Array.isArray(lineOptions?.curvePoints)
     ? lineOptions.curvePoints.map((p) => ({ x: Number(p.x), y: Number(p.y) }))
     : [];
 
@@ -1030,7 +1038,10 @@ export function buildPhase3ShapeGroup(
   let effectiveStrokeWidth = strokeWidth;
   if (
     !fixedStrokeWidth &&
-    (shapeType === 'arrow' || shapeType === 'curved-arrow' || shapeType === 'elbow-arrow')
+    (shapeType === 'straight-line' ||
+      shapeType === 'arrow' ||
+      shapeType === 'curved-arrow' ||
+      shapeType === 'elbow-arrow')
   ) {
     const ratio = Math.max(0.5, Math.min(4.0, dist / Math.max(60, baseDist)));
     effectiveStrokeWidth = Math.max(1.5, strokeWidth * ratio);
@@ -1043,7 +1054,7 @@ export function buildPhase3ShapeGroup(
   let savedMidX = (x1 + x2) / 2;
   let savedMidY = (y1 + y2) / 2;
 
-  if (shapeType === 'arrow') {
+  if (shapeType === 'straight-line' || shapeType === 'arrow') {
     const safeX2 = Math.hypot(x2 - x1, y2 - y1) < 8 ? x1 + 90 : x2;
     const safeY2 = Math.hypot(x2 - x1, y2 - y1) < 8 ? y1 : y2;
 
@@ -1513,7 +1524,10 @@ export function buildPhase3ShapeGroup(
   }
 
   const isArrow =
-    shapeType === 'arrow' || shapeType === 'curved-arrow' || shapeType === 'elbow-arrow';
+    shapeType === 'straight-line' ||
+    shapeType === 'arrow' ||
+    shapeType === 'curved-arrow' ||
+    shapeType === 'elbow-arrow';
 
   items.forEach((child) => {
     stampOmniMetadata(child, {
@@ -1627,6 +1641,7 @@ export function buildCustomPolygonOrZigzag(
 export function rebuildArrowFromAnchors(canvas, arrowObj, nextAnchors) {
   if (!canvas || !arrowObj || !arrowObj.shapeMeta) return arrowObj;
   const meta = arrowObj.shapeMeta;
+  const targetShapeType = nextAnchors.shapeType || meta.shapeType;
   const x1 = nextAnchors.x1 !== undefined ? nextAnchors.x1 : meta.x1;
   const y1 = nextAnchors.y1 !== undefined ? nextAnchors.y1 : meta.y1;
   const x2 = nextAnchors.x2 !== undefined ? nextAnchors.x2 : meta.x2;
@@ -1658,7 +1673,7 @@ export function rebuildArrowFromAnchors(canvas, arrowObj, nextAnchors) {
     : arrowObj.baseStrokeColor || '#1e293b';
 
   const rebuilt = buildPhase3ShapeGroup(
-    meta.shapeType,
+    targetShapeType,
     x1,
     y1,
     x2,

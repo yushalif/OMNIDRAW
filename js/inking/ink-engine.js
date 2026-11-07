@@ -356,10 +356,10 @@ export class InkEngine {
     const pointerType = e.pointerType || 'mouse';
     if (!state.usePressure) return 0.5;
     if (pointerType === 'pen') {
-      return Math.max(0.08, Math.min(1.0, e.pressure || 0.5));
+      return Math.max(0.015, Math.min(1.0, e.pressure || 0.5));
     }
     if (typeof e.pressure === 'number' && e.pressure > 0 && Math.abs(e.pressure - 0.5) > 0.01) {
-      return Math.max(0.12, Math.min(1.0, e.pressure));
+      return Math.max(0.02, Math.min(1.0, e.pressure));
     }
     if (prevPt && currPt) {
       const dt = Math.max(1, now - (prevPt.time || now - 16));
@@ -658,12 +658,19 @@ export class InkEngine {
     const screenDist = Math.hypot(rawPt.x - prevRaw.x, rawPt.y - prevRaw.y) * zoom;
     const speedPxPerMs = screenDist / dt;
 
-    // 1€ Speed-Adaptive Filter: strong jitter damping at low speed, zero lag at high speed
-    const alpha = Math.max(0.38, Math.min(0.92, 0.42 + speedPxPerMs * 0.35));
+    const brushType = store.getState().penBrushType || 'ballpoint';
+    const isExpressiveBrush =
+      store.getState().activeTool === 'pen' &&
+      (brushType === 'fountain' || brushType === 'calligraphy');
+
+    // 1€ Speed-Adaptive Filter: silky-smooth wave curves for Brush & Calligraphy
+    const alpha = isExpressiveBrush
+      ? Math.max(0.34, Math.min(0.86, 0.36 + speedPxPerMs * 0.3))
+      : Math.max(0.38, Math.min(0.92, 0.42 + speedPxPerMs * 0.35));
     const filteredPt = {
       x: prevRaw.x + (rawPt.x - prevRaw.x) * alpha,
       y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha,
-      pressure: prevRaw.pressure * 0.62 + pressure * 0.38,
+      pressure: prevRaw.pressure * 0.66 + pressure * 0.34,
       isHardwarePen,
       time: now
     };
@@ -683,7 +690,9 @@ export class InkEngine {
     const p3 = rawList[n - 1];
 
     const segScreenLen = Math.hypot(p2.x - p1.x, p2.y - p1.y) * zoom;
-    const subSteps = Math.max(1, Math.min(6, Math.ceil(segScreenLen / 6)));
+    const subSteps = isExpressiveBrush
+      ? Math.max(3, Math.min(12, Math.ceil(segScreenLen / 2.2)))
+      : Math.max(1, Math.min(6, Math.ceil(segScreenLen / 6)));
 
     // Replace the un-subdivided tip point with the Catmull-Rom subdivided points + new tip
     this.points.pop();
@@ -809,7 +818,10 @@ export class InkEngine {
 
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
     const zoom = vpt[0] || 1;
-    const minSampleScreenPx = 2.2;
+    const isExpressiveBrush =
+      state.activeTool === 'pen' &&
+      (state.penBrushType === 'fountain' || state.penBrushType === 'calligraphy');
+    const minSampleScreenPx = isExpressiveBrush ? 1.15 : 2.2;
 
     const events =
       typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length > 0
@@ -1010,63 +1022,77 @@ export class InkEngine {
     const strokePoints = this.getStrokePoints(rawPoints, options);
     if (strokePoints.length === 0) return null;
 
-    const baseRadius = Math.max(0.85, style.width / 2);
-    const maxAllowedRadius = Math.max(1.5, baseRadius * 1.5);
-    const minAllowedRadius = Math.max(0.45, baseRadius * 0.28);
+    const baseRadius = Math.max(0.5, style.width / 2);
+    const maxAllowedRadius = Math.max(1.2, baseRadius * 1.72);
+    const minAllowedRadius = Math.max(0.18, baseRadius * 0.1);
 
     if (strokePoints.length === 1) {
       const p0 = strokePoints[0];
-      const pFactor = usePressure ? 0.55 + (p0.pressure ?? 0.5) * 0.75 : 1.0;
+      const p = Math.max(0.015, Math.min(1.0, p0.pressure ?? 0.5));
+      const pFactor = usePressure ? 0.12 + Math.pow(p, 1.4) * 1.45 : 0.85;
       const r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, baseRadius * pFactor));
       return { singleDot: { x: p0.x, y: p0.y, r } };
     }
 
     const totalLength = strokePoints[strokePoints.length - 1].runningLength;
     const disableTaper = Boolean(options.disableTaper);
-    const taperStartDist =
-      !disableTaper && style.brushType === 'fountain'
-        ? Math.min(12, totalLength * 0.12)
-        : 0;
-    const taperEndDist =
-      !disableTaper && style.brushType === 'fountain'
-        ? Math.min(14, totalLength * 0.14)
-        : 0;
+    const taperStartDist = !disableTaper ? Math.min(16, totalLength * 0.14) : 0;
+    const taperEndDist = !disableTaper ? Math.min(20, totalLength * 0.16) : 0;
 
-    const leftPts = [];
-    const rightPts = [];
-    const radii = [];
-    let prevRadius = baseRadius;
+    const rawRadii = new Array(strokePoints.length);
 
     for (let i = 0; i < strokePoints.length; i += 1) {
       const sp = strokePoints[i];
-      const p = usePressure ? sp.pressure : 0.5;
+      const p = usePressure ? Math.max(0.015, Math.min(1.0, sp.pressure ?? 0.5)) : 0.5;
       let r = baseRadius;
 
+      const tStart =
+        taperStartDist > 0 ? Math.min(1, sp.runningLength / taperStartDist) : 1;
+      const tEnd =
+        taperEndDist > 0
+          ? Math.min(1, (totalLength - sp.runningLength) / taperEndDist)
+          : 1;
+      const taperEase = Math.sin((Math.min(tStart, tEnd) * Math.PI) / 2);
+      const taperFactor = 0.25 + 0.75 * taperEase;
+
       if (style.brushType === 'fountain') {
-        const thinning = usePressure ? 0.48 : 0.12;
-        const tStart =
-          taperStartDist > 0 ? Math.min(1, sp.runningLength / taperStartDist) : 1;
-        const tEnd =
-          taperEndDist > 0
-            ? Math.min(1, (totalLength - sp.runningLength) / taperEndDist)
-            : 1;
-        const taperEase = Math.min(tStart, tEnd);
-        r =
-          baseRadius *
-          (1 - thinning + thinning * (p * 1.68)) *
-          (0.48 + 0.52 * taperEase);
+        // Non-linear gamma response matching reference image:
+        // Soft fine pressure -> ~0.11x hairline; Medium -> ~0.58x; Hard -> ~1.66x bold swell
+        const pCurve = usePressure ? Math.pow(p, 1.45) : 0.42;
+        const pressureScale = 0.11 + 1.55 * pCurve;
+        r = baseRadius * pressureScale * taperFactor;
       } else if (style.brushType === 'calligraphy') {
         const angle = Math.atan2(sp.vector.y, sp.vector.x);
         const angleFactor = Math.abs(Math.sin(angle - CALLIGRAPHY_NIB_ANGLE));
-        const nibMod = 0.34 + 1.05 * angleFactor;
-        const pressureMod = usePressure ? 0.58 + p * 0.68 : 1.0;
-        r = baseRadius * nibMod * pressureMod;
+        const nibMod = 0.24 + 0.98 * angleFactor;
+        const pCurve = usePressure ? Math.pow(p, 1.35) : 0.45;
+        const pressureMod = 0.14 + 1.48 * pCurve;
+        r = baseRadius * nibMod * pressureMod * taperFactor;
       }
 
-      r = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, prevRadius * 0.55 + r * 0.45));
-      prevRadius = r;
-      radii.push(r);
+      rawRadii[i] = Math.max(minAllowedRadius, Math.min(maxAllowedRadius, r));
+    }
 
+    // 2-Pass Gaussian smoothing on radii so continuous wave strokes swell and thin without stepping
+    const radii = new Array(strokePoints.length);
+    for (let pass = 0; pass < 2; pass += 1) {
+      const src = pass === 0 ? rawRadii : [...radii];
+      for (let i = 0; i < strokePoints.length; i += 1) {
+        const rPrev2 = src[Math.max(0, i - 2)];
+        const rPrev1 = src[Math.max(0, i - 1)];
+        const rCurr = src[i];
+        const rNext1 = src[Math.min(strokePoints.length - 1, i + 1)];
+        const rNext2 = src[Math.min(strokePoints.length - 1, i + 2)];
+        radii[i] =
+          rPrev2 * 0.1 + rPrev1 * 0.22 + rCurr * 0.36 + rNext1 * 0.22 + rNext2 * 0.1;
+      }
+    }
+
+    const leftPts = [];
+    const rightPts = [];
+    for (let i = 0; i < strokePoints.length; i += 1) {
+      const sp = strokePoints[i];
+      const r = radii[i];
       const nx = -sp.vector.y;
       const ny = sp.vector.x;
 

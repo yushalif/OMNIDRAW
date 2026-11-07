@@ -811,7 +811,7 @@ export class BoardManager {
     const worldY = (screenY - vpt[5]) / zoom;
 
     const meta = arrowObj.shapeMeta;
-    const hitRadius = 15 / zoom;
+    const hitRadius = 16 / zoom;
 
     if (Array.isArray(meta.curvePoints)) {
       for (let i = 0; i < meta.curvePoints.length; i += 1) {
@@ -826,6 +826,11 @@ export class BoardManager {
     }
     if (Math.hypot(worldX - meta.x1, worldY - meta.y1) <= hitRadius) {
       return 'tail';
+    }
+
+    // Dedicated straight-line only exposes its 2 endpoints (tail and head)
+    if (meta.shapeType === 'straight-line') {
+      return null;
     }
 
     const midX = typeof meta.cx === 'number' ? meta.cx : (meta.x1 + meta.x2) / 2;
@@ -1065,21 +1070,79 @@ export class BoardManager {
       store.emit('canvas:rendered', { viewportTransform: vpt });
     });
 
-    const syncBoardImagesSelectability = () => {
+    this.isShiftSelectHeld = false;
+    const syncBoardImagesSelectability = (forceShift = this.isShiftSelectHeld) => {
       const active = this.canvas.getActiveObject();
       const selectedSet = new Set(
         active ? (active.type === 'activeSelection' ? active.getObjects() : [active]) : []
       );
+      let anyChanged = false;
       this.canvas.getObjects().forEach((obj) => {
         if (isBoardImageObject(obj)) {
-          const isNowSelected = selectedSet.has(obj) && !obj.omniLocked;
-          if (Boolean(obj.__omniAllowSelect) !== isNowSelected) {
-            obj.__omniAllowSelect = isNowSelected;
+          const shouldAllow = Boolean((forceShift || selectedSet.has(obj)) && !obj.omniLocked);
+          if (Boolean(obj.__omniAllowSelect) !== shouldAllow) {
+            obj.__omniAllowSelect = shouldAllow;
             applyObjectInteractionState(obj);
+            anyChanged = true;
           }
         }
       });
+      if (anyChanged) {
+        this.canvas.requestRenderAll();
+      }
     };
+    this.syncBoardImagesSelectability = syncBoardImagesSelectability;
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift' && !this.isShiftSelectHeld) {
+        this.isShiftSelectHeld = true;
+        syncBoardImagesSelectability(true);
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift' && this.isShiftSelectHeld) {
+        this.isShiftSelectHeld = false;
+        syncBoardImagesSelectability(false);
+      }
+    });
+    window.addEventListener('blur', () => {
+      if (this.isShiftSelectHeld) {
+        this.isShiftSelectHeld = false;
+        syncBoardImagesSelectability(false);
+      }
+    });
+
+    // Drag-and-Drop PDF & Image Import directly onto the workspace
+    this.workspaceEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    this.workspaceEl.addEventListener('drop', async (e) => {
+      const files = e.dataTransfer?.files;
+      if (!files || files.length === 0) return;
+      for (const file of files) {
+        const isPdf =
+          file.type === 'application/pdf' ||
+          (file.name && file.name.toLowerCase().endsWith('.pdf'));
+        if (isPdf) {
+          e.preventDefault();
+          e.stopPropagation();
+          const pdfFeature = window.__OMNIBOARD__?.features?.get('pdf-engine');
+          if (pdfFeature && typeof pdfFeature.importPDFFile === 'function') {
+            await pdfFeature.importPDFFile(file);
+          } else if (typeof this.importVectorPDF === 'function') {
+            await this.importVectorPDF(file);
+          } else {
+            const pdfInput = document.getElementById('input-hidden-pdf-import');
+            if (pdfInput) {
+              const dt = new DataTransfer();
+              dt.items.add(file);
+              pdfInput.files = dt.files;
+              pdfInput.dispatchEvent(new Event('change'));
+            }
+          }
+        }
+      }
+    });
 
     const onSelectionChange = () => {
       syncBoardImagesSelectability();
@@ -1238,8 +1301,7 @@ export class BoardManager {
       }
 
       let target = opt.target;
-      // Allow Right-Click or 400ms Press-and-Hold to target an unselected board image under the cursor
-      // without letting normal left-click drags accidentally move the image!
+      // Allow Shift+Click, Right-Click, or 400ms Press-and-Hold to target an unselected board image under the cursor!
       if (!target && state.activeTool === 'select') {
         const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
         const objs = this.canvas.getObjects();
@@ -1254,6 +1316,15 @@ export class BoardManager {
             pt.y >= br.top &&
             pt.y <= br.top + br.height
           ) {
+            if (evt.shiftKey && evt.button === 0 && !cand.omniLocked) {
+              cand.__omniAllowSelect = true;
+              applyObjectInteractionState(cand);
+              target = cand;
+              this.canvas.setActiveObject(cand);
+              this.canvas.requestRenderAll();
+              this.updateSelectionTelemetry();
+              break;
+            }
             if (opt.button === 3 || evt.button === 2) {
               if (!cand.omniLocked) {
                 cand.__omniAllowSelect = true;
@@ -1337,41 +1408,28 @@ export class BoardManager {
           !target.omniLocked
       );
 
-      if ((target.infiniteCloner || isCtrlCloneDrag) && !target.omniLocked) {
-        const activeTarget = this.canvas.getActiveObject() || target;
-        const rawItems =
-          activeTarget.type === 'activeSelection'
-            ? activeTarget.getObjects()
-            : [target];
-        const unlockedItems = rawItems.filter((it) => !it.omniLocked);
-        const { fabric } = window;
+      if (isCtrlCloneDrag) {
+        const currentActive = this.canvas.getActiveObject();
+        if (
+          !currentActive ||
+          (currentActive !== target &&
+            !(
+              currentActive.type === 'activeSelection' &&
+              currentActive.getObjects().includes(target)
+            ))
+        ) {
+          this.canvas.setActiveObject(target);
+        }
+      }
 
-        const serializedSnapshots = unlockedItems.map((obj) => {
-          const s = obj.toObject(CUSTOM_FABRIC_PROPS);
-          if (activeTarget.type === 'activeSelection') {
-            const matrix = obj.calcTransformMatrix();
-            const dec = fabric.util.qrDecompose(matrix);
-            const center = new fabric.Point(dec.translateX, dec.translateY);
-            const pos = obj.translateToOriginPoint(
-              center,
-              obj.originX || 'left',
-              obj.originY || 'top'
-            );
-            s.left = pos.x;
-            s.top = pos.y;
-            s.scaleX = dec.scaleX;
-            s.scaleY = dec.scaleY;
-            s.angle = dec.angle;
-          }
-          return s;
-        });
-
+      const movingTarget = this.canvas.getActiveObject() || target;
+      if ((target.infiniteCloner || isCtrlCloneDrag) && !movingTarget.omniLocked) {
         this.clonerOrigin = {
-          target: activeTarget,
-          left: activeTarget.left,
-          top: activeTarget.top,
+          target: movingTarget,
+          rawTarget: target,
+          left: movingTarget.left || 0,
+          top: movingTarget.top || 0,
           isCtrlDrag: isCtrlCloneDrag,
-          serializedSnapshots,
           spawned: false
         };
       } else {
@@ -1604,6 +1662,7 @@ export class BoardManager {
         this.scheduleThumbnailUpdate();
       }
       if (this.marqueeStartWorld && store.getState().activeTool === 'select') {
+        const isShiftMarquee = Boolean((evt && evt.shiftKey) || this.isShiftSelectHeld);
         const endPt =
           evt && typeof evt.clientX === 'number'
             ? this.inkEngine.clientToWorld(evt.clientX, evt.clientY)
@@ -1622,6 +1681,15 @@ export class BoardManager {
               }
               obj.setCoords();
               const br = obj.getBoundingRect(false, true);
+              // Task 29: If Shift is held while dragging the select box, any intersecting pasted image is selected!
+              if (isShiftMarquee) {
+                return !(
+                  br.left > boxRight ||
+                  br.left + br.width < boxLeft ||
+                  br.top > boxBottom ||
+                  br.top + br.height < boxTop
+                );
+              }
               return (
                 br.left >= boxLeft &&
                 br.top >= boxTop &&
@@ -1775,47 +1843,97 @@ export class BoardManager {
 
       if (
         this.clonerOrigin &&
-        this.clonerOrigin.target === target &&
+        (this.clonerOrigin.target === target || this.clonerOrigin.rawTarget === target) &&
         !this.clonerOrigin.spawned &&
         !this.isSpawningCloner
       ) {
-        const dx = Math.abs((target.left || 0) - this.clonerOrigin.left);
-        const dy = Math.abs((target.top || 0) - this.clonerOrigin.top);
-        if (dx > 4 || dy > 4) {
+        const deltaX = (target.left || 0) - this.clonerOrigin.left;
+        const deltaY = (target.top || 0) - this.clonerOrigin.top;
+        if (Math.hypot(deltaX, deltaY) > 3) {
           this.clonerOrigin.spawned = true;
           this.isSpawningCloner = true;
 
-          // Task 22: If Ctrl+Dragging a single or multi-object selection, leave stationary copies at the start positions!
-          if (this.clonerOrigin.isCtrlDrag && Array.isArray(this.clonerOrigin.serializedSnapshots)) {
+          const isCtrlDrag = Boolean(this.clonerOrigin.isCtrlDrag);
+          const origGroupLeft = this.clonerOrigin.left;
+          const origGroupTop = this.clonerOrigin.top;
+
+          if (target.type === 'activeSelection') {
             const { fabric } = window;
-            fabric.util.enlivenObjects(this.clonerOrigin.serializedSnapshots, (enlivened) => {
-              (enlivened || []).forEach((copyObj) => {
-                copyObj.set({
-                  omniId: generateOmniId(copyObj.omniType || 'clone'),
-                  omniLocked: false
+            const children = target.getObjects().filter((it) => !it.omniLocked);
+            let remaining = children.length;
+            if (remaining === 0) {
+              this.isSpawningCloner = false;
+            }
+            children.forEach((child) => {
+              const matrix = child.calcTransformMatrix();
+              const dec = fabric.util.qrDecompose(matrix);
+              const center = new fabric.Point(dec.translateX - deltaX, dec.translateY - deltaY);
+              const preDragPos = child.translateToOriginPoint(
+                center,
+                child.originX || 'left',
+                child.originY || 'top'
+              );
+
+              child.clone((copyObj) => {
+                stampOmniMetadata(copyObj, {
+                  omniId: generateOmniId(child.omniType || 'clone'),
+                  omniType: child.omniType,
+                  brushType: child.brushType,
+                  omniLocked: false,
+                  infiniteCloner: child.infiniteCloner,
+                  autoContrast: child.autoContrast,
+                  baseStrokeColor: child.baseStrokeColor,
+                  baseFillColor: child.baseFillColor,
+                  disappearingInk: false,
+                  perPixelTargetFind: child.perPixelTargetFind,
+                  fixedStrokeWidth: child.fixedStrokeWidth,
+                  arrowHeadStyle: child.arrowHeadStyle,
+                  shapeMeta: child.shapeMeta ? JSON.parse(JSON.stringify(child.shapeMeta)) : null,
+                  graphMeta: child.graphMeta ? JSON.parse(JSON.stringify(child.graphMeta)) : null,
+                  tableMeta: child.tableMeta ? JSON.parse(JSON.stringify(child.tableMeta)) : null
                 });
+                copyObj.set({
+                  left: preDragPos.x,
+                  top: preDragPos.y,
+                  scaleX: dec.scaleX,
+                  scaleY: dec.scaleY,
+                  angle: dec.angle
+                });
+                if (copyObj.shapeMeta && typeof copyObj.shapeMeta.x1 === 'number') {
+                  copyObj.shapeMeta.x1 -= deltaX;
+                  copyObj.shapeMeta.y1 -= deltaY;
+                  copyObj.shapeMeta.x2 -= deltaX;
+                  copyObj.shapeMeta.y2 -= deltaY;
+                  if (typeof copyObj.shapeMeta.cx === 'number') {
+                    copyObj.shapeMeta.cx -= deltaX;
+                    copyObj.shapeMeta.cy -= deltaY;
+                  }
+                  copyObj.shapeMeta.initLeft = copyObj.left;
+                  copyObj.shapeMeta.initTop = copyObj.top;
+                }
                 copyObj.setCoords();
                 applyObjectInteractionState(copyObj);
                 this.canvas.add(copyObj);
                 this.canvas.sendBackwards(copyObj);
-              });
-              this.isSpawningCloner = false;
-              this.canvas.requestRenderAll();
-              if (this.onToast) {
-                this.onToast(`Duplicated ${enlivened.length} item(s) via Ctrl+Drag`);
-              }
+
+                remaining -= 1;
+                if (remaining <= 0) {
+                  this.isSpawningCloner = false;
+                  this.canvas.requestRenderAll();
+                  if (this.onToast && isCtrlDrag) {
+                    this.onToast(`Cloned ${children.length} item(s) via Ctrl+Drag`);
+                  }
+                }
+              }, CUSTOM_FABRIC_PROPS);
             });
           } else {
-            const origLeft = this.clonerOrigin.left;
-            const origTop = this.clonerOrigin.top;
-
             target.clone((anchoredCopy) => {
               stampOmniMetadata(anchoredCopy, {
                 omniId: generateOmniId(target.omniType || 'cloner'),
                 omniType: target.omniType,
                 brushType: target.brushType,
                 omniLocked: false,
-                infiniteCloner: true,
+                infiniteCloner: isCtrlDrag ? Boolean(target.infiniteCloner) : true,
                 autoContrast: target.autoContrast,
                 baseStrokeColor: target.baseStrokeColor,
                 baseFillColor: target.baseFillColor,
@@ -1823,20 +1941,39 @@ export class BoardManager {
                 perPixelTargetFind: target.perPixelTargetFind,
                 fixedStrokeWidth: target.fixedStrokeWidth,
                 arrowHeadStyle: target.arrowHeadStyle,
-                shapeMeta: target.shapeMeta ? { ...target.shapeMeta } : null,
-                graphMeta: target.graphMeta ? { ...target.graphMeta } : null,
-                tableMeta: target.tableMeta ? { ...target.tableMeta } : null
+                shapeMeta: target.shapeMeta ? JSON.parse(JSON.stringify(target.shapeMeta)) : null,
+                graphMeta: target.graphMeta ? JSON.parse(JSON.stringify(target.graphMeta)) : null,
+                tableMeta: target.tableMeta ? JSON.parse(JSON.stringify(target.tableMeta)) : null
               });
               anchoredCopy.set({
-                left: origLeft,
-                top: origTop,
-                evented: true
+                left: origGroupLeft,
+                top: origGroupTop
               });
+              if (anchoredCopy.shapeMeta && typeof anchoredCopy.shapeMeta.x1 === 'number') {
+                anchoredCopy.shapeMeta.x1 -= deltaX;
+                anchoredCopy.shapeMeta.y1 -= deltaY;
+                anchoredCopy.shapeMeta.x2 -= deltaX;
+                anchoredCopy.shapeMeta.y2 -= deltaY;
+                if (typeof anchoredCopy.shapeMeta.cx === 'number') {
+                  anchoredCopy.shapeMeta.cx -= deltaX;
+                  anchoredCopy.shapeMeta.cy -= deltaY;
+                }
+                anchoredCopy.shapeMeta.initLeft = origGroupLeft;
+                anchoredCopy.shapeMeta.initTop = origGroupTop;
+              }
+              anchoredCopy.setCoords();
 
-              target.set({
-                omniId: generateOmniId(target.omniType || 'clone'),
-                infiniteCloner: false
-              });
+              if (!isCtrlDrag) {
+                target.set({
+                  omniId: generateOmniId(target.omniType || 'clone'),
+                  infiniteCloner: false
+                });
+              } else {
+                target.set({
+                  omniId: generateOmniId(target.omniType || 'clone')
+                });
+              }
+              applyObjectInteractionState(anchoredCopy);
               applyObjectInteractionState(target);
 
               this.canvas.add(anchoredCopy);
@@ -1844,6 +1981,9 @@ export class BoardManager {
               this.isSpawningCloner = false;
               this.updateSelectionTelemetry();
               this.canvas.requestRenderAll();
+              if (this.onToast && isCtrlDrag) {
+                this.onToast('Cloned item via Ctrl+Drag');
+              }
             }, CUSTOM_FABRIC_PROPS);
           }
         }
@@ -2046,7 +2186,10 @@ export class BoardManager {
 
     ctx.save();
 
-    if (!Array.isArray(meta.curvePoints) || meta.curvePoints.length === 0) {
+    if (
+      meta.shapeType !== 'straight-line' &&
+      (!Array.isArray(meta.curvePoints) || meta.curvePoints.length === 0)
+    ) {
       const midWx = typeof meta.cx === 'number' ? meta.cx : (meta.x1 + meta.x2) / 2;
       const midWy = typeof meta.cy === 'number' ? meta.cy : (meta.y1 + meta.y2) / 2;
       const curvePt = toScreen(midWx, midWy);
@@ -2272,8 +2415,10 @@ export class BoardManager {
 
     const upperEl = this.canvas.upperCanvasEl;
 
-    // Capture-phase click/tap handler for the one-click '✕' Selection Delete Button
-    // AND Task 26: Shift+Z + Click-Drag on blank canvas to Zoom In (downward) / Zoom Out (upward)
+    // Capture-phase click/tap handler for:
+    //  1. One-click '✕' Selection Delete Button
+    //  2. Task 27: Capture-phase Line/Curve Anchor Dragging (prevents Fabric's _currentTransform from fighting the anchor!)
+    //  3. Task 26: Shift+Z + Click-Drag on blank canvas to Zoom In (downward) / Zoom Out (upward)
     upperEl.addEventListener(
       'pointerdown',
       (e) => {
@@ -2287,6 +2432,127 @@ export class BoardManager {
             e.stopPropagation();
             this.activeDeleteBtnScreenPos = null;
             this.deleteActiveSelection();
+            return;
+          }
+        }
+
+        const curState = store.getState();
+        if (
+          e.button === 0 &&
+          !this.isShiftZHeld &&
+          !curState.isSpacePanning &&
+          (curState.activeTool === 'select' || curState.activeTool === 'arrows')
+        ) {
+          const nearHit = this.findArrowAndAnchorNearClient(e.clientX, e.clientY);
+          if (nearHit && nearHit.anchor && nearHit.arrowObj) {
+            e.preventDefault();
+            e.stopPropagation();
+            const targetArrow = nearHit.arrowObj;
+            const hitAnchor = nearHit.anchor;
+            this.canvas._currentTransform = null;
+            this.canvas.setActiveObject(targetArrow);
+
+            if (e.shiftKey && hitAnchor.startsWith('curvePoint:')) {
+              const removeIdx = Number(hitAnchor.split(':')[1]);
+              const nextPts = [...(targetArrow.shapeMeta.curvePoints || [])];
+              nextPts.splice(removeIdx, 1);
+              rebuildArrowFromAnchors(this.canvas, targetArrow, {
+                ...targetArrow.shapeMeta,
+                curvePoints: nextPts
+              });
+              this.canvas.requestRenderAll();
+              historyManager.saveState('arrow:curve-point-removed');
+              return;
+            }
+
+            this.activeArrowAnchor = hitAnchor;
+            this.activeArrowObject = targetArrow;
+            this.canvas.selection = false;
+            try {
+              upperEl.setPointerCapture(e.pointerId);
+            } catch (_) {}
+
+            const onWinMove = (moveEvt) => {
+              if (!this.activeArrowAnchor || !this.activeArrowObject) return;
+              const rect = this.boardCanvasEl.getBoundingClientRect();
+              const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+              const zoom = vpt[0] || 1;
+              let wx = (moveEvt.clientX - rect.left - vpt[4]) / zoom;
+              let wy = (moveEvt.clientY - rect.top - vpt[5]) / zoom;
+
+              const meta = { ...this.activeArrowObject.shapeMeta };
+              if (this.activeArrowAnchor === 'head') {
+                if (moveEvt.shiftKey) {
+                  const angle = Math.atan2(wy - meta.y1, wx - meta.x1);
+                  const snap = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+                  const d = Math.hypot(wx - meta.x1, wy - meta.y1);
+                  wx = meta.x1 + Math.cos(snap) * d;
+                  wy = meta.y1 + Math.sin(snap) * d;
+                }
+                const oldMidX = (meta.x1 + meta.x2) / 2;
+                const oldMidY = (meta.y1 + meta.y2) / 2;
+                const offsetCx = (typeof meta.cx === 'number' ? meta.cx : oldMidX) - oldMidX;
+                const offsetCy = (typeof meta.cy === 'number' ? meta.cy : oldMidY) - oldMidY;
+                meta.x2 = wx;
+                meta.y2 = wy;
+                meta.cx = (meta.x1 + meta.x2) / 2 + offsetCx;
+                meta.cy = (meta.y1 + meta.y2) / 2 + offsetCy;
+              } else if (this.activeArrowAnchor === 'tail') {
+                const oldMidX = (meta.x1 + meta.x2) / 2;
+                const oldMidY = (meta.y1 + meta.y2) / 2;
+                const offsetCx = (typeof meta.cx === 'number' ? meta.cx : oldMidX) - oldMidX;
+                const offsetCy = (typeof meta.cy === 'number' ? meta.cy : oldMidY) - oldMidY;
+                meta.x1 = wx;
+                meta.y1 = wy;
+                meta.cx = (meta.x1 + meta.x2) / 2 + offsetCx;
+                meta.cy = (meta.y1 + meta.y2) / 2 + offsetCy;
+              } else if (this.activeArrowAnchor === 'curve') {
+                if (meta.shapeType === 'arrow') {
+                  meta.shapeType = 'curved-arrow';
+                }
+                meta.cx = wx;
+                meta.cy = wy;
+              } else if (this.activeArrowAnchor.startsWith('curvePoint:')) {
+                const cpIdx = Number(this.activeArrowAnchor.split(':')[1]);
+                const nextCurvePts = Array.isArray(meta.curvePoints)
+                  ? [...meta.curvePoints]
+                  : [];
+                if (nextCurvePts[cpIdx]) {
+                  nextCurvePts[cpIdx] = { x: wx, y: wy };
+                  meta.curvePoints = nextCurvePts;
+                }
+              }
+
+              this.activeArrowObject = rebuildArrowFromAnchors(
+                this.canvas,
+                this.activeArrowObject,
+                meta
+              );
+              this.canvas.requestRenderAll();
+            };
+
+            const onWinUp = () => {
+              window.removeEventListener('pointermove', onWinMove);
+              window.removeEventListener('pointerup', onWinUp);
+              try {
+                upperEl.releasePointerCapture(e.pointerId);
+              } catch (_) {}
+              if (this.activeArrowObject) {
+                this.checkElasticBoundsForObject(this.activeArrowObject);
+                this.updateSelectionTelemetry();
+                historyManager.saveState(`arrow:anchor-${this.activeArrowAnchor}`);
+                this.scheduleThumbnailUpdate();
+              }
+              this.activeArrowAnchor = null;
+              this.activeArrowObject = null;
+              if (store.getState().activeTool === 'select') {
+                this.canvas.selection = true;
+              }
+              this.canvas.requestRenderAll();
+            };
+
+            window.addEventListener('pointermove', onWinMove);
+            window.addEventListener('pointerup', onWinUp);
             return;
           }
         }
