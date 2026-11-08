@@ -535,6 +535,7 @@ async function bootstrapOmniBoard() {
     ['local-media-drop', './features/local-media-drop.js'],
     ['mindmap-flowchart', './features/mindmap-flowchart.js'],
     ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js'],
+    ['model-3d-viewer', './features/model-3d-viewer.js'],
     ['mobile-performance', './features/mobile-performance.js']
   ];
 

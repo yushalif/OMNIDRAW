@@ -850,7 +850,7 @@ export class VectorUIAndMenusFeature {
       </button>
       <button type="button" class="omni-more-tray-item" data-more-target="#btn-dock-latex-math" data-more-tool="math">
         <span class="omni-more-item-left">${SVG_ICONS.math}<span>LaTeX Math Editor</span></span>
-        <span class="omni-more-shortcut">∑</span>
+        <span class="omni-more-shortcut">Alt+=</span>
       </button>
       <button type="button" class="omni-more-tray-item" data-more-target="#btn-dock-web-embed" data-more-tool="web-embed">
         <span class="omni-more-item-left">${SVG_ICONS.web}<span>Web / YouTube Embed</span></span>
