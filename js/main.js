@@ -536,6 +536,9 @@ async function bootstrapOmniBoard() {
     ['mindmap-flowchart', './features/mindmap-flowchart.js'],
     ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js'],
     ['model-3d-viewer', './features/model-3d-viewer.js'],
+    ['geometry-tools', './features/geometry-tools.js'],
+    ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js'],
+    ['scientific-calculator', './features/scientific-calculator.js'],
     ['mobile-performance', './features/mobile-performance.js']
   ];
 

@@ -138,7 +138,13 @@ export function stampOmniMetadata(obj, options = {}) {
   const brushType = options.brushType !== undefined ? options.brushType : (obj.brushType || null);
   const omniLocked = Boolean(options.omniLocked ?? obj.omniLocked ?? false);
   const infiniteCloner = Boolean(options.infiniteCloner ?? obj.infiniteCloner ?? false);
-  const autoContrast = Boolean(options.autoContrast ?? obj.autoContrast ?? false);
+  const isPdfSlide = omniType === 'pdf-slide' || Boolean(obj.pdfSlideMeta);
+  const autoContrast = Boolean(
+    options.autoContrast ?? obj.autoContrast ?? (isPdfSlide ? true : false)
+  );
+  if (isPdfSlide && autoContrast) {
+    obj.set('omniInverted', isDark);
+  }
   const disappearingInk = Boolean(options.disappearingInk ?? obj.disappearingInk ?? false);
   const createdAt = options.createdAt || obj.createdAt || Date.now();
   const perPixelTargetFind = Boolean(
@@ -426,6 +432,17 @@ export function applyThemeContrastToCanvas(canvas, themeId) {
 
     if (obj.omniType === 'highlighter') {
       obj.set('globalCompositeOperation', isDark ? 'screen' : 'multiply');
+    }
+
+    if (obj.omniType === 'pdf-slide' || Boolean(obj.pdfSlideMeta)) {
+      if (obj.autoContrast === undefined) {
+        obj.set('autoContrast', true);
+      }
+      if (obj.autoContrast || forceParentAutoContrast) {
+        obj.set('omniInverted', isDark);
+        obj.dirty = true;
+      }
+      return;
     }
 
     if (!effectiveAuto) return;

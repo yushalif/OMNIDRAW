@@ -1,17 +1,7 @@
 /**
- * OmniBoard PWA — Interactive 3D Model Viewer & Blender-Style 3D Spatial Vector Lab
- * (`js/features/model-3d-viewer.js`)
- *
- * Implements:
- *  - Task 31: Blender-style multi-subdivision 3D floor grid, Red/Green/Blue X/Y/Z principal axes,
- *    coordinate tick labels, translucent XY/XZ/YZ plane toggles, and top-right orientation gizmo.
- *  - Task 32: Interactive 3D Cross-Section Clipping Plane Slider (Slice X / Y / Z, Flip Normal,
- *    live range slider, double-sided interior shading, and neon section-plane helper ring).
- *  - Task 33: 3D Vector Equation Plotter (parses `3i + 2j + 4k` or component inputs), Resultant
- *    (A + B) with parallelogram law guides, Cross Product (A × B) with shaded area parallelogram,
- *    inter-vector angle arc θ, and live Dot / Cross / Magnitude telemetry.
- *  - Task 34: Direction Cosine Angles (α, β, γ arcs to +X, +Y, +Z axes + 3D component box) and
- *    Coordinate Plane Projection Angles (φ_XY, φ_XZ, φ_YZ shadow vector + right-angle drop triangle).
+ * OmniBoard PWA — Interactive 3D Model Viewer, Blender Spatial Vector Lab,
+ * Parametric Shape Studio, 3D Equation Surface Plotter (z = f(x,y)),
+ * Side/Edge Text Texture Labeling & Binary .GLB Exporter (`js/features/model-3d-viewer.js`)
  */
 
 import { store } from '../core/state.js';
@@ -30,7 +20,8 @@ const THREE_SCRIPTS = [
   `${THREE_CDN_BASE}/examples/js/loaders/DRACOLoader.js`,
   `${THREE_CDN_BASE}/examples/js/loaders/GLTFLoader.js`,
   `${THREE_CDN_BASE}/examples/js/loaders/OBJLoader.js`,
-  `${THREE_CDN_BASE}/examples/js/loaders/STLLoader.js`
+  `${THREE_CDN_BASE}/examples/js/loaders/STLLoader.js`,
+  `${THREE_CDN_BASE}/examples/js/exporters/GLTFExporter.js`
 ];
 
 const CUBE_SVG = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
@@ -80,9 +71,80 @@ function dismissAnyStuckDropOverlays() {
 }
 
 /**
- * Parses a vector equation string such as "3i - 2j + 4.5k", "i + j - k", or "3, -2, 4"
- * into numeric { x, y, z } components.
+ * Compiles a 2-variable surface equation z = f(x, y) into a fast JS function (x, y) => z.
  */
+export function compileSurfaceEquation2D(rawExpr) {
+  if (!rawExpr || typeof rawExpr !== 'string') return null;
+  let expr = rawExpr
+    .trim()
+    .replace(/^z\s*=\s*/i, '')
+    .replace(/^f\s*\(\s*x\s*,\s*y\s*\)\s*=\s*/i, '')
+    .replace(/²/g, '^2')
+    .replace(/³/g, '^3')
+    .replace(/−/g, '-')
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/π/g, 'pi');
+
+  if (!expr || /[^a-zA-Z0-9_+\-*/^().\s,]/.test(expr)) return null;
+
+  const tokens = [
+    ['asin', '__ASIN__'],
+    ['acos', '__ACOS__'],
+    ['atan', '__ATAN__'],
+    ['sqrt', '__SQRT__'],
+    ['sin', '__SIN__'],
+    ['cos', '__COS__'],
+    ['tan', '__TAN__'],
+    ['abs', '__ABS__'],
+    ['exp', '__EXP__'],
+    ['ln', '__LN__'],
+    ['log', '__LOG__'],
+    ['max', '__MAX__'],
+    ['min', '__MIN__'],
+    ['pi', '__PI__']
+  ];
+
+  tokens.forEach(([w, tk]) => {
+    expr = expr.replace(new RegExp(`\\b${w}\\b`, 'gi'), tk);
+  });
+
+  expr = expr
+    .replace(/(\d|\))(?=\s*(x|y|__[A-Z]+__|\())/gi, '$1*')
+    .replace(/(x|y|__PI__)(?=\s*(\d|\(|x|y|__[A-Z]+__))/gi, '$1*')
+    .replace(/\^/g, '**');
+
+  const map = {
+    __ASIN__: 'Math.asin',
+    __ACOS__: 'Math.acos',
+    __ATAN__: 'Math.atan',
+    __SQRT__: 'Math.sqrt',
+    __SIN__: 'Math.sin',
+    __COS__: 'Math.cos',
+    __TAN__: 'Math.tan',
+    __ABS__: 'Math.abs',
+    __EXP__: 'Math.exp',
+    __LN__: 'Math.log',
+    __LOG__: 'Math.log10',
+    __MAX__: 'Math.max',
+    __MIN__: 'Math.min',
+    __PI__: 'Math.PI'
+  };
+
+  Object.keys(map).forEach((tk) => {
+    expr = expr.split(tk).join(map[tk]);
+  });
+
+  try {
+    // eslint-disable-next-line no-new-func
+    const fn = new Function('x', 'y', `"use strict"; return (${expr});`);
+    fn(1, 1);
+    return fn;
+  } catch (_) {
+    return null;
+  }
+}
+
 export function parseVectorEquationString(rawStr, fallback = { x: 0, y: 0, z: 0 }) {
   if (!rawStr || typeof rawStr !== 'string') return { ...fallback };
   const s = rawStr
@@ -91,7 +153,6 @@ export function parseVectorEquationString(rawStr, fallback = { x: 0, y: 0, z: 0 
     .replace(/\\hat\{?([ijk])\}?/gi, '$1')
     .replace(/[<>()[\]]/g, '');
 
-  // Support comma-separated tuple: "3, 2, 4"
   if (/^[+-]?\d*\.?\d+,[+-]?\d*\.?\d+,[+-]?\d*\.?\d+$/.test(s)) {
     const parts = s.split(',').map(Number);
     return {
@@ -105,7 +166,6 @@ export function parseVectorEquationString(rawStr, fallback = { x: 0, y: 0, z: 0 
   let y = 0;
   let z = 0;
   let matchedAny = false;
-
   const termRegex = /([+-]?\d*\.?\d*)([ijkxyz])/gi;
   let match;
   while ((match = termRegex.exec(s)) !== null) {
@@ -113,17 +173,13 @@ export function parseVectorEquationString(rawStr, fallback = { x: 0, y: 0, z: 0 
     const rawCoeff = match[1];
     const axisChar = match[2].toLowerCase();
     let val = 1;
-    if (rawCoeff === '-' || rawCoeff === '+') {
-      val = rawCoeff === '-' ? -1 : 1;
-    } else if (rawCoeff !== '') {
-      val = parseFloat(rawCoeff);
-    }
+    if (rawCoeff === '-' || rawCoeff === '+') val = rawCoeff === '-' ? -1 : 1;
+    else if (rawCoeff !== '') val = parseFloat(rawCoeff);
     if (!Number.isFinite(val)) val = 0;
     if (axisChar === 'i' || axisChar === 'x') x += val;
     else if (axisChar === 'j' || axisChar === 'y') y += val;
     else if (axisChar === 'k' || axisChar === 'z') z += val;
   }
-
   return matchedAny ? { x, y, z } : { ...fallback };
 }
 
@@ -137,9 +193,6 @@ export function formatVectorEquationString(v) {
   return `${fmtComp(v.x, 'i', true)}${fmtComp(v.y, 'j', false)}${fmtComp(v.z, 'k', false)}`;
 }
 
-/**
- * Creates a crisp 2D canvas Sprite for 3D axis, vector & angle labels so text always faces the camera.
- */
 function createBillboardTextSprite(text, colorHex = '#f8fafc', fontSizePx = 38, scaleVal = 0.55) {
   const { THREE } = window;
   const canvas = document.createElement('canvas');
@@ -174,8 +227,99 @@ function createBillboardTextSprite(text, colorHex = '#f8fafc', fontSizePx = 38, 
 }
 
 /**
- * Builds a high-visibility 3D Vector Arrow Mesh (Cylindrical Shaft + Conical Head + Tip Label)
+ * Creates a PBR MeshStandardMaterial with a baked 512x512 CanvasTexture containing base color,
+ * subtle border frame, and centered Side/Face Text so it renders in 3D AND exports inside .GLB!
  */
+function createFaceTexturedMaterial(baseColorHex, labelText = '') {
+  const { THREE } = window;
+  const cleanText = String(labelText || '').trim();
+  if (!cleanText) {
+    return new THREE.MeshStandardMaterial({
+      color: baseColorHex,
+      roughness: 0.3,
+      metalness: 0.15,
+      side: THREE.DoubleSide
+    });
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = baseColorHex;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle geometric frame on the face
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(18, 18, 476, 476);
+
+  // Dynamic font sizing based on label length
+  const fontSize = cleanText.length <= 3 ? 150 : cleanText.length <= 8 ? 86 : 54;
+  ctx.font = `800 ${fontSize}px "Inter", "JetBrains Mono", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.strokeText(cleanText, 256, 256);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(cleanText, 256, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.needsUpdate = true;
+
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.32,
+    metalness: 0.12,
+    side: THREE.DoubleSide
+  });
+}
+
+/**
+ * Creates a 3D exportable Edge Label Plaque Mesh (so edge labels like "a = 4", "h", "r" export in .GLB!)
+ */
+function create3DEdgeLabelPlaqueMesh(text, posVec3) {
+  const { THREE } = window;
+  const clean = String(text || '').trim();
+  if (!clean) return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 8;
+  ctx.fillRect(6, 6, 244, 116);
+  ctx.strokeRect(6, 6, 244, 116);
+
+  ctx.font = '800 54px "JetBrains Mono", Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fef08a';
+  ctx.fillText(clean, 128, 64);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.encoding = THREE.sRGBEncoding;
+
+  const geom = new THREE.PlaneGeometry(0.95, 0.48);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    side: THREE.DoubleSide,
+    transparent: true
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.copy(posVec3);
+  mesh.userData.isEdgePlaque = true;
+  return mesh;
+}
+
 function create3DVectorArrowGroup(vec3, colorHex, cssColor, labelText) {
   const { THREE } = window;
   const group = new THREE.Group();
@@ -196,12 +340,10 @@ function create3DVectorArrowGroup(vec3, colorHex, cssColor, labelText) {
     emissiveIntensity: 0.22
   });
 
-  // Shaft cylinder along +Y, then oriented to `dir`
   const shaftGeom = new THREE.CylinderGeometry(shaftRadius, shaftRadius, shaftLen, 16);
   shaftGeom.translate(0, shaftLen / 2, 0);
   const shaftMesh = new THREE.Mesh(shaftGeom, mat);
 
-  // Cone head at tip
   const coneGeom = new THREE.ConeGeometry(headRadius, headLen, 20);
   coneGeom.translate(0, shaftLen + headLen / 2, 0);
   const coneMesh = new THREE.Mesh(coneGeom, mat);
@@ -227,9 +369,6 @@ function create3DVectorArrowGroup(vec3, colorHex, cssColor, labelText) {
   return group;
 }
 
-/**
- * Builds a 3D Circular Arc + Shaded Sector + Degree Label between two 3D direction vectors `dirA` and `dirB`.
- */
 function create3DAngleArcGroup(dirA, dirB, radius, colorHex, cssColor, labelPrefix = '') {
   const { THREE } = window;
   const group = new THREE.Group();
@@ -259,7 +398,6 @@ function create3DAngleArcGroup(dirA, dirB, radius, colorHex, cssColor, labelPref
     arcPts.push(pt);
   }
 
-  // Arc curve line
   const arcGeom = new THREE.BufferGeometry().setFromPoints(arcPts);
   const arcMat = new THREE.LineBasicMaterial({
     color: colorHex,
@@ -269,19 +407,12 @@ function create3DAngleArcGroup(dirA, dirB, radius, colorHex, cssColor, labelPref
   });
   group.add(new THREE.Line(arcGeom, arcMat));
 
-  // Subtle shaded fan sector
   const fanPositions = [];
   for (let i = 0; i < segments; i += 1) {
     fanPositions.push(
-      0,
-      0,
-      0,
-      arcPts[i].x,
-      arcPts[i].y,
-      arcPts[i].z,
-      arcPts[i + 1].x,
-      arcPts[i + 1].y,
-      arcPts[i + 1].z
+      0, 0, 0,
+      arcPts[i].x, arcPts[i].y, arcPts[i].z,
+      arcPts[i + 1].x, arcPts[i + 1].y, arcPts[i + 1].z
     );
   }
   const fanGeom = new THREE.BufferGeometry();
@@ -295,7 +426,6 @@ function create3DAngleArcGroup(dirA, dirB, radius, colorHex, cssColor, labelPref
   });
   group.add(new THREE.Mesh(fanGeom, fanMat));
 
-  // Mid-arc label sprite
   const midQ = new THREE.Quaternion().setFromAxisAngle(rotAxis, angleRad * 0.5);
   const midDir = u.clone().applyQuaternion(midQ);
   const text = `${labelPrefix}${angleDeg.toFixed(1)}°`;
@@ -357,7 +487,7 @@ function inject3DViewerStyles() {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 200px;
+      max-width: 175px;
     }
 
     .omni-3d-controls {
@@ -464,7 +594,6 @@ function inject3DViewerStyles() {
       z-index: 6;
     }
 
-    /* Task 32: Cross-Section Clipping Plane Slider Bar */
     .omni-3d-clip-bar {
       position: absolute;
       top: 42px;
@@ -493,15 +622,15 @@ function inject3DViewerStyles() {
       cursor: pointer;
     }
 
-    /* Task 33 & 34: 3D Vector Lab & Angles Drawer */
-    .omni-3d-vector-drawer {
+    .omni-3d-vector-drawer,
+    .omni-3d-shape-drawer {
       position: absolute;
       top: 42px;
       left: 10px;
-      width: min(355px, calc(100% - 20px));
+      width: min(370px, calc(100% - 20px));
       max-height: calc(100% - 86px);
       overflow-y: auto;
-      background: rgba(11, 17, 30, 0.94);
+      background: rgba(11, 17, 30, 0.95);
       border: 1.5px solid rgba(56, 189, 248, 0.45);
       border-radius: 10px;
       padding: 8px 10px;
@@ -516,7 +645,8 @@ function inject3DViewerStyles() {
       cursor: default;
     }
 
-    .omni-3d-vector-drawer.hidden {
+    .omni-3d-vector-drawer.hidden,
+    .omni-3d-shape-drawer.hidden {
       display: none !important;
     }
 
@@ -524,16 +654,6 @@ function inject3DViewerStyles() {
       display: flex;
       align-items: center;
       gap: 4px;
-    }
-
-    .omni-vec-badge {
-      font-family: var(--font-mono);
-      font-weight: 800;
-      font-size: 11px;
-      padding: 2px 6px;
-      border-radius: 4px;
-      min-width: 26px;
-      text-align: center;
     }
 
     .omni-vec-eq-input {
@@ -565,6 +685,35 @@ function inject3DViewerStyles() {
       font-family: var(--font-mono);
       font-size: 10.5px;
       text-align: center;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
+
+    .omni-knob-grid {
+      display: grid;
+      grid-template-columns: 78px 1fr 38px;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      color: #cbd5e1;
+    }
+
+    .omni-face-label-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+
+    .omni-face-input {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 4px;
+      padding: 2px 5px;
+      font-size: 10px;
+      font-weight: 700;
+      width: 100%;
+      box-sizing: border-box;
       user-select: text !important;
       -webkit-user-select: text !important;
     }
@@ -605,6 +754,55 @@ function inject3DViewerStyles() {
       cursor: pointer;
       z-index: 6;
     }
+
+    /* Floating Inline 3D Raycast Face/Edge Label Editor */
+    .omni-3d-inline-labeler {
+      position: absolute;
+      z-index: 25;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid #38bdf8;
+      border-radius: 8px;
+      padding: 4px 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+      transform: translate(-50%, -115%);
+    }
+
+    .omni-3d-inline-labeler.hidden {
+      display: none !important;
+    }
+
+    .omni-3d-inline-badge {
+      background: #0284c7;
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .omni-3d-inline-input {
+      width: 120px;
+      background: #1e293b;
+      color: #fef08a;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      outline: none;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
+
+    .omni-3d-inline-input:focus {
+      border-color: #38bdf8;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -633,7 +831,7 @@ export class Model3DViewerFeature {
 
     this.loadingPromise = (async () => {
       if (this.onToast) {
-        this.onToast('🧊 Loading Three.js 3D WebGL Engine...');
+        this.onToast('🧊 Loading Three.js 3D Engine & GLB Exporter...');
       }
       for (const url of THREE_SCRIPTS) {
         await loadScriptSequential(url);
@@ -673,7 +871,7 @@ export class Model3DViewerFeature {
         spaceBtn.innerHTML = `
           <span class="omni-more-item-left">
             ${AXES_3D_SVG}
-            <span>3D Vector Space (XYZ)</span>
+            <span>3D Vector &amp; Shape Lab</span>
           </span>
           <span class="omni-more-shortcut">XYZ</span>
         `;
@@ -760,11 +958,7 @@ export class Model3DViewerFeature {
       fixedStrokeWidth: true
     });
 
-    group.set('model3DMeta', {
-      title,
-      width,
-      height
-    });
+    group.set('model3DMeta', { title, width, height });
 
     this.canvas.add(group);
     this.canvas.setActiveObject(group);
@@ -777,14 +971,14 @@ export class Model3DViewerFeature {
 
   async spawnEmpty3DCoordinateSpace(dropWorldPos = null) {
     await this.ensureThreeJSLoaded();
-    const proxyObj = this.createProxyGroupOnBoard('3D Vector Lab (XYZ)', 920, 640, dropWorldPos);
+    const proxyObj = this.createProxyGroupOnBoard('3D Vector & Shape Studio', 920, 640, dropWorldPos);
     await this.mountWebGLStageForProxy(proxyObj, {
-      fileName: '3D Vector Lab (XYZ)',
+      fileName: '3D Vector & Shape Studio',
       emptySpaceOnly: true,
-      autoOpenVectorDrawer: true
+      autoOpenShapeDrawer: true
     });
     if (this.onToast) {
-      this.onToast('🧊 Spawned 3D Vector Lab — Plot i,j,k vectors, Cross Product & Axis/Plane Angles!');
+      this.onToast('🧊 Spawned 3D Studio — Adjust Shape Knobs, Plot 3D Equations, Label Sides, or Export .GLB!');
     }
   }
 
@@ -803,7 +997,7 @@ export class Model3DViewerFeature {
       });
 
       if (this.onToast) {
-        this.onToast(`🧊 Loaded 3D Model: ${file.name} — Use "✂️ Slice" to cross-section or "↗ Vectors" to plot!`);
+        this.onToast(`🧊 Loaded 3D Model: ${file.name}`);
       }
     } catch (err) {
       if (this.onToast) {
@@ -812,9 +1006,6 @@ export class Model3DViewerFeature {
     }
   }
 
-  /**
-   * Task 31: Builds the Blender-Style Spatial Reference Environment
-   */
   buildBlenderSpatialReferenceGroup() {
     const { THREE } = window;
     const root = new THREE.Group();
@@ -978,8 +1169,238 @@ export class Model3DViewerFeature {
   }
 
   /**
-   * Task 32: Builds the Visual Cross-Section Clipping Ring Helper & Updates Mesh Clipping Planes
+   * Builds Parametric 3D Shapes (Box, Sphere, Cylinder, Cone, Torus, Prism) OR
+   * 3D Equation Surfaces z = f(x, y) with Side/Face Text Textures & Edge Label Plaques!
    */
+  rebuildProceduralShapeOrSurface(inst) {
+    const { THREE } = window;
+    const ss = inst.shapeState;
+    if (!ss) return;
+
+    if (inst.modelRoot) {
+      inst.scene.remove(inst.modelRoot);
+      inst.modelRoot = null;
+    }
+
+    const rootGroup = new THREE.Group();
+    rootGroup.name = `Omni3D_${ss.mode === 'equation' ? 'Surface' : ss.shapeType}`;
+
+    const w = Math.max(0.4, Number(ss.width) || 3.2);
+    const h = Math.max(0.4, Number(ss.height) || 3.2);
+    const d = Math.max(0.4, Number(ss.depth) || 3.2);
+    const segs = Math.max(3, Math.min(96, Math.round(Number(ss.segments) || 24)));
+    const colorHex = ss.color || '#38bdf8';
+
+    if (ss.mode === 'equation') {
+      const evalFn = compileSurfaceEquation2D(ss.equationExpr);
+      if (evalFn) {
+        const res = 68;
+        const range = Number(ss.eqRange) || 5;
+        const geom = new THREE.BufferGeometry();
+        const vertices = [];
+        const colors = [];
+        const indices = [];
+
+        const cLow = new THREE.Color('#3b82f6');
+        const cMid = new THREE.Color(colorHex);
+        const cHigh = new THREE.Color('#f43f5e');
+
+        for (let iy = 0; iy <= res; iy += 1) {
+          const mathY = -range + (iy / res) * (range * 2);
+          for (let ix = 0; ix <= res; ix += 1) {
+            const mathX = -range + (ix / res) * (range * 2);
+            let mathZ = 0;
+            try {
+              mathZ = evalFn(mathX, mathY);
+            } catch (_) {
+              mathZ = 0;
+            }
+            if (!Number.isFinite(mathZ)) mathZ = 0;
+            mathZ = Math.max(-9.5, Math.min(9.5, mathZ));
+
+            // Map math (x, y, z_height) -> Three.js (x, y_up = mathZ, z_depth = mathY)
+            vertices.push(mathX, mathZ, mathY);
+
+            const normH = Math.max(0, Math.min(1, (mathZ + 4) / 8));
+            const vCol =
+              normH < 0.5
+                ? cLow.clone().lerp(cMid, normH * 2)
+                : cMid.clone().lerp(cHigh, (normH - 0.5) * 2);
+            colors.push(vCol.r, vCol.g, vCol.b);
+          }
+        }
+
+        for (let iy = 0; iy < res; iy += 1) {
+          for (let ix = 0; ix < res; ix += 1) {
+            const a = iy * (res + 1) + ix;
+            const b = iy * (res + 1) + (ix + 1);
+            const c = (iy + 1) * (res + 1) + ix;
+            const dIdx = (iy + 1) * (res + 1) + (ix + 1);
+            indices.push(a, c, b);
+            indices.push(b, c, dIdx);
+          }
+        }
+
+        geom.setIndex(indices);
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geom.computeVertexNormals();
+
+        const mat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.3,
+          metalness: 0.12,
+          side: THREE.DoubleSide,
+          wireframe: inst.wireframe
+        });
+        rootGroup.add(new THREE.Mesh(geom, mat));
+      }
+    } else {
+      let geom;
+      let materials;
+      const f = ss.faceLabels || {};
+
+      if (ss.shapeType === 'box') {
+        geom = new THREE.BoxGeometry(w, h, d);
+        // BoxGeometry material group order: 0:+X(Right), 1:-X(Left), 2:+Y(Top), 3:-Y(Bottom), 4:+Z(Front), 5:-Z(Back)
+        materials = [
+          createFaceTexturedMaterial(colorHex, f.right),
+          createFaceTexturedMaterial(colorHex, f.left),
+          createFaceTexturedMaterial(colorHex, f.top),
+          createFaceTexturedMaterial(colorHex, f.bottom),
+          createFaceTexturedMaterial(colorHex, f.front),
+          createFaceTexturedMaterial(colorHex, f.back)
+        ];
+      } else if (ss.shapeType === 'cylinder' || ss.shapeType === 'prism') {
+        const radialSegs = ss.shapeType === 'prism' ? Math.max(3, Math.min(12, segs)) : segs;
+        geom = new THREE.CylinderGeometry(w * 0.5, d * 0.5, h, radialSegs, 1, false);
+        // CylinderGeometry material group order: 0:Side, 1:Top, 2:Bottom
+        materials = [
+          createFaceTexturedMaterial(colorHex, f.front || f.right),
+          createFaceTexturedMaterial(colorHex, f.top),
+          createFaceTexturedMaterial(colorHex, f.bottom)
+        ];
+      } else if (ss.shapeType === 'cone') {
+        geom = new THREE.ConeGeometry(w * 0.5, h, segs, 1, false);
+        materials = [
+          createFaceTexturedMaterial(colorHex, f.front),
+          createFaceTexturedMaterial(colorHex, f.bottom)
+        ];
+      } else if (ss.shapeType === 'sphere') {
+        geom = new THREE.SphereGeometry(w * 0.5, segs, Math.max(8, Math.round(segs * 0.75)));
+        materials = createFaceTexturedMaterial(colorHex, f.front);
+      } else if (ss.shapeType === 'torus') {
+        geom = new THREE.TorusGeometry(w * 0.5, Math.max(0.15, d * 0.22), 20, segs);
+        materials = createFaceTexturedMaterial(colorHex, f.front);
+      }
+
+      if (geom) {
+        const matsArray = Array.isArray(materials) ? materials : [materials];
+        matsArray.forEach((m) => {
+          m.wireframe = inst.wireframe;
+        });
+        const mesh = new THREE.Mesh(geom, materials);
+        rootGroup.add(mesh);
+
+        // Crisp wireframe edge highlight so geometric edges stand out clearly
+        const edgesGeom = new THREE.EdgesGeometry(geom, 18);
+        const edgesLine = new THREE.LineSegments(
+          edgesGeom,
+          new THREE.LineBasicMaterial({
+            color: 0xe2e8f0,
+            transparent: true,
+            opacity: 0.42
+          })
+        );
+        rootGroup.add(edgesLine);
+      }
+
+      // Add 3D Exportable Edge Dimension Plaques (e.g., Width 'a', Height 'b', Depth 'c')
+      const el = ss.edgeLabels || {};
+      const hw = w * 0.5;
+      const hh = h * 0.5;
+      const hd = d * 0.5;
+
+      const pA = create3DEdgeLabelPlaqueMesh(el.a, new THREE.Vector3(0, -hh - 0.32, hd + 0.15));
+      if (pA) rootGroup.add(pA);
+
+      const pB = create3DEdgeLabelPlaqueMesh(el.b, new THREE.Vector3(hw + 0.38, 0, hd + 0.15));
+      if (pB) rootGroup.add(pB);
+
+      const pC = create3DEdgeLabelPlaqueMesh(el.c, new THREE.Vector3(hw + 0.38, -hh - 0.32, 0));
+      if (pC) {
+        pC.rotation.y = Math.PI / 2;
+        rootGroup.add(pC);
+      }
+    }
+
+    // Re-attach any custom raycast-stamped 3D surface plaques so they persist across knob tweaks and export in .GLB!
+    if (Array.isArray(ss.customPins) && ss.customPins.length > 0) {
+      ss.customPins.forEach((pin) => {
+        if (!pin.text) return;
+        const plaque = create3DEdgeLabelPlaqueMesh(pin.text, pin.position);
+        if (plaque && pin.quaternion) {
+          plaque.quaternion.copy(pin.quaternion);
+          plaque.userData.pinId = pin.id;
+          rootGroup.add(plaque);
+        }
+      });
+    }
+
+    inst.scene.add(rootGroup);
+    inst.modelRoot = rootGroup;
+
+    if (inst.clipState?.enabled) {
+      this.applyCrossSectionClipping(inst);
+    }
+    inst.needsRender = true;
+  }
+
+  /**
+   * Exports the active 3D model / procedural shape / equation surface to a binary `.glb` file
+   * for reuse on any other slide or in Blender!
+   */
+  exportActiveModelAsGLB(inst) {
+    const { THREE } = window;
+    if (!inst.modelRoot) {
+      if (this.onToast) {
+        this.onToast('ℹ️ Open "🧊 Shapes & Eq" to generate a 3D shape or import a model first!');
+      }
+      return;
+    }
+    if (!THREE.GLTFExporter) {
+      if (this.onToast) this.onToast('⚠️ GLTFExporter is still loading...');
+      return;
+    }
+
+    const exporter = new THREE.GLTFExporter();
+    exporter.parse(
+      inst.modelRoot,
+      (result) => {
+        const blob =
+          result instanceof ArrayBuffer
+            ? new Blob([result], { type: 'model/gltf-binary' })
+            : new Blob([JSON.stringify(result, null, 2)], { type: 'model/gltf+json' });
+        const ext = result instanceof ArrayBuffer ? 'glb' : 'gltf';
+        const cleanName = (inst.proxyObj?.model3DMeta?.title || 'omniboard-3d-shape')
+          .replace(/[^a-z0-9_-]+/gi, '_')
+          .replace(/\.glb$|\.gltf$/i, '');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${cleanName}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        if (this.onToast) {
+          this.onToast(`⬇️ Exported ${cleanName}.${ext} — Drag & drop it onto any slide to reuse!`);
+        }
+      },
+      { binary: true }
+    );
+  }
+
   initCrossSectionState(inst) {
     const { THREE } = window;
     const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 2.5);
@@ -1013,8 +1434,8 @@ export class Model3DViewerFeature {
 
     inst.clipState = {
       enabled: false,
-      axis: 'x', // 'x' | 'y' | 'z'
-      offset: 0.5, // -6.0 to +6.0
+      axis: 'x',
+      offset: 0.5,
       flipped: false,
       plane: clipPlane,
       helperGroup: ringGroup
@@ -1040,7 +1461,6 @@ export class Model3DViewerFeature {
       cs.helperGroup.rotation.set(0, 0, 0);
       cs.helperGroup.position.set(0, 0, cs.offset);
     }
-    // Plane equation: normal · P + constant = 0 => at P = axis * offset, constant = -sign * offset
     cs.plane.constant = -sign * cs.offset;
     cs.helperGroup.visible = cs.enabled;
 
@@ -1062,10 +1482,6 @@ export class Model3DViewerFeature {
     inst.needsRender = true;
   }
 
-  /**
-   * Tasks 33 & 34: Rebuilds All Plotted 3D Vectors, Cross Product Area Parallelogram,
-   * Direction Cosine Angle Arcs (α, β, γ), and Plane Projection Shadows (φ_XY, φ_XZ, φ_YZ).
-   */
   rebuildVectorAnalysisScene(inst) {
     const { THREE } = window;
     const vs = inst.vectorState;
@@ -1076,7 +1492,6 @@ export class Model3DViewerFeature {
       inst.scene.add(vs.rootGroup);
     }
 
-    // Clear previous vector meshes & sprites
     while (vs.rootGroup.children.length > 0) {
       const ch = vs.rootGroup.children.pop();
       vs.rootGroup.remove(ch);
@@ -1091,34 +1506,22 @@ export class Model3DViewerFeature {
     const magB = vB.length();
     const magCross = vCross.length();
     const dotAB = vA.dot(vB);
-    const cosTheta = magA > 1e-5 && magB > 1e-5 ? Math.max(-1, Math.min(1, dotAB / (magA * magB))) : 1;
+    const cosTheta =
+      magA > 1e-5 && magB > 1e-5 ? Math.max(-1, Math.min(1, dotAB / (magA * magB))) : 1;
     const thetaDeg = (Math.acos(cosTheta) * 180) / Math.PI;
 
-    // 1. Plot Vector A (Amber #f59e0b)
     if (vs.showA && magA > 0.001) {
       vs.rootGroup.add(
-        create3DVectorArrowGroup(
-          vA,
-          0xf59e0b,
-          '#fbbf24',
-          `A (${vA.x}, ${vA.y}, ${vA.z})`
-        )
+        create3DVectorArrowGroup(vA, 0xf59e0b, '#fbbf24', `A (${vA.x}, ${vA.y}, ${vA.z})`)
       );
     }
 
-    // 2. Plot Vector B (Cyan #06b6d4)
     if (vs.showB && magB > 0.001) {
       vs.rootGroup.add(
-        create3DVectorArrowGroup(
-          vB,
-          0x06b6d4,
-          '#22d3ee',
-          `B (${vB.x}, ${vB.y}, ${vB.z})`
-        )
+        create3DVectorArrowGroup(vB, 0x06b6d4, '#22d3ee', `B (${vB.x}, ${vB.y}, ${vB.z})`)
       );
     }
 
-    // 3. Plot Resultant R = A + B (Emerald #10b981) + Parallelogram Law Dashed Guides
     if (vs.showSum && vSum.length() > 0.001) {
       vs.rootGroup.add(
         create3DVectorArrowGroup(
@@ -1135,31 +1538,17 @@ export class Model3DViewerFeature {
         transparent: true,
         opacity: 0.75
       });
-      const g1 = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([vA, vSum]),
-        guideMat
-      );
+      const g1 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([vA, vSum]), guideMat);
       g1.computeLineDistances();
-      const g2 = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([vB, vSum]),
-        guideMat
-      );
+      const g2 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([vB, vSum]), guideMat);
       g2.computeLineDistances();
       vs.rootGroup.add(g1, g2);
     }
 
-    // 4. Plot Cross Product C = A × B (Purple #a855f7) + Shaded Area Parallelogram + Angle θ_AB
     if (vs.showCross) {
       if (magA > 0.001 && magB > 0.001) {
         const arcR = Math.min(2.2, Math.max(0.8, Math.min(magA, magB) * 0.42));
-        const { group: abArc } = create3DAngleArcGroup(
-          vA,
-          vB,
-          arcR,
-          0xc084fc,
-          '#e9d5ff',
-          'θ='
-        );
+        const { group: abArc } = create3DAngleArcGroup(vA, vB, arcR, 0xc084fc, '#e9d5ff', 'θ=');
         vs.rootGroup.add(abArc);
       }
 
@@ -1173,7 +1562,6 @@ export class Model3DViewerFeature {
           )
         );
 
-        // Shaded Parallelogram spanned by A and B (Area = |A × B|)
         const paraPositions = new Float32Array([
           0, 0, 0,
           vA.x, vA.y, vA.z,
@@ -1201,7 +1589,6 @@ export class Model3DViewerFeature {
       }
     }
 
-    // Select Target Vector for Task 34 (Direction Cosines α,β,γ & Plane Projections φ)
     const targetMap = { A: vA, B: vB, sum: vSum, cross: vCross };
     const tv = targetMap[vs.angleTarget] || vA;
     const tvMag = tv.length();
@@ -1216,7 +1603,6 @@ export class Model3DViewerFeature {
       betaDeg = (Math.acos(Math.max(-1, Math.min(1, tv.y / tvMag))) * 180) / Math.PI;
       gammaDeg = (Math.acos(Math.max(-1, Math.min(1, tv.z / tvMag))) * 180) / Math.PI;
 
-      // Task 34A: Direction Cosine Angle Arcs (α to +X, β to +Y, γ to +Z) + 3D Component Box
       if (vs.showAxisAngles) {
         const rBase = Math.min(2.6, Math.max(0.9, tvMag * 0.38));
         const { group: arcX } = create3DAngleArcGroup(
@@ -1245,7 +1631,6 @@ export class Model3DViewerFeature {
         );
         vs.rootGroup.add(arcX, arcY, arcZ);
 
-        // Dashed 3D rectangular prism showing (vx, vy, vz) coordinate projections
         const boxSegs = [
           [new THREE.Vector3(tv.x, 0, 0), new THREE.Vector3(tv.x, 0, tv.z)],
           [new THREE.Vector3(0, 0, tv.z), new THREE.Vector3(tv.x, 0, tv.z)],
@@ -1271,7 +1656,6 @@ export class Model3DViewerFeature {
         });
       }
 
-      // Task 34B: Coordinate Plane Projection Shadow Vector & Elevation Angle φ
       if (vs.showPlaneAngles) {
         let projVec;
         let planeLabel;
@@ -1288,29 +1672,17 @@ export class Model3DViewerFeature {
 
         const projLen = projVec.length();
         if (projLen > 0.001) {
-          // Shadow projection arrow on the plane
           vs.rootGroup.add(
-            create3DVectorArrowGroup(
-              projVec,
-              0x38bdf8,
-              '#7dd3fc',
-              `Proj_${planeLabel}`
-            )
+            create3DVectorArrowGroup(projVec, 0x38bdf8, '#7dd3fc', `Proj_${planeLabel}`)
           );
 
-          // Dashed perpendicular drop line from vector tip to the projection tip on the plane
           const dropLine = new THREE.Line(
             new THREE.BufferGeometry().setFromPoints([tv, projVec]),
-            new THREE.LineDashedMaterial({
-              color: 0xfacc15,
-              dashSize: 0.22,
-              gapSize: 0.14
-            })
+            new THREE.LineDashedMaterial({ color: 0xfacc15, dashSize: 0.22, gapSize: 0.14 })
           );
           dropLine.computeLineDistances();
           vs.rootGroup.add(dropLine);
 
-          // Shaded right-triangle between Origin, Vector Tip, and Plane Shadow Tip
           const triGeom = new THREE.BufferGeometry();
           triGeom.setAttribute(
             'position',
@@ -1332,7 +1704,6 @@ export class Model3DViewerFeature {
             )
           );
 
-          // Elevation angle arc φ between the vector and its shadow projection on the plane
           const arcRadius = Math.min(2.4, Math.max(0.9, projLen * 0.45));
           const { group: phiArc, angleDeg } = create3DAngleArcGroup(
             tv,
@@ -1350,7 +1721,6 @@ export class Model3DViewerFeature {
       }
     }
 
-    // Update live mathematical readout in the Vector Lab drawer
     const readoutEl = inst.cardEl.querySelector('[data-vec-readout]');
     if (readoutEl) {
       readoutEl.innerHTML = `
@@ -1472,11 +1842,17 @@ export class Model3DViewerFeature {
           <button type="button" class="omni-3d-btn active" data-3d-act="mode-toggle" title="Switch between 3D Orbit Camera vs. Moving/Resizing Card on Board">
             🔄 3D Orbit
           </button>
-          <button type="button" class="omni-3d-btn" data-3d-act="slice-drawer" title="Task 32: Interactive 3D Cross-Section Clipping Plane Slider">
-            ✂️ Slice
+          <button type="button" class="omni-3d-btn" data-3d-act="label-mode" title="Click directly on any 3D Face or Edge to type its label inline (or Double-Click any face/edge in Orbit mode!)">
+            🏷️ Label 3D
+          </button>
+          <button type="button" class="omni-3d-btn" data-3d-act="shape-drawer" title="Spawn Parametric 3D Shapes with Knobs, Plot z = f(x,y) Equations &amp; Label Sides/Edges">
+            🧊 Shapes &amp; Eq
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="vector-drawer" title="Tasks 33 &amp; 34: 3D Vector Plotter, Cross Product &amp; Axis/Plane Angles">
             ↗ Vectors
+          </button>
+          <button type="button" class="omni-3d-btn" data-3d-act="slice-drawer" title="Task 32: Interactive 3D Cross-Section Clipping Plane Slider">
+            ✂️ Slice
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="wireframe" title="Toggle Wireframe Overlay">
             🕸 Wire
@@ -1484,8 +1860,11 @@ export class Model3DViewerFeature {
           <button type="button" class="omni-3d-btn" data-3d-act="autorotate" title="Toggle Auto-Turntable Rotation">
             ⟳ Spin
           </button>
-          <button type="button" class="omni-3d-btn" data-3d-act="bg-toggle" title="Cycle 3D Stage Background (Blender Dark / Studio Light / Transparent)">
+          <button type="button" class="omni-3d-btn" data-3d-act="bg-toggle" title="Cycle 3D Stage Background">
             ◑ BG
+          </button>
+          <button type="button" class="omni-3d-btn" data-3d-act="export-glb" title="Export Generated / Labelled 3D Model as a Binary .GLB File for reuse on any slide!">
+            ⬇️ .GLB
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="stamp" title="Stamp Current 3D Angle onto Board as an Image so you can draw &amp; write over it!">
             📸 Stamp
@@ -1517,6 +1896,85 @@ export class Model3DViewerFeature {
           <span data-clip-val style="font-family:var(--font-mono);min-width:36px;text-align:right;">+0.50</span>
         </div>
 
+        <!-- NEW: 3D Parametric Shape Knobs, 3D Surface Equation z=f(x,y) & Side/Edge Text Studio -->
+        <div class="omni-3d-shape-drawer hidden" data-shape-drawer>
+          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:4px;">
+            <span style="font-weight:800;color:#38bdf8;">🧊 3D Shape Knobs, Surface Eq &amp; Labels</span>
+            <input type="color" data-shape-color value="#38bdf8" style="width:22px;height:18px;border:none;background:transparent;cursor:pointer;" title="3D Shape Color" />
+          </div>
+
+          <!-- Mode Switcher: Parametric Primitive vs. 3D Equation Surface z = f(x,y) -->
+          <div class="omni-vec-row">
+            <button type="button" class="omni-3d-btn active" data-shape-mode="primitive" style="flex:1;">📐 Parametric Solid</button>
+            <button type="button" class="omni-3d-btn" data-shape-mode="equation" style="flex:1;">ƒ(x,y) 3D Equation</button>
+          </div>
+
+          <!-- Parametric Primitive Controls -->
+          <div data-primitive-panel style="display:flex;flex-direction:column;gap:6px;">
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px;">
+              <button type="button" class="omni-3d-btn active" data-prim-type="box">🧊 Box / Cube</button>
+              <button type="button" class="omni-3d-btn" data-prim-type="cylinder">🛢️ Cylinder</button>
+              <button type="button" class="omni-3d-btn" data-prim-type="cone">📐 Cone</button>
+              <button type="button" class="omni-3d-btn" data-prim-type="sphere">🌐 Sphere</button>
+              <button type="button" class="omni-3d-btn" data-prim-type="prism">⬡ n-Prism</button>
+              <button type="button" class="omni-3d-btn" data-prim-type="torus">🍩 Torus</button>
+            </div>
+
+            <div class="omni-knob-grid">
+              <span>Width / R₁</span>
+              <input type="range" data-knob="width" min="0.5" max="8" step="0.1" value="3.2" />
+              <span data-knob-val="width">3.2</span>
+
+              <span>Height (H)</span>
+              <input type="range" data-knob="height" min="0.5" max="8" step="0.1" value="3.2" />
+              <span data-knob-val="height">3.2</span>
+
+              <span>Depth / R₂</span>
+              <input type="range" data-knob="depth" min="0.5" max="8" step="0.1" value="3.2" />
+              <span data-knob-val="depth">3.2</span>
+
+              <span>Sides / Segs</span>
+              <input type="range" data-knob="segments" min="3" max="64" step="1" value="24" />
+              <span data-knob-val="segments">24</span>
+            </div>
+
+            <!-- Side / Face Text Texture Inputs & Edge Plaques -->
+            <div style="border-top:1px solid rgba(148,163,184,0.2);padding-top:4px;display:flex;flex-direction:column;gap:4px;">
+              <span style="font-size:10px;color:#94a3b8;font-weight:700;">Stamp Text Texture on Sides &amp; Edges (Exports in .GLB!):</span>
+              <div class="omni-face-label-grid">
+                <input type="text" class="omni-face-input" data-face-txt="front" placeholder="Front (+Z)" />
+                <input type="text" class="omni-face-input" data-face-txt="back" placeholder="Back (-Z)" />
+                <input type="text" class="omni-face-input" data-face-txt="top" placeholder="Top (+Y)" />
+                <input type="text" class="omni-face-input" data-face-txt="bottom" placeholder="Bottom (-Y)" />
+                <input type="text" class="omni-face-input" data-face-txt="right" placeholder="Right (+X)" />
+                <input type="text" class="omni-face-input" data-face-txt="left" placeholder="Left (-X)" />
+              </div>
+              <div class="omni-face-label-grid">
+                <input type="text" class="omni-face-input" data-edge-txt="a" placeholder="Edge a (Width)" />
+                <input type="text" class="omni-face-input" data-edge-txt="b" placeholder="Edge b (Height)" />
+                <input type="text" class="omni-face-input" data-edge-txt="c" placeholder="Edge c (Depth)" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 3D Surface Equation z = f(x, y) Panel -->
+          <div data-equation-panel class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+            <div class="omni-vec-row">
+              <span style="font-family:var(--font-mono);font-weight:800;color:#38bdf8;">z =</span>
+              <input type="text" class="omni-vec-eq-input" data-surf-eq value="0.2*(x^2 - y^2)" placeholder="e.g. 0.2*(x^2 - y^2) or sin(sqrt(x^2+y^2))" />
+              <button type="button" class="omni-3d-btn active" data-surf-plot>Plot</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:3px;">
+              <button type="button" class="omni-3d-btn" data-surf-preset="0.2*(x^2 - y^2)">Saddle</button>
+              <button type="button" class="omni-3d-btn" data-surf-preset="0.18*(x^2 + y^2) - 3">Paraboloid</button>
+              <button type="button" class="omni-3d-btn" data-surf-preset="1.8*sin(sqrt(x^2 + y^2))">Ripple Wave</button>
+              <button type="button" class="omni-3d-btn" data-surf-preset="1.5*cos(0.6*x)*sin(0.6*y)">Egg Crate</button>
+              <button type="button" class="omni-3d-btn" data-surf-preset="sqrt(max(0, 12 - x^2 - y^2))">Hemisphere</button>
+              <button type="button" class="omni-3d-btn" data-surf-preset="sqrt(0.3*(x^2 + y^2)) - 2">Cone</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Tasks 33 & 34: 3D Vector Equation Plotter, Cross Product & Direction Cosine / Plane Angles Drawer -->
         <div class="omni-3d-vector-drawer hidden" data-vector-drawer>
           <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:4px;">
@@ -1524,35 +1982,27 @@ export class Model3DViewerFeature {
             <span style="font-size:9.5px;color:#94a3b8;">Type <code>3i+2j+4k</code> or x,y,z</span>
           </div>
 
-          <!-- Vector A Row -->
           <div class="omni-vec-row">
             <button type="button" class="omni-3d-btn active" data-vec-toggle="A" style="border-color:#f59e0b;color:#fbbf24;" title="Show/Hide Vector A">A⃗</button>
-            <input type="text" class="omni-vec-eq-input" data-vec-eq="A" value="3i + 4j + 2k" placeholder="e.g. 3i + 4j + 2k" />
-            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="A:x" value="3" title="Ax" />
-            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="A:y" value="4" title="Ay" />
-            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="A:z" value="2" title="Az" />
+            <input type="text" class="omni-vec-eq-input" data-vec-eq="A" value="3i + 4j + 2k" />
+            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="A:x" value="3" />
+            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="A:y" value="4" />
+            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="A:z" value="2" />
           </div>
 
-          <!-- Vector B Row -->
           <div class="omni-vec-row">
             <button type="button" class="omni-3d-btn active" data-vec-toggle="B" style="border-color:#06b6d4;color:#22d3ee;" title="Show/Hide Vector B">B⃗</button>
-            <input type="text" class="omni-vec-eq-input" data-vec-eq="B" value="-2i + 3j + 4k" placeholder="e.g. -2i + 3j + 4k" />
-            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="B:x" value="-2" title="Bx" />
-            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="B:y" value="3" title="By" />
-            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="B:z" value="4" title="Bz" />
+            <input type="text" class="omni-vec-eq-input" data-vec-eq="B" value="-2i + 3j + 4k" />
+            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="B:x" value="-2" />
+            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="B:y" value="3" />
+            <input type="number" step="0.5" class="omni-vec-num-input" data-vec-comp="B:z" value="4" />
           </div>
 
-          <!-- Resultant (A+B) & Cross Product (A×B) Toggles -->
           <div class="omni-vec-row" style="justify-content:space-between;">
-            <button type="button" class="omni-3d-btn" data-vec-toggle="sum" style="flex:1;" title="Plot Resultant Vector R = A + B with Parallelogram Guides">
-              ➕ A⃗ + B⃗ (Sum)
-            </button>
-            <button type="button" class="omni-3d-btn active" data-vec-toggle="cross" style="flex:1;" title="Plot Cross Product A × B &amp; Shaded Area Parallelogram">
-              ✖️ A⃗ × B⃗ (Cross)
-            </button>
+            <button type="button" class="omni-3d-btn" data-vec-toggle="sum" style="flex:1;">➕ A⃗ + B⃗ (Sum)</button>
+            <button type="button" class="omni-3d-btn active" data-vec-toggle="cross" style="flex:1;">✖️ A⃗ × B⃗ (Cross)</button>
           </div>
 
-          <!-- Task 34: Direction Cosine Angles (α, β, γ) & Plane Projection Angles (φ) -->
           <div class="omni-vec-row" style="justify-content:space-between;border-top:1px solid rgba(148,163,184,0.18);padding-top:5px;">
             <span style="font-size:10px;color:#94a3b8;font-weight:700;">Angles For:</span>
             <div style="display:inline-flex;gap:3px;">
@@ -1564,33 +2014,36 @@ export class Model3DViewerFeature {
           </div>
 
           <div class="omni-vec-row" style="justify-content:space-between;">
-            <button type="button" class="omni-3d-btn" data-vec-toggle="axisAngles" title="Task 34: Show Direction Cosine Angles α (with +X), β (with +Y), γ (with +Z) &amp; 3D Component Box">
-              ∠ α, β, γ Axes
-            </button>
-            <button type="button" class="omni-3d-btn" data-vec-toggle="planeAngles" title="Task 34: Show Orthogonal Projection Shadow &amp; Elevation Angle φ with Plane">
-              📐 Plane Proj
-            </button>
+            <button type="button" class="omni-3d-btn" data-vec-toggle="axisAngles">∠ α, β, γ Axes</button>
+            <button type="button" class="omni-3d-btn" data-vec-toggle="planeAngles">📐 Plane Proj</button>
             <div style="display:inline-flex;gap:2px;">
-              <button type="button" class="omni-3d-btn active" data-proj-plane="xz" title="Project onto XZ Plane">XZ</button>
-              <button type="button" class="omni-3d-btn" data-proj-plane="xy" title="Project onto XY Plane">XY</button>
-              <button type="button" class="omni-3d-btn" data-proj-plane="yz" title="Project onto YZ Plane">YZ</button>
+              <button type="button" class="omni-3d-btn active" data-proj-plane="xz">XZ</button>
+              <button type="button" class="omni-3d-btn" data-proj-plane="xy">XY</button>
+              <button type="button" class="omni-3d-btn" data-proj-plane="yz">YZ</button>
             </div>
           </div>
 
-          <!-- Live Vector Math Telemetry Readout -->
           <div class="omni-vec-readout" data-vec-readout></div>
         </div>
 
         <!-- Task 31: Interactive Blender-Style Top-Right Orientation Gizmo -->
         <canvas class="omni-3d-gizmo-canvas" width="86" height="86" title="Click X, Y, or Z orb to snap camera view"></canvas>
 
-        <span class="omni-3d-stats" data-3d-stats>3D Stage Ready</span>
+        <!-- Floating Inline 3D Raycast Face/Edge Label Input -->
+        <div class="omni-3d-inline-labeler hidden" data-inline-labeler>
+          <span class="omni-3d-inline-badge" data-inline-badge>Face: Front</span>
+          <input type="text" class="omni-3d-inline-input" data-inline-input placeholder="Type label..." autocomplete="off" />
+          <button type="button" class="omni-3d-btn active" data-inline-save title="Apply Label (Enter)">✓</button>
+          <button type="button" class="omni-3d-btn danger" data-inline-clear title="Clear Label (Del)">✕</button>
+        </div>
+
+        <span class="omni-3d-stats" data-3d-stats>3D Stage Ready (Double-click any face/edge to label)</span>
 
         <div class="omni-3d-axis-bar">
-          <button type="button" class="omni-3d-btn" data-3d-cam="front" title="Front View (+Z)">Front</button>
-          <button type="button" class="omni-3d-btn" data-3d-cam="side" title="Right Side View (+X)">Side</button>
-          <button type="button" class="omni-3d-btn" data-3d-cam="top" title="Top View (+Y)">Top</button>
-          <button type="button" class="omni-3d-btn" data-3d-cam="iso" title="Reset Isometric View">Iso</button>
+          <button type="button" class="omni-3d-btn" data-3d-cam="front">Front</button>
+          <button type="button" class="omni-3d-btn" data-3d-cam="side">Side</button>
+          <button type="button" class="omni-3d-btn" data-3d-cam="top">Top</button>
+          <button type="button" class="omni-3d-btn" data-3d-cam="iso">Iso</button>
         </div>
       </div>
     `;
@@ -1608,10 +2061,11 @@ export class Model3DViewerFeature {
       });
     });
 
-    // Prevent typing or dragging sliders inside the Slice Bar or Vector Drawer from rotating the 3D camera
     const clipBarEl = cardEl.querySelector('[data-clip-bar]');
     const vectorDrawerEl = cardEl.querySelector('[data-vector-drawer]');
-    [clipBarEl, vectorDrawerEl].forEach((panel) => {
+    const shapeDrawerEl = cardEl.querySelector('[data-shape-drawer]');
+    const inlineLabelerEl = cardEl.querySelector('[data-inline-labeler]');
+    [clipBarEl, vectorDrawerEl, shapeDrawerEl, inlineLabelerEl].forEach((panel) => {
       if (!panel) return;
       ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'keyup', 'wheel'].forEach(
         (evName) => {
@@ -1686,18 +2140,33 @@ export class Model3DViewerFeature {
       interactMode: 'orbit',
       rafId: null,
       needsRender: true,
+      shapeState: {
+        mode: 'primitive', // 'primitive' | 'equation'
+        shapeType: 'box', // 'box' | 'cylinder' | 'cone' | 'sphere' | 'prism' | 'torus'
+        width: 3.2,
+        height: 3.2,
+        depth: 3.2,
+        segments: 24,
+        color: '#38bdf8',
+        faceLabels: { front: '', back: '', top: '', bottom: '', right: '', left: '' },
+        edgeLabels: { a: '', b: '', c: '' },
+        customPins: [],
+        isProcedural: Boolean(sourceData.emptySpaceOnly),
+        equationExpr: '0.2*(x^2 - y^2)',
+        eqRange: 5
+      },
       vectorState: {
-        active: Boolean(sourceData.autoOpenVectorDrawer),
+        active: false,
         vecA: { x: 3, y: 4, z: 2 },
         vecB: { x: -2, y: 3, z: 4 },
         showA: true,
         showB: true,
         showSum: false,
         showCross: true,
-        angleTarget: 'A', // 'A' | 'B' | 'sum' | 'cross'
-        showAxisAngles: Boolean(sourceData.autoOpenVectorDrawer),
+        angleTarget: 'A',
+        showAxisAngles: true,
         showPlaneAngles: false,
-        projPlane: 'xz', // 'xz' | 'xy' | 'yz'
+        projPlane: 'xz',
         rootGroup: null
       }
     };
@@ -1712,15 +2181,16 @@ export class Model3DViewerFeature {
 
     if (!sourceData.emptySpaceOnly) {
       await this.parseAndCenterMesh(inst, sourceData);
-    } else if (statsEl) {
-      statsEl.textContent = '3D Vector Space [-10, +10] • Red=X, Green=Y, Blue=Z';
+    } else {
+      this.rebuildProceduralShapeOrSurface(inst);
+      if (statsEl) {
+        statsEl.textContent = '3D Studio [-10, +10] • Adjust Knobs, Plot Equations, or Export .GLB';
+      }
     }
 
-    if (sourceData.autoOpenVectorDrawer) {
-      vectorDrawerEl?.classList.remove('hidden');
-      cardEl.querySelector('[data-3d-act="vector-drawer"]')?.classList.add('active');
-      cardEl.querySelector('[data-vec-toggle="axisAngles"]')?.classList.add('active');
-      this.rebuildVectorAnalysisScene(inst);
+    if (sourceData.autoOpenShapeDrawer) {
+      shapeDrawerEl?.classList.remove('hidden');
+      cardEl.querySelector('[data-3d-act="shape-drawer"]')?.classList.add('active');
     }
 
     const animateLoop = () => {
@@ -1775,14 +2245,8 @@ export class Model3DViewerFeature {
       });
       loadedObject = new THREE.Mesh(geom, mat);
     } else {
-      const geom = new THREE.TorusKnotGeometry(1.4, 0.42, 128, 32);
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        roughness: 0.25,
-        metalness: 0.3,
-        side: THREE.DoubleSide
-      });
-      loadedObject = new THREE.Mesh(geom, mat);
+      this.rebuildProceduralShapeOrSurface(inst);
+      return;
     }
 
     if (!loadedObject) return;
@@ -1846,6 +2310,10 @@ export class Model3DViewerFeature {
     const { cardEl, controls, proxyObj, spatialRef, gizmoCanvas } = inst;
     const clipBarEl = cardEl.querySelector('[data-clip-bar]');
     const vectorDrawerEl = cardEl.querySelector('[data-vector-drawer]');
+    const shapeDrawerEl = cardEl.querySelector('[data-shape-drawer]');
+    const sliceDrawerBtn = cardEl.querySelector('[data-3d-act="slice-drawer"]');
+    const vecDrawerBtn = cardEl.querySelector('[data-3d-act="vector-drawer"]');
+    const shapeDrawerBtn = cardEl.querySelector('[data-3d-act="shape-drawer"]');
 
     // Task 31: Spatial Grid, XYZ Axes, Ticks & Reference Plane Toggles
     cardEl.querySelectorAll('[data-3d-spatial]').forEach((btn) => {
@@ -1879,7 +2347,6 @@ export class Model3DViewerFeature {
       });
     });
 
-    // Task 31: Clickable Top-Right Blender Orientation Gizmo Orbs
     if (gizmoCanvas) {
       gizmoCanvas.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1896,8 +2363,330 @@ export class Model3DViewerFeature {
       });
     }
 
+    // Interactive 3D Raycast Click-on-Face & Click-on-Edge Labeling
+    const labelModeBtn = cardEl.querySelector('[data-3d-act="label-mode"]');
+    const inlineLabelerEl = cardEl.querySelector('[data-inline-labeler]');
+    const inlineBadgeEl = cardEl.querySelector('[data-inline-badge]');
+    const inlineInputEl = cardEl.querySelector('[data-inline-input]');
+    const inlineSaveBtn = cardEl.querySelector('[data-inline-save]');
+    const inlineClearBtn = cardEl.querySelector('[data-inline-clear]');
+
+    inst.labelModeActive = false;
+    inst.pendingRaycastTarget = null;
+
+    labelModeBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      inst.labelModeActive = !inst.labelModeActive;
+      labelModeBtn.classList.toggle('active', inst.labelModeActive);
+      inst.viewportEl.style.cursor = inst.labelModeActive ? 'crosshair' : 'grab';
+      if (!inst.labelModeActive) {
+        inlineLabelerEl?.classList.add('hidden');
+      } else if (this.onToast) {
+        this.onToast('🏷️ Click any 3D Face or Edge to type its label inline!');
+      }
+    });
+
+    const openInlineLabelerForRaycast = (clientX, clientY) => {
+      if (!inst.modelRoot) return;
+      const { THREE } = window;
+      const vpRect = inst.viewportEl.getBoundingClientRect();
+      const relX = clientX - vpRect.left;
+      const relY = clientY - vpRect.top;
+      const ndc = new THREE.Vector2(
+        (relX / vpRect.width) * 2 - 1,
+        -(relY / vpRect.height) * 2 + 1
+      );
+
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(ndc, inst.camera);
+
+      const meshes = [];
+      inst.modelRoot.traverse((ch) => {
+        if (ch.isMesh) meshes.push(ch);
+      });
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (!hits || hits.length === 0) {
+        inlineLabelerEl?.classList.add('hidden');
+        return;
+      }
+
+      const hit = hits[0];
+      const pt = hit.point.clone();
+      const normal = hit.face
+        ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
+        : new THREE.Vector3(0, 1, 0);
+
+      const ss = inst.shapeState;
+      const isPrim = ss.isProcedural && ss.mode === 'primitive';
+      let targetSpec = null;
+
+      if (isPrim) {
+        const hw = (Number(ss.width) || 3.2) * 0.5;
+        const hh = (Number(ss.height) || 3.2) * 0.5;
+        const hd = (Number(ss.depth) || 3.2) * 0.5;
+        const edgeTol = 0.42;
+
+        const nearX = Math.abs(Math.abs(pt.x) - hw) < edgeTol;
+        const nearY = Math.abs(Math.abs(pt.y) - hh) < edgeTol;
+        const nearZ = Math.abs(Math.abs(pt.z) - hd) < edgeTol;
+
+        // If user clicked near an edge where 2 boundaries meet, target that Edge (a, b, or c)!
+        if (nearY && nearZ && !nearX) {
+          targetSpec = { kind: 'edge', key: 'a', label: 'Edge a (Width)', current: ss.edgeLabels.a };
+        } else if (nearX && nearZ && !nearY) {
+          targetSpec = { kind: 'edge', key: 'b', label: 'Edge b (Height)', current: ss.edgeLabels.b };
+        } else if (nearX && nearY && !nearZ) {
+          targetSpec = { kind: 'edge', key: 'c', label: 'Edge c (Depth)', current: ss.edgeLabels.c };
+        } else {
+          // Otherwise map the dominant surface normal to the corresponding Face texture!
+          const ax = Math.abs(normal.x);
+          const ay = Math.abs(normal.y);
+          const az = Math.abs(normal.z);
+          let faceKey = 'front';
+          let faceTitle = 'Front (+Z)';
+          if (ay >= ax && ay >= az) {
+            faceKey = normal.y >= 0 ? 'top' : 'bottom';
+            faceTitle = normal.y >= 0 ? 'Top (+Y)' : 'Bottom (-Y)';
+          } else if (ax >= ay && ax >= az) {
+            faceKey = normal.x >= 0 ? 'right' : 'left';
+            faceTitle = normal.x >= 0 ? 'Right (+X)' : 'Left (-X)';
+          } else {
+            faceKey = normal.z >= 0 ? 'front' : 'back';
+            faceTitle = normal.z >= 0 ? 'Front (+Z)' : 'Back (-Z)';
+          }
+          targetSpec = {
+            kind: 'face',
+            key: faceKey,
+            label: `Face: ${faceTitle}`,
+            current: ss.faceLabels[faceKey] || ''
+          };
+        }
+      } else {
+        // Imported .glb/.obj/.stl mesh or 3D Equation Surface: stamp or edit a 3D Surface Plaque!
+        const existingPlaque = hit.object.userData?.isEdgePlaque ? hit.object : null;
+        const quat = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          normal
+        );
+        targetSpec = {
+          kind: 'pin',
+          existingMesh: existingPlaque,
+          position: pt.clone().addScaledVector(normal, 0.08),
+          quaternion: quat,
+          label: '3D Surface Plaque',
+          current: existingPlaque?.userData?.labelText || ''
+        };
+      }
+
+      inst.pendingRaycastTarget = targetSpec;
+      if (inlineBadgeEl) inlineBadgeEl.textContent = targetSpec.label;
+      if (inlineInputEl) inlineInputEl.value = targetSpec.current || '';
+
+      const clampedX = Math.max(95, Math.min(vpRect.width - 95, relX));
+      const clampedY = Math.max(44, Math.min(vpRect.height - 20, relY));
+      inlineLabelerEl.style.left = `${Math.round(clampedX)}px`;
+      inlineLabelerEl.style.top = `${Math.round(clampedY)}px`;
+      inlineLabelerEl.classList.remove('hidden');
+      setTimeout(() => {
+        inlineInputEl?.focus();
+        inlineInputEl?.select();
+      }, 15);
+    };
+
+    const commitInlineRaycastLabel = (clearValue = false) => {
+      const target = inst.pendingRaycastTarget;
+      if (!target) return;
+      const val = clearValue ? '' : (inlineInputEl?.value || '').trim();
+      const ss = inst.shapeState;
+
+      if (target.kind === 'face') {
+        ss.faceLabels[target.key] = val;
+        const drawerInp = cardEl.querySelector(`[data-face-txt="${target.key}"]`);
+        if (drawerInp) drawerInp.value = val;
+        this.rebuildProceduralShapeOrSurface(inst);
+      } else if (target.kind === 'edge') {
+        ss.edgeLabels[target.key] = val;
+        const drawerInp = cardEl.querySelector(`[data-edge-txt="${target.key}"]`);
+        if (drawerInp) drawerInp.value = val;
+        this.rebuildProceduralShapeOrSurface(inst);
+      } else if (target.kind === 'pin') {
+        if (target.existingMesh && inst.modelRoot) {
+          inst.modelRoot.remove(target.existingMesh);
+        }
+        if (val && inst.modelRoot) {
+          const plaque = create3DEdgeLabelPlaqueMesh(val, target.position);
+          if (plaque) {
+            plaque.quaternion.copy(target.quaternion);
+            plaque.userData.labelText = val;
+            inst.modelRoot.add(plaque);
+            ss.customPins.push({
+              id: Date.now(),
+              text: val,
+              position: target.position,
+              quaternion: target.quaternion
+            });
+          }
+        }
+        inst.needsRender = true;
+      }
+
+      inlineLabelerEl?.classList.add('hidden');
+      inst.pendingRaycastTarget = null;
+    };
+
+    inlineSaveBtn?.addEventListener('click', () => commitInlineRaycastLabel(false));
+    inlineClearBtn?.addEventListener('click', () => commitInlineRaycastLabel(true));
+    inlineInputEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitInlineRaycastLabel(false);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        inlineLabelerEl?.classList.add('hidden');
+      }
+    });
+
+    // Double-click any 3D face or edge in Orbit mode (or single-click when 🏷️ Label 3D is active)
+    inst.renderer.domElement.addEventListener('dblclick', (e) => {
+      if (inst.interactMode !== 'orbit') return;
+      e.preventDefault();
+      e.stopPropagation();
+      openInlineLabelerForRaycast(e.clientX, e.clientY);
+    });
+
+    let downPos = null;
+    inst.renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) {
+        downPos = { x: e.clientX, y: e.clientY };
+      }
+    });
+    inst.renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!inst.labelModeActive || !downPos || e.button !== 0) return;
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      downPos = null;
+      if (dist <= 5) {
+        openInlineLabelerForRaycast(e.clientX, e.clientY);
+      }
+    });
+
+    // 3D Shape Studio & Equation Surface Drawer Controls
+    shapeDrawerBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willShow = shapeDrawerEl.classList.contains('hidden');
+      shapeDrawerEl.classList.toggle('hidden', !willShow);
+      shapeDrawerBtn.classList.toggle('active', willShow);
+      if (willShow) {
+        vectorDrawerEl?.classList.add('hidden');
+        vecDrawerBtn?.classList.remove('active');
+        clipBarEl?.classList.add('hidden');
+        sliceDrawerBtn?.classList.remove('active');
+        inst.shapeState.isProcedural = true;
+        if (!inst.modelRoot) {
+          this.rebuildProceduralShapeOrSurface(inst);
+        }
+      }
+    });
+
+    const primPanel = cardEl.querySelector('[data-primitive-panel]');
+    const eqPanel = cardEl.querySelector('[data-equation-panel]');
+
+    cardEl.querySelectorAll('[data-shape-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-shape-mode');
+        inst.shapeState.mode = mode;
+        cardEl.querySelectorAll('[data-shape-mode]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        if (mode === 'equation') {
+          primPanel?.classList.add('hidden');
+          eqPanel?.classList.remove('hidden');
+        } else {
+          eqPanel?.classList.add('hidden');
+          primPanel?.classList.remove('hidden');
+        }
+        this.rebuildProceduralShapeOrSurface(inst);
+      });
+    });
+
+    cardEl.querySelectorAll('[data-prim-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        inst.shapeState.shapeType = btn.getAttribute('data-prim-type');
+        cardEl.querySelectorAll('[data-prim-type]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        if (inst.shapeState.shapeType === 'prism' && inst.shapeState.segments > 12) {
+          inst.shapeState.segments = 6;
+          const segSlider = cardEl.querySelector('[data-knob="segments"]');
+          const segVal = cardEl.querySelector('[data-knob-val="segments"]');
+          if (segSlider) segSlider.value = '6';
+          if (segVal) segVal.textContent = '6';
+        }
+        this.rebuildProceduralShapeOrSurface(inst);
+      });
+    });
+
+    cardEl.querySelectorAll('[data-knob]').forEach((slider) => {
+      slider.addEventListener('input', (e) => {
+        const key = slider.getAttribute('data-knob');
+        const val = parseFloat(e.target.value);
+        inst.shapeState[key] = val;
+        const readout = cardEl.querySelector(`[data-knob-val="${key}"]`);
+        if (readout) readout.textContent = String(val);
+        this.rebuildProceduralShapeOrSurface(inst);
+      });
+    });
+
+    cardEl.querySelector('[data-shape-color]')?.addEventListener('input', (e) => {
+      inst.shapeState.color = e.target.value;
+      this.rebuildProceduralShapeOrSurface(inst);
+    });
+
+    cardEl.querySelectorAll('[data-face-txt]').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        const faceKey = inp.getAttribute('data-face-txt');
+        inst.shapeState.faceLabels[faceKey] = e.target.value;
+        this.rebuildProceduralShapeOrSurface(inst);
+      });
+    });
+
+    cardEl.querySelectorAll('[data-edge-txt]').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        const edgeKey = inp.getAttribute('data-edge-txt');
+        inst.shapeState.edgeLabels[edgeKey] = e.target.value;
+        this.rebuildProceduralShapeOrSurface(inst);
+      });
+    });
+
+    const surfEqInput = cardEl.querySelector('[data-surf-eq]');
+    cardEl.querySelector('[data-surf-plot]')?.addEventListener('click', () => {
+      if (surfEqInput) {
+        inst.shapeState.equationExpr = surfEqInput.value;
+        this.rebuildProceduralShapeOrSurface(inst);
+      }
+    });
+    surfEqInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        inst.shapeState.equationExpr = surfEqInput.value;
+        this.rebuildProceduralShapeOrSurface(inst);
+      }
+    });
+
+    cardEl.querySelectorAll('[data-surf-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const expr = btn.getAttribute('data-surf-preset');
+        inst.shapeState.equationExpr = expr;
+        if (surfEqInput) surfEqInput.value = expr;
+        this.rebuildProceduralShapeOrSurface(inst);
+      });
+    });
+
+    // Export .GLB Button
+    cardEl.querySelector('[data-3d-act="export-glb"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.exportActiveModelAsGLB(inst);
+    });
+
     // Task 32: Cross-Section Clipping Bar Controls
-    const sliceDrawerBtn = cardEl.querySelector('[data-3d-act="slice-drawer"]');
     sliceDrawerBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       const willShow = clipBarEl.classList.contains('hidden');
@@ -1905,7 +2694,9 @@ export class Model3DViewerFeature {
       sliceDrawerBtn.classList.toggle('active', willShow);
       if (willShow) {
         vectorDrawerEl?.classList.add('hidden');
-        cardEl.querySelector('[data-3d-act="vector-drawer"]')?.classList.remove('active');
+        vecDrawerBtn?.classList.remove('active');
+        shapeDrawerEl?.classList.add('hidden');
+        shapeDrawerBtn?.classList.remove('active');
         if (!inst.clipState.enabled) {
           inst.clipState.enabled = true;
           const toggleBtn = cardEl.querySelector('[data-clip-toggle]');
@@ -1962,7 +2753,6 @@ export class Model3DViewerFeature {
     });
 
     // Tasks 33 & 34: 3D Vector Lab & Angles Drawer Controls
-    const vecDrawerBtn = cardEl.querySelector('[data-3d-act="vector-drawer"]');
     vecDrawerBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       const willShow = vectorDrawerEl.classList.contains('hidden');
@@ -1971,6 +2761,8 @@ export class Model3DViewerFeature {
       if (willShow) {
         clipBarEl?.classList.add('hidden');
         sliceDrawerBtn?.classList.remove('active');
+        shapeDrawerEl?.classList.add('hidden');
+        shapeDrawerBtn?.classList.remove('active');
         this.rebuildVectorAnalysisScene(inst);
       }
     });
@@ -2024,12 +2816,9 @@ export class Model3DViewerFeature {
         else if (k === 'axisAngles') vs.showAxisAngles = !vs.showAxisAngles;
         else if (k === 'planeAngles') {
           vs.showPlaneAngles = !vs.showPlaneAngles;
-          // Automatically show the corresponding translucent reference plane when Plane Projection is turned on
           if (vs.showPlaneAngles && spatialRef.planes[vs.projPlane]) {
             spatialRef.planes[vs.projPlane].visible = true;
-            cardEl
-              .querySelector(`[data-3d-plane="${vs.projPlane}"]`)
-              ?.classList.add('active');
+            cardEl.querySelector(`[data-3d-plane="${vs.projPlane}"]`)?.classList.add('active');
           }
         }
         const isNowOn =
@@ -2070,7 +2859,6 @@ export class Model3DViewerFeature {
           inst.vectorState.showPlaneAngles = true;
           cardEl.querySelector('[data-vec-toggle="planeAngles"]')?.classList.add('active');
         }
-        // Highlight the selected coordinate plane in the 3D scene
         ['xy', 'xz', 'yz'].forEach((pk) => {
           if (spatialRef.planes[pk]) {
             spatialRef.planes[pk].visible = pk === pKey;

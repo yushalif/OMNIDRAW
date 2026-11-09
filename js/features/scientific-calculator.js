@@ -1,0 +1,7121 @@
+/**
+ * OmniBoard PWA — Built-In Casio fx-CG50 PRIZM Graphing & Scientific Calculator
+ * (`js/features/scientific-calculator.js`)
+ *
+ * Authentic fx-CG50 Features:
+ *  - Exact fx-CG50 button layout: Top metallic F1–F6 soft-keys, left control cluster (SHIFT, OPTN, VARS, MENU /
+ *    ALPHA, x², ^, EXIT) paired with the right-side circular silver D-Pad, 2 rows of black scientific keys,
+ *    and contoured white number pad with royal-blue DEL & AC/ON keys and blue-text EXE key.
+ *  - High-legibility gold (SHIFT) and coral-pink (ALPHA) above-button legends that scale dynamically.
+ *  - Zero-scrollbar 4×3 Color MAIN MENU matching the fx-CG50 OS (1:Run-Matrix through C:Financial).
+ *  - Authentic Casio OS screen presentation:
+ *      • Top status bar with Battery icon + boxed [Math] [Rad/Deg] [Norm1] [d/c] [Real] badges.
+ *      • Bottom F1–F6 inverted soft-key tabs (e.g. [DEL-LINE] [DEL-ALL], [SIML] [POLY] [SOLV], [DRAW]).
+ *      • Double-bordered Casio confirmation popup ("Delete All? / Yes:[F1] / No :[F6]").
+ *      • Direct PC keyboard typing (numbers, operators, functions, Enter=EXE, Backspace=DEL, F1–F6).
+ */
+
+const CALC_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>`;
+
+export const CG50_MENU_APPS = [
+  {
+    key: '1',
+    id: 'runmat',
+    title: 'Run-Matrix',
+    color: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"><path d="M5 4l5 5M10 4l-5 5M14 6.5h6M17 4.2v0.2M17 8.6v0.2M5 14h6M8 11v6M14 14h6"/><path d="M26 7h-2.5v13H26M40 7h2.5v13H40"/><rect x="27.5" y="9" width="4" height="4"/><rect x="34" y="9" width="4" height="4"/><rect x="27.5" y="14.5" width="4" height="4"/><rect x="34" y="14.5" width="4" height="4"/></svg>`
+  },
+  {
+    key: '2',
+    id: 'stat',
+    title: 'Statistics',
+    color: 'linear-gradient(180deg, #0d9488 0%, #115e59 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><circle cx="12" cy="11" r="7"/><path d="M12 11V4M12 11l5.5 4M12 11L6.5 7"/><path d="M23 20h20M26 20v-6h3v6M32 20V9h3v11M38 20V5h3v15" fill="#ffffff"/></svg>`
+  },
+  {
+    key: '3',
+    id: 'cmplx',
+    title: 'eActivity',
+    color: 'linear-gradient(180deg, #a855f7 0%, #6b21a8 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><circle cx="11" cy="7.5" r="3" fill="#ffffff"/><path d="M6 21c0-4 2.5-6.5 5-6.5s5 2.5 5 6.5" fill="#ffffff"/><path d="M16 14l6-4"/><rect x="22" y="3.5" width="18" height="15" stroke-width="1.8"/><path d="M25 16c3-10 9-10 12 0M31 3.5v15"/></svg>`
+  },
+  {
+    key: '4',
+    id: 'sheet',
+    title: 'Spreadsheet',
+    color: 'linear-gradient(180deg, #16a34a 0%, #14532d 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><rect x="6" y="3.5" width="34" height="17" rx="1"/><line x1="14" y1="3.5" x2="14" y2="20.5"/><line x1="24" y1="3.5" x2="24" y2="20.5"/><line x1="32" y1="3.5" x2="32" y2="20.5"/><line x1="6" y1="9" x2="40" y2="9"/><line x1="6" y1="14.5" x2="40" y2="14.5"/></svg>`
+  },
+  {
+    key: '5',
+    id: 'graph',
+    title: 'Graph',
+    color: 'linear-gradient(180deg, #2563eb 0%, #1e3a8a 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><rect x="7" y="3" width="32" height="18"/><line x1="7" y1="12" x2="39" y2="12" stroke-opacity="0.7"/><line x1="23" y1="3" x2="23" y2="21" stroke-opacity="0.7"/><path d="M9 17C15 4 21 4 23 12s8 8 14-5" stroke-width="2"/><line x1="9" y1="19" x2="35" y2="5" stroke-width="1.5"/></svg>`
+  },
+  {
+    key: '6',
+    id: 'dyna',
+    title: 'Dyna Graph',
+    color: 'linear-gradient(180deg, #0284c7 0%, #075985 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.5"><rect x="7" y="3" width="32" height="18"/><line x1="23" y1="3" x2="23" y2="21" stroke-opacity="0.6"/><path d="M10 5Q23 24 36 5" stroke-width="1.8"/><path d="M13 5Q23 20 33 5" stroke-opacity="0.85"/><path d="M16 5Q23 16 30 5" stroke-opacity="0.65"/></svg>`
+  },
+  {
+    key: '7',
+    id: 'table',
+    title: 'Table',
+    color: 'linear-gradient(180deg, #4f46e5 0%, #312e81 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="#ffffff"><text x="9" y="7.5" font-size="6.5" font-family="monospace" font-weight="900">X Y1 Y2</text><path d="M9 9H6.5v12H9M37 9h2.5v12H37" fill="none" stroke="#ffffff" stroke-width="1.6"/><text x="10" y="14.5" font-size="7" font-family="monospace" font-weight="900">1  3  4</text><text x="10" y="20" font-size="7" font-family="monospace" font-weight="900">2  6  8</text></svg>`
+  },
+  {
+    key: '8',
+    id: 'recur',
+    title: 'Recursion',
+    color: 'linear-gradient(180deg, #1d4ed8 0%, #172554 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="#ffffff"><text x="12" y="10.5" font-size="9" font-family="serif" font-weight="900">atspan=</text><text x="7" y="20" font-size="9.5" font-family="sans-serif" font-weight="900">An+B</text></svg>`.replace('a<tspan>=</text>', 'a<tspan dy="2" font-size="6.5">n</tspan><tspan dy="-2">=</tspan></text>')
+  },
+  {
+    key: '9',
+    id: 'conic',
+    title: 'Conic Graphs',
+    color: 'linear-gradient(180deg, #0891b2 0%, #164e63 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><path d="M23 3L10 19h26L23 3z"/><ellipse cx="23" cy="19" rx="13" ry="3"/><path d="M15 13c4-2.5 12-2.5 16 0" stroke-width="1.8"/></svg>`
+  },
+  {
+    key: 'A',
+    id: 'eqn',
+    title: 'Equation',
+    color: 'linear-gradient(180deg, #ea580c 0%, #9a3412 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="#ffffff"><text x="5" y="11" font-size="8.5" font-family="sans-serif" font-weight="900">aX²+bX</text><text x="10" y="20.5" font-size="8.5" font-family="sans-serif" font-weight="900">+c=0</text></svg>`
+  },
+  {
+    key: 'B',
+    id: 'basen',
+    title: 'Program',
+    color: 'linear-gradient(180deg, #ca8a04 0%, #854d0e 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><polygon points="20,3 27,7 20,11 13,7"/><rect x="14" y="15" width="12" height="6"/><rect x="29" y="10" width="10" height="5"/><path d="M20 11v4M27 7h7v3M34 15v3h-8"/></svg>`
+  },
+  {
+    key: 'C',
+    id: 'fin',
+    title: 'Financial',
+    color: 'linear-gradient(180deg, #eab308 0%, #a16207 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><rect x="13" y="4" width="22" height="12" rx="1"/><text x="17" y="13" fill="#ffffff" stroke="none" font-size="8.5" font-weight="900">$ €</text><ellipse cx="14" cy="17" rx="6" ry="2.2" fill="#eab308"/><path d="M8 17v3c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2v-3"/></svg>`
+  },
+  {
+    key: 'D',
+    id: 'econ',
+    title: 'E-CON4',
+    color: 'linear-gradient(180deg, #9333ea 0%, #581c87 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><rect x="7" y="11" width="6" height="9"/><line x1="10" y1="4" x2="10" y2="11"/><circle cx="10" cy="4" r="1.5" fill="#ffffff"/><rect x="20" y="12" width="18" height="8" rx="1"/><path d="M13 16h7"/><circle cx="24" cy="16" r="1" fill="#ffffff"/><circle cx="29" cy="16" r="1" fill="#ffffff"/><circle cx="34" cy="16" r="1" fill="#ffffff"/></svg>`
+  },
+  {
+    key: 'E',
+    id: 'link',
+    title: 'Link',
+    color: 'linear-gradient(180deg, #475569 0%, #1e293b 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.6"><rect x="6" y="5" width="14" height="10" rx="1"/><path d="M4 18h18"/><rect x="27" y="4" width="11" height="16" rx="1.5"/><rect x="29" y="6" width="7" height="4"/><path d="M20 12h7" stroke-dasharray="2 1.5"/></svg>`
+  },
+  {
+    key: 'F',
+    id: 'mem',
+    title: 'Memory',
+    color: 'linear-gradient(180deg, #64748b 0%, #334155 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"><path d="M8 6h10l3 3h16v11H8V6z"/><path d="M8 11h31l-2.5 9H8"/></svg>`
+  },
+  {
+    key: 'G',
+    id: 'sys',
+    title: 'System',
+    color: 'linear-gradient(180deg, #0284c7 0%, #1e3a8a 100%)',
+    svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4v8M13 12h6v3l-1.5 2v4h-3v-4L13 15v-3z"/><path d="M29 5a4 4 0 0 0-3 6.5V21h4v-9.5A4 4 0 0 0 31 5l-2 2.5-2-2.5z"/></svg>`
+  }
+];
+
+function gcd(a, b) {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x || 1;
+}
+
+export function decimalToFractionInfo(val, maxDenom = 100000) {
+  if (!Number.isFinite(val)) return null;
+  const sign = val < 0 ? -1 : 1;
+  const absVal = Math.abs(val);
+  if (Math.abs(absVal - Math.round(absVal)) < 1e-10) {
+    return { num: sign * Math.round(absVal), den: 1, exact: true };
+  }
+  let h1 = 1, h2 = 0, k1 = 0, k2 = 1;
+  let b = absVal;
+  do {
+    const a = Math.floor(b);
+    let aux = h1; h1 = a * h1 + h2; h2 = aux;
+    aux = k1; k1 = a * k1 + k2; k2 = aux;
+    if (Math.abs(b - a) < 1e-12) break;
+    b = 1 / (b - a);
+  } while (k1 <= maxDenom && Math.abs(absVal - h1 / k1) > 1e-10);
+
+  if (k1 > maxDenom) return null;
+  const div = gcd(h1, k1);
+  return {
+    num: sign * Math.round(h1 / div),
+    den: Math.round(k1 / div),
+    exact: Math.abs(absVal - h1 / k1) < 1e-9
+  };
+}
+
+function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
+  const clean = String(rawExpr || '').replace(/\s+/g, '');
+  const fracInfo = decimalToFractionInfo(numericVal, 10000);
+  if (fracInfo && fracInfo.exact && fracInfo.den > 1 && !/sqrt|sin|cos|tan|ln|log/.test(clean)) {
+    if (mixedMode && Math.abs(fracInfo.num) > fracInfo.den) {
+      const sign = fracInfo.num < 0 ? '−' : '';
+      const absN = Math.abs(fracInfo.num);
+      const whole = Math.floor(absN / fracInfo.den);
+      const rem = absN % fracInfo.den;
+      return {
+        html: `${sign}${whole}<span class="cg-frac"><span class="cg-num">${rem}</span><span class="cg-den">${fracInfo.den}</span></span>`,
+        latex: `${sign}${whole}\\frac{${rem}}{${fracInfo.den}}`
+      };
+    }
+    return {
+      html: `<span class="cg-frac"><span class="cg-num">${fracInfo.num}</span><span class="cg-den">${fracInfo.den}</span></span>`,
+      latex: `\\frac{${fracInfo.num}}{${fracInfo.den}}`
+    };
+  }
+
+  const radicals = [
+    { r: 2, sym: '√2', tex: '\\sqrt{2}', val: Math.sqrt(2) },
+    { r: 3, sym: '√3', tex: '\\sqrt{3}', val: Math.sqrt(3) },
+    { r: 5, sym: '√5', tex: '\\sqrt{5}', val: Math.sqrt(5) },
+    { r: 6, sym: '√6', tex: '\\sqrt{6}', val: Math.sqrt(6) },
+    { r: 'pi', sym: 'π', tex: '\\pi', val: Math.PI }
+  ];
+
+  for (const rad of radicals) {
+    const ratio = numericVal / rad.val;
+    const f = decimalToFractionInfo(ratio, 500);
+    if (f && f.exact && f.num !== 0 && Math.abs(numericVal - (f.num / f.den) * rad.val) < 1e-9) {
+      const coeff = f.num === 1 ? '' : f.num === -1 ? '−' : String(f.num);
+      if (f.den === 1) {
+        return { html: `${coeff}${rad.sym}`, latex: `${coeff}${rad.tex}` };
+      }
+      return {
+        html: `<span class="cg-frac"><span class="cg-num">${coeff}${rad.sym}</span><span class="cg-den">${f.den}</span></span>`,
+        latex: `\\frac{${coeff}${rad.tex}}{${f.den}}`
+      };
+    }
+  }
+
+  const pairs = [[3, 2], [2, 5], [3, 5]];
+  for (const [p, q] of pairs) {
+    const rp = Math.sqrt(p), rq = Math.sqrt(q);
+    for (let den = 1; den <= 24; den += 1) {
+      const scaled = numericVal * den;
+      for (let a = -24; a <= 24; a += 1) {
+        if (a === 0) continue;
+        const rem = scaled - a * rp;
+        const b = Math.round(rem / rq);
+        if (b !== 0 && Math.abs(b) <= 24 && Math.abs(rem - b * rq) < 1e-7) {
+          if (gcd(gcd(Math.abs(a), Math.abs(b)), den) === 1) {
+            const termA = `${a === 1 ? '' : a === -1 ? '−' : a}√${p}`;
+            const signB = b > 0 ? '+' : '−';
+            const absB = Math.abs(b) === 1 ? '' : Math.abs(b);
+            const numHtml = `${termA}${signB}${absB}√${q}`;
+            const numTex = `${a === 1 ? '' : a === -1 ? '-' : a}\\sqrt{${p}} ${signB} ${absB}\\sqrt{${q}}`;
+            if (den === 1) return { html: numHtml, latex: numTex };
+            return {
+              html: `<span class="cg-frac"><span class="cg-num">${numHtml}</span><span class="cg-den">${den}</span></span>`,
+              latex: `\\frac{${numTex}}{${den}}`
+            };
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Formats Casio expressions (including mixed fractions like `2_3/8` or `1/4 + 2_3/8`)
+ * into authentic Casio Natural Textbook 2D HTML!
+ */
+function formatCasioTextbookHTML(rawExpr) {
+  if (!rawExpr) return '';
+  let html = String(rawExpr)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\*/g, '×')
+    .replace(/\bpi\b/g, 'π')
+    .replace(/sqrt\(([^()]+)\)/g, '<span class="cg-sqrt">√<span class="cg-rad">$1</span></span>')
+    .replace(/\^2\b/g, '²')
+    .replace(/\^3\b/g, '³')
+    .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>');
+
+  // Mixed fraction syntax: e.g. `2_3/8` -> `2` followed by stacked `3/8`
+  html = html.replace(
+    /(\d+)_(\d+)\/(\d+)/g,
+    '$1<span class="cg-frac"><span class="cg-num">$2</span><span class="cg-den">$3</span></span>'
+  );
+
+  // Standard stacked fraction: `A/B`
+  html = html.replace(
+    /(\d*(?:<span class="cg-sqrt">.*?<\/span>)+|\d+)\s*\/\s*(\d+)/g,
+    '<span class="cg-frac"><span class="cg-num">$1</span><span class="cg-den">$2</span></span>'
+  );
+  return html;
+}
+
+function factorial(n) {
+  const num = Number(n);
+  if (!Number.isFinite(num) || num < 0 || Math.abs(num - Math.round(num)) > 1e-9) return NaN;
+  const k = Math.round(num);
+  if (k > 170) return Infinity;
+  let r = 1;
+  for (let i = 2; i <= k; i += 1) r *= i;
+  return r;
+}
+
+function nPr(n, r) {
+  return factorial(n) / factorial(n - r);
+}
+
+function nCr(n, r) {
+  return factorial(n) / (factorial(r) * factorial(n - r));
+}
+
+function integrateDefinite(fn, a, b) {
+  const lo = Number(a), hi = Number(b);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return NaN;
+  const panels = 40;
+  const step = (hi - lo) / panels;
+  const nodes = [-0.9061798459, -0.5384693101, 0, 0.5384693101, 0.9061798459];
+  const weights = [0.236926885, 0.4786286705, 0.5688888889, 0.4786286705, 0.236926885];
+  let total = 0;
+  for (let p = 0; p < panels; p += 1) {
+    const x0 = lo + p * step;
+    const mid = x0 + step * 0.5;
+    const half = step * 0.5;
+    let sub = 0;
+    for (let i = 0; i < 5; i += 1) sub += weights[i] * fn(mid + half * nodes[i]);
+    total += half * sub;
+  }
+  return total;
+}
+
+function derivativeAt(fn, x0) {
+  const x = Number(x0), h = 1e-5;
+  return (fn(x + h) - fn(x - h)) / (2 * h);
+}
+
+function secondDerivativeAt(fn, x0) {
+  const x = Number(x0), h = 1e-4;
+  return (fn(x + h) - 2 * fn(x) + fn(x - h)) / (h * h);
+}
+
+/**
+ * Complete Matrix & Vector Linear Algebra Engine for Casio fx-CG50 Run-Matrix & Equation Modes
+ */
+function cloneMat(M) {
+  return M.map((row) => [...row]);
+}
+
+function createIdentityMatrix(n) {
+  const size = Math.max(1, Math.min(6, Math.round(n)));
+  return Array.from({ length: size }, (_, r) =>
+    Array.from({ length: size }, (__, c) => (r === c ? 1 : 0))
+  );
+}
+
+function transposeMatrix(M) {
+  const rows = M.length;
+  const cols = M[0]?.length || 0;
+  return Array.from({ length: cols }, (_, c) =>
+    Array.from({ length: rows }, (__, r) => M[r][c])
+  );
+}
+
+function addMatrices(A, B, sign = 1) {
+  if (A.length !== B.length || A[0].length !== B[0].length) {
+    throw new Error('Dimension ERROR');
+  }
+  return A.map((row, r) => row.map((val, c) => val + sign * B[r][c]));
+}
+
+function multiplyMatrices(A, B) {
+  if (typeof A === 'number') {
+    return B.map((row) => row.map((v) => A * v));
+  }
+  if (typeof B === 'number') {
+    return A.map((row) => row.map((v) => v * B));
+  }
+  const rA = A.length, cA = A[0].length;
+  const rB = B.length, cB = B[0].length;
+  if (cA !== rB) throw new Error('Dimension ERROR');
+  const out = Array.from({ length: rA }, () => new Array(cB).fill(0));
+  for (let i = 0; i < rA; i += 1) {
+    for (let k = 0; k < cA; k += 1) {
+      for (let j = 0; j < cB; j += 1) {
+        out[i][j] += A[i][k] * B[k][j];
+      }
+    }
+  }
+  return out;
+}
+
+function determinantMatrix(M) {
+  const n = M.length;
+  if (n === 0 || n !== M[0].length) throw new Error('Dimension ERROR');
+  const A = cloneMat(M);
+  let det = 1;
+  for (let i = 0; i < n; i += 1) {
+    let pivot = i;
+    for (let r = i + 1; r < n; r += 1) {
+      if (Math.abs(A[r][i]) > Math.abs(A[pivot][i])) pivot = r;
+    }
+    if (Math.abs(A[pivot][i]) < 1e-12) return 0;
+    if (pivot !== i) {
+      [A[i], A[pivot]] = [A[pivot], A[i]];
+      det = -det;
+    }
+    det *= A[i][i];
+    for (let r = i + 1; r < n; r += 1) {
+      const factor = A[r][i] / A[i][i];
+      for (let c = i + 1; c < n; c += 1) {
+        A[r][c] -= factor * A[i][c];
+      }
+    }
+  }
+  return Math.abs(det) < 1e-12 ? 0 : Number(det.toPrecision(10));
+}
+
+function rrefMatrix(M, reduced = true) {
+  const A = cloneMat(M);
+  const rows = A.length;
+  const cols = A[0]?.length || 0;
+  let lead = 0;
+  for (let r = 0; r < rows; r += 1) {
+    if (cols <= lead) break;
+    let i = r;
+    while (Math.abs(A[i][lead]) < 1e-11) {
+      i += 1;
+      if (rows === i) {
+        i = r;
+        lead += 1;
+        if (cols === lead) return A;
+      }
+    }
+    [A[i], A[r]] = [A[r], A[i]];
+    const lv = A[r][lead];
+    if (Math.abs(lv) > 1e-12) {
+      for (let j = 0; j < cols; j += 1) A[r][j] /= lv;
+    }
+    for (let k = 0; k < rows; k += 1) {
+      if (k !== r && (reduced || k > r)) {
+        const factor = A[k][lead];
+        for (let j = 0; j < cols; j += 1) {
+          A[k][j] -= factor * A[r][j];
+        }
+      }
+    }
+    lead += 1;
+  }
+  return A.map((row) =>
+    row.map((v) => (Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(8))))
+  );
+}
+
+function invertMatrix(M) {
+  const n = M.length;
+  if (n !== M[0].length) throw new Error('Dimension ERROR');
+  const det = determinantMatrix(M);
+  if (Math.abs(det) < 1e-11) throw new Error('Singular Matrix');
+  const aug = M.map((row, r) => [
+    ...row,
+    ...Array.from({ length: n }, (_, c) => (r === c ? 1 : 0))
+  ]);
+  const rrefAug = rrefMatrix(aug, true);
+  return rrefAug.map((row) => row.slice(n, 2 * n));
+}
+
+function formatMatrixToCasioHTML(M) {
+  if (!Array.isArray(M) || !Array.isArray(M[0])) return String(M);
+  const rowsHtml = M.map(
+    (row) =>
+      `<tr>${row
+        .map((v) => {
+          const clean = Math.abs(v) < 1e-11 ? 0 : Number(Number(v).toPrecision(6));
+          return `<td style="padding:1px 5px;text-align:right;">${clean}</td>`;
+        })
+        .join('')}</tr>`
+  ).join('');
+  return `
+    <div style="display:inline-flex;align-items:stretch;margin:2px 0;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:800;">
+      <div style="border-left:2px solid #0f172a;border-top:2px solid #0f172a;border-bottom:2px solid #0f172a;width:4px;"></div>
+      <table style="border-collapse:collapse;"><tbody>${rowsHtml}</tbody></table>
+      <div style="border-right:2px solid #0f172a;border-top:2px solid #0f172a;border-bottom:2px solid #0f172a;width:4px;"></div>
+    </div>
+  `;
+}
+
+/**
+ * Solves an n × n Simultaneous Linear System (A · x = b) for n = 2..6
+ * Returns { status: 'unique' | 'infinite' | 'none', solutions: number[] }
+ */
+function solveSimultaneousLinearSystem(augMatrix, n) {
+  const R = rrefMatrix(augMatrix, true);
+  for (let r = 0; r < n; r += 1) {
+    let allZeroCoeffs = true;
+    for (let c = 0; c < n; c += 1) {
+      if (Math.abs(R[r][c]) > 1e-8) {
+        allZeroCoeffs = false;
+        break;
+      }
+    }
+    if (allZeroCoeffs) {
+      if (Math.abs(R[r][n]) > 1e-8) {
+        return { status: 'none', solutions: [] };
+      }
+      return { status: 'infinite', solutions: [] };
+    }
+  }
+  const solutions = R.slice(0, n).map((row) =>
+    Math.abs(row[n]) < 1e-11 ? 0 : Number(row[n].toPrecision(9))
+  );
+  return { status: 'unique', solutions };
+}
+
+/**
+ * Durand-Kerner General Complex Polynomial Root Finder for Degrees 2, 3, and 4
+ */
+function solvePolynomialRoots(coeffs) {
+  const deg = coeffs.length - 1;
+  const a0 = coeffs[0];
+  if (Math.abs(a0) < 1e-12) return [{ re: NaN, im: 0, str: 'Lead Coeff a=0' }];
+
+  if (deg === 2) {
+    const [a, b, c] = coeffs;
+    const disc = b * b - 4 * a * c;
+    if (disc >= -1e-12) {
+      const s = Math.sqrt(Math.max(0, disc));
+      const x1 = (-b + s) / (2 * a);
+      const x2 = (-b - s) / (2 * a);
+      return [
+        { re: x1, im: 0, str: String(Number(x1.toPrecision(8))) },
+        { re: x2, im: 0, str: String(Number(x2.toPrecision(8))) }
+      ];
+    }
+    const re = -b / (2 * a);
+    const im = Math.sqrt(-disc) / (2 * a);
+    return [
+      { re, im, str: `${Number(re.toFixed(4))} + ${Number(im.toFixed(4))}i` },
+      { re, im: -im, str: `${Number(re.toFixed(4))} − ${Number(im.toFixed(4))}i` }
+    ];
+  }
+
+  // Normalize monic polynomial for Durand-Kerner
+  const norm = coeffs.map((c) => c / a0);
+  const roots = Array.from({ length: deg }, (_, k) => {
+    const angle = (2 * Math.PI * k) / deg + 0.37;
+    return { re: 0.85 * Math.cos(angle), im: 0.85 * Math.sin(angle) };
+  });
+
+  const evalMonic = (z) => {
+    let re = 1, im = 0;
+    for (let i = 1; i <= deg; i += 1) {
+      const nRe = re * z.re - im * z.im + norm[i];
+      const nIm = re * z.im + im * z.re;
+      re = nRe;
+      im = nIm;
+    }
+    return { re, im };
+  };
+
+  for (let iter = 0; iter < 90; iter += 1) {
+    for (let i = 0; i < deg; i += 1) {
+      const pVal = evalMonic(roots[i]);
+      let denRe = 1, denIm = 0;
+      for (let j = 0; j < deg; j += 1) {
+        if (i === j) continue;
+        const dRe = roots[i].re - roots[j].re;
+        const dIm = roots[i].im - roots[j].im;
+        const tRe = denRe * dRe - denIm * dIm;
+        const tIm = denRe * dIm + denIm * dRe;
+        denRe = tRe;
+        denIm = tIm;
+      }
+      const magSq = denRe * denRe + denIm * denIm || 1e-14;
+      const qRe = (pVal.re * denRe + pVal.im * denIm) / magSq;
+      const qIm = (pVal.im * denRe - pVal.re * denIm) / magSq;
+      roots[i].re -= qRe;
+      roots[i].im -= qIm;
+    }
+  }
+
+  roots.sort((a, b) => b.re - a.re);
+  return roots.map((r) => {
+    const cleanRe = Math.abs(r.re) < 1e-7 ? 0 : Number(r.re.toFixed(5));
+    const cleanIm = Math.abs(r.im) < 1e-5 ? 0 : Number(r.im.toFixed(5));
+    if (cleanIm === 0) {
+      return { re: cleanRe, im: 0, str: String(cleanRe) };
+    }
+    const sign = cleanIm >= 0 ? '+' : '−';
+    return {
+      re: cleanRe,
+      im: cleanIm,
+      str: `${cleanRe} ${sign} ${Math.abs(cleanIm)}i`
+    };
+  });
+}
+
+/**
+ * Section 3 (Task 37): Statistical 1-Var / 2-Var / Regression & Spreadsheet Formula Engine
+ */
+function computeOneVarStats(arr) {
+  const clean = arr.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const n = clean.length;
+  if (n === 0) return null;
+  const sorted = [...clean].sort((a, b) => a - b);
+  const sum = clean.reduce((a, b) => a + b, 0);
+  const mean = sum / n;
+  const sumSq = clean.reduce((a, b) => a + b * b, 0);
+  const varPop = clean.reduce((a, v) => a + (v - mean) ** 2, 0) / n;
+  const stdPop = Math.sqrt(varPop);
+  const stdSamp = n > 1 ? Math.sqrt((varPop * n) / (n - 1)) : 0;
+
+  const medianOfSlice = (sl) => {
+    const m = sl.length;
+    if (m === 0) return 0;
+    const mid = Math.floor(m / 2);
+    return m % 2 === 1 ? sl[mid] : 0.5 * (sl[mid - 1] + sl[mid]);
+  };
+
+  const med = medianOfSlice(sorted);
+  const half = Math.floor(n / 2);
+  const lowerHalf = sorted.slice(0, half);
+  const upperHalf = n % 2 === 1 ? sorted.slice(half + 1) : sorted.slice(half);
+  const q1 = n === 1 ? sorted[0] : medianOfSlice(lowerHalf);
+  const q3 = n === 1 ? sorted[0] : medianOfSlice(upperHalf);
+
+  // Mode
+  const counts = new Map();
+  let maxCount = 0;
+  let modeVal = sorted[0];
+  sorted.forEach((v) => {
+    const c = (counts.get(v) || 0) + 1;
+    counts.set(v, c);
+    if (c > maxCount) {
+      maxCount = c;
+      modeVal = v;
+    }
+  });
+
+  return {
+    n,
+    mean,
+    sum,
+    sumSq,
+    stdPop,
+    stdSamp,
+    minX: sorted[0],
+    q1,
+    med,
+    q3,
+    maxX: sorted[n - 1],
+    modeVal
+  };
+}
+
+function computeRegressionModel(xsRaw, ysRaw, modelType = 'linear') {
+  const pairs = [];
+  const len = Math.min(xsRaw.length, ysRaw.length);
+  for (let i = 0; i < len; i += 1) {
+    const x = xsRaw[i], y = ysRaw[i];
+    if (Number.isFinite(x) && Number.isFinite(y)) pairs.push([x, y]);
+  }
+  const n = pairs.length;
+  if (n < 2) return null;
+
+  const linFit = (tx, ty) => {
+    const m = tx.length;
+    const mx = tx.reduce((a, b) => a + b, 0) / m;
+    const my = ty.reduce((a, b) => a + b, 0) / m;
+    let num = 0, dx = 0, dy = 0;
+    for (let i = 0; i < m; i += 1) {
+      num += (tx[i] - mx) * (ty[i] - my);
+      dx += (tx[i] - mx) ** 2;
+      dy += (ty[i] - my) ** 2;
+    }
+    const slope = dx ? num / dx : 0;
+    const intercept = my - slope * mx;
+    const r = dx && dy ? num / Math.sqrt(dx * dy) : 1;
+    return { slope, intercept, r, r2: r * r };
+  };
+
+  if (modelType === 'linear') {
+    const fit = linFit(
+      pairs.map((p) => p[0]),
+      pairs.map((p) => p[1])
+    );
+    return {
+      title: 'LinearReg(ax+b)',
+      formula: 'y = ax + b',
+      params: [
+        ['a', fit.slope],
+        ['b', fit.intercept],
+        ['r', fit.r],
+        ['r²', fit.r2]
+      ],
+      evalFn: (x) => fit.slope * x + fit.intercept
+    };
+  }
+
+  if (modelType === 'ln') {
+    const valid = pairs.filter((p) => p[0] > 0);
+    if (valid.length < 2) return null;
+    const fit = linFit(
+      valid.map((p) => Math.log(p[0])),
+      valid.map((p) => p[1])
+    );
+    return {
+      title: 'LogReg(a+b·lnx)',
+      formula: 'y = a + b·ln(x)',
+      params: [
+        ['a', fit.intercept],
+        ['b', fit.slope],
+        ['r', fit.r],
+        ['r²', fit.r2]
+      ],
+      evalFn: (x) => (x > 0 ? fit.intercept + fit.slope * Math.log(x) : NaN)
+    };
+  }
+
+  if (modelType === 'exp') {
+    const valid = pairs.filter((p) => p[1] > 0);
+    if (valid.length < 2) return null;
+    const fit = linFit(
+      valid.map((p) => p[0]),
+      valid.map((p) => Math.log(p[1]))
+    );
+    const a = Math.exp(fit.intercept);
+    const b = fit.slope;
+    return {
+      title: 'ExpReg(a·e^bx)',
+      formula: 'y = a·e^(bx)',
+      params: [
+        ['a', a],
+        ['b', b],
+        ['r', fit.r],
+        ['r²', fit.r2]
+      ],
+      evalFn: (x) => a * Math.exp(b * x)
+    };
+  }
+
+  if (modelType === 'pwr') {
+    const valid = pairs.filter((p) => p[0] > 0 && p[1] > 0);
+    if (valid.length < 2) return null;
+    const fit = linFit(
+      valid.map((p) => Math.log(p[0])),
+      valid.map((p) => Math.log(p[1]))
+    );
+    const a = Math.exp(fit.intercept);
+    const b = fit.slope;
+    return {
+      title: 'PowerReg(a·x^b)',
+      formula: 'y = a·x^b',
+      params: [
+        ['a', a],
+        ['b', b],
+        ['r', fit.r],
+        ['r²', fit.r2]
+      ],
+      evalFn: (x) => (x > 0 ? a * Math.pow(x, b) : NaN)
+    };
+  }
+
+  // Quadratic Regression: y = ax² + bx + c via 3×3 Normal Equations
+  let s1 = n, sx = 0, sx2 = 0, sx3 = 0, sx4 = 0, sy = 0, sxy = 0, sx2y = 0;
+  pairs.forEach(([x, y]) => {
+    const x2 = x * x;
+    sx += x;
+    sx2 += x2;
+    sx3 += x2 * x;
+    sx4 += x2 * x2;
+    sy += y;
+    sxy += x * y;
+    sx2y += x2 * y;
+  });
+  const aug = [
+    [sx4, sx3, sx2, sx2y],
+    [sx3, sx2, sx, sxy],
+    [sx2, sx, s1, sy]
+  ];
+  const sol = solveSimultaneousLinearSystem(aug, 3);
+  const [a, b, c] = sol.status === 'unique' ? sol.solutions : [0, 0, 0];
+  const my = sy / n;
+  let ssTot = 0, ssRes = 0;
+  pairs.forEach(([x, y]) => {
+    const yHat = a * x * x + b * x + c;
+    ssTot += (y - my) ** 2;
+    ssRes += (y - yHat) ** 2;
+  });
+  const r2 = ssTot ? Math.max(0, 1 - ssRes / ssTot) : 1;
+  return {
+    title: 'QuadReg(ax²+bx+c)',
+    formula: 'y = ax² + bx + c',
+    params: [
+      ['a', a],
+      ['b', b],
+      ['c', c],
+      ['R²', r2]
+    ],
+    evalFn: (x) => a * x * x + b * x + c
+  };
+}
+
+/**
+ * Section 4 (Task 38): Financial TVM Solver (Solves for n, I%, PV, PMT, or FV),
+ * Cash Flow (NPV, IRR, PBP), and Loan Amortization Schedule Engine
+ */
+function evalTVMFunction(n, iRate, PV, PMT, FV, PY = 12, CY = 12) {
+  const r =
+    PY === CY
+      ? iRate / 100 / PY
+      : Math.pow(1 + iRate / 100 / CY, CY / PY) - 1;
+  if (Math.abs(r) < 1e-12) {
+    return PV + PMT * n + FV;
+  }
+  const factor = Math.pow(1 + r, n);
+  return PV * factor + PMT * ((factor - 1) / r) + FV;
+}
+
+function solveTVMVariable(targetKey, cfg) {
+  const { n, I, PV, PMT, FV } = cfg;
+  const PY = cfg.PY || 12;
+  const CY = cfg.CY || 12;
+  const r =
+    PY === CY ? I / 100 / PY : Math.pow(1 + I / 100 / CY, CY / PY) - 1;
+
+  if (targetKey === 'FV') {
+    if (Math.abs(r) < 1e-12) return -(PV + PMT * n);
+    const f = Math.pow(1 + r, n);
+    return -(PV * f + PMT * ((f - 1) / r));
+  }
+  if (targetKey === 'PV') {
+    if (Math.abs(r) < 1e-12) return -(PMT * n + FV);
+    const f = Math.pow(1 + r, n);
+    return -(PMT * ((f - 1) / r) + FV) / f;
+  }
+  if (targetKey === 'PMT') {
+    if (Math.abs(r) < 1e-12) return -(PV + FV) / (n || 1);
+    const f = Math.pow(1 + r, n);
+    return -(PV * f + FV) * (r / (f - 1 || 1e-12));
+  }
+  if (targetKey === 'n') {
+    if (Math.abs(r) < 1e-12) {
+      return PMT !== 0 ? -(PV + FV) / PMT : 0;
+    }
+    const num = PMT - FV * r;
+    const den = PMT + PV * r;
+    if (num / den <= 0) return NaN;
+    return Math.log(num / den) / Math.log(1 + r);
+  }
+  if (targetKey === 'I') {
+    // Newton-Raphson solver for Annual Interest Rate I%
+    let guess = I && Math.abs(I) > 0.01 ? I : 5.0;
+    for (let iter = 0; iter < 80; iter += 1) {
+      const fVal = evalTVMFunction(n, guess, PV, PMT, FV, PY, CY);
+      if (Math.abs(fVal) < 1e-9) break;
+      const h = 1e-4;
+      const df =
+        (evalTVMFunction(n, guess + h, PV, PMT, FV, PY, CY) -
+          evalTVMFunction(n, guess - h, PV, PMT, FV, PY, CY)) /
+        (2 * h);
+      if (Math.abs(df) < 1e-12) break;
+      guess -= fVal / df;
+    }
+    return guess;
+  }
+  return 0;
+}
+
+function computeAmortizationSchedule(cfg) {
+  const { I, PV, PMT, PM1 = 1, PM2 = 12, PY = 12 } = cfg;
+  const r = I / 100 / (PY || 12);
+  let bal = Math.abs(PV);
+  const pmtAbs = Math.abs(PMT) || Math.abs(solveTVMVariable('PMT', { ...cfg, FV: 0 }));
+
+  let intPM1 = 0, prnPM1 = 0, sumInt = 0, sumPrn = 0, balAtPM2 = bal;
+  const maxStep = Math.max(1, Math.min(600, Math.round(PM2)));
+
+  for (let p = 1; p <= maxStep; p += 1) {
+    const intPart = bal * r;
+    const prnPart = pmtAbs - intPart;
+    bal = Math.max(0, bal - prnPart);
+    if (p === Math.round(PM1)) {
+      intPM1 = intPart;
+      prnPM1 = prnPart;
+    }
+    if (p >= Math.round(PM1) && p <= Math.round(PM2)) {
+      sumInt += intPart;
+      sumPrn += prnPart;
+    }
+    if (p === Math.round(PM2)) {
+      balAtPM2 = bal;
+    }
+  }
+  return {
+    BAL: balAtPM2,
+    INT: intPM1,
+    PRN: prnPM1,
+    sumINT: sumInt,
+    sumPRN: sumPrn
+  };
+}
+
+function computeCashFlowMetrics(ratePct, flows) {
+  const r = ratePct / 100;
+  let npv = 0;
+  flows.forEach((cf, t) => {
+    npv += cf / Math.pow(1 + r, t);
+  });
+
+  // IRR via Newton-Raphson
+  let irr = 0.1;
+  for (let iter = 0; iter < 80; iter += 1) {
+    let f = 0, df = 0;
+    flows.forEach((cf, t) => {
+      const denom = Math.pow(1 + irr, t);
+      f += cf / denom;
+      if (t > 0) df -= (t * cf) / Math.pow(1 + irr, t + 1);
+    });
+    if (Math.abs(f) < 1e-8 || Math.abs(df) < 1e-12) break;
+    irr -= f / df;
+  }
+
+  // Payback Period
+  let cum = flows[0] || 0;
+  let pbp = 0;
+  if (cum < 0) {
+    for (let t = 1; t < flows.length; t += 1) {
+      const prev = cum;
+      cum += flows[t];
+      if (cum >= 0) {
+        pbp = t - 1 + Math.abs(prev) / (flows[t] || 1);
+        break;
+      }
+    }
+  }
+  return { npv, irrPct: irr * 100, pbp };
+}
+
+/**
+ * Section 5 (Task 39): Complex Number (a+bi) Evaluator & 32-Bit Base-N Bitwise Logic Engine
+ */
+function evaluateComplexExpression(rawStr, angleUnit = 'Rad') {
+  const s = String(rawStr || '').trim().replace(/\s+/g, '');
+  if (!s) return '0';
+
+  const toDeg = (rad) => (angleUnit === 'Deg' ? (rad * 180) / Math.PI : rad);
+  const fmtC = (re, im) => {
+    const r = Math.abs(re) < 1e-10 ? 0 : Number(re.toFixed(4));
+    const i = Math.abs(im) < 1e-10 ? 0 : Number(im.toFixed(4));
+    if (i === 0) return String(r);
+    if (r === 0) return i === 1 ? 'i' : i === -1 ? '−i' : `${i}i`;
+    return `${r} ${i >= 0 ? '+' : '−'} ${Math.abs(i) === 1 ? '' : Math.abs(i)}i`;
+  };
+
+  const parseSingleComplex = (token) => {
+    const clean = token.replace(/^\(\vert{}\)$/g, '').replace(/−/g, '-');
+    if (clean === 'i' || clean === '+i') return { re: 0, im: 1 };
+    if (clean === '-i') return { re: 0, im: -1 };
+    const m = /^([+-]?\d*\.?\d+)([+-]\d*\.?\d*)i$/i.exec(clean);
+    if (m) {
+      const re = parseFloat(m[1]) || 0;
+      const rawIm = m[2];
+      const im =
+        rawIm === '+' ? 1 : rawIm === '-' ? -1 : parseFloat(rawIm) || 0;
+      return { re, im };
+    }
+    if (clean.endsWith('i')) {
+      const coeff = clean.slice(0, -1);
+      return {
+        re: 0,
+        im: coeff === '' || coeff === '+' ? 1 : coeff === '-' ? -1 : parseFloat(coeff) || 0
+      };
+    }
+    return { re: parseFloat(clean) || 0, im: 0 };
+  };
+
+  let m;
+  if ((m = /^(abs|arg|conj|pol)\(([^()]+)\)$/i.exec(s))) {
+    const fn = m[1].toLowerCase();
+    const z = parseSingleComplex(m[2]);
+    const mag = Math.hypot(z.re, z.im);
+    const ang = toDeg(Math.atan2(z.im, z.re));
+    if (fn === 'abs') return String(Number(mag.toFixed(5)));
+    if (fn === 'arg') return `${Number(ang.toFixed(3))}${angleUnit === 'Deg' ? '°' : ' rad'}`;
+    if (fn === 'conj') return fmtC(z.re, -z.im);
+    if (fn === 'pol') return `${Number(mag.toFixed(4))} ∠ ${Number(ang.toFixed(2))}${angleUnit === 'Deg' ? '°' : ''}`;
+  }
+
+  if ((m = /^\(([^()]+)\)([+\-*/])\(([^()]+)\)$/.exec(s))) {
+    const z1 = parseSingleComplex(m[1]);
+    const op = m[2];
+    const z2 = parseSingleComplex(m[3]);
+    if (op === '+') return fmtC(z1.re + z2.re, z1.im + z2.im);
+    if (op === '-') return fmtC(z1.re - z2.re, z1.im - z2.im);
+    if (op === '*') {
+      return fmtC(z1.re * z2.re - z1.im * z2.im, z1.re * z2.im + z1.im * z2.re);
+    }
+    if (op === '/') {
+      const den = z2.re * z2.re + z2.im * z2.im || 1e-12;
+      return fmtC(
+        (z1.re * z2.re + z1.im * z2.im) / den,
+        (z1.im * z2.re - z1.re * z2.im) / den
+      );
+    }
+  }
+
+  const single = parseSingleComplex(s);
+  return fmtC(single.re, single.im);
+}
+
+function evaluateBaseNExpression(rawExpr, activeBase = 10) {
+  const clean = String(rawExpr || '').trim();
+  if (!clean) return 0;
+
+  // Replace bitwise keywords with JS bitwise operators
+  let jsExpr = clean
+    .replace(/\bxnor\b/gi, ' ^ ~')
+    .replace(/\bxor\b/gi, ' ^ ')
+    .replace(/\band\b/gi, ' & ')
+    .replace(/\bor\b/gi, ' | ')
+    .replace(/\bNot\(/gi, '(~')
+    .replace(/\bNeg\(/gi, '(-');
+
+  // Convert integer tokens in `activeBase` into base-10 literals
+  jsExpr = jsExpr.replace(/\b([0-9A-F]+)\b/gi, (match) => {
+    const parsed = parseInt(match, activeBase);
+    return Number.isFinite(parsed) ? String(parsed) : '0';
+  });
+
+  try {
+    // eslint-disable-next-line no-new-func
+    const res = new Function(`"use strict"; return (${jsExpr}) | 0;`)();
+    return Number.isFinite(res) ? res | 0 : 0;
+  } catch (_) {
+    return parseInt(clean, activeBase) | 0;
+  }
+}
+
+function injectCalculatorStyles() {
+  document.getElementById('omniboard-fx991ex-styles')?.remove();
+  const style = document.createElement('style');
+  style.id = 'omniboard-fx991ex-styles';
+  style.textContent = `
+    .omni-calc-window {
+      position: fixed;
+      z-index: 880;
+      left: 96px;
+      top: 52px;
+      width: 382px;
+      height: 670px;
+      min-width: 320px;
+      min-height: 520px;
+      background: linear-gradient(175deg, #262930 0%, #191b20 60%, #121418 100%);
+      border: 2.5px solid #475569;
+      border-radius: 26px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.8), inset 0 1px 1px rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      padding: 10px 13px 13px;
+      gap: 5px;
+      box-sizing: border-box;
+      user-select: none;
+      font-family: Inter, system-ui, sans-serif;
+    }
+
+    .omni-calc-window.hidden {
+      display: none !important;
+    }
+
+    /* 8-Way Shape Resize Handles */
+    .omni-calc-resize-handle { position: absolute; z-index: 25; }
+    .omni-calc-resize-handle.n  { top: -5px; left: 18px; right: 18px; height: 9px; cursor: ns-resize; }
+    .omni-calc-resize-handle.s  { bottom: -5px; left: 18px; right: 18px; height: 9px; cursor: ns-resize; }
+    .omni-calc-resize-handle.e  { top: 18px; bottom: 18px; right: -5px; width: 9px; cursor: ew-resize; }
+    .omni-calc-resize-handle.w  { top: 18px; bottom: 18px; left: -5px; width: 9px; cursor: ew-resize; }
+    .omni-calc-resize-handle.nw { top: -6px; left: -6px; width: 12px; height: 12px; cursor: nwse-resize; background: #38bdf8; border: 1.5px solid #fff; border-radius: 3px; }
+    .omni-calc-resize-handle.ne { top: -6px; right: -6px; width: 12px; height: 12px; cursor: nesw-resize; background: #38bdf8; border: 1.5px solid #fff; border-radius: 3px; }
+    .omni-calc-resize-handle.sw { bottom: -6px; left: -6px; width: 12px; height: 12px; cursor: nesw-resize; background: #38bdf8; border: 1.5px solid #fff; border-radius: 3px; }
+    .omni-calc-resize-handle.se { bottom: -6px; right: -6px; width: 12px; height: 12px; cursor: nwse-resize; background: #38bdf8; border: 1.5px solid #fff; border-radius: 3px; }
+
+    /* Top Bezel Header */
+    .cg-bezel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: grab;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+    .cg-bezel-header:active { cursor: grabbing; }
+
+    .cg-brand-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #f8fafc;
+      letter-spacing: 0.08em;
+    }
+    .cg-brand-sub {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #38bdf8;
+      letter-spacing: 0.16em;
+      margin-left: 6px;
+    }
+
+    /* High-Resolution Color PRIZM LCD Bezel & Screen */
+    .cg-lcd-bezel {
+      flex: 0 0 29%;
+      min-height: 158px;
+      background: #0b0d11;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      padding: 5px;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.9);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cg-lcd-screen {
+      flex: 1;
+      background: #e6ebe8;
+      color: #0f172a;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      font-family: "JetBrains Mono", "Courier New", monospace;
+    }
+
+    /* Authentic Casio Top Status Bar: Battery + Boxed [Math] [Rad] [Norm1] [d/c] [Real] */
+    .cg-statusbar {
+      height: 18px;
+      background: #d5ddd8;
+      border-bottom: 1px solid #94a3b8;
+      padding: 0 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #0f172a;
+      flex-shrink: 0;
+    }
+
+    .cg-status-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .cg-bat-icon {
+      display: inline-block;
+      width: 9px;
+      height: 12px;
+      border: 1.5px solid #0f172a;
+      background: linear-gradient(180deg, #0f172a 0%, #0f172a 75%, transparent 75%);
+      margin-right: 3px;
+    }
+
+    .cg-stat-box {
+      border: 1px solid #1e293b;
+      background: #eef2f0;
+      padding: 0 3px;
+      line-height: 1.15;
+      font-size: 9px;
+      font-weight: 800;
+    }
+    .cg-stat-box.active-shift { background: #eab308; color: #000; }
+    .cg-stat-box.active-alpha { background: #e11d48; color: #fff; }
+
+    /* Main LCD Viewport Area (Between Top Status Bar & Bottom F1–F6 Soft-Key Tabs) */
+    .cg-lcd-body {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 3px 10px 3px 6px;
+    }
+
+    /* Right-Edge Thin Blue Scroll Indicator Bar (Matches Image 4 & 5!) */
+    .cg-right-scroll-track {
+      position: absolute;
+      right: 3px;
+      top: 4px;
+      bottom: 4px;
+      width: 3px;
+      background: #1d4ed8;
+      border-radius: 1px;
+    }
+
+    /* Run-Matrix Multi-Line History & Active Input Cursor */
+    .cg-runmat-lines {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 2px;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .cg-runmat-lines::-webkit-scrollbar { display: none; }
+
+    .cg-hist-entry {
+      display: flex;
+      flex-direction: column;
+      border-bottom: 1px dotted rgba(15, 23, 42, 0.12);
+      padding-bottom: 1px;
+    }
+
+    .cg-hist-expr {
+      font-family: "STIX Two Text", "Cambria Math", "JetBrains Mono", serif;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #0f172a;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .cg-hist-res {
+      font-family: "JetBrains Mono", "STIX Two Text", monospace;
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f172a;
+      text-align: right;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .cg-active-input-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      min-height: 24px;
+      font-family: "STIX Two Text", "JetBrains Mono", serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      cursor: text;
+    }
+
+    .cg-cursor-box {
+      display: inline-block;
+      width: 9px;
+      height: 15px;
+      border: 1.5px solid #334155;
+      background: rgba(56, 189, 248, 0.18);
+      margin-left: 2px;
+      vertical-align: middle;
+      animation: cgBlink 1s steps(2, start) infinite;
+    }
+    @keyframes cgBlink {
+      to { background: rgba(15, 23, 42, 0.65); }
+    }
+
+    /* Stacked 2D Fraction & Radical inside Casio LCD */
+    .cg-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 2px;
+      line-height: 1;
+      font-size: 0.88em;
+    }
+    .cg-frac .cg-num {
+      border-bottom: 1.5px solid #0f172a;
+      padding: 0 2px 1px;
+    }
+    .cg-frac .cg-den {
+      padding: 1px 2px 0;
+    }
+    .cg-sqrt { display: inline-flex; align-items: center; }
+    .cg-rad { border-top: 1.4px solid #0f172a; padding-top: 1px; }
+
+    /* Authentic Casio Double-Bordered Blue Confirmation Modal ("Delete All? / Yes:[F1] / No :[F6]") */
+    .cg-confirm-dialog {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 16px;
+      bottom: 22px;
+      background: #e6ebe8;
+      border: 3px double #1e3a8a;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 6px 14px;
+      z-index: 20;
+      font-family: "JetBrains Mono", "Courier New", monospace;
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.35;
+    }
+    .cg-confirm-dialog.hidden { display: none !important; }
+
+    /* Bottom F1–F6 Inverted Soft-Key Labels Bar inside LCD */
+    .cg-softkey-bar {
+      height: 17px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 2px;
+      padding: 0 3px 2px;
+      flex-shrink: 0;
+    }
+
+    .cg-softkey-tab {
+      background: #111827;
+      color: #f8fafc;
+      font-family: "JetBrains Mono", Inter, sans-serif;
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 2px 2px 0 0;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .cg-softkey-tab.empty {
+      background: transparent;
+      pointer-events: none;
+    }
+    .cg-softkey-tab:hover {
+      background: #1d4ed8;
+    }
+
+    /* Zero-Scrollbar 4×3 Color MAIN MENU (Matches Image 2!) */
+    .cg-main-menu-overlay {
+      position: absolute;
+      inset: 0;
+      background: #e6ebe8;
+      display: flex;
+      flex-direction: column;
+      z-index: 15;
+      overflow: hidden;
+    }
+    .cg-main-menu-overlay.hidden { display: none !important; }
+
+    .cg-menu-header {
+      height: 17px;
+      background: #d5ddd8;
+      border-bottom: 1px solid #94a3b8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #0f172a;
+      flex-shrink: 0;
+    }
+
+    .cg-menu-body-wrap {
+      flex: 1;
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+    }
+
+    .cg-menu-grid-12 {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: repeat(3, minmax(0, 1fr));
+      gap: 2px 4px;
+      padding: 3px 4px;
+      overflow: hidden;
+    }
+
+    .cg-menu-page-rail {
+      width: 11px;
+      background: #d5ddd8;
+      border-left: 1px solid #94a3b8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 0;
+      font-size: 8px;
+      color: #0f172a;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .cg-menu-tile {
+      border: 2px solid transparent;
+      border-radius: 5px;
+      padding: 1px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      background: transparent;
+      min-width: 0;
+      min-height: 0;
+    }
+    .cg-menu-tile.active,
+    .cg-menu-tile:hover {
+      background: rgba(56, 189, 248, 0.34);
+      border-color: #0284c7;
+    }
+
+    .cg-tile-box {
+      width: 100%;
+      flex: 1;
+      border-radius: 4px;
+      border: 1px solid rgba(15, 23, 42, 0.35);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 1px 2px rgba(0,0,0,0.3);
+      overflow: hidden;
+    }
+    .cg-tile-box svg {
+      width: 84%;
+      height: 82%;
+      filter: drop-shadow(0 1px 1px rgba(0,0,0,0.45));
+    }
+
+    .cg-tile-badge {
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 8px;
+      font-weight: 900;
+      padding: 0 3px;
+      border-radius: 2px;
+      line-height: 1.15;
+    }
+
+    .cg-tile-label {
+      font-family: Inter, sans-serif;
+      font-size: 8.5px;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      line-height: 1.15;
+      margin-top: 1px;
+    }
+
+    /* Native Casio Table / Matrix Grid inside LCD for Stat, Matrix, Equation, Table, Spreadsheet */
+    .cg-os-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .cg-os-table th {
+      background: #cbd5e1;
+      border: 1px solid #475569;
+      padding: 1px 4px;
+      text-align: center;
+    }
+    .cg-os-table td {
+      border: 1px solid #64748b;
+      padding: 1px 4px;
+      text-align: right;
+      background: #eef2f0;
+      cursor: pointer;
+    }
+    .cg-os-table td.selected-cell {
+      background: #0f172a;
+      color: #ffffff;
+    }
+
+    /* Row 1 of Hardware Buttons: F1–F6 Metallic Round Function Keys */
+    .cg-fkeys-row {
+      flex: 0 0 8.5%;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 5px;
+      margin-top: 1px;
+    }
+
+    .cg-fkey-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .cg-fkey-top-lbl {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #fde047;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      line-height: 1.1;
+      margin-bottom: 2px;
+    }
+
+    .cg-fkey-btn {
+      width: 78%;
+      height: 22px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 25%, #f1f5f9 0%, #94a3b8 55%, #475569 100%);
+      color: #0f172a;
+      border: 1.5px solid #1e293b;
+      font-family: Inter, sans-serif;
+      font-size: 10px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.65), inset 0 1px 1px #ffffff;
+    }
+    .cg-fkey-btn:active { transform: translateY(1px); }
+
+    /* Control Deck: 2 Rows × 4 Columns on Left + Circular Silver D-Pad on Right (Cols 5–6) */
+    .cg-control-deck {
+      flex: 0 0 16%;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 2px 5px;
+      align-items: end;
+    }
+
+    .cg-silver-dpad {
+      grid-column: 5 / 7;
+      grid-row: 1 / 3;
+      width: 92%;
+      height: 92%;
+      max-width: 98px;
+      max-height: 98px;
+      justify-self: center;
+      align-self: center;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 45deg,
+        #e2e8f0 0deg,
+        #94a3b8 90deg,
+        #f8fafc 180deg,
+        #64748b 270deg,
+        #e2e8f0 360deg
+      );
+      border: 2.5px solid #1e293b;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.7), inset 0 2px 3px #ffffff;
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+      padding: 4px;
+      box-sizing: border-box;
+    }
+
+    .cg-dpad-dir {
+      background: transparent;
+      border: none;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+    }
+    .cg-dpad-dir:hover {
+      background: rgba(15, 23, 42, 0.18);
+    }
+
+    /* 2 Rows × 6 Columns Scientific Function Grid */
+    .cg-sci-grid {
+      flex: 0 0 15.5%;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 2px 5px;
+    }
+
+    /* 4 Rows × 5 Columns Contoured White Number Pad */
+    .cg-num-grid {
+      flex: 1 1 30%;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: 2px 6px;
+    }
+
+    /* High-Visibility Above-Button SHIFT (Gold) & ALPHA (Coral Pink) Legends! */
+    .cg-key-cell {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      height: 100%;
+      min-width: 0;
+    }
+
+    .cg-above-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 2px;
+      min-height: 13px;
+      font-size: 10.2px;
+      font-weight: 900;
+      line-height: 1.05;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+    }
+
+    .cg-leg-s {
+      color: #fde047;
+      letter-spacing: -0.01em;
+    }
+    .cg-leg-a {
+      color: #fb7185;
+      margin-left: auto;
+    }
+
+    /* Physical Key Styles matching fx-CG50 */
+    .cg-btn {
+      flex: 1;
+      min-height: 22px;
+      border-radius: 7px;
+      border: 1px solid #3f4654;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 2px;
+      box-shadow: 0 2px 3px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.16);
+      transition: transform 0.05s ease, filter 0.1s ease;
+    }
+    .cg-btn:hover { filter: brightness(1.12); }
+    .cg-btn:active { transform: translateY(1px); }
+
+    .cg-btn.dark-key {
+      background: linear-gradient(180deg, #282c35 0%, #17191f 100%);
+      color: #f8fafc;
+      font-family: "STIX Two Text", Inter, sans-serif;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+
+    .cg-btn.shift-gold-text {
+      background: linear-gradient(180deg, #282c35 0%, #17191f 100%);
+      color: #fde047;
+      font-family: Inter, sans-serif;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .cg-btn.alpha-pink-text {
+      background: linear-gradient(180deg, #282c35 0%, #17191f 100%);
+      color: #fb7185;
+      font-family: Inter, sans-serif;
+      font-size: 10.5px;
+      font-weight: 900;
+    }
+
+    /* Contoured White Number & Operator Keys (Matches Image 3!) */
+    .cg-btn.white-num {
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      color: #0f172a;
+      border-color: #94a3b8;
+      border-radius: 8px 8px 10px 10px;
+      font-family: Inter, sans-serif;
+      font-size: 16px;
+      font-weight: 900;
+      box-shadow: 0 3px 4px rgba(0,0,0,0.55), inset 0 1px 0 #ffffff;
+    }
+
+    /* Royal Blue DEL & AC/ON Keys (Matches Image 3!) */
+    .cg-btn.blue-del-ac {
+      background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      border-color: #60a5fa;
+      border-radius: 8px 8px 10px 10px;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    /* White EXE Key with Royal Blue Text (Matches Image 3!) */
+    .cg-btn.white-exe {
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      color: #1d4ed8;
+      border-color: #94a3b8;
+      border-radius: 8px 8px 10px 10px;
+      font-family: Inter, sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+    }
+
+    .cg-ico-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 0.75;
+      font-size: 8.5px;
+      gap: 1px;
+    }
+    .cg-ico-frac span:first-child {
+      border-bottom: 1.5px solid #ffffff;
+      padding: 0 2px 1px;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+export class ScientificCalculatorFeature {
+  constructor(omniApp) {
+    this.app = omniApp;
+    this.boardManager = omniApp.boardManager;
+    this.canvas = omniApp.boardManager.canvas;
+    this.onToast = omniApp.showStatusToast;
+
+    this.visible = false;
+    this.shiftActive = false;
+    this.alphaActive = false;
+    this.stoPending = false;
+    this.angleUnit = 'Rad'; // 'Rad' | 'Deg'
+    this.fracDisplayMode = 'd/c'; // 'd/c' (improper) | 'ab/c' (mixed) | 'dec'
+
+    this.activeAppId = 'runmat';
+    this.menuOpen = false;
+    this.menuCursorIdx = 0;
+
+    // Run-Matrix OS State + F3: MAT/VCT Shell State
+    this.runMatSubbar = 'root'; // 'root' | 'del' | 'math' | 'matvct-ops'
+    this.runMatView = 'console'; // 'console' | 'mat-list' | 'mat-edit'
+    this.matVctMode = 'mat'; // 'mat' | 'vct'
+    this.selectedMatKey = 'A'; // 'A'..'F'
+    this.matCursorRow = 0;
+    this.matCursorCol = 0;
+
+    this.matrices = {
+      A: [[2, 1], [5, 3]],
+      B: [[4, -1], [2, 3]],
+      C: [[1, 0, 2], [0, 3, -1], [2, 1, 1]],
+      D: [],
+      E: [],
+      F: [],
+      Ans: [[1, 0], [0, 1]]
+    };
+
+    this.vectors = {
+      A: [[3, 4, 2]],
+      B: [[-2, 3, 4]],
+      C: [[1, 0, -1]],
+      D: [],
+      E: [],
+      F: []
+    };
+
+    this.confirmDialog = null;
+    this.historyEntries = [
+      {
+        expr: '1/4 + 2_3/8',
+        val: 2.625,
+        displayMode: 'dec'
+      }
+    ];
+    this.currentInput = '';
+    this.lastNumericResult = 2.625;
+    this.ansValue = 2.625;
+    this.vars = {
+      A: 0, B: 0, C: 0, D: 0, E: 0, F: 0,
+      G: 0, H: 0, I: 0, J: 0, K: 0, L: 0,
+      M: 0, N: 0, O: 0, P: 0, Q: 0, R: 0,
+      S: 0, T: 0, U: 0, V: 0, W: 0, X: 2, Y: 0, Z: 0
+    };
+
+    // Section 3 (Task 37): Full Mode 2 (Statistics 6-List Editor, Plots, Regressions, Tests & Dist)
+    this.statLists = {
+      1: [10, 20, 30, 40, 50],
+      2: [14, 29, 41, 56, 68],
+      3: [5, 12, 18, 25, 32],
+      4: [],
+      5: [],
+      6: []
+    };
+    this.statWindowColStart = 1; // Shows 3 lists at a time (1..3 or 4..6)
+    this.statCursorList = 1;
+    this.statCursorRow = 0;
+    this.statSubView = 'lists'; // 'lists' | '1var' | '2var' | 'reg' | 'plot' | 'test' | 'dist'
+    this.statBarMode = 'root'; // 'root' | 'grph' | 'calc' | 'reg' | 'dist'
+    this.statPlotType = 'scatter'; // 'scatter' | 'hist' | 'box'
+    this.statActiveReg = null;
+    this.statTestConfig = { mu0: 25, sigma: 12 };
+    this.statDistConfig = { type: 'NormCD', x: 1.96, mu: 0, sigma: 1, n: 10, p: 0.5 };
+
+    // Section 2 (Task 36): Full Mode 5 (Graph), Mode 6 (Dyna Graph) & Mode 9 (Conic Graphs) State
+    this.graphFuncs = {
+      Y1: 'X^2 - 3',
+      Y2: 'X - 1',
+      Y3: '',
+      Y4: ''
+    };
+    this.graphEnabled = { Y1: true, Y2: true, Y3: true, Y4: true };
+    this.graphColors = { Y1: '#1d4ed8', Y2: '#dc2626', Y3: '#15803d', Y4: '#9333ea' };
+    this.graphCursorSlot = 'Y1';
+    this.graphSubView = 'plot'; // 'funcs' | 'plot' | 'vwin' | 'int-bounds'
+    this.graphBarMode = 'root'; // 'root' | 'zoom' | 'gsolv'
+    this.vWin = { xMin: -6.3, xMax: 6.3, xScale: 1, yMin: -3.5, yMax: 3.5, yScale: 1 };
+    this.traceState = { active: false, fnKey: 'Y1', x: 0 };
+    this.gSolvState = {
+      type: null, // 'ROOT' | 'MAX' | 'MIN' | 'Y-ICPT' | 'ISCT' | 'INTG'
+      points: [],
+      idx: 0,
+      intLower: -1,
+      intUpper: 2,
+      intVal: null
+    };
+
+    // Mode 6: Dyna Graph State
+    this.dynaState = {
+      expr: 'A*sin(X)',
+      selPreset: 0,
+      start: -2,
+      end: 2,
+      step: 0.5,
+      currentA: 1,
+      dir: 1,
+      playing: true,
+      speedMs: 260,
+      subView: 'plot', // 'plot' | 'func' | 'set'
+      timerId: null
+    };
+
+    // Mode 9: Conic Graphs State
+    this.conicTemplates = [
+      { id: 'parab-x', formula: 'X = A(Y−K)² + H', desc: 'Horizontal Parabola' },
+      { id: 'parab-y', formula: 'Y = A(X−H)² + K', desc: 'Vertical Parabola' },
+      { id: 'circle', formula: '(X−H)² + (Y−K)² = R²', desc: 'Circle (Center-Radius)' },
+      { id: 'ellipse', formula: '(X−H)²/A² + (Y−K)²/B² = 1', desc: 'Ellipse' },
+      { id: 'hyperbola', formula: '(X−H)²/A² − (Y−K)²/B² = 1', desc: 'Hyperbola' }
+    ];
+    this.conicConfig = {
+      templateIdx: 3, // Default: Ellipse
+      subView: 'select', // 'select' | 'params' | 'plot'
+      A: 3,
+      B: 2,
+      H: 0,
+      K: 0,
+      R: 2.5,
+      gSolvInfo: null // { label, x, y, drawLineX, drawAsym }
+    };
+
+    // Section 1 (Task 35): Full Equation OS State (Mode A: Simul 2..6, Poly Deg 2..4, Solver)
+    this.eqnSubMode = 'menu'; // 'menu' | 'simul' | 'poly' | 'solver'
+    this.simulUnknowns = 2; // 2..6
+    this.simulGrid = [
+      [2, 3, 13, 0, 0, 0, 0],
+      [4, -1, 5, 0, 0, 0, 0],
+      [1, 1, 2, 9, 0, 0, 0],
+      [0, 1, 0, 1, 4, 0, 0],
+      [0, 0, 1, 0, 1, 3, 0],
+      [0, 0, 0, 1, 0, 1, 2]
+    ];
+    this.simulSolved = null;
+
+    this.polyDegree = 2; // 2 | 3 | 4
+    this.polyGrid = {
+      2: [1, -5, 6],
+      3: [1, -6, 11, -6],
+      4: [1, 0, -5, 0, 4]
+    };
+    this.polySolved = null;
+
+    this.solverEqStr = 'X^3 - 2*X = 5';
+    this.solverSeedX = 2;
+    this.solverResult = null;
+
+    // Section 4 (Task 38): Mode 7 — Multi-Function Table State (Y1..Y3, Derivative Column, Set, Plot)
+    this.tableConfig = {
+      subView: 'funcs', // 'funcs' | 'set' | 'table' | 'plot'
+      Y1: 'X^2 - 2*X',
+      Y2: '2*X + 1',
+      Y3: '',
+      enabled: { Y1: true, Y2: true, Y3: false },
+      cursorSlot: 'Y1',
+      showDeriv: true,
+      start: -2,
+      end: 5,
+      step: 1,
+      customXList: null,
+      plotConnected: true
+    };
+
+    // Section 4 (Task 38): Mode 8 — Recursion State (Explicit an, 2-Term an+1, 3-Term Fibonacci an+2)
+    this.recurConfig = {
+      subView: 'func', // 'func' | 'set' | 'table' | 'plot'
+      type: 'an+1', // 'an' | 'an+1' | 'an+2'
+      exprAn: '2*n + 1',
+      exprAn1: '0.5*an + 2',
+      exprAn2: 'an1 + an', // Fibonacci default!
+      nStart: 1,
+      nEnd: 8,
+      a1: 1,
+      a2: 1,
+      showSum: true,
+      plotMode: 'web' // 'web' (Cobweb Phase Plot) | 'seq'
+    };
+
+    // Section 3 (Task 37): Full Mode 4 — Spreadsheet (26 Rows × 6 Columns A..F = 156 Cells + Formula Engine)
+    this.sheetRows = 26;
+    this.sheetCols = 6; // A, B, C, D, E, F
+    this.sheetRaw = {
+      A1: '12', B1: '24', C1: '=A1+B1',
+      A2: '15', B2: '30', C2: '=A2+B2',
+      A3: '18', B3: '36', C3: '=A3+B3',
+      A4: '=SUM(A1:A3)', B4: '=SUM(B1:B3)', C4: '=MEAN(C1:C3)'
+    };
+    this.sheetCursor = { r: 0, c: 0 }; // A1
+    this.sheetFillMode = false;
+
+    // (Conic Graphs state initialized in Section 2 block above)
+
+    // Section 4 (Task 38): Mode C — Complete Financial Suite State (Menu, Simple, Compound TVM, Cash Flow, Amortization, Convert)
+    this.finConfig = {
+      subMode: 'menu', // 'menu' | 'smpl' | 'cmpd' | 'cash' | 'amrt' | 'cnvt'
+      daysMode: 365,
+      smplDays: 90,
+      n: 36,
+      I: 6.0,
+      PV: -12000,
+      PMT: 365.06,
+      FV: 0,
+      PY: 12,
+      CY: 12,
+      lastSolvedKey: 'PMT',
+      cashRate: 8.0,
+      cashFlows: [-5000, 1800, 2200, 2500, 1500],
+      PM1: 1,
+      PM2: 12,
+      cnvtN: 12,
+      cnvtI: 6.0
+    };
+
+    // Section 5 (Task 39): Mode 3 — eActivity Multi-Strip Worksheet State
+    this.eActStrips = [
+      { type: 'text', content: 'Physics & Complex Notes' },
+      { type: 'cplx', expr: '(3+4i)*(1-2i)' },
+      { type: 'cplx', expr: 'pol(3+4i)' },
+      { type: 'calc', expr: 'integrate(X^2, 0, 3)' }
+    ];
+
+    // Section 5 (Task 39): Mode B — Program & Base-N State
+    this.progBaseNConfig = {
+      subMode: 'prgm-list', // 'prgm-list' | 'prgm-edit' | 'prgm-run' | 'basen'
+      selectedIdx: 0,
+      programs: [
+        {
+          name: 'HERON',
+          params: ['A', 'B', 'C'],
+          inputs: { A: 3, B: 4, C: 5 },
+          code: 'S=(A+B+C)/2 : sqrt(S*(S-A)*(S-B)*(S-C))'
+        },
+        {
+          name: 'PROJCTL',
+          params: ['U', 'T'],
+          inputs: { U: 25, T: 45 },
+          code: 'R=(U^2*sin(2*T))/9.8 : H=(U*sin(T))^2/(2*9.8)'
+        },
+        {
+          name: 'QUAD-D',
+          params: ['A', 'B', 'C'],
+          inputs: { A: 1, B: -5, C: 6 },
+          code: 'D=B^2-4*A*C : X=(-B+sqrt(D))/(2*A)'
+        }
+      ],
+      baseMode: 10, // 10 (DEC) | 16 (HEX) | 2 (BIN) | 8 (OCT)
+      baseExpr: '42 and 15',
+      baseResult: 10
+    };
+
+    // Section 5 (Task 39): Mode D — E-CON4 Sensor Simulator State
+    this.econConfig = {
+      sensorIdx: 0,
+      sensors: [
+        { name: 'Pendulum SHM', unit: 'm', fn: (t) => 1.5 * Math.cos(2.4 * t) },
+        { name: 'Damped Osc', unit: 'm', fn: (t) => 1.8 * Math.exp(-0.35 * t) * Math.cos(3.2 * t) },
+        { name: 'RC Discharge', unit: 'V', fn: (t) => 5.0 * Math.exp(-0.6 * t) },
+        { name: 'Free Fall y(t)', unit: 'm', fn: (t) => Math.max(0, 20 - 0.5 * 9.8 * t * t) }
+      ],
+      sampledT: [],
+      sampledY: [],
+      hasSampled: false
+    };
+
+    // Section 5 (Task 39): Mode G — System Settings State
+    this.sysConfig = {
+      subView: 'main', // 'main' | 'disp' | 'ver'
+      contrast: 100, // 70..130%
+      brightness: 100 // 75..120%
+    };
+
+    injectCalculatorStyles();
+    this.injectCalculatorTriggers();
+    this.buildCalculatorWindow();
+    this.bindDragAnd8WayResize();
+    this.bindPCKeyboardSupport();
+    this.renderOSDisplay();
+  }
+
+  injectCalculatorTriggers() {
+    const moreTray = document.getElementById('omni-more-tools-tray');
+    if (moreTray && !document.getElementById('btn-more-sci-calc')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'btn-more-sci-calc';
+      btn.className = 'omni-more-tray-item';
+      btn.innerHTML = `
+        <span class="omni-more-item-left">${CALC_SVG}<span>fx-CG50 PRIZM</span></span>
+        <span class="omni-more-shortcut">Alt+K</span>
+      `;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        moreTray.classList.add('hidden');
+        this.toggleCalculator();
+      });
+      moreTray.insertBefore(btn, moreTray.firstChild);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        this.toggleCalculator();
+      }
+    });
+  }
+
+  toggleCalculator(forceState = null) {
+    this.visible = typeof forceState === 'boolean' ? forceState : !this.visible;
+    this.winEl?.classList.toggle('hidden', !this.visible);
+    if (this.visible) {
+      this.renderOSDisplay();
+    }
+  }
+
+  buildCalculatorWindow() {
+    document.getElementById('omni-sci-calc-window')?.remove();
+    const win = document.createElement('div');
+    win.id = 'omni-sci-calc-window';
+    win.className = 'omni-calc-window hidden';
+
+    // 1. Top F1–F6 Metallic Round Keys
+    const fKeysMeta = [
+      { f: 'F1', top: 'Trace' },
+      { f: 'F2', top: 'Zoom' },
+      { f: 'F3', top: 'V-Window' },
+      { f: 'F4', top: 'Sketch' },
+      { f: 'F5', top: 'G-Solv' },
+      { f: 'F6', top: 'G↔T' }
+    ];
+
+    // 2. Control Deck Left (2 rows × 4 cols; cols 5–6 hold the circular silver D-Pad)
+    const controlLeftKeys = [
+      { main: 'SHIFT', sLbl: '', aLbl: '', cls: 'shift-gold-text', act: 'shift' },
+      { main: 'OPTN', sLbl: '', aLbl: '', cls: 'dark-key', act: 'optn' },
+      { main: 'VARS', sLbl: 'PRGM', aLbl: '', cls: 'dark-key', act: 'vars', shiftAct: 'app:B' },
+      { main: 'MENU', sLbl: 'SET UP', aLbl: '', cls: 'dark-key', act: 'menu', shiftAct: 'setup-angle' },
+
+      { main: 'ALPHA', sLbl: 'A-LOCK', aLbl: '', cls: 'alpha-pink-text', act: 'alpha' },
+      { main: '<i>x</i>²', sLbl: '√', aLbl: '<i>r</i>', cls: 'dark-key', act: 'ins:^2', shiftAct: 'ins:sqrt(', alphaAct: 'var:R' },
+      { main: '∧', sLbl: '<sup><i>x</i></sup>√', aLbl: '<i>θ</i>', cls: 'dark-key', act: 'ins:^', shiftAct: 'ins:^(1/', alphaAct: 'var:T' },
+      { main: 'EXIT', sLbl: 'QUIT', aLbl: '', cls: 'dark-key', act: 'exit', shiftAct: 'menu' }
+    ];
+
+    // 3. Scientific Rows (2 rows × 6 cols matching Image 3)
+    const sciKeys = [
+      { main: 'X,θ,T', sLbl: '∠', aLbl: 'A', act: 'ins:X', shiftAct: 'ins:∠', alphaAct: 'var:A' },
+      { main: 'log', sLbl: '10<sup><i>x</i></sup>', aLbl: 'B', act: 'ins:log10(', shiftAct: 'ins:10^(', alphaAct: 'var:B' },
+      { main: 'ln', sLbl: '<i>e</i><sup><i>x</i></sup>', aLbl: 'C', act: 'ins:ln(', shiftAct: 'ins:exp(', alphaAct: 'var:C' },
+      { main: 'sin', sLbl: 'sin⁻¹', aLbl: 'D', act: 'ins:sin(', shiftAct: 'ins:asin(', alphaAct: 'var:D' },
+      { main: 'cos', sLbl: 'cos⁻¹', aLbl: 'E', act: 'ins:cos(', shiftAct: 'ins:acos(', alphaAct: 'var:E' },
+      { main: 'tan', sLbl: 'tan⁻¹', aLbl: 'F', act: 'ins:tan(', shiftAct: 'ins:atan(', alphaAct: 'var:F' },
+
+      {
+        main: `<span class="cg-ico-frac"><span>■</span><span>□</span></span>`,
+        sLbl: '■ □/□',
+        aLbl: 'G',
+        act: 'ins:/',
+        shiftAct: 'ins:_',
+        alphaAct: 'var:G'
+      },
+      { main: 'S↔D', sLbl: '𝑎 b/c↔d/c', aLbl: 'H', act: 'toggle-sd', shiftAct: 'toggle-mixed', alphaAct: 'var:H' },
+      { main: '(', sLbl: '³√', aLbl: 'I', act: 'ins:(', shiftAct: 'ins:cbrt(', alphaAct: 'var:I' },
+      { main: ')', sLbl: '<i>x</i>⁻¹', aLbl: 'J', act: 'ins:)', shiftAct: 'ins:^(-1)', alphaAct: 'var:J' },
+      { main: ',', sLbl: '∫dx', aLbl: 'K', act: 'ins:,', shiftAct: 'ins:integrate(', alphaAct: 'var:K' },
+      { main: '→', sLbl: 'd/dx', aLbl: 'L', act: 'sto-mode', shiftAct: 'ins:deriv(', alphaAct: 'var:L' }
+    ];
+
+    // 4. Contoured White Lower Number Pad (4 rows × 5 cols matching Image 3)
+    const numKeys = [
+      { main: '7', sLbl: 'CAPTURE', aLbl: 'M', cls: 'white-num', act: 'ins:7', shiftAct: 'stamp', alphaAct: 'var:M' },
+      { main: '8', sLbl: 'CLIP', aLbl: 'N', cls: 'white-num', act: 'ins:8', alphaAct: 'var:N' },
+      { main: '9', sLbl: 'PASTE', aLbl: 'O', cls: 'white-num', act: 'ins:9', alphaAct: 'var:O' },
+      { main: 'DEL', sLbl: 'INS', aLbl: 'UNDO', cls: 'blue-del-ac', act: 'del' },
+      { main: 'AC<sup>/ON</sup>', sLbl: 'OFF', aLbl: '', cls: 'blue-del-ac', act: 'ac', shiftAct: 'close' },
+
+      { main: '4', sLbl: 'CATALOG', aLbl: 'P', cls: 'white-num', act: 'ins:4', shiftAct: 'app:4', alphaAct: 'var:P' },
+      { main: '5', sLbl: 'FORMAT', aLbl: 'Q', cls: 'white-num', act: 'ins:5', shiftAct: 'app:5', alphaAct: 'var:Q' },
+      { main: '6', sLbl: 'd/dx', aLbl: 'R', cls: 'white-num', act: 'ins:6', shiftAct: 'ins:deriv(', alphaAct: 'var:R' },
+      { main: '×', sLbl: '{', aLbl: 'S', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:nPr(', alphaAct: 'var:S' },
+      { main: '÷', sLbl: '}', aLbl: 'T', cls: 'white-num', act: 'ins:/', shiftAct: 'ins:nCr(', alphaAct: 'var:T' },
+
+      { main: '1', sLbl: 'List', aLbl: 'U', cls: 'white-num', act: 'ins:1', shiftAct: 'app:2', alphaAct: 'var:U' },
+      { main: '2', sLbl: 'Mat', aLbl: 'V', cls: 'white-num', act: 'ins:2', shiftAct: 'app:A', alphaAct: 'var:V' },
+      { main: '3', sLbl: '<i>x</i>!', aLbl: 'W', cls: 'white-num', act: 'ins:3', shiftAct: 'ins:!', alphaAct: 'var:W' },
+      { main: '+', sLbl: '[', aLbl: 'X', cls: 'white-num', act: 'ins:+', shiftAct: 'ins:[', alphaAct: 'ins:X' },
+      { main: '−', sLbl: ']', aLbl: 'Y', cls: 'white-num', act: 'ins:-', shiftAct: 'ins:]', alphaAct: 'ins:Y' },
+
+      { main: '0', sLbl: '<i>i</i>', aLbl: 'Z', cls: 'white-num', act: 'ins:0', shiftAct: 'ins:i', alphaAct: 'var:Z' },
+      { main: '•', sLbl: '=', aLbl: 'SPACE', cls: 'white-num', act: 'ins:.', shiftAct: 'ins:=' },
+      { main: '×10<sup><i>x</i></sup>', sLbl: 'π', aLbl: '”', cls: 'white-num', act: 'ins:*10^(', shiftAct: 'ins:pi' },
+      { main: '(−)', sLbl: 'Ans', aLbl: '', cls: 'white-num', act: 'ins:-', shiftAct: 'ins:Ans' },
+      { main: 'EXE', sLbl: '↵', aLbl: '', cls: 'white-exe', act: 'exe', shiftAct: 'exe' }
+    ];
+
+    const renderKeyCell = (k, defaultCls = 'dark-key') => `
+      <div class="cg-key-cell">
+        <div class="cg-above-row">
+          <span class="cg-leg-s">${k.sLbl || ''}</span>
+          <span class="cg-leg-a">${k.aLbl || ''}</span>
+        </div>
+        <button
+          type="button"
+          class="cg-btn ${k.cls || defaultCls}"
+          data-act="${k.act}"
+          data-shift="${k.shiftAct || k.act}"
+          data-alpha="${k.alphaAct || k.act}"
+        >
+          <span>${k.main}</span>
+        </button>
+      </div>
+    `;
+
+    const menuTilesHtml = '';
+
+    win.innerHTML = `
+      <!-- 8-Way Shape Resize Handles -->
+      <div class="omni-calc-resize-handle n" data-resize-dir="n"></div>
+      <div class="omni-calc-resize-handle s" data-resize-dir="s"></div>
+      <div class="omni-calc-resize-handle e" data-resize-dir="e"></div>
+      <div class="omni-calc-resize-handle w" data-resize-dir="w"></div>
+      <div class="omni-calc-resize-handle nw" data-resize-dir="nw"></div>
+      <div class="omni-calc-resize-handle ne" data-resize-dir="ne"></div>
+      <div class="omni-calc-resize-handle sw" data-resize-dir="sw"></div>
+      <div class="omni-calc-resize-handle se" data-resize-dir="se"></div>
+
+      <!-- Top Bezel Header -->
+      <div class="cg-bezel-header" data-calc-drag-handle>
+        <div>
+          <span class="cg-brand-title">CASIO</span>
+          <span class="cg-brand-sub">fx-CG50 PRIZM</span>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:4px;">
+          <button type="button" class="omni-3d-btn" data-top-act="deg-rad" title="Toggle Rad / Deg">Rad</button>
+          <button type="button" class="omni-3d-btn" data-top-act="stamp" title="Stamp Calculation onto Board">📌 Stamp</button>
+          <button type="button" class="omni-3d-btn danger" data-top-act="close" title="Close Calculator (Alt+K)">✕</button>
+        </div>
+      </div>
+
+      <!-- High-Res Color LCD Screen -->
+      <div class="cg-lcd-bezel">
+        <div class="cg-lcd-screen">
+          <!-- Authentic Casio Top Status Bar -->
+          <div class="cg-statusbar">
+            <div class="cg-status-left">
+              <span class="cg-bat-icon" title="Battery Full"></span>
+              <span id="cg-stat-shift" class="cg-stat-box hidden active-shift">S</span>
+              <span id="cg-stat-alpha" class="cg-stat-box hidden active-alpha">A</span>
+              <span class="cg-stat-box">Math</span>
+              <span id="cg-stat-angle" class="cg-stat-box">Rad</span>
+              <span class="cg-stat-box">Norm1</span>
+              <span id="cg-stat-frac" class="cg-stat-box">d/c</span>
+              <span class="cg-stat-box">Real</span>
+            </div>
+            <span id="cg-stat-appname" style="font-size:8.5px;">Run-Matrix</span>
+          </div>
+
+          <!-- Active OS App Viewport -->
+          <div class="cg-lcd-body">
+            <div id="cg-os-viewport" style="flex:1;display:flex;flex-direction:column;overflow:hidden;"></div>
+            <div class="cg-right-scroll-track"></div>
+
+            <!-- Authentic Casio Double-Bordered Confirmation Dialog (Image 4) -->
+            <div id="cg-confirm-modal" class="cg-confirm-dialog hidden">
+              <div id="cg-confirm-title" style="margin-bottom:8px;">Delete All?</div>
+              <div style="padding-left:22px;">Yes:[F1]</div>
+              <div style="padding-left:22px;">No :[F6]</div>
+            </div>
+          </div>
+
+          <!-- Bottom F1–F6 Inverted Soft-Key Labels Bar -->
+          <div id="cg-softkey-bar" class="cg-softkey-bar"></div>
+
+          <!-- 4×3 Paged Color MAIN MENU Overlay (Supports Rows 1–3 [1..C] & Rows 2–4 [5..G] like real fx-CG50!) -->
+          <div id="cg-main-menu" class="cg-main-menu-overlay hidden">
+            <div class="cg-menu-header">MAIN MENU</div>
+            <div class="cg-menu-body-wrap">
+              <div id="cg-menu-grid-12" class="cg-menu-grid-12"></div>
+              <div id="cg-menu-page-rail" class="cg-menu-page-rail" title="Click or use Up/Down arrows to view rows 1–3 vs 2–4">
+                <span id="cg-rail-up">▲</span>
+                <span id="cg-rail-down">▼</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 1: Metallic F1–F6 Function Keys -->
+      <div class="cg-fkeys-row">
+        ${fKeysMeta
+          .map(
+            (fk, i) => `
+          <div class="cg-fkey-slot">
+            <span class="cg-fkey-top-lbl">${fk.top}</span>
+            <button type="button" class="cg-fkey-btn" data-act="fkey:${i + 1}">${fk.f}</button>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      <!-- Control Deck: SHIFT/OPTN/VARS/MENU + ALPHA/x²/^/EXIT + Circular Silver D-Pad -->
+      <div class="cg-control-deck">
+        ${controlLeftKeys.slice(0, 4).map((k) => renderKeyCell(k)).join('')}
+
+        <div class="cg-silver-dpad">
+          <span></span>
+          <button type="button" class="cg-dpad-dir" data-act="dpad:up" title="Up">▲</button>
+          <span></span>
+          <button type="button" class="cg-dpad-dir" data-act="dpad:left" title="Left">◀</button>
+          <span></span>
+          <button type="button" class="cg-dpad-dir" data-act="dpad:right" title="Right">▶</button>
+          <span></span>
+          <button type="button" class="cg-dpad-dir" data-act="dpad:down" title="Down">▼</button>
+          <span></span>
+        </div>
+
+        ${controlLeftKeys.slice(4, 8).map((k) => renderKeyCell(k)).join('')}
+      </div>
+
+      <!-- 2×6 Scientific Function Keys -->
+      <div class="cg-sci-grid">
+        ${sciKeys.map((k) => renderKeyCell(k, 'dark-key')).join('')}
+      </div>
+
+      <!-- 4×5 White Contoured Number & Operator Pad -->
+      <div class="cg-num-grid">
+        ${numKeys.map((k) => renderKeyCell(k, 'white-num')).join('')}
+      </div>
+    `;
+
+    document.body.appendChild(win);
+    this.winEl = win;
+    this.osViewportEl = win.querySelector('#cg-os-viewport');
+    this.softkeyBarEl = win.querySelector('#cg-softkey-bar');
+    this.mainMenuEl = win.querySelector('#cg-main-menu');
+    this.confirmModalEl = win.querySelector('#cg-confirm-modal');
+
+    ['pointerdown', 'mousedown', 'click', 'dblclick', 'wheel'].forEach((ev) =>
+      win.addEventListener(ev, (e) => e.stopPropagation())
+    );
+
+    this.bindButtonEvents();
+  }
+
+  bindButtonEvents() {
+    this.winEl.querySelectorAll('button[data-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        let act = btn.getAttribute('data-act');
+        const alphaAttr = btn.getAttribute('data-alpha') || '';
+        // If MAIN MENU is open and user presses a button with an A–G letter legend,
+        // route directly to that letter even if they didn't press ALPHA first!
+        if (this.menuOpen && alphaAttr.startsWith('var:')) {
+          const letter = alphaAttr.slice(4).toUpperCase();
+          if (CG50_MENU_APPS.some((a) => a.key === letter)) {
+            this.shiftActive = false;
+            this.alphaActive = false;
+            this.syncStatusIndicators();
+            this.launchAppByKey(letter);
+            return;
+          }
+        }
+        if (this.shiftActive && act !== 'shift') {
+          act = btn.getAttribute('data-shift') || act;
+        } else if (this.alphaActive && act !== 'alpha') {
+          act = alphaAttr || act;
+        }
+        this.dispatchCalculatorAction(act);
+      });
+    });
+
+    this.winEl.querySelector('#cg-menu-page-rail')?.addEventListener('click', () => {
+      this.menuCursorIdx = this.menuCursorIdx < 12 ? 12 : 0;
+      this.renderMainMenuTiles();
+    });
+    this.renderMainMenuTiles();
+
+    this.winEl.querySelector('[data-top-act="close"]')?.addEventListener('click', () => {
+      this.toggleCalculator(false);
+    });
+
+    this.winEl.querySelector('[data-top-act="deg-rad"]')?.addEventListener('click', () => {
+      this.toggleAngleUnit();
+    });
+
+    this.winEl.querySelector('[data-top-act="stamp"]')?.addEventListener('click', () => {
+      this.stampToBoard();
+    });
+  }
+
+  /**
+   * Direct PC Keyboard Support: type numbers, operators, functions, Enter (EXE), Backspace (DEL),
+   * Escape (EXIT), and F1–F6 directly whenever the calculator is open!
+   */
+  bindPCKeyboardSupport() {
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.visible || this.winEl.classList.contains('hidden')) return;
+
+        // Allow native typing if user clicked inside an <input> inside one of the sub-modes
+        const activeTag = (document.activeElement?.tagName || '').toUpperCase();
+        if (
+          activeTag === 'INPUT' &&
+          this.winEl.contains(document.activeElement)
+        ) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.dispatchCalculatorAction('exe');
+          }
+          return;
+        }
+
+        // Ignore if user is typing in another OmniBoard input/textarea outside the calculator
+        if (
+          activeTag === 'INPUT' ||
+          activeTag === 'TEXTAREA' ||
+          activeTag === 'MATH-FIELD' ||
+          document.activeElement?.isContentEditable ||
+          this.canvas.getActiveObject()?.isEditing
+        ) {
+          return;
+        }
+
+        // Function keys F1–F6
+        if (/^F[1-6]$/.test(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction(`fkey:${e.key.slice(1)}`);
+          return;
+        }
+
+        if (e.key === 'Enter' || e.key === '=') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('exe');
+          return;
+        }
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('del');
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('exit');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('dpad:up');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('dpad:down');
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('dpad:left');
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('dpad:right');
+          return;
+        }
+
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        // Direct character typing (digits, operators, letters for sin/cos/tan/sqrt/X)
+        if (/^[0-9+\-*/^().,_a-zA-Z]$/.test(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (this.menuOpen) {
+            const k = e.key.toUpperCase();
+            if (CG50_MENU_APPS.some((a) => a.key === k)) {
+              this.launchAppByKey(k);
+              return;
+            }
+          }
+          this.appendInputToken(e.key);
+        }
+      },
+      true
+    );
+  }
+
+  toggleAngleUnit() {
+    this.angleUnit = this.angleUnit === 'Rad' ? 'Deg' : 'Rad';
+    const topBtn = this.winEl.querySelector('[data-top-act="deg-rad"]');
+    if (topBtn) topBtn.textContent = this.angleUnit;
+    const statEl = this.winEl.querySelector('#cg-stat-angle');
+    if (statEl) statEl.textContent = this.angleUnit;
+    this.renderOSDisplay();
+  }
+
+  setSoftKeys(labels = []) {
+    if (!this.softkeyBarEl) return;
+    this.softkeyBarEl.innerHTML = '';
+    for (let i = 0; i < 6; i += 1) {
+      const item = labels[i];
+      const div = document.createElement('div');
+      div.className = `cg-softkey-tab ${item ? '' : 'empty'}`;
+      if (item) {
+        div.textContent = item.label;
+        div.addEventListener('click', () => this.handleSoftKeyPress(i + 1));
+      }
+      this.softkeyBarEl.appendChild(div);
+    }
+  }
+
+  handleSoftKeyPress(fNum) {
+    // 1. If the Casio Confirmation Dialog ("Delete All? / Yes:[F1] / No:[F6]") is open:
+    if (this.confirmDialog) {
+      if (fNum === 1 && typeof this.confirmDialog.onYes === 'function') {
+        this.confirmDialog.onYes();
+      }
+      if (fNum === 1 || fNum === 6) {
+        this.confirmDialog = null;
+        this.confirmModalEl?.classList.add('hidden');
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    // 2. Run-Matrix Soft Keys (Includes Interactive F3: MAT/VCT Editor & Matrix/Vector Operations!)
+    if (this.activeAppId === 'runmat') {
+      if (this.runMatView === 'mat-list') {
+        const storeObj = this.matVctMode === 'mat' ? this.matrices : this.vectors;
+        const curMat = storeObj[this.selectedMatKey] || [];
+        if (fNum === 1) {
+          // DEL Matrix
+          this.openConfirmDialog(`Delete ${this.matVctMode === 'mat' ? 'Mat' : 'Vct'} ${this.selectedMatKey}?`, () => {
+            storeObj[this.selectedMatKey] = [];
+          });
+        } else if (fNum === 2) {
+          // DEL-ALL Matrices
+          this.openConfirmDialog(`Delete All ${this.matVctMode === 'mat' ? 'Matrices' : 'Vectors'}?`, () => {
+            ['A', 'B', 'C', 'D', 'E', 'F'].forEach((k) => {
+              storeObj[k] = [];
+            });
+          });
+        } else if (fNum === 3 || fNum === 4) {
+          // DIM / EDIT Selected Matrix or Vector
+          if (!curMat.length) {
+            storeObj[this.selectedMatKey] =
+              this.matVctMode === 'mat' ? [[1, 0], [0, 1]] : [[1, 0, 0]];
+          }
+          this.runMatView = 'mat-edit';
+          this.renderOSDisplay();
+        } else if (fNum === 6) {
+          // M⇔V Toggle between Matrix list and Vector list
+          this.matVctMode = this.matVctMode === 'mat' ? 'vct' : 'mat';
+          this.renderOSDisplay();
+        }
+        return;
+      }
+
+      if (this.runMatView === 'mat-edit') {
+        const storeObj = this.matVctMode === 'mat' ? this.matrices : this.vectors;
+        const M = storeObj[this.selectedMatKey];
+        if (!M || !M.length) return;
+        if (fNum === 1 && M.length >= 2) {
+          // R-OP: Swap Row 1 & Row 2
+          [M[0], M[1]] = [M[1], M[0]];
+          this.renderOSDisplay();
+        } else if (fNum === 2 && M.length > 1) {
+          // DEL-ROW
+          M.splice(Math.min(this.matCursorRow, M.length - 1), 1);
+          this.renderOSDisplay();
+        } else if (fNum === 3 && M.length < 6) {
+          // INS-ROW
+          M.push(new Array(M[0].length).fill(0));
+          this.renderOSDisplay();
+        } else if (fNum === 4 && M[0].length > 1) {
+          // DEL-COL
+          M.forEach((r) => r.splice(Math.min(this.matCursorCol, r.length - 1), 1));
+          this.renderOSDisplay();
+        } else if (fNum === 5 && M[0].length < 6) {
+          // INS-COL
+          M.forEach((r) => r.push(0));
+          this.renderOSDisplay();
+        } else if (fNum === 6) {
+          // RREF current matrix in-place
+          storeObj[this.selectedMatKey] = rrefMatrix(M, true);
+          this.renderOSDisplay();
+        }
+        return;
+      }
+
+      if (this.runMatSubbar === 'root') {
+        if (fNum === 1) {
+          this.runMatSubbar = 'matvct-ops';
+          this.renderOSDisplay();
+        } else if (fNum === 2) {
+          this.runMatSubbar = 'del';
+          this.renderOSDisplay();
+        } else if (fNum === 3) {
+          this.runMatView = 'mat-list';
+          this.renderOSDisplay();
+        } else if (fNum === 4) {
+          this.runMatSubbar = 'math';
+          this.renderOSDisplay();
+        }
+      } else if (this.runMatSubbar === 'del') {
+        if (fNum === 1) {
+          if (this.currentInput) {
+            this.currentInput = '';
+          } else if (this.historyEntries.length > 0) {
+            this.historyEntries.pop();
+          }
+          this.renderOSDisplay();
+        } else if (fNum === 2) {
+          this.openConfirmDialog('Delete All?', () => {
+            this.historyEntries = [];
+            this.currentInput = '';
+            this.runMatSubbar = 'root';
+          });
+        }
+      } else if (this.runMatSubbar === 'math') {
+        if (fNum === 1) this.appendInputToken('abs(');
+        else if (fNum === 2) this.appendInputToken('deriv(X^2, 3)');
+        else if (fNum === 3) this.appendInputToken('deriv2(X^3, 2)');
+        else if (fNum === 4) this.appendInputToken('integrate(X^2, 0, 3)');
+        else if (fNum === 5) this.appendInputToken('sum(X, 1, 10)');
+        else if (fNum === 6) this.appendInputToken('log(2, 8)');
+      } else if (this.runMatSubbar === 'matvct-ops') {
+        if (fNum === 1) this.appendInputToken('Mat A');
+        else if (fNum === 2) this.appendInputToken('Det Mat A');
+        else if (fNum === 3) this.appendInputToken('Trn Mat A');
+        else if (fNum === 4) this.appendInputToken('Rref Mat C');
+        else if (fNum === 5) this.appendInputToken('DotP(Vct A, Vct B)');
+        else if (fNum === 6) this.appendInputToken('CrossP(Vct A, Vct B)');
+      }
+      return;
+    }
+
+    // 3A. Section 3 (Task 37): Mode 2 — Full Statistics Soft Keys (GRPH, CALC, REG, TEST, DIST)
+    if (this.activeAppId === 'stat') {
+      if (this.statSubView !== 'lists') {
+        if (fNum === 1) {
+          this.statSubView = 'lists';
+          this.statBarMode = 'root';
+        } else if (fNum === 6 && this.statSubView === 'reg' && this.statActiveReg) {
+          this.statPlotType = 'scatter';
+          this.statSubView = 'plot';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.statBarMode === 'grph') {
+        if (fNum === 1) {
+          this.statPlotType = 'scatter';
+          this.statSubView = 'plot';
+        } else if (fNum === 2) {
+          this.statPlotType = 'hist';
+          this.statSubView = 'plot';
+        } else if (fNum === 3) {
+          this.statPlotType = 'box';
+          this.statSubView = 'plot';
+        } else if (fNum === 6) {
+          this.statBarMode = 'root';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.statBarMode === 'calc') {
+        if (fNum === 1) this.statSubView = '1var';
+        else if (fNum === 2) this.statSubView = '2var';
+        else if (fNum === 3) this.statBarMode = 'reg';
+        else if (fNum === 6) this.statBarMode = 'root';
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.statBarMode === 'reg') {
+        const types = ['linear', 'quad', 'ln', 'exp', 'pwr'];
+        if (fNum >= 1 && fNum <= 5) {
+          this.statActiveReg = computeRegressionModel(
+            this.statLists[1],
+            this.statLists[2],
+            types[fNum - 1]
+          );
+          this.statSubView = 'reg';
+        } else if (fNum === 6) {
+          this.statBarMode = 'root';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      // Root Statistics Soft-Key Bar: F1:GRPH, F2:CALC, F3:TEST, F4:DIST, F5:SRT-A, F6:L4–6
+      if (fNum === 1) this.statBarMode = 'grph';
+      else if (fNum === 2) this.statBarMode = 'calc';
+      else if (fNum === 3) this.statSubView = 'test';
+      else if (fNum === 4) this.statSubView = 'dist';
+      else if (fNum === 5) {
+        const list = this.statLists[this.statCursorList] || [];
+        list.sort((a, b) => a - b);
+      } else if (fNum === 6) {
+        this.statWindowColStart = this.statWindowColStart === 1 ? 4 : 1;
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 3B. Section 3 (Task 37): Mode 4 — Spreadsheet Soft Keys (CLR, EDIT, DEL, FILL, SUM, MEAN)
+    if (this.activeAppId === 'sheet') {
+      const colNames = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const curCol = colNames[this.sheetCursor.c] || 'A';
+      const curRow = this.sheetCursor.r + 1;
+      const cellKey = `${curCol}${curRow}`;
+
+      if (fNum === 1) {
+        this.openConfirmDialog('Clear Sheet?', () => {
+          this.sheetRaw = {};
+        });
+      } else if (fNum === 2) {
+        const formulaInp = this.osViewportEl.querySelector('#cg-sheet-formula-inp');
+        if (formulaInp) formulaInp.focus();
+      } else if (fNum === 3) {
+        delete this.sheetRaw[cellKey];
+      } else if (fNum === 4) {
+        // Auto-fill current column rows 1..5 with arithmetic sequence
+        const baseVal = parseFloat(this.sheetRaw[`${curCol}1`]) || 10;
+        for (let r = 1; r <= 6; r += 1) {
+          this.sheetRaw[`${curCol}${r}`] = String(baseVal * r);
+        }
+      } else if (fNum === 5) {
+        this.sheetRaw[cellKey] = `=SUM(${curCol}1:${curCol}${Math.max(1, curRow - 1)})`;
+      } else if (fNum === 6) {
+        this.sheetRaw[cellKey] = `=MEAN(${curCol}1:${curCol}${Math.max(1, curRow - 1)})`;
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 4A. Section 2 (Task 36): Mode 5 — Graph Soft Keys (Y=, V-Window, Zoom, Trace, G-Solv)
+    if (this.activeAppId === 'graph') {
+      if (this.graphSubView === 'funcs') {
+        if (fNum === 1) {
+          this.graphEnabled[this.graphCursorSlot] = !this.graphEnabled[this.graphCursorSlot];
+        } else if (fNum === 2) {
+          this.graphFuncs[this.graphCursorSlot] = '';
+        } else if (fNum === 3) {
+          this.graphSubView = 'vwin';
+        } else if (fNum === 6) {
+          this.graphSubView = 'plot';
+          this.graphBarMode = 'root';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.graphSubView === 'vwin') {
+        if (fNum === 1) {
+          this.vWin = { xMin: -6.3, xMax: 6.3, xScale: 1, yMin: -3.1, yMax: 3.1, yScale: 1 };
+        } else if (fNum === 2) {
+          this.vWin = { xMin: -6.28318, xMax: 6.28318, xScale: 1.5708, yMin: -3, yMax: 3, yScale: 1 };
+        } else if (fNum === 3) {
+          this.vWin = { xMin: -10, xMax: 10, xScale: 2, yMin: -10, yMax: 10, yScale: 2 };
+        } else if (fNum === 6) {
+          this.graphSubView = 'plot';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.graphSubView === 'int-bounds') {
+        if (fNum === 6) {
+          this.computeGraphGSolv('INTG');
+          this.graphSubView = 'plot';
+        } else if (fNum === 1) {
+          this.graphSubView = 'plot';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      // Inside 'plot' view: check active soft-key bar ('root' | 'zoom' | 'gsolv')
+      if (this.graphBarMode === 'zoom') {
+        const cx = 0.5 * (this.vWin.xMin + this.vWin.xMax);
+        const cy = 0.5 * (this.vWin.yMin + this.vWin.yMax);
+        const rx = 0.5 * (this.vWin.xMax - this.vWin.xMin);
+        const ry = 0.5 * (this.vWin.yMax - this.vWin.yMin);
+        if (fNum === 1) {
+          // ZOOM IN
+          this.vWin.xMin = cx - rx * 0.65;
+          this.vWin.xMax = cx + rx * 0.65;
+          this.vWin.yMin = cy - ry * 0.65;
+          this.vWin.yMax = cy + ry * 0.65;
+        } else if (fNum === 2) {
+          // ZOOM OUT
+          this.vWin.xMin = cx - rx * 1.5;
+          this.vWin.xMax = cx + rx * 1.5;
+          this.vWin.yMin = cy - ry * 1.5;
+          this.vWin.yMax = cy + ry * 1.5;
+        } else if (fNum === 3) {
+          // ZOOM AUTO (Fits Y range to active curves)
+          this.autoScaleGraphYWindow();
+        } else if (fNum === 4) {
+          this.vWin = { xMin: -10, xMax: 10, xScale: 2, yMin: -10, yMax: 10, yScale: 2 };
+        } else if (fNum === 5) {
+          this.vWin = { xMin: -6.3, xMax: 6.3, xScale: 1, yMin: -3.1, yMax: 3.1, yScale: 1 };
+        }
+        this.graphBarMode = 'root';
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.graphBarMode === 'gsolv') {
+        if (fNum === 1) this.computeGraphGSolv('ROOT');
+        else if (fNum === 2) this.computeGraphGSolv('MAX');
+        else if (fNum === 3) this.computeGraphGSolv('MIN');
+        else if (fNum === 4) this.computeGraphGSolv('Y-ICPT');
+        else if (fNum === 5) this.computeGraphGSolv('ISCT');
+        else if (fNum === 6) {
+          this.graphSubView = 'int-bounds';
+        }
+        this.graphBarMode = 'root';
+        this.renderOSDisplay();
+        return;
+      }
+
+      // Root Graph Plot Bar: F1:Trace, F2:Zoom, F3:V-Win, F4:Y=, F5:G-Solv, F6:G↔T
+      if (fNum === 1) {
+        this.traceState.active = !this.traceState.active;
+        this.gSolvState.type = null;
+        if (this.traceState.active) {
+          this.traceState.x = 0.5 * (this.vWin.xMin + this.vWin.xMax);
+        }
+      } else if (fNum === 2) {
+        this.graphBarMode = 'zoom';
+      } else if (fNum === 3) {
+        this.graphSubView = 'vwin';
+      } else if (fNum === 4) {
+        this.graphSubView = 'funcs';
+      } else if (fNum === 5) {
+        this.graphBarMode = 'gsolv';
+      } else if (fNum === 6) {
+        this.graphSubView = this.graphSubView === 'plot' ? 'funcs' : 'plot';
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 4B. Section 2 (Task 36): Mode 6 — Dyna Graph Soft Keys
+    if (this.activeAppId === 'dyna') {
+      const ds = this.dynaState;
+      if (fNum === 1) {
+        ds.playing = !ds.playing;
+      } else if (fNum === 2) {
+        ds.speedMs = ds.speedMs === 260 ? 120 : ds.speedMs === 120 ? 480 : 260;
+        if (this.dynaState.timerId) {
+          clearInterval(this.dynaState.timerId);
+          this.dynaState.timerId = null;
+        }
+      } else if (fNum === 3) {
+        ds.subView = ds.subView === 'set' ? 'plot' : 'set';
+      } else if (fNum === 4) {
+        ds.subView = ds.subView === 'func' ? 'plot' : 'func';
+      } else if (fNum === 5) {
+        const presets = ['A*sin(X)', 'sin(A*X)', 'A*X^2 - 2', 'cos(X) + A'];
+        ds.selPreset = (ds.selPreset + 1) % presets.length;
+        ds.expr = presets[ds.selPreset];
+      } else if (fNum === 6) {
+        ds.subView = 'plot';
+        ds.playing = true;
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 4C. Section 2 (Task 36): Mode 9 — Conic Graphs Soft Keys
+    if (this.activeAppId === 'conic') {
+      const cc = this.conicConfig;
+      if (cc.subView === 'select') {
+        if (fNum >= 1 && fNum <= 5) {
+          cc.templateIdx = fNum - 1;
+          cc.subView = 'params';
+          cc.gSolvInfo = null;
+        } else if (fNum === 6) {
+          cc.subView = 'params';
+        }
+      } else if (cc.subView === 'params') {
+        if (fNum === 1) cc.subView = 'select';
+        else if (fNum === 6) {
+          cc.subView = 'plot';
+          cc.gSolvInfo = null;
+        }
+      } else if (cc.subView === 'plot') {
+        // F1:FOCI, F2:VTX, F3:DIR/CNTR, F4:ASYM/RAD, F5:ECC, F6:PARAM
+        if (fNum === 6) {
+          cc.subView = 'params';
+        } else {
+          this.computeConicGSolv(fNum);
+        }
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 5. Section 1 (Task 35): Equation Soft Keys (Menu, Simul 2..6, Poly Deg 2..4, Solver)
+    if (this.activeAppId === 'eqn') {
+      if (this.eqnSubMode === 'menu') {
+        if (fNum === 1) {
+          this.eqnSubMode = 'simul';
+          this.simulSolved = null;
+        } else if (fNum === 2) {
+          this.eqnSubMode = 'poly';
+          this.polySolved = null;
+        } else if (fNum === 3) {
+          this.eqnSubMode = 'solver';
+          this.solverResult = null;
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.eqnSubMode === 'simul') {
+        if (fNum >= 1 && fNum <= 5) {
+          this.simulUnknowns = fNum + 1; // F1=2, F2=3, F3=4, F4=5, F5=6 unknowns
+          this.simulSolved = null;
+        } else if (fNum === 6) {
+          if (this.simulSolved) {
+            this.simulSolved = null; // REPT
+          } else {
+            const n = this.simulUnknowns;
+            const subAug = this.simulGrid
+              .slice(0, n)
+              .map((row) => row.slice(0, n + 1));
+            this.simulSolved = solveSimultaneousLinearSystem(subAug, n);
+          }
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.eqnSubMode === 'poly') {
+        if (fNum >= 1 && fNum <= 3) {
+          this.polyDegree = fNum + 1; // F1=Deg 2, F2=Deg 3, F3=Deg 4
+          this.polySolved = null;
+        } else if (fNum === 5) {
+          this.polyGrid[this.polyDegree] = new Array(this.polyDegree + 1).fill(0);
+          this.polyGrid[this.polyDegree][0] = 1;
+          this.polySolved = null;
+        } else if (fNum === 6) {
+          if (this.polySolved) {
+            this.polySolved = null;
+          } else {
+            const coeffs = this.polyGrid[this.polyDegree];
+            this.polySolved = solvePolynomialRoots(coeffs);
+          }
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.eqnSubMode === 'solver') {
+        if (fNum === 1) {
+          this.eqnSubMode = 'menu';
+        } else if (fNum === 6) {
+          this.runNewtonRaphsonEquationSolver();
+        }
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    // 6. Section 4 (Task 38): Mode 7 — Table Soft Keys (SEL, DEL, DERIV, SET, G-CON, TABL / G-PLT)
+    if (this.activeAppId === 'table') {
+      const tc = this.tableConfig;
+      if (tc.subView === 'funcs') {
+        if (fNum === 1) {
+          tc.enabled[tc.cursorSlot] = !tc.enabled[tc.cursorSlot];
+        } else if (fNum === 2) {
+          tc[tc.cursorSlot] = '';
+        } else if (fNum === 3) {
+          tc.showDeriv = !tc.showDeriv;
+        } else if (fNum === 5) {
+          tc.subView = 'set';
+        } else if (fNum === 6) {
+          tc.customXList = null;
+          tc.subView = 'table';
+        }
+      } else if (tc.subView === 'set') {
+        if (fNum === 1) tc.subView = 'funcs';
+        else if (fNum === 6) {
+          tc.customXList = null;
+          tc.subView = 'table';
+        }
+      } else if (tc.subView === 'table') {
+        if (fNum === 1) tc.subView = 'funcs';
+        else if (fNum === 2) tc.subView = 'set';
+        else if (fNum === 3) tc.showDeriv = !tc.showDeriv;
+        else if (fNum === 4) {
+          // Add extra row at bottom
+          if (!tc.customXList) tc.customXList = this.buildTableXArray();
+          const lastX = tc.customXList[tc.customXList.length - 1] ?? tc.end;
+          tc.customXList.push(lastX + (tc.step || 1));
+        } else if (fNum === 5) {
+          tc.plotConnected = true;
+          tc.subView = 'plot';
+        } else if (fNum === 6) {
+          tc.plotConnected = false;
+          tc.subView = 'plot';
+        }
+      } else if (tc.subView === 'plot') {
+        if (fNum === 1) tc.subView = 'funcs';
+        else if (fNum === 5) tc.plotConnected = !tc.plotConnected;
+        else if (fNum === 6) tc.subView = 'table';
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 7. Section 4 (Task 38): Mode 8 — Recursion Soft Keys (TYPE, ΣDSP, SET, TABL, WEB, G-PLT)
+    if (this.activeAppId === 'recur') {
+      const rc = this.recurConfig;
+      if (rc.subView === 'func') {
+        if (fNum === 1) rc.type = 'an';
+        else if (fNum === 2) rc.type = 'an+1';
+        else if (fNum === 3) rc.type = 'an+2';
+        else if (fNum === 4) rc.showSum = !rc.showSum;
+        else if (fNum === 5) rc.subView = 'set';
+        else if (fNum === 6) rc.subView = 'table';
+      } else if (rc.subView === 'set') {
+        if (fNum === 1) rc.subView = 'func';
+        else if (fNum === 6) rc.subView = 'table';
+      } else if (rc.subView === 'table') {
+        if (fNum === 1) rc.subView = 'func';
+        else if (fNum === 2) rc.subView = 'set';
+        else if (fNum === 3) rc.showSum = !rc.showSum;
+        else if (fNum === 5) {
+          rc.plotMode = 'web';
+          rc.subView = 'plot';
+        } else if (fNum === 6) {
+          rc.plotMode = 'seq';
+          rc.subView = 'plot';
+        }
+      } else if (rc.subView === 'plot') {
+        if (fNum === 1) rc.subView = 'func';
+        else if (fNum === 5) rc.plotMode = rc.plotMode === 'web' ? 'seq' : 'web';
+        else if (fNum === 6) rc.subView = 'table';
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 8. Section 4 (Task 38): Mode C — Financial Soft Keys (SMPL, CMPD, CASH, AMRT, CNVT)
+    if (this.activeAppId === 'fin') {
+      const fc = this.finConfig;
+      if (fc.subMode === 'menu') {
+        const modes = ['smpl', 'cmpd', 'cash', 'amrt', 'cnvt'];
+        if (fNum >= 1 && fNum <= 5) {
+          fc.subMode = modes[fNum - 1];
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (fc.subMode === 'cmpd') {
+        // F1:Solve n, F2:Solve I%, F3:Solve PV, F4:Solve PMT, F5:Solve FV, F6:MENU
+        const keys = ['n', 'I', 'PV', 'PMT', 'FV'];
+        if (fNum >= 1 && fNum <= 5) {
+          const target = keys[fNum - 1];
+          const solved = solveTVMVariable(target, fc);
+          if (Number.isFinite(solved)) {
+            fc[target] = Number(solved.toFixed(2));
+            fc.lastSolvedKey = target;
+          }
+        } else if (fNum === 6) {
+          fc.subMode = 'menu';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (fc.subMode === 'smpl') {
+        if (fNum === 1) fc.daysMode = fc.daysMode === 365 ? 360 : 365;
+        else if (fNum === 6) fc.subMode = 'menu';
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (fNum === 6 || fNum === 1) {
+        fc.subMode = 'menu';
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    // 9. Section 5 (Task 39): Mode 3 — eActivity Soft Keys (+TXT, +CALC, +CPLX, →GRPH, →MAT, DEL)
+    if (this.activeAppId === 'cmplx') {
+      if (fNum === 1) {
+        this.eActStrips.push({ type: 'text', content: 'New Note...' });
+      } else if (fNum === 2) {
+        this.eActStrips.push({ type: 'calc', expr: '2*pi*5' });
+      } else if (fNum === 3) {
+        this.eActStrips.push({ type: 'cplx', expr: '(1+2i)*(3-i)' });
+      } else if (fNum === 4) {
+        this.launchAppByKey('5'); // Jump to Graph
+        return;
+      } else if (fNum === 5) {
+        this.launchAppByKey('1');
+        this.runMatView = 'mat-list'; // Jump to Matrix Editor
+        this.renderOSDisplay();
+        return;
+      } else if (fNum === 6 && this.eActStrips.length > 0) {
+        this.eActStrips.pop();
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 10. Section 5 (Task 39): Mode B — Program & Base-N Soft Keys
+    if (this.activeAppId === 'basen') {
+      const pb = this.progBaseNConfig;
+      if (pb.subMode === 'basen') {
+        if (fNum === 1) pb.baseMode = 10;
+        else if (fNum === 2) pb.baseMode = 16;
+        else if (fNum === 3) pb.baseMode = 2;
+        else if (fNum === 4) pb.baseMode = 8;
+        else if (fNum === 5) {
+          pb.baseExpr = `${pb.baseExpr} xor `;
+        } else if (fNum === 6) {
+          pb.subMode = 'prgm-list';
+        }
+        pb.baseResult = evaluateBaseNExpression(pb.baseExpr, pb.baseMode);
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (pb.subMode === 'prgm-list') {
+        if (fNum === 1) pb.subMode = 'prgm-run';
+        else if (fNum === 2) pb.subMode = 'prgm-edit';
+        else if (fNum === 3) {
+          pb.programs.push({
+            name: `PROG${pb.programs.length + 1}`,
+            params: ['A', 'B'],
+            inputs: { A: 2, B: 5 },
+            code: 'Y=A^2 + B'
+          });
+          pb.selectedIdx = pb.programs.length - 1;
+          pb.subMode = 'prgm-edit';
+        } else if (fNum === 4 && pb.programs.length > 1) {
+          pb.programs.splice(pb.selectedIdx, 1);
+          pb.selectedIdx = 0;
+        } else if (fNum === 6) {
+          pb.subMode = 'basen';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (pb.subMode === 'prgm-edit' || pb.subMode === 'prgm-run') {
+        if (fNum === 1) pb.subMode = 'prgm-list';
+        else if (fNum === 6) pb.subMode = pb.subMode === 'prgm-edit' ? 'prgm-run' : 'prgm-edit';
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    // 11. Section 5 (Task 39): Mode D — E-CON4 Data Logger Soft Keys
+    if (this.activeAppId === 'econ') {
+      const ec = this.econConfig;
+      if (fNum === 1) {
+        // Sample 30 points into Statistics List 1 (Time) and List 2 (Sensor)
+        const sensor = ec.sensors[ec.sensorIdx];
+        ec.sampledT = [];
+        ec.sampledY = [];
+        for (let i = 0; i < 30; i += 1) {
+          const t = Number((i * 0.15).toFixed(2));
+          const y = Number(sensor.fn(t).toFixed(4));
+          ec.sampledT.push(t);
+          ec.sampledY.push(y);
+        }
+        this.statLists[1] = [...ec.sampledT];
+        this.statLists[2] = [...ec.sampledY];
+        ec.hasSampled = true;
+      } else if (fNum === 2) {
+        ec.sensorIdx = (ec.sensorIdx + 1) % ec.sensors.length;
+        ec.hasSampled = false;
+      } else if (fNum === 5) {
+        this.launchAppByKey('2'); // Open Statistics with sampled List 1 & List 2!
+        return;
+      } else if (fNum === 6) {
+        this.stampLCDCanvasOrEquationToBoard();
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // 12. Section 5 (Task 39): Mode E — Link Soft Keys
+    if (this.activeAppId === 'link') {
+      if (fNum === 1) {
+        this.stampLCDCanvasOrEquationToBoard();
+      } else if (fNum === 2) {
+        this.stampToBoard();
+      } else if (fNum === 3) {
+        this.exportCalculatorMemoryJSON();
+      } else if (fNum === 4) {
+        this.importCalculatorMemoryJSON();
+      }
+      return;
+    }
+
+    // 13. Section 5 (Task 39): Mode F — Memory Manager Soft Keys
+    if (this.activeAppId === 'mem') {
+      if (fNum === 1) {
+        this.openConfirmDialog('Clear Variables A–Z?', () => {
+          Object.keys(this.vars).forEach((k) => {
+            this.vars[k] = 0;
+          });
+        });
+      } else if (fNum === 2) {
+        this.openConfirmDialog('Clear Matrices A–F?', () => {
+          ['A', 'B', 'C', 'D', 'E', 'F'].forEach((k) => {
+            this.matrices[k] = [];
+          });
+        });
+      } else if (fNum === 3) {
+        this.openConfirmDialog('Clear Stat Lists 1–6?', () => {
+          [1, 2, 3, 4, 5, 6].forEach((k) => {
+            this.statLists[k] = [];
+          });
+        });
+      } else if (fNum === 6) {
+        this.openConfirmDialog('Initialize All Memory?', () => {
+          this.historyEntries = [];
+          this.sheetRaw = {};
+          Object.keys(this.vars).forEach((k) => {
+            this.vars[k] = 0;
+          });
+        });
+      }
+      return;
+    }
+
+    // 14. Section 5 (Task 39): Mode G — System Soft Keys
+    if (this.activeAppId === 'sys') {
+      const sc = this.sysConfig;
+      if (fNum === 1) sc.subView = 'disp';
+      else if (fNum === 2) this.toggleAngleUnit();
+      else if (fNum === 3) {
+        this.fracDisplayMode = this.fracDisplayMode === 'd/c' ? 'ab/c' : 'd/c';
+        const fracStat = this.winEl.querySelector('#cg-stat-frac');
+        if (fracStat) fracStat.textContent = this.fracDisplayMode;
+      } else if (fNum === 4) sc.subView = 'ver';
+      else if (fNum === 5) {
+        this.openConfirmDialog('Reset System Defaults?', () => {
+          sc.contrast = 100;
+          sc.brightness = 100;
+          this.applySystemLCDFilter();
+          sc.subView = 'main';
+        });
+      } else if (fNum === 6) sc.subView = 'main';
+      this.renderOSDisplay();
+    }
+  }
+
+  openConfirmDialog(titleText, onYes) {
+    this.confirmDialog = { titleText, onYes };
+    const titleEl = this.winEl.querySelector('#cg-confirm-title');
+    if (titleEl) titleEl.textContent = titleText;
+    this.confirmModalEl?.classList.remove('hidden');
+  }
+
+  appendInputToken(tk) {
+    if (this.activeAppId !== 'runmat') {
+      this.launchAppByKey('1');
+    }
+    this.currentInput = `${this.currentInput}${tk}`;
+    this.renderOSDisplay();
+  }
+
+  dispatchCalculatorAction(act) {
+    if (!act) return;
+
+    if (act.startsWith('fkey:')) {
+      this.handleSoftKeyPress(Number(act.split(':')[1]));
+      return;
+    }
+
+    if (act === 'shift') {
+      this.shiftActive = !this.shiftActive;
+      this.alphaActive = false;
+      this.syncStatusIndicators();
+      return;
+    }
+    if (act === 'alpha') {
+      this.alphaActive = !this.alphaActive;
+      this.shiftActive = false;
+      this.syncStatusIndicators();
+      return;
+    }
+
+    this.shiftActive = false;
+    this.alphaActive = false;
+    this.syncStatusIndicators();
+
+    if (this.confirmDialog) {
+      if (act === 'exit' || act === 'ac') {
+        this.confirmDialog = null;
+        this.confirmModalEl?.classList.add('hidden');
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    if (act === 'menu') {
+      this.menuOpen = !this.menuOpen;
+      this.mainMenuEl?.classList.toggle('hidden', !this.menuOpen);
+      return;
+    }
+
+    if (act.startsWith('app:')) {
+      this.launchAppByKey(act.slice(4));
+      return;
+    }
+
+    if (this.menuOpen) {
+      if (act === 'dpad:right') this.moveMenuCursor(1);
+      else if (act === 'dpad:left') this.moveMenuCursor(-1);
+      else if (act === 'dpad:down') this.moveMenuCursor(4);
+      else if (act === 'dpad:up') this.moveMenuCursor(-4);
+      else if (act === 'exe') {
+        const app = CG50_MENU_APPS[this.menuCursorIdx];
+        if (app) this.launchAppByKey(app.key);
+      } else if (act.startsWith('ins:') || act.startsWith('var:')) {
+        const k = act.slice(4).toUpperCase();
+        if (CG50_MENU_APPS.some((a) => a.key === k)) {
+          this.launchAppByKey(k);
+        }
+      }
+      return;
+    }
+
+    if (act.startsWith('dpad:') && this.activeAppId === 'runmat' && this.runMatView === 'mat-list') {
+      const keys = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const curIdx = keys.indexOf(this.selectedMatKey);
+      if (act === 'dpad:down') {
+        this.selectedMatKey = keys[(curIdx + 1) % keys.length];
+      } else if (act === 'dpad:up') {
+        this.selectedMatKey = keys[(curIdx - 1 + keys.length) % keys.length];
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    // Section 2 (Task 36): D-Pad handling for Graph (Trace / G-Solv root cycling / Pan) & Conics
+    if (act.startsWith('dpad:')) {
+      if (this.activeAppId === 'graph') {
+        if (this.graphSubView === 'funcs') {
+          const slots = ['Y1', 'Y2', 'Y3', 'Y4'];
+          const idx = slots.indexOf(this.graphCursorSlot);
+          if (act === 'dpad:down') this.graphCursorSlot = slots[(idx + 1) % 4];
+          else if (act === 'dpad:up') this.graphCursorSlot = slots[(idx + 3) % 4];
+          this.renderOSDisplay();
+          return;
+        }
+        if (this.graphSubView === 'plot') {
+          if (this.gSolvState.type && this.gSolvState.points.length > 1) {
+            if (act === 'dpad:right') {
+              this.gSolvState.idx = (this.gSolvState.idx + 1) % this.gSolvState.points.length;
+              this.renderOSDisplay();
+              return;
+            }
+            if (act === 'dpad:left') {
+              this.gSolvState.idx =
+                (this.gSolvState.idx - 1 + this.gSolvState.points.length) %
+                this.gSolvState.points.length;
+              this.renderOSDisplay();
+              return;
+            }
+          }
+          if (this.traceState.active) {
+            const spanX = this.vWin.xMax - this.vWin.xMin;
+            if (act === 'dpad:right') this.traceState.x += spanX / 50;
+            else if (act === 'dpad:left') this.traceState.x -= spanX / 50;
+            else if (act === 'dpad:up' || act === 'dpad:down') {
+              const activeSlots = ['Y1', 'Y2', 'Y3', 'Y4'].filter(
+                (k) => this.graphEnabled[k] && (this.graphFuncs[k] || '').trim()
+              );
+              if (activeSlots.length > 1) {
+                const cur = activeSlots.indexOf(this.traceState.fnKey);
+                this.traceState.fnKey = activeSlots[(cur + 1) % activeSlots.length];
+              }
+            }
+            this.renderOSDisplay();
+            return;
+          }
+          // Pan V-Window when neither Trace nor G-Solv is active
+          const dx = (this.vWin.xMax - this.vWin.xMin) * 0.12;
+          const dy = (this.vWin.yMax - this.vWin.yMin) * 0.12;
+          if (act === 'dpad:right') { this.vWin.xMin += dx; this.vWin.xMax += dx; }
+          else if (act === 'dpad:left') { this.vWin.xMin -= dx; this.vWin.xMax -= dx; }
+          else if (act === 'dpad:up') { this.vWin.yMin += dy; this.vWin.yMax += dy; }
+          else if (act === 'dpad:down') { this.vWin.yMin -= dy; this.vWin.yMax -= dy; }
+          this.renderOSDisplay();
+          return;
+        }
+      }
+
+      if (this.activeAppId === 'conic' && this.conicConfig.subView === 'select') {
+        if (act === 'dpad:down') {
+          this.conicConfig.templateIdx =
+            (this.conicConfig.templateIdx + 1) % this.conicTemplates.length;
+        } else if (act === 'dpad:up') {
+          this.conicConfig.templateIdx =
+            (this.conicConfig.templateIdx - 1 + this.conicTemplates.length) %
+            this.conicTemplates.length;
+        }
+        this.renderOSDisplay();
+        return;
+      }
+    }
+
+    if (act === 'exit') {
+      if (this.activeAppId === 'graph') {
+        if (this.graphBarMode !== 'root') {
+          this.graphBarMode = 'root';
+          this.renderOSDisplay();
+          return;
+        }
+        if (this.graphSubView !== 'plot') {
+          this.graphSubView = 'plot';
+          this.renderOSDisplay();
+          return;
+        }
+        if (this.traceState.active || this.gSolvState.type) {
+          this.traceState.active = false;
+          this.gSolvState.type = null;
+          this.renderOSDisplay();
+          return;
+        }
+      }
+      if (this.activeAppId === 'dyna' && this.dynaState.subView !== 'plot') {
+        this.dynaState.subView = 'plot';
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.activeAppId === 'conic' && this.conicConfig.subView !== 'select') {
+        this.conicConfig.subView =
+          this.conicConfig.subView === 'plot' ? 'params' : 'select';
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.activeAppId === 'stat') {
+        if (this.statSubView !== 'lists') {
+          this.statSubView = 'lists';
+          this.statBarMode = 'root';
+          this.renderOSDisplay();
+          return;
+        }
+        if (this.statBarMode !== 'root') {
+          this.statBarMode = 'root';
+          this.renderOSDisplay();
+          return;
+        }
+      }
+      if (this.activeAppId === 'table' && this.tableConfig.subView !== 'funcs') {
+        this.tableConfig.subView =
+          this.tableConfig.subView === 'plot' ? 'table' : 'funcs';
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.activeAppId === 'recur' && this.recurConfig.subView !== 'func') {
+        this.recurConfig.subView =
+          this.recurConfig.subView === 'plot' ? 'table' : 'func';
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.activeAppId === 'fin' && this.finConfig.subMode !== 'menu') {
+        this.finConfig.subMode = 'menu';
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.activeAppId === 'basen' && this.progBaseNConfig.subMode !== 'prgm-list') {
+        this.progBaseNConfig.subMode = 'prgm-list';
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.activeAppId === 'sys' && this.sysConfig.subView !== 'main') {
+        this.sysConfig.subView = 'main';
+        this.renderOSDisplay();
+        return;
+      }      
+      if (this.activeAppId === 'runmat') {
+        if (this.runMatView === 'mat-edit') {
+          this.runMatView = 'mat-list';
+          this.renderOSDisplay();
+          return;
+        }
+        if (this.runMatView === 'mat-list') {
+          this.runMatView = 'console';
+          this.renderOSDisplay();
+          return;
+        }
+        if (this.runMatSubbar !== 'root') {
+          this.runMatSubbar = 'root';
+          this.renderOSDisplay();
+          return;
+        }
+      }
+      if (this.activeAppId === 'eqn' && this.eqnSubMode !== 'menu') {
+        if (this.simulSolved) {
+          this.simulSolved = null;
+        } else if (this.polySolved) {
+          this.polySolved = null;
+        } else {
+          this.eqnSubMode = 'menu';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+      this.menuOpen = true;
+      this.mainMenuEl?.classList.remove('hidden');
+      return;
+    }
+
+    if (act === 'sto-mode') {
+      this.stoPending = !this.stoPending;
+      return;
+    }
+
+    if (act.startsWith('var:')) {
+      const vName = act.slice(4);
+      if (this.stoPending) {
+        this.vars[vName] = this.lastNumericResult;
+        this.stoPending = false;
+        this.historyEntries.push({
+          expr: `${this.lastNumericResult} → ${vName}`,
+          val: this.lastNumericResult,
+          displayMode: 'dec'
+        });
+        this.renderOSDisplay();
+        return;
+      }
+      this.appendInputToken(vName);
+      return;
+    }
+
+    if (act.startsWith('ins:')) {
+      const tk = act.slice(4);
+      if (tk === 'deriv(') this.appendInputToken('deriv(X^2, 3)');
+      else if (tk === 'integrate(') this.appendInputToken('integrate(X^2, 0, 3)');
+      else this.appendInputToken(tk);
+      return;
+    }
+
+    switch (act) {
+      case 'ac':
+        if (this.currentInput) {
+          this.currentInput = '';
+        } else {
+          this.runMatSubbar = 'del';
+        }
+        this.renderOSDisplay();
+        break;
+      case 'close':
+        this.toggleCalculator(false);
+        break;
+      case 'del':
+        if (this.currentInput.length > 0) {
+          this.currentInput = this.currentInput.slice(0, -1);
+        } else {
+          this.runMatSubbar = 'del';
+        }
+        this.renderOSDisplay();
+        break;
+      case 'toggle-sd':
+        if (this.historyEntries.length > 0) {
+          const last = this.historyEntries[this.historyEntries.length - 1];
+          last.displayMode = last.displayMode === 'dec' ? 'frac' : 'dec';
+          this.renderOSDisplay();
+        }
+        break;
+      case 'toggle-mixed':
+        this.fracDisplayMode = this.fracDisplayMode === 'd/c' ? 'ab/c' : 'd/c';
+        const fracStat = this.winEl.querySelector('#cg-stat-frac');
+        if (fracStat) fracStat.textContent = this.fracDisplayMode;
+        if (this.historyEntries.length > 0) {
+          this.historyEntries[this.historyEntries.length - 1].displayMode = 'frac';
+        }
+        this.renderOSDisplay();
+        break;
+      case 'setup-angle':
+        this.toggleAngleUnit();
+        break;
+      case 'optn':
+        this.runMatSubbar = this.runMatSubbar === 'math' ? 'root' : 'math';
+        this.renderOSDisplay();
+        break;
+      case 'vars':
+        this.appendInputToken('X');
+        break;
+      case 'stamp':
+        this.stampToBoard();
+        break;
+      case 'exe':
+        this.executeCurrentInput();
+        break;
+      default:
+        break;
+    }
+  }
+
+  syncStatusIndicators() {
+    this.winEl.querySelector('#cg-stat-shift')?.classList.toggle('hidden', !this.shiftActive);
+    this.winEl.querySelector('#cg-stat-alpha')?.classList.toggle('hidden', !this.alphaActive);
+  }
+
+  renderMainMenuTiles() {
+    const gridEl = this.winEl?.querySelector('#cg-menu-grid-12');
+    if (!gridEl) return;
+
+    // Like the real fx-CG50: show 3 rows (12 icons) at a time.
+    // When cursor is in rows 0..2 (indices 0..11), show apps 0..11 (1..C).
+    // When cursor scrolls down to row 3 (indices 12..15: D:E-CON4, E:Link, F:Memory, G:System),
+    // shift viewport by 1 row to show apps 4..15 (5..G) — matching your first screenshot!
+    const startIdx = this.menuCursorIdx >= 12 ? 4 : 0;
+    const visibleApps = CG50_MENU_APPS.slice(startIdx, startIdx + 12);
+
+    gridEl.innerHTML = visibleApps
+      .map((app) => {
+        const globalIdx = CG50_MENU_APPS.indexOf(app);
+        const isActive = globalIdx === this.menuCursorIdx;
+        return `
+          <button type="button" class="cg-menu-tile ${isActive ? 'active' : ''}" data-menu-app="${app.key}">
+            <div class="cg-tile-box" style="background:${app.color};">
+              <span class="cg-tile-badge">${app.key}</span>
+              ${app.svg}
+            </div>
+            <span class="cg-tile-label">${app.title}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    gridEl.querySelectorAll('[data-menu-app]').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        this.launchAppByKey(tile.getAttribute('data-menu-app'));
+      });
+    });
+
+    const upEl = this.winEl.querySelector('#cg-rail-up');
+    const dnEl = this.winEl.querySelector('#cg-rail-down');
+    if (upEl) upEl.style.opacity = startIdx > 0 ? '1' : '0.25';
+    if (dnEl) dnEl.style.opacity = startIdx === 0 ? '1' : '0.25';
+  }
+
+  moveMenuCursor(delta) {
+    this.menuCursorIdx =
+      (this.menuCursorIdx + delta + CG50_MENU_APPS.length) % CG50_MENU_APPS.length;
+    this.renderMainMenuTiles();
+  }
+
+  launchAppByKey(key) {
+    const idx = CG50_MENU_APPS.findIndex(
+      (a) => a.key === String(key).toUpperCase() || a.id === key
+    );
+    const app = CG50_MENU_APPS[idx >= 0 ? idx : 0];
+    this.menuCursorIdx = idx >= 0 ? idx : 0;
+    this.activeAppId = app.id;
+    this.menuOpen = false;
+    this.mainMenuEl?.classList.add('hidden');
+
+    const appNameEl = this.winEl.querySelector('#cg-stat-appname');
+    if (appNameEl) appNameEl.textContent = app.title;
+
+    this.renderOSDisplay();
+  }
+
+  evaluateMatrixOrVectorCommand(rawExpr) {
+    const clean = rawExpr.trim();
+    const getMat = (k) => {
+      const m = this.matrices[k.toUpperCase()];
+      if (!m || !m.length) throw new Error(`Empty Mat ${k}`);
+      return m;
+    };
+    const getVct = (k) => {
+      const v = this.vectors[k.toUpperCase()];
+      if (!v || !v.length) throw new Error(`Empty Vct ${k}`);
+      return v[0];
+    };
+
+    let m;
+    if ((m = /^Mat\s+([A-F]|Ans)$/i.exec(clean))) {
+      return { matrixResult: getMat(m[1]) };
+    }
+    if ((m = /^Vct\s+([A-F])$/i.exec(clean))) {
+      return { matrixResult: [getVct(m[1])] };
+    }
+    if ((m = /^Det\s+Mat\s+([A-F]|Ans)$/i.exec(clean))) {
+      return { numericResult: determinantMatrix(getMat(m[1])) };
+    }
+    if ((m = /^Trn\s+Mat\s+([A-F]|Ans)$/i.exec(clean))) {
+      return { matrixResult: transposeMatrix(getMat(m[1])) };
+    }
+    if ((m = /^Rref\s+Mat\s+([A-F]|Ans)$/i.exec(clean))) {
+      return { matrixResult: rrefMatrix(getMat(m[1]), true) };
+    }
+    if ((m = /^Ref\s+Mat\s+([A-F]|Ans)$/i.exec(clean))) {
+      return { matrixResult: rrefMatrix(getMat(m[1]), false) };
+    }
+    if ((m = /^Identity\s+(\d+)$/i.exec(clean))) {
+      return { matrixResult: createIdentityMatrix(Number(m[1])) };
+    }
+    if ((m = /^Mat\s+([A-F]|Ans)\s*\^\s*\(?-1\)?$/i.exec(clean))) {
+      return { matrixResult: invertMatrix(getMat(m[1])) };
+    }
+    if ((m = /^Mat\s+([A-F]|Ans)\s*\^\s*2$/i.exec(clean))) {
+      const A = getMat(m[1]);
+      return { matrixResult: multiplyMatrices(A, A) };
+    }
+    if ((m = /^Mat\s+([A-F])\s*([+\-*×])\s*Mat\s+([A-F])$/i.exec(clean))) {
+      const A = getMat(m[1]);
+      const op = m[2];
+      const B = getMat(m[3]);
+      if (op === '+') return { matrixResult: addMatrices(A, B, 1) };
+      if (op === '-') return { matrixResult: addMatrices(A, B, -1) };
+      return { matrixResult: multiplyMatrices(A, B) };
+    }
+    if ((m = /^DotP\(\s*Vct\s+([A-F])\s*,\s*Vct\s+([A-F])\s*\)$/i.exec(clean))) {
+      const u = getVct(m[1]), v = getVct(m[2]);
+      if (u.length !== v.length) throw new Error('Dimension ERROR');
+      const dot = u.reduce((s, val, i) => s + val * v[i], 0);
+      return { numericResult: dot };
+    }
+    if ((m = /^CrossP\(\s*Vct\s+([A-F])\s*,\s*Vct\s+([A-F])\s*\)$/i.exec(clean))) {
+      const u = getVct(m[1]), v = getVct(m[2]);
+      const ux = u[0] || 0, uy = u[1] || 0, uz = u[2] || 0;
+      const vx = v[0] || 0, vy = v[1] || 0, vz = v[2] || 0;
+      return {
+        matrixResult: [[uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]]
+      };
+    }
+    if ((m = /^Angle\(\s*Vct\s+([A-F])\s*,\s*Vct\s+([A-F])\s*\)$/i.exec(clean))) {
+      const u = getVct(m[1]), v = getVct(m[2]);
+      const dot = u.reduce((s, val, i) => s + val * (v[i] || 0), 0);
+      const mU = Math.hypot(...u), mV = Math.hypot(...v);
+      const rad = Math.acos(Math.max(-1, Math.min(1, dot / ((mU * mV) || 1))));
+      return { numericResult: this.angleUnit === 'Deg' ? (rad * 180) / Math.PI : rad };
+    }
+    if ((m = /^UnitV\(\s*Vct\s+([A-F])\s*\)$/i.exec(clean))) {
+      const u = getVct(m[1]);
+      const mag = Math.hypot(...u) || 1;
+      return { matrixResult: [u.map((x) => x / mag)] };
+    }
+    return null;
+  }
+
+  executeCurrentInput() {
+    if (this.activeAppId === 'runmat' && this.runMatView === 'mat-list') {
+      const storeObj = this.matVctMode === 'mat' ? this.matrices : this.vectors;
+      if (!storeObj[this.selectedMatKey]?.length) {
+        storeObj[this.selectedMatKey] =
+          this.matVctMode === 'mat' ? [[1, 0], [0, 1]] : [[1, 0, 0]];
+      }
+      this.runMatView = 'mat-edit';
+      this.renderOSDisplay();
+      return;
+    }
+
+    if (
+      this.activeAppId === 'eqn' ||
+      this.activeAppId === 'table' ||
+      this.activeAppId === 'recur'
+    ) {
+      this.handleSoftKeyPress(6);
+      return;
+    }
+
+    if (this.activeAppId !== 'runmat') {
+      this.renderOSDisplay();
+      return;
+    }
+
+    const expr = (this.currentInput || '').trim();
+    if (!expr) return;
+
+    try {
+      const matCmd = this.evaluateMatrixOrVectorCommand(expr);
+      if (matCmd) {
+        if (matCmd.matrixResult) {
+          this.matrices.Ans = matCmd.matrixResult;
+          this.historyEntries.push({
+            expr,
+            matrixVal: matCmd.matrixResult
+          });
+        } else if (typeof matCmd.numericResult === 'number') {
+          this.lastNumericResult = matCmd.numericResult;
+          this.ansValue = matCmd.numericResult;
+          this.historyEntries.push({
+            expr,
+            val: matCmd.numericResult,
+            displayMode: 'frac'
+          });
+        }
+        this.currentInput = '';
+        this.renderOSDisplay();
+        return;
+      }
+
+      const val = this.evaluateMathString(expr);
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        const cleanVal = Math.abs(val) < 1e-14 ? 0 : Number(val.toPrecision(10));
+        this.lastNumericResult = cleanVal;
+        this.ansValue = cleanVal;
+        this.historyEntries.push({
+          expr,
+          val: cleanVal,
+          displayMode: 'frac'
+        });
+        this.currentInput = '';
+        this.renderOSDisplay();
+      }
+    } catch (err) {
+      this.historyEntries.push({
+        expr,
+        val: NaN,
+        errorText: err?.message === 'Dimension ERROR' || err?.message === 'Singular Matrix'
+          ? err.message
+          : 'Syntax ERROR'
+      });
+      this.currentInput = '';
+      this.renderOSDisplay();
+    }
+  }
+
+  runNewtonRaphsonEquationSolver() {
+    const raw = (this.solverEqStr || 'X^2 - 4 = 0').trim();
+    const parts = raw.split('=');
+    const lhsExpr = parts[0] || 'X';
+    const rhsExpr = parts[1] !== undefined ? parts[1] : '0';
+
+    const evalSide = (expr, xVal) => {
+      const savedX = this.vars.X;
+      this.vars.X = xVal;
+      try {
+        return this.evaluateMathString(expr);
+      } finally {
+        this.vars.X = savedX;
+      }
+    };
+
+    const f = (x) => evalSide(lhsExpr, x) - evalSide(rhsExpr, x);
+    let x = Number(this.solverSeedX);
+    if (!Number.isFinite(x)) x = 1.5;
+
+    for (let iter = 0; iter < 65; iter += 1) {
+      const fx = f(x);
+      if (Math.abs(fx) < 1e-11) break;
+      const dfx = derivativeAt(f, x);
+      if (Math.abs(dfx) < 1e-12) {
+        x += 0.25;
+        continue;
+      }
+      x -= fx / dfx;
+    }
+
+    const lft = evalSide(lhsExpr, x);
+    const rgt = evalSide(rhsExpr, x);
+    this.vars.X = Number(x.toPrecision(9));
+    this.solverSeedX = this.vars.X;
+    this.solverResult = {
+      X: this.vars.X,
+      Lft: Number(lft.toPrecision(8)),
+      Rgt: Number(rgt.toPrecision(8))
+    };
+  }
+
+  /**
+   * Renders the active Casio fx-CG50 OS Screen inside `#cg-os-viewport`
+   */
+  renderOSDisplay() {
+    const vp = this.osViewportEl;
+    if (!vp) return;
+
+    // 1. Mode 1: Run-Matrix (Console + Interactive F3: MAT/VCT List & Cell Editor!)
+    if (this.activeAppId === 'runmat') {
+      if (this.runMatView === 'mat-list') {
+        const isMat = this.matVctMode === 'mat';
+        const storeObj = isMat ? this.matrices : this.vectors;
+        const prefix = isMat ? 'Mat' : 'Vct';
+        const rowsHtml = ['A', 'B', 'C', 'D', 'E', 'F']
+          .map((k) => {
+            const m = storeObj[k];
+            const dimStr =
+              m && m.length > 0 ? `${m.length}×${m[0].length}` : 'None';
+            const sel = k === this.selectedMatKey;
+            return `
+              <div data-pick-mat="${k}" style="display:flex;justify-content:space-between;align-items:center;padding:1px 6px;cursor:pointer;font-weight:800;font-size:11.5px;${sel ? 'background:#0f172a;color:#ffffff;' : ''}">
+                <span>${prefix} ${k}</span>
+                <span>: ${dimStr}</span>
+              </div>
+            `;
+          })
+          .join('');
+
+        const curM = storeObj[this.selectedMatKey] || [];
+        const curR = curM.length || (isMat ? 2 : 1);
+        const curC = curM[0]?.length || 2;
+
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:2px;margin-bottom:2px;font-size:10.5px;font-weight:900;">
+            <span>${isMat ? 'Matrix' : 'Vector'} Editor</span>
+            <span style="display:inline-flex;align-items:center;gap:2px;">
+              Dim ${prefix} ${this.selectedMatKey}:
+              <input type="number" min="1" max="6" id="cg-dim-r" value="${curR}" ${!isMat ? 'disabled' : ''} style="width:24px;font-weight:900;text-align:center;" />×
+              <input type="number" min="1" max="6" id="cg-dim-c" value="${curC}" style="width:24px;font-weight:900;text-align:center;" />
+              <button type="button" id="cg-dim-apply" class="cw-mode-btn" style="padding:1px 5px;">EXE</button>
+            </span>
+          </div>
+          <div style="flex:1;overflow-y:auto;">${rowsHtml}</div>
+        `;
+
+        vp.querySelectorAll('[data-pick-mat]').forEach((rowEl) => {
+          rowEl.addEventListener('click', () => {
+            const k = rowEl.getAttribute('data-pick-mat');
+            if (this.selectedMatKey === k) {
+              this.handleSoftKeyPress(3);
+            } else {
+              this.selectedMatKey = k;
+              this.renderOSDisplay();
+            }
+          });
+        });
+
+        vp.querySelector('#cg-dim-apply')?.addEventListener('click', () => {
+          const r = isMat
+            ? Math.max(1, Math.min(6, parseInt(vp.querySelector('#cg-dim-r').value, 10) || 2))
+            : 1;
+          const c = Math.max(1, Math.min(6, parseInt(vp.querySelector('#cg-dim-c').value, 10) || 2));
+          const old = storeObj[this.selectedMatKey] || [];
+          storeObj[this.selectedMatKey] = Array.from({ length: r }, (_, ri) =>
+            Array.from({ length: c }, (__, ci) => old[ri]?.[ci] ?? (ri === ci ? 1 : 0))
+          );
+          this.runMatView = 'mat-edit';
+          this.renderOSDisplay();
+        });
+
+        this.setSoftKeys([
+          { label: 'DEL' },
+          { label: 'DEL-A' },
+          { label: 'DIM' },
+          { label: 'EDIT' },
+          null,
+          { label: 'M⇔V' }
+        ]);
+        return;
+      }
+
+      if (this.runMatView === 'mat-edit') {
+        const isMat = this.matVctMode === 'mat';
+        const storeObj = isMat ? this.matrices : this.vectors;
+        const M = storeObj[this.selectedMatKey] || [[1, 0], [0, 1]];
+        const colsHeader = M[0]
+          .map((_, cIdx) => `<th>${cIdx + 1}</th>`)
+          .join('');
+        const bodyRows = M.map(
+          (row, rIdx) => `
+          <tr>
+            <th style="width:20px;">${rIdx + 1}</th>
+            ${row
+              .map(
+                (val, cIdx) => `
+              <td>
+                <input type="number" step="any" data-mat-cell="${rIdx}:${cIdx}" value="${val}" style="width:100%;border:none;background:transparent;text-align:right;font-weight:900;font-family:inherit;font-size:11px;" />
+              </td>
+            `
+              )
+              .join('')}
+          </tr>
+        `
+        ).join('');
+
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;margin-bottom:2px;">
+            <span>${isMat ? 'Mat' : 'Vct'} ${this.selectedMatKey} (${M.length}×${M[0].length})</span>
+            <span style="color:#1d4ed8;">[EXIT] to Return</span>
+          </div>
+          <div style="flex:1;overflow:auto;">
+            <table class="cg-os-table">
+              <thead><tr><th></th>${colsHeader}</tr></thead>
+              <tbody>${bodyRows}</tbody>
+            </table>
+          </div>
+        `;
+
+        vp.querySelectorAll('[data-mat-cell]').forEach((inp) => {
+          inp.addEventListener('focus', () => {
+            const [r, c] = inp.getAttribute('data-mat-cell').split(':').map(Number);
+            this.matCursorRow = r;
+            this.matCursorCol = c;
+          });
+          inp.addEventListener('change', (e) => {
+            const [r, c] = inp.getAttribute('data-mat-cell').split(':').map(Number);
+            M[r][c] = parseFloat(e.target.value) || 0;
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'R-SWP' },
+          { label: 'DEL-R' },
+          { label: 'INS-R' },
+          { label: 'DEL-C' },
+          { label: 'INS-C' },
+          { label: 'RREF' }
+        ]);
+        return;
+      }
+
+      const historyHtml = this.historyEntries
+        .slice(-4)
+        .map((item) => {
+          const exprHtml = formatCasioTextbookHTML(item.expr);
+          let resHtml = '';
+          if (item.errorText) {
+            resHtml = `<span style="color:#b91c1c;">${item.errorText}</span>`;
+          } else if (item.matrixVal) {
+            resHtml = formatMatrixToCasioHTML(item.matrixVal);
+          } else if (item.displayMode === 'frac') {
+            const sym = trySymbolicSurdOrFractionHTML(
+              item.expr,
+              item.val,
+              this.fracDisplayMode === 'ab/c'
+            );
+            resHtml = sym ? sym.html : String(Number(item.val.toPrecision(10)));
+          } else {
+            resHtml = String(Number(item.val.toPrecision(10)));
+          }
+          return `
+            <div class="cg-hist-entry">
+              <div class="cg-hist-expr">${exprHtml}</div>
+              <div class="cg-hist-res">${resHtml}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const liveHtml = formatCasioTextbookHTML(this.currentInput);
+      vp.innerHTML = `
+        <div class="cg-runmat-lines" id="cg-runmat-scroll">
+          ${historyHtml}
+          <div class="cg-active-input-line">
+            <span>${liveHtml}</span><span class="cg-cursor-box"></span>
+          </div>
+        </div>
+      `;
+      const scrollEl = vp.querySelector('#cg-runmat-scroll');
+      if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+
+      if (this.runMatSubbar === 'del') {
+        this.setSoftKeys([
+          { label: 'DEL-LINE' },
+          { label: 'DEL-ALL' },
+          null,
+          null,
+          null,
+          null
+        ]);
+      } else if (this.runMatSubbar === 'math') {
+        this.setSoftKeys([
+          { label: 'Abs' },
+          { label: 'd/dx' },
+          { label: 'd²/dx²' },
+          { label: '∫dx' },
+          { label: 'Σ(' },
+          { label: 'logab' }
+        ]);
+      } else if (this.runMatSubbar === 'matvct-ops') {
+        this.setSoftKeys([
+          { label: 'Mat' },
+          { label: 'Det' },
+          { label: 'Trn' },
+          { label: 'Rref' },
+          { label: 'DotP' },
+          { label: 'CrossP' }
+        ]);
+      } else {
+        this.setSoftKeys([
+          { label: 'M-OP' },
+          { label: 'DEL' },
+          { label: 'MAT/VCT' },
+          { label: 'MATH' },
+          null,
+          null
+        ]);
+      }
+      return;
+    }
+
+    // 2. Section 3 (Task 37): Full Mode 2 — Statistics (6-List × 30-Row Editor, Scatter/Hist/Box Plots, 5 Regressions, Z-Test & Distributions)
+    if (this.activeAppId === 'stat') {
+      if (this.statSubView === '1var' || this.statSubView === '2var') {
+        const s1 = computeOneVarStats(this.statLists[1] || []);
+        const s2 = computeOneVarStats(this.statLists[2] || []);
+        if (!s1) {
+          vp.innerHTML = `<div style="font-weight:900;color:#b91c1c;padding:12px;">No Data in List 1</div>`;
+        } else if (this.statSubView === '1var') {
+          vp.innerHTML = `
+            <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">1-Variable (List 1) — Scroll ▼ for Quartiles</div>
+            <div style="flex:1;overflow-y:auto;font-size:11px;line-height:1.35;font-weight:900;">
+              <div>x̄ &nbsp;&nbsp;&nbsp;= ${Number(s1.mean.toFixed(5))}</div>
+              <div>∑x &nbsp;&nbsp;= ${Number(s1.sum.toFixed(5))}</div>
+              <div>∑x² &nbsp;= ${Number(s1.sumSq.toFixed(5))}</div>
+              <div>σx &nbsp;&nbsp;= ${Number(s1.stdPop.toFixed(5))}</div>
+              <div>sx &nbsp;&nbsp;= ${Number(s1.stdSamp.toFixed(5))}</div>
+              <div>n &nbsp;&nbsp;&nbsp;= ${s1.n}</div>
+              <div>minX = ${s1.minX} &nbsp;•&nbsp; Q1 = ${s1.q1}</div>
+              <div>Med &nbsp;= ${s1.med} &nbsp;•&nbsp; Q3 = ${s1.q3}</div>
+              <div>maxX = ${s1.maxX} &nbsp;•&nbsp; Mod = ${s1.modeVal}</div>
+            </div>
+          `;
+        } else {
+          vp.innerHTML = `
+            <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">2-Variable (List 1, List 2)</div>
+            <div style="flex:1;overflow-y:auto;font-size:11px;line-height:1.35;font-weight:900;">
+              <div>x̄ = ${Number(s1.mean.toFixed(4))} &nbsp;•&nbsp; ȳ = ${s2 ? Number(s2.mean.toFixed(4)) : 'N/A'}</div>
+              <div>σx= ${Number(s1.stdPop.toFixed(4))} &nbsp;•&nbsp; σy= ${s2 ? Number(s2.stdPop.toFixed(4)) : 'N/A'}</div>
+              <div>sx= ${Number(s1.stdSamp.toFixed(4))} &nbsp;•&nbsp; sy= ${s2 ? Number(s2.stdSamp.toFixed(4)) : 'N/A'}</div>
+              <div>n = ${s1.n}</div>
+            </div>
+          `;
+        }
+        this.setSoftKeys([{ label: 'LIST' }, null, null, null, null, null]);
+        return;
+      }
+
+      if (this.statSubView === 'reg') {
+        const reg =
+          this.statActiveReg ||
+          computeRegressionModel(this.statLists[1], this.statLists[2], 'linear');
+        this.statActiveReg = reg;
+        const rowsHtml = reg
+          ? reg.params
+              .map(
+                ([k, v]) =>
+                  `<div>${k.padEnd(3, ' ')} = ${Number(Number(v).toFixed(6))}</div>`
+              )
+              .join('')
+          : `<div>Insufficient Paired Data</div>`;
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">${reg ? reg.title : 'Regression'}</div>
+          <div style="flex:1;overflow-y:auto;font-size:11.5px;line-height:1.38;font-weight:900;">
+            ${rowsHtml}
+            <div style="color:#1d4ed8;margin-top:2px;">${reg ? reg.formula : ''}</div>
+          </div>
+        `;
+        this.setSoftKeys([
+          { label: 'LIST' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'DRAW' }
+        ]);
+        return;
+      }
+
+      if (this.statSubView === 'plot') {
+        vp.innerHTML = `
+          <div style="position:relative;flex:1;display:flex;flex-direction:column;">
+            <canvas id="cg-stat-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+          </div>
+        `;
+        requestAnimationFrame(() => this.drawStatPlotCanvas());
+        this.setSoftKeys([
+          { label: 'LIST' },
+          { label: '1-VAR' },
+          { label: 'X-REG' },
+          { label: 'x²-RG' },
+          null,
+          null
+        ]);
+        return;
+      }
+
+      if (this.statSubView === 'test') {
+        const s1 = computeOneVarStats(this.statLists[1] || []);
+        const tc = this.statTestConfig;
+        const z =
+          s1 && tc.sigma > 0
+            ? (s1.mean - tc.mu0) / (tc.sigma / Math.sqrt(s1.n))
+            : 0;
+        const pVal =
+          2 *
+          (1 -
+            integrateDefinite(
+              (t) => Math.exp(-0.5 * t * t) / Math.sqrt(2 * Math.PI),
+              -8,
+              Math.abs(z)
+            ));
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">1-Sample Z-Test (μ ≠ μ₀) — List 1</div>
+          <div style="display:flex;gap:8px;font-size:10.5px;font-weight:900;margin-bottom:2px;">
+            <div>μ₀: <input type="number" step="any" data-zt="mu0" value="${tc.mu0}" style="width:45px;font-weight:800;" /></div>
+            <div>σ: <input type="number" step="any" data-zt="sigma" value="${tc.sigma}" style="width:45px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:11px;font-weight:900;line-height:1.35;">
+            <div>z = <span style="color:#1d4ed8;">${Number(z.toFixed(5))}</span> &nbsp;•&nbsp; p = <span style="color:#dc2626;">${Number(pVal.toFixed(5))}</span></div>
+            <div>x̄ = ${s1 ? Number(s1.mean.toFixed(4)) : 0} &nbsp;•&nbsp; n = ${s1 ? s1.n : 0}</div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-zt]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            this.statTestConfig[inp.getAttribute('data-zt')] =
+              parseFloat(e.target.value) || 1;
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([{ label: 'LIST' }, null, null, null, null, null]);
+        return;
+      }
+
+      if (this.statSubView === 'dist') {
+        const dc = this.statDistConfig;
+        const z = (dc.x - dc.mu) / (dc.sigma || 1);
+        const normPd =
+          Math.exp(-0.5 * z * z) / ((dc.sigma || 1) * Math.sqrt(2 * Math.PI));
+        const normCd = integrateDefinite(
+          (t) => Math.exp(-0.5 * t * t) / Math.sqrt(2 * Math.PI),
+          -8,
+          z
+        );
+        const k = Math.max(0, Math.round(dc.x));
+        const binomPd =
+          nCr(dc.n, k) * Math.pow(dc.p, k) * Math.pow(1 - dc.p, Math.max(0, dc.n - k));
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Distributions (Normal &amp; Binomial)</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px;font-size:10px;font-weight:900;">
+            <div>x:<input type="number" step="any" data-ds="x" value="${dc.x}" style="width:38px;font-weight:800;" /></div>
+            <div>μ:<input type="number" step="any" data-ds="mu" value="${dc.mu}" style="width:36px;font-weight:800;" /></div>
+            <div>σ:<input type="number" step="any" data-ds="sigma" value="${dc.sigma}" style="width:36px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:10.5px;font-weight:900;line-height:1.35;margin-top:3px;">
+            <div>NormPD(x) = <span style="color:#1d4ed8;">${normPd.toFixed(6)}</span></div>
+            <div>NormCD(-∞,x) = <span style="color:#15803d;">${normCd.toFixed(6)}</span></div>
+            <div>BinomPD(k=${k},n=${dc.n},p=${dc.p}) = <span style="color:#9333ea;">${Number.isFinite(binomPd) ? binomPd.toFixed(5) : 'N/A'}</span></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-ds]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            this.statDistConfig[inp.getAttribute('data-ds')] =
+              parseFloat(e.target.value) || 0;
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([{ label: 'LIST' }, null, null, null, null, null]);
+        return;
+      }
+
+      // Main 6-List × 30-Row Scrollable Data Editor
+      const c0 = this.statWindowColStart;
+      const visCols = [c0, c0 + 1, c0 + 2];
+      const thHtml = visCols.map((c) => `<th>List ${c}</th>`).join('');
+      const rowsHtml = Array.from({ length: 30 }, (_, r) => {
+        const tds = visCols
+          .map((c) => {
+            const val = this.statLists[c]?.[r];
+            const disp = val !== undefined && Number.isFinite(val) ? val : '';
+            return `<td><input type="number" step="any" data-st-cell="${c}:${r}" value="${disp}" style="width:100%;border:none;background:transparent;text-align:right;font-weight:900;font-family:inherit;font-size:10.5px;" /></td>`;
+          })
+          .join('');
+        return `<tr><th style="width:22px;">${r + 1}</th>${tds}</tr>`;
+      }).join('');
+
+      vp.innerHTML = `
+        <div style="flex:1;overflow-y:auto;">
+          <table class="cg-os-table">
+            <thead style="position:sticky;top:0;z-index:2;"><tr><th></th>${thHtml}</tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+
+      vp.querySelectorAll('[data-st-cell]').forEach((inp) => {
+        inp.addEventListener('focus', () => {
+          const [c, r] = inp.getAttribute('data-st-cell').split(':').map(Number);
+          this.statCursorList = c;
+          this.statCursorRow = r;
+        });
+        inp.addEventListener('change', (e) => {
+          const [c, r] = inp.getAttribute('data-st-cell').split(':').map(Number);
+          const raw = e.target.value.trim();
+          if (raw === '') {
+            this.statLists[c].splice(r, 1);
+            this.renderOSDisplay();
+          } else {
+            this.statLists[c][r] = parseFloat(raw) || 0;
+          }
+        });
+      });
+
+      if (this.statBarMode === 'grph') {
+        this.setSoftKeys([
+          { label: 'SCAT' },
+          { label: 'HIST' },
+          { label: 'M-BOX' },
+          null,
+          null,
+          { label: 'BACK' }
+        ]);
+      } else if (this.statBarMode === 'calc') {
+        this.setSoftKeys([
+          { label: '1-VAR' },
+          { label: '2-VAR' },
+          { label: 'REG' },
+          null,
+          null,
+          { label: 'BACK' }
+        ]);
+      } else if (this.statBarMode === 'reg') {
+        this.setSoftKeys([
+          { label: 'X' },
+          { label: 'x²' },
+          { label: 'Ln' },
+          { label: 'e^x' },
+          { label: 'Pwr' },
+          { label: 'BACK' }
+        ]);
+      } else {
+        this.setSoftKeys([
+          { label: 'GRPH' },
+          { label: 'CALC' },
+          { label: 'TEST' },
+          { label: 'DIST' },
+          { label: 'SRT-A' },
+          { label: c0 === 1 ? 'L4–6' : 'L1–3' }
+        ]);
+      }
+      return;
+    }
+
+    // 3A. Section 2 (Task 36): Mode 5 — Full Graph App (Y1..Y4, V-Window, Trace, Zoom & G-Solv)
+    if (this.activeAppId === 'graph') {
+      if (this.dynaState.timerId) {
+        clearInterval(this.dynaState.timerId);
+        this.dynaState.timerId = null;
+      }
+
+      if (this.graphSubView === 'funcs') {
+        const rowsHtml = ['Y1', 'Y2', 'Y3', 'Y4']
+          .map((k) => {
+            const col = this.graphColors[k];
+            const en = this.graphEnabled[k];
+            const isCur = this.graphCursorSlot === k;
+            return `
+              <div data-gr-slot="${k}" style="display:flex;align-items:center;gap:4px;padding:1px 3px;${isCur ? 'background:rgba(15,23,42,0.1);' : ''}">
+                <span style="color:${col};font-weight:900;min-width:28px;">${k}${en ? '=' : ' '}</span>
+                <input type="text" data-gr-fn="${k}" value="${this.graphFuncs[k] || ''}" placeholder="Type expression in X..." style="flex:1;background:#fff;border:1px solid #334155;font-family:inherit;font-size:11px;font-weight:900;padding:1px 4px;" />
+              </div>
+            `;
+          })
+          .join('');
+
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Graph Func : Y=</div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:2px;overflow-y:auto;">${rowsHtml}</div>
+        `;
+        vp.querySelectorAll('[data-gr-fn]').forEach((inp) => {
+          inp.addEventListener('focus', () => {
+            this.graphCursorSlot = inp.getAttribute('data-gr-fn');
+          });
+          inp.addEventListener('input', (e) => {
+            const k = inp.getAttribute('data-gr-fn');
+            this.graphFuncs[k] = e.target.value;
+            this.graphEnabled[k] = true;
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'SEL' },
+          { label: 'DEL' },
+          { label: 'V-WIN' },
+          null,
+          null,
+          { label: 'DRAW' }
+        ]);
+        return;
+      }
+
+      if (this.graphSubView === 'vwin') {
+        const w = this.vWin;
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">View Window</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;font-size:10.5px;font-weight:900;">
+            <div>Xmin: <input type="number" step="any" data-vw="xMin" value="${Number(w.xMin.toFixed(3))}" style="width:52px;font-weight:800;" /></div>
+            <div>Xmax: <input type="number" step="any" data-vw="xMax" value="${Number(w.xMax.toFixed(3))}" style="width:52px;font-weight:800;" /></div>
+            <div>Ymin: <input type="number" step="any" data-vw="yMin" value="${Number(w.yMin.toFixed(3))}" style="width:52px;font-weight:800;" /></div>
+            <div>Ymax: <input type="number" step="any" data-vw="yMax" value="${Number(w.yMax.toFixed(3))}" style="width:52px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:9.5px;color:#334155;font-weight:800;margin-top:4px;">F1:INIT &nbsp; F2:TRIG &nbsp; F3:STD &nbsp; F6:DRAW</div>
+        `;
+        vp.querySelectorAll('[data-vw]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            this.vWin[inp.getAttribute('data-vw')] = parseFloat(e.target.value) || 0;
+          });
+        });
+        this.setSoftKeys([
+          { label: 'INIT' },
+          { label: 'TRIG' },
+          { label: 'STD' },
+          null,
+          null,
+          { label: 'DRAW' }
+        ]);
+        return;
+      }
+
+      if (this.graphSubView === 'int-bounds') {
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:4px;">G-Solv : ∫dx Bounds (Y1)</div>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:900;">
+            <div>Lower Limit a = <input type="number" step="any" id="cg-int-lo" value="${this.gSolvState.intLower}" style="width:65px;font-weight:800;" /></div>
+            <div>Upper Limit b = <input type="number" step="any" id="cg-int-hi" value="${this.gSolvState.intUpper}" style="width:65px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:9.5px;color:#1d4ed8;font-weight:800;margin-top:4px;">Press [F6] CALC or [EXE] to shade &amp; integrate</div>
+        `;
+        vp.querySelector('#cg-int-lo')?.addEventListener('input', (e) => {
+          this.gSolvState.intLower = parseFloat(e.target.value) || 0;
+        });
+        vp.querySelector('#cg-int-hi')?.addEventListener('input', (e) => {
+          this.gSolvState.intUpper = parseFloat(e.target.value) || 0;
+        });
+        this.setSoftKeys([
+          { label: 'BACK' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'CALC' }
+        ]);
+        return;
+      }
+
+      // Main Graph Canvas Plot View
+      vp.innerHTML = `
+        <div style="position:relative;flex:1;display:flex;flex-direction:column;">
+          <canvas id="cg-graph-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+          <div id="cg-graph-readout" style="position:absolute;left:2px;right:4px;bottom:1px;background:rgba(230,235,232,0.9);font-size:9.5px;font-weight:900;color:#0f172a;display:flex;justify-content:space-between;padding:0 3px;"></div>
+        </div>
+      `;
+      requestAnimationFrame(() => this.drawCasioGraphCanvas());
+
+      if (this.graphBarMode === 'zoom') {
+        this.setSoftKeys([
+          { label: 'IN' },
+          { label: 'OUT' },
+          { label: 'AUTO' },
+          { label: 'STD' },
+          { label: 'INIT' },
+          null
+        ]);
+      } else if (this.graphBarMode === 'gsolv') {
+        this.setSoftKeys([
+          { label: 'ROOT' },
+          { label: 'MAX' },
+          { label: 'MIN' },
+          { label: 'Y-ICPT' },
+          { label: 'ISCT' },
+          { label: '∫dx' }
+        ]);
+      } else {
+        this.setSoftKeys([
+          { label: 'TRACE' },
+          { label: 'ZOOM' },
+          { label: 'V-WIN' },
+          { label: 'Y=' },
+          { label: 'G-SLV' },
+          { label: 'G↔T' }
+        ]);
+      }
+      return;
+    }
+
+    // 3B. Section 2 (Task 36): Mode 6 — Dyna Graph (Animated Parameter Sweeper!)
+    if (this.activeAppId === 'dyna') {
+      const ds = this.dynaState;
+      if (ds.subView === 'func') {
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:4px;">Dynamic Func : Y=f(X, A)</div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:900;">
+            <span style="color:#1d4ed8;">Y1=</span>
+            <input type="text" id="cg-dyna-expr" value="${ds.expr}" style="flex:1;background:#fff;border:1px solid #334155;font-weight:900;font-family:inherit;padding:2px 4px;" />
+          </div>
+          <div style="font-size:9.5px;color:#334155;font-weight:800;margin-top:6px;">Use variable A as the dynamic parameter (e.g. A*sin(X) or sin(A*X)). Press [F6] DYNA to animate.</div>
+        `;
+        vp.querySelector('#cg-dyna-expr')?.addEventListener('input', (e) => {
+          ds.expr = e.target.value;
+        });
+      } else if (ds.subView === 'set') {
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">Dynamic Var Range (A)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-size:10.5px;font-weight:900;">
+            <div>Start:<input type="number" step="any" data-dy-s="start" value="${ds.start}" style="width:44px;font-weight:800;" /></div>
+            <div>End:<input type="number" step="any" data-dy-s="end" value="${ds.end}" style="width:44px;font-weight:800;" /></div>
+            <div>Step:<input type="number" step="any" data-dy-s="step" value="${ds.step}" style="width:44px;font-weight:800;" /></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-dy-s]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            ds[inp.getAttribute('data-dy-s')] = parseFloat(e.target.value) || 0.5;
+          });
+        });
+      } else {
+        vp.innerHTML = `
+          <div style="position:relative;flex:1;display:flex;flex-direction:column;">
+            <canvas id="cg-dyna-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+            <div id="cg-dyna-readout" style="position:absolute;left:4px;bottom:2px;background:rgba(230,235,232,0.92);font-size:10px;font-weight:900;color:#1d4ed8;padding:0 4px;">A = ${ds.currentA.toFixed(2)}</div>
+          </div>
+        `;
+        requestAnimationFrame(() => this.startOrUpdateDynaGraphCanvas());
+      }
+
+      this.setSoftKeys([
+        { label: ds.playing ? 'STOP' : 'PLAY' },
+        { label: 'SPEED' },
+        { label: 'SET' },
+        { label: 'FUNC' },
+        { label: 'B-IN' },
+        { label: 'DYNA' }
+      ]);
+      return;
+    }
+
+    // 3C. Section 2 (Task 36): Mode 9 — Conic Graphs (Templates + Parameters + G-Solv Focus/Vertex/Directrix/Asymptotes!)
+    if (this.activeAppId === 'conic') {
+      const cc = this.conicConfig;
+      const tpl = this.conicTemplates[cc.templateIdx] || this.conicTemplates[0];
+
+      if (cc.subView === 'select') {
+        const listHtml = this.conicTemplates
+          .map((t, idx) => {
+            const sel = idx === cc.templateIdx;
+            return `
+              <div data-conic-idx="${idx}" style="padding:1.5px 5px;cursor:pointer;font-size:10.5px;font-weight:900;display:flex;justify-content:space-between;${sel ? 'background:#0f172a;color:#ffffff;' : ''}">
+                <span>F${idx + 1}: ${t.formula}</span>
+              </div>
+            `;
+          })
+          .join('');
+
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Conic Sections — Select Form</div>
+          <div style="flex:1;overflow-y:auto;">${listHtml}</div>
+        `;
+        vp.querySelectorAll('[data-conic-idx]').forEach((el) => {
+          el.addEventListener('click', () => {
+            cc.templateIdx = Number(el.getAttribute('data-conic-idx'));
+            cc.subView = 'params';
+            this.renderOSDisplay();
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'PAR-X' },
+          { label: 'PAR-Y' },
+          { label: 'CIRC' },
+          { label: 'ELPS' },
+          { label: 'HYPR' },
+          { label: 'EXE' }
+        ]);
+        return;
+      }
+
+      if (cc.subView === 'params') {
+        const fields =
+          tpl.id === 'circle'
+            ? ['H', 'K', 'R']
+            : tpl.id.startsWith('parab')
+            ? ['A', 'H', 'K']
+            : ['A', 'B', 'H', 'K'];
+        const inputsHtml = fields
+          .map(
+            (fKey) => `
+            <div>${fKey} = <input type="number" step="any" data-cn-p="${fKey}" value="${cc[fKey]}" style="width:48px;font-weight:900;" /></div>
+          `
+          )
+          .join('');
+
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">${tpl.formula} (${tpl.desc})</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;font-weight:900;">${inputsHtml}</div>
+          <div style="font-size:9.5px;color:#1d4ed8;font-weight:800;margin-top:4px;">Press [F6] DRAW or [EXE] to plot &amp; analyze Foci / Vertices</div>
+        `;
+        vp.querySelectorAll('[data-cn-p]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            cc[inp.getAttribute('data-cn-p')] = parseFloat(e.target.value) || 0;
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'TYPE' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'DRAW' }
+        ]);
+        return;
+      }
+
+      // Conic Plot + G-Solv View
+      vp.innerHTML = `
+        <div style="position:relative;flex:1;display:flex;flex-direction:column;">
+          <canvas id="cg-conic-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+          <div id="cg-conic-readout" style="position:absolute;left:2px;right:4px;bottom:1px;background:rgba(230,235,232,0.92);font-size:9.5px;font-weight:900;color:#0f172a;padding:0 3px;">
+            ${cc.gSolvInfo ? cc.gSolvInfo.label : `${tpl.formula} — Press F1–F5 for G-Solv`}
+          </div>
+        </div>
+      `;
+      requestAnimationFrame(() => this.drawConicGraphCanvas());
+
+      this.setSoftKeys([
+        { label: 'FOCI' },
+        { label: 'VTX' },
+        { label: tpl.id.startsWith('parab') ? 'DIR' : 'CNTR' },
+        { label: tpl.id === 'hyperbola' ? 'ASYM' : 'L-R/R' },
+        { label: 'ECC' },
+        { label: 'PARAM' }
+      ]);
+      return;
+    }
+
+    // 4. Section 1 (Task 35): Full Mode A — Equation Solver (Simul 2..6, Poly Deg 2..4, Numerical Solver)
+    if (this.activeAppId === 'eqn') {
+      if (this.eqnSubMode === 'menu') {
+        vp.innerHTML = `
+          <div style="font-weight:900;border-bottom:1px solid #1e293b;margin-bottom:6px;">Equation</div>
+          <div style="font-size:11.5px;font-weight:900;line-height:1.65;padding-left:6px;">
+            <div style="cursor:pointer;" data-eqn-pick="simul">F1: Simultaneous (2–6 Unknowns)</div>
+            <div style="cursor:pointer;" data-eqn-pick="poly">F2: Polynomial (Degree 2, 3, 4)</div>
+            <div style="cursor:pointer;" data-eqn-pick="solver">F3: Solver (Any f(X) = g(X))</div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-eqn-pick]').forEach((el) => {
+          el.addEventListener('click', () => {
+            this.eqnSubMode = el.getAttribute('data-eqn-pick');
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([
+          { label: 'SIML' },
+          { label: 'POLY' },
+          { label: 'SOLV' },
+          null,
+          null,
+          null
+        ]);
+        return;
+      }
+
+      if (this.eqnSubMode === 'simul') {
+        const n = this.simulUnknowns;
+        const varNames = ['X', 'Y', 'Z', 'T', 'U', 'V'];
+        const colLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
+        if (this.simulSolved) {
+          const { status, solutions } = this.simulSolved;
+          let bodyHtml = '';
+          if (status === 'none') {
+            bodyHtml = `<div style="color:#b91c1c;font-weight:900;font-size:13px;margin-top:12px;text-align:center;">No Solution</div>`;
+          } else if (status === 'infinite') {
+            bodyHtml = `<div style="color:#1d4ed8;font-weight:900;font-size:13px;margin-top:12px;text-align:center;">Infinitely Many Solutions</div>`;
+          } else {
+            bodyHtml = solutions
+              .map((val, i) => {
+                const frac = decimalToFractionInfo(val, 10000);
+                const fracStr =
+                  frac && frac.exact && frac.den > 1 ? ` &nbsp;[${frac.num}/${frac.den}]` : '';
+                return `<div style="display:flex;justify-content:space-between;border-bottom:1px dotted #94a3b8;padding:1px 4px;"><span>${varNames[i]} =</span><span>${val}${fracStr}</span></div>`;
+              })
+              .join('');
+          }
+
+          vp.innerHTML = `
+            <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Simultaneous (${n} Unknowns) — Solution</div>
+            <div style="flex:1;overflow-y:auto;font-size:11.5px;font-weight:900;">${bodyHtml}</div>
+          `;
+          this.setSoftKeys([
+            { label: '2' },
+            { label: '3' },
+            { label: '4' },
+            { label: '5' },
+            { label: '6' },
+            { label: 'REPT' }
+          ]);
+          return;
+        }
+
+        const headers = colLetters
+          .slice(0, n + 1)
+          .map((ch) => `<th>${ch}</th>`)
+          .join('');
+        const rowsHtml = Array.from({ length: n }, (_, r) => {
+          const cells = Array.from({ length: n + 1 }, (__, c) => {
+            const val = this.simulGrid[r]?.[c] ?? 0;
+            return `<td><input type="number" step="any" data-sim-rc="${r}:${c}" value="${val}" style="width:100%;border:none;background:transparent;text-align:right;font-weight:900;font-family:inherit;font-size:10.5px;" /></td>`;
+          }).join('');
+          return `<tr><th>${r + 1}</th>${cells}</tr>`;
+        }).join('');
+
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10px;margin-bottom:2px;">
+            <span>anX + bnY + ... = ${colLetters[n]}n</span>
+            <span>Unknowns: ${n}</span>
+          </div>
+          <div style="flex:1;overflow:auto;">
+            <table class="cg-os-table">
+              <thead><tr><th></th>${headers}</tr></thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        `;
+        vp.querySelectorAll('[data-sim-rc]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            const [r, c] = inp.getAttribute('data-sim-rc').split(':').map(Number);
+            this.simulGrid[r][c] = parseFloat(e.target.value) || 0;
+          });
+        });
+
+        this.setSoftKeys([
+          { label: '2' },
+          { label: '3' },
+          { label: '4' },
+          { label: '5' },
+          { label: '6' },
+          { label: 'SOLV' }
+        ]);
+        return;
+      }
+
+      if (this.eqnSubMode === 'poly') {
+        const deg = this.polyDegree;
+        const coeffs = this.polyGrid[deg];
+        const labels = ['a', 'b', 'c', 'd', 'e'].slice(0, deg + 1);
+        const formulaLabels = {
+          2: 'aX² + bX + c = 0',
+          3: 'aX³ + bX² + cX + d = 0',
+          4: 'aX⁴ + bX³ + cX² + dX + e = 0'
+        };
+
+        if (this.polySolved) {
+          let extraInfo = '';
+          if (deg === 2 && coeffs[0] !== 0) {
+            const xv = -coeffs[1] / (2 * coeffs[0]);
+            const yv = coeffs[0] * xv * xv + coeffs[1] * xv + coeffs[2];
+            const kind = coeffs[0] > 0 ? 'Min' : 'Max';
+            extraInfo = `<div style="color:#1d4ed8;font-size:10px;margin-top:2px;">${kind} Vertex: (${Number(xv.toFixed(4))}, ${Number(yv.toFixed(4))})</div>`;
+          }
+          const rootsHtml = this.polySolved
+            .map(
+              (r, idx) =>
+                `<div style="display:flex;justify-content:space-between;border-bottom:1px dotted #94a3b8;padding:1px 4px;"><span>X${idx + 1} =</span><span>${r.str}</span></div>`
+            )
+            .join('');
+
+          vp.innerHTML = `
+            <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">${formulaLabels[deg]}</div>
+            <div style="flex:1;overflow-y:auto;font-size:11.5px;font-weight:900;">
+              ${rootsHtml}
+              ${extraInfo}
+            </div>
+          `;
+          this.setSoftKeys([
+            { label: 'deg2' },
+            { label: 'deg3' },
+            { label: 'deg4' },
+            null,
+            { label: 'CLR' },
+            { label: 'REPT' }
+          ]);
+          return;
+        }
+
+        const thHtml = labels.map((l) => `<th>${l}</th>`).join('');
+        const tdHtml = coeffs
+          .map(
+            (v, idx) =>
+              `<td><input type="number" step="any" data-poly-c="${idx}" value="${v}" style="width:100%;border:none;background:transparent;text-align:right;font-weight:900;font-family:inherit;font-size:11px;" /></td>`
+          )
+          .join('');
+
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;margin-bottom:3px;">${formulaLabels[deg]}</div>
+          <table class="cg-os-table">
+            <thead><tr>${thHtml}</tr></thead>
+            <tbody><tr>${tdHtml}</tr></tbody>
+          </table>
+          <div style="font-size:9.5px;color:#334155;font-weight:800;margin-top:4px;">Press [F6] SOLV or [EXE] for all real &amp; complex roots</div>
+        `;
+        vp.querySelectorAll('[data-poly-c]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            this.polyGrid[deg][Number(inp.getAttribute('data-poly-c'))] =
+              parseFloat(e.target.value) || 0;
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'deg2' },
+          { label: 'deg3' },
+          { label: 'deg4' },
+          null,
+          { label: 'CLR' },
+          { label: 'SOLV' }
+        ]);
+        return;
+      }
+
+      if (this.eqnSubMode === 'solver') {
+        const res = this.solverResult;
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">Equation Solver (Newton-Raphson)</div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:800;margin-bottom:3px;">
+            <span>Eq:</span>
+            <input type="text" id="cg-solv-eq" value="${this.solverEqStr}" style="flex:1;background:#fff;border:1px solid #334155;font-weight:900;font-family:inherit;padding:1px 4px;" />
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:800;">
+            <span>X =</span>
+            <input type="number" step="any" id="cg-solv-x" value="${this.solverSeedX}" style="width:90px;background:#fff;border:1px solid #334155;font-weight:900;font-family:inherit;padding:1px 4px;" />
+          </div>
+          ${
+            res
+              ? `<div style="font-size:10.5px;font-weight:900;color:#1d4ed8;margin-top:3px;">Lft = ${res.Lft} &nbsp;•&nbsp; Rgt = ${res.Rgt}</div>`
+              : `<div style="font-size:9.5px;font-weight:800;color:#475569;margin-top:3px;">Press [F6] SOLV to solve for X</div>`
+          }
+        `;
+        vp.querySelector('#cg-solv-eq')?.addEventListener('input', (e) => {
+          this.solverEqStr = e.target.value;
+          this.solverResult = null;
+        });
+        vp.querySelector('#cg-solv-x')?.addEventListener('input', (e) => {
+          this.solverSeedX = parseFloat(e.target.value) || 0;
+        });
+
+        this.setSoftKeys([
+          { label: 'BACK' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'SOLV' }
+        ]);
+        return;
+      }
+    }
+
+    // 5A. Section 4 (Task 38): Mode 7 — Multi-Function Table (Y1..Y3, Derivative Column Y1', SET, G-CON / G-PLT)
+    if (this.activeAppId === 'table') {
+      const tc = this.tableConfig;
+
+      if (tc.subView === 'funcs') {
+        const colors = { Y1: '#1d4ed8', Y2: '#dc2626', Y3: '#15803d' };
+        const rowsHtml = ['Y1', 'Y2', 'Y3']
+          .map((k) => {
+            const en = tc.enabled[k];
+            const isCur = tc.cursorSlot === k;
+            return `
+              <div style="display:flex;align-items:center;gap:4px;padding:1px 3px;${isCur ? 'background:rgba(15,23,42,0.1);' : ''}">
+                <span style="color:${colors[k]};font-weight:900;min-width:28px;">${k}${en ? '=' : ' '}</span>
+                <input type="text" data-tb-fn="${k}" value="${tc[k] || ''}" placeholder="Type expression in X..." style="flex:1;background:#fff;border:1px solid #334155;font-family:inherit;font-size:11px;font-weight:900;padding:1px 4px;" />
+              </div>
+            `;
+          })
+          .join('');
+
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+            <span>Table Func : Y=</span>
+            <span style="color:#1d4ed8;">Deriv: ${tc.showDeriv ? 'ON' : 'OFF'}</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:3px;">${rowsHtml}</div>
+          <div style="font-size:9.5px;color:#334155;font-weight:800;">Range: [${tc.start}, ${tc.end}] step ${tc.step} — Press [F6] TABL</div>
+        `;
+
+        vp.querySelectorAll('[data-tb-fn]').forEach((inp) => {
+          inp.addEventListener('focus', () => {
+            tc.cursorSlot = inp.getAttribute('data-tb-fn');
+          });
+          inp.addEventListener('input', (e) => {
+            const k = inp.getAttribute('data-tb-fn');
+            tc[k] = e.target.value;
+            tc.enabled[k] = Boolean(e.target.value.trim());
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'SEL' },
+          { label: 'DEL' },
+          { label: tc.showDeriv ? 'DRV:ON' : 'DRV:OF' },
+          null,
+          { label: 'SET' },
+          { label: 'TABL' }
+        ]);
+        return;
+      }
+
+      if (tc.subView === 'set') {
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:4px;">Table Setting</div>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:900;">
+            <div>Start : <input type="number" step="any" data-tb-s="start" value="${tc.start}" style="width:65px;font-weight:800;" /></div>
+            <div>End &nbsp;&nbsp;: <input type="number" step="any" data-tb-s="end" value="${tc.end}" style="width:65px;font-weight:800;" /></div>
+            <div>Step &nbsp;: <input type="number" step="any" data-tb-s="step" value="${tc.step}" style="width:65px;font-weight:800;" /></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-tb-s]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            tc[inp.getAttribute('data-tb-s')] = parseFloat(e.target.value) || 1;
+            tc.customXList = null;
+          });
+        });
+        this.setSoftKeys([
+          { label: 'FUNC' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'TABL' }
+        ]);
+        return;
+      }
+
+      if (tc.subView === 'plot') {
+        vp.innerHTML = `
+          <canvas id="cg-table-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+        `;
+        requestAnimationFrame(() => this.drawTableOrRecursionCanvas('table'));
+        this.setSoftKeys([
+          { label: 'FUNC' },
+          null,
+          null,
+          null,
+          { label: tc.plotConnected ? 'G-PLT' : 'G-CON' },
+          { label: 'TABL' }
+        ]);
+        return;
+      }
+
+      // Generated Multi-Column Table View
+      const xArr = tc.customXList || this.buildTableXArray();
+      tc.customXList = xArr;
+      const activeKeys = ['Y1', 'Y2', 'Y3'].filter((k) => tc.enabled[k] && (tc[k] || '').trim());
+
+      const thCols = ['<th>X</th>'];
+      activeKeys.forEach((k) => {
+        thCols.push(`<th>${k}</th>`);
+        if (tc.showDeriv && k === 'Y1') thCols.push(`<th>Y1'</th>`);
+      });
+
+      const evalFnAt = (exprStr, xVal) => {
+        const savedX = this.vars.X;
+        this.vars.X = xVal;
+        try {
+          return this.evaluateMathString(exprStr);
+        } catch (_) {
+          return NaN;
+        } finally {
+          this.vars.X = savedX;
+        }
+      };
+
+      const rowsHtml = xArr
+        .map((xVal, rIdx) => {
+          const cells = [
+            `<td><input type="number" step="any" data-tb-x="${rIdx}" value="${Number(xVal.toFixed(4))}" style="width:44px;border:none;background:transparent;text-align:right;font-weight:900;font-family:inherit;font-size:10.5px;" /></td>`
+          ];
+          activeKeys.forEach((k) => {
+            const y = evalFnAt(tc[k], xVal);
+            cells.push(`<td>${Number.isFinite(y) ? Number(y.toFixed(4)) : 'ERR'}</td>`);
+            if (tc.showDeriv && k === 'Y1') {
+              const dy = derivativeAt((v) => evalFnAt(tc[k], v), xVal);
+              cells.push(`<td style="color:#1d4ed8;">${Number.isFinite(dy) ? Number(dy.toFixed(4)) : 'ERR'}</td>`);
+            }
+          });
+          return `<tr><th>${rIdx + 1}</th>${cells.join('')}</tr>`;
+        })
+        .join('');
+
+      vp.innerHTML = `
+        <div style="flex:1;overflow:auto;">
+          <table class="cg-os-table">
+            <thead style="position:sticky;top:0;z-index:2;"><tr><th></th>${thCols.join('')}</tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+      vp.querySelectorAll('[data-tb-x]').forEach((inp) => {
+        inp.addEventListener('change', (e) => {
+          const idx = Number(inp.getAttribute('data-tb-x'));
+          tc.customXList[idx] = parseFloat(e.target.value) || 0;
+          this.renderOSDisplay();
+        });
+      });
+
+      this.setSoftKeys([
+        { label: 'FORM' },
+        { label: 'SET' },
+        { label: 'DERIV' },
+        { label: '+ROW' },
+        { label: 'G-CON' },
+        { label: 'G-PLT' }
+      ]);
+      return;
+    }
+
+    // 5B. Section 4 (Task 38): Mode 8 — Recursion (Explicit an, 2-Term an+1, 3-Term Fibonacci an+2, Σan & Cobweb Plot)
+    if (this.activeAppId === 'recur') {
+      const rc = this.recurConfig;
+
+      if (rc.subView === 'func') {
+        const labelStr =
+          rc.type === 'an'
+            ? 'aₙ ='
+            : rc.type === 'an+1'
+            ? 'aₙ₊₁ ='
+            : 'aₙ₊₂ =';
+        const curExpr =
+          rc.type === 'an'
+            ? rc.exprAn
+            : rc.type === 'an+1'
+            ? rc.exprAn1
+            : rc.exprAn2;
+        const hintStr =
+          rc.type === 'an'
+            ? 'Use variable n (e.g. 2*n + 1 or n^2)'
+            : rc.type === 'an+1'
+            ? 'Use an and n (e.g. 0.5*an + 2) • F5:SET a₁'
+            : 'Use an1 (for aₙ₊₁), an, and n (e.g. an1 + an for Fibonacci)';
+
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">
+            <span>Recursion (${rc.type})</span>
+            <span style="color:#1d4ed8;">Σaₙ: ${rc.showSum ? 'ON' : 'OFF'}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:900;margin-bottom:3px;">
+            <span style="color:#1d4ed8;">${labelStr}</span>
+            <input type="text" id="cg-rec-expr" value="${curExpr}" style="flex:1;background:#fff;border:1px solid #334155;font-weight:900;font-family:inherit;padding:2px 4px;" />
+          </div>
+          <div style="font-size:9.5px;color:#334155;font-weight:800;">${hintStr}</div>
+        `;
+        vp.querySelector('#cg-rec-expr')?.addEventListener('input', (e) => {
+          if (rc.type === 'an') rc.exprAn = e.target.value;
+          else if (rc.type === 'an+1') rc.exprAn1 = e.target.value;
+          else rc.exprAn2 = e.target.value;
+        });
+
+        this.setSoftKeys([
+          { label: 'an' },
+          { label: 'an+1' },
+          { label: 'an+2' },
+          { label: rc.showSum ? 'Σ:ON' : 'Σ:OFF' },
+          { label: 'SET' },
+          { label: 'TABL' }
+        ]);
+        return;
+      }
+
+      if (rc.subView === 'set') {
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">Table Setting (Recursion)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;font-weight:900;">
+            <div>Start n: <input type="number" data-rc-s="nStart" value="${rc.nStart}" style="width:45px;font-weight:800;" /></div>
+            <div>End n: <input type="number" data-rc-s="nEnd" value="${rc.nEnd}" style="width:45px;font-weight:800;" /></div>
+            <div>Init a₁: <input type="number" step="any" data-rc-s="a1" value="${rc.a1}" style="width:48px;font-weight:800;" /></div>
+            <div>Init a₂: <input type="number" step="any" data-rc-s="a2" value="${rc.a2}" style="width:48px;font-weight:800;" /></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-rc-s]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            rc[inp.getAttribute('data-rc-s')] = parseFloat(e.target.value) || 1;
+          });
+        });
+        this.setSoftKeys([
+          { label: 'FUNC' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'TABL' }
+        ]);
+        return;
+      }
+
+      if (rc.subView === 'plot') {
+        vp.innerHTML = `
+          <canvas id="cg-table-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+        `;
+        requestAnimationFrame(() => this.drawTableOrRecursionCanvas('recur'));
+        this.setSoftKeys([
+          { label: 'FUNC' },
+          null,
+          null,
+          null,
+          { label: rc.plotMode === 'web' ? 'SEQ' : 'WEB' },
+          { label: 'TABL' }
+        ]);
+        return;
+      }
+
+      const seqRows = this.computeRecursionTerms();
+      const rowsHtml = seqRows
+        .map(
+          (item) => `
+          <tr>
+            <th>${item.n}</th>
+            <td>${Number(item.an.toFixed(5))}</td>
+            ${rc.showSum ? `<td style="color:#1d4ed8;">${Number(item.sum.toFixed(5))}</td>` : ''}
+          </tr>
+        `
+        )
+        .join('');
+
+      vp.innerHTML = `
+        <div style="flex:1;overflow:auto;">
+          <table class="cg-os-table">
+            <thead style="position:sticky;top:0;z-index:2;">
+              <tr><th>n</th><th>aₙ</th>${rc.showSum ? '<th>∑aₙ</th>' : ''}</tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+      this.setSoftKeys([
+        { label: 'FORM' },
+        { label: 'SET' },
+        { label: 'ΣDSP' },
+        null,
+        { label: 'WEB' },
+        { label: 'G-PLT' }
+      ]);
+      return;
+    }
+
+    // 6. Section 5 (Task 39): Mode 3 — eActivity Multi-Strip Worksheet & Complex Number Analyzer
+    if (this.activeAppId === 'cmplx') {
+      const stripsHtml = this.eActState.strips
+        .map((st, idx) => {
+          if (st.type === 'text') {
+            return `
+              <div style="display:flex;align-items:center;gap:4px;background:#dce5df;border-left:3px solid #9333ea;padding:2px 4px;">
+                <span style="font-size:9px;font-weight:900;color:#6b21a8;">TXT</span>
+                <input type="text" data-ea-txt="${idx}" style="flex:1;border:none;background:transparent;font-family:inherit;font-size:10.5px;font-weight:900;color:#0f172a;" />
+              </div>
+            `;
+          }
+          if (st.type === 'jump') {
+            return `
+              <div style="display:flex;justify-content:space-between;align-items:center;background:#cbd5e1;border-left:3px solid #0284c7;padding:2px 5px;font-size:10.5px;font-weight:900;">
+                <span>🔗 ${st.label}</span>
+                <button type="button" data-ea-jump="${st.targetApp}" class="cw-mode-btn" style="padding:1px 6px;">JUMP</button>
+              </div>
+            `;
+          }
+          const cmplxRes = parseAndEvalComplexExpression(st.expr, this.angleUnit);
+          let outStr = '';
+          if (cmplxRes) {
+            outStr = `${cmplxRes.rectStr}  (${cmplxRes.polarStr})`;
+          } else {
+            try {
+              const v = this.evaluateMathString(st.expr);
+              outStr = Number.isFinite(v) ? String(Number(v.toPrecision(8))) : 'ERR';
+            } catch (_) {
+              outStr = 'Syntax';
+            }
+          }
+          return `
+            <div style="display:flex;flex-direction:column;background:#ffffff;border:1px solid #94a3b8;border-left:3px solid #1d4ed8;padding:2px 4px;">
+              <input type="text" data-ea-calc="${idx}" placeholder="e.g. (3+4i)*(1-2i) or Conj(3+4i)" style="width:100%;border:none;background:transparent;font-family:inherit;font-size:10.5px;font-weight:900;color:#0f172a;" />
+              <div style="text-align:right;font-size:11px;font-weight:900;color:#1d4ed8;">= ${outStr}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      vp.innerHTML = `
+        <div style="font-weight:900;font-size:10px;border-bottom:1px solid #1e293b;margin-bottom:2px;display:flex;justify-content:space-between;">
+          <span>eActivity Worksheet</span>
+          <span style="color:#6b21a8;">Complex (a+bi) &amp; Strips</span>
+        </div>
+        <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:3px;">
+          ${stripsHtml}
+        </div>
+      `;
+
+      vp.querySelectorAll('[data-ea-txt]').forEach((inp) => {
+        const idx = Number(inp.getAttribute('data-ea-txt'));
+        inp.value = this.eActState.strips[idx]?.text || '';
+        inp.addEventListener('change', (e) => {
+          this.eActState.strips[idx].text = e.target.value;
+        });
+      });
+
+      vp.querySelectorAll('[data-ea-calc]').forEach((inp) => {
+        const idx = Number(inp.getAttribute('data-ea-calc'));
+        inp.value = this.eActState.strips[idx]?.expr || '';
+        inp.addEventListener('change', (e) => {
+          this.eActState.strips[idx].expr = e.target.value;
+          this.renderOSDisplay();
+        });
+      });
+
+      vp.querySelectorAll('[data-ea-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.launchAppByKey(btn.getAttribute('data-ea-jump'));
+        });
+      });
+
+      this.setSoftKeys([
+        { label: '+CALC' },
+        { label: '+TEXT' },
+        { label: '+STRP' },
+        { label: 'DEL' },
+        { label: 'CLR' },
+        { label: 'STMP' }
+      ]);
+      return;
+    }
+
+    // 7. Section 3 (Task 37): Full Mode 4 — Spreadsheet (26 Rows × 6 Columns A1:F26 = 156 Cells + Formula Engine)
+    if (this.activeAppId === 'sheet') {
+      const colLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const curColName = colLetters[this.sheetCursor.c] || 'A';
+      const curRowNum = this.sheetCursor.r + 1;
+      const activeCellId = `${curColName}${curRowNum}`;
+      const activeRawFormula = this.sheetRaw[activeCellId] ?? '';
+
+      const thCols = colLetters
+        .map((ch) => `<th style="min-width:46px;">${ch}</th>`)
+        .join('');
+
+      const rowsHtml = Array.from({ length: this.sheetRows }, (_, rIdx) => {
+        const rowNum = rIdx + 1;
+        const cellsHtml = colLetters
+          .map((colCh, cIdx) => {
+            const cellId = `${colCh}${rowNum}`;
+            const evaluated = this.evalSpreadsheetCell(cellId);
+            const isSelected =
+              rIdx === this.sheetCursor.r && cIdx === this.sheetCursor.c;
+            return `
+              <td class="${isSelected ? 'selected-cell' : ''}" data-sh-pick="${rIdx}:${cIdx}" style="min-width:46px;padding:1px 3px;">
+                ${evaluated}
+              </td>
+            `;
+          })
+          .join('');
+        return `<tr><th style="width:22px;position:sticky;left:0;z-index:1;">${rowNum}</th>${cellsHtml}</tr>`;
+      }).join('');
+
+      vp.innerHTML = `
+        <div style="flex:1;overflow:auto;">
+          <table class="cg-os-table">
+            <thead style="position:sticky;top:0;z-index:2;"><tr><th></th>${thCols}</tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;background:#cbd5e1;border-top:1px solid #475569;padding:1px 4px;font-size:10.5px;font-weight:900;">
+          <span style="min-width:26px;color:#1d4ed8;">${activeCellId}=</span>
+          <input
+            type="text"
+            id="cg-sheet-formula-inp"
+            value="${String(activeRawFormula).replace(/"/g, '&quot;')}"
+            placeholder="Value or =SUM(A1:A5), =A1*2..."
+            style="flex:1;background:#ffffff;border:1px solid #334155;font-family:inherit;font-size:10.5px;font-weight:900;padding:1px 4px;"
+          />
+        </div>
+      `;
+
+      vp.querySelectorAll('[data-sh-pick]').forEach((td) => {
+        td.addEventListener('click', () => {
+          const [r, c] = td.getAttribute('data-sh-pick').split(':').map(Number);
+          this.sheetCursor = { r, c };
+          this.renderOSDisplay();
+          setTimeout(() => {
+            const inp = vp.querySelector('#cg-sheet-formula-inp');
+            inp?.focus();
+            inp?.select();
+          }, 10);
+        });
+      });
+
+      const formulaInp = vp.querySelector('#cg-sheet-formula-inp');
+      formulaInp?.addEventListener('change', (e) => {
+        const v = e.target.value.trim();
+        if (v === '') delete this.sheetRaw[activeCellId];
+        else this.sheetRaw[activeCellId] = v;
+        this.renderOSDisplay();
+      });
+
+      this.setSoftKeys([
+        { label: 'CLR' },
+        { label: 'EDIT' },
+        { label: 'DEL' },
+        { label: 'FILL' },
+        { label: 'SUM' },
+        { label: 'MEAN' }
+      ]);
+      return;
+    }
+
+    // 8. Section 5 (Task 39): Mode B — 32-Bit Base-N Bitwise Logic & Casio Basic Program Runner
+    if (this.activeAppId === 'basen') {
+      const bn = this.baseNState;
+
+      if (bn.subView === 'prgm-list') {
+        const listHtml = bn.programs
+          .map((p, idx) => {
+            const sel = idx === bn.activePrgmIdx;
+            return `
+              <div data-prgm-idx="${idx}" style="display:flex;justify-content:space-between;padding:2px 5px;cursor:pointer;font-size:11px;font-weight:900;${sel ? 'background:#0f172a;color:#ffffff;' : ''}">
+                <span>:${p.name}</span>
+                <span style="font-size:9.5px;opacity:0.8;">${p.code.length}B</span>
+              </div>
+            `;
+          })
+          .join('');
+
+        const curP = bn.programs[bn.activePrgmIdx] || bn.programs[0];
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Program List (Casio Basic)</div>
+          <div style="flex:1;overflow-y:auto;">${listHtml}</div>
+          <div style="font-size:9.5px;color:#1d4ed8;font-weight:800;border-top:1px solid #94a3b8;padding-top:2px;">${curP ? curP.desc : ''}</div>
+        `;
+        vp.querySelectorAll('[data-prgm-idx]').forEach((el) => {
+          el.addEventListener('click', () => {
+            bn.activePrgmIdx = Number(el.getAttribute('data-prgm-idx'));
+            this.renderOSDisplay();
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'EXE' },
+          { label: 'EDIT' },
+          { label: 'NEW' },
+          { label: 'DEL' },
+          null,
+          { label: 'BASE' }
+        ]);
+        return;
+      }
+
+      if (bn.subView === 'prgm-edit') {
+        const curP = bn.programs[bn.activePrgmIdx] || bn.programs[0];
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+            <span>==== ${curP.name} ====</span>
+            <span style="color:#1d4ed8;">?→A : expr→B : B◢</span>
+          </div>
+          <textarea id="cg-prgm-code" style="flex:1;width:100%;box-sizing:border-box;background:#ffffff;border:1px solid #334155;font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:800;padding:3px;resize:none;"></textarea>
+        `;
+        const codeEl = vp.querySelector('#cg-prgm-code');
+        if (codeEl) {
+          codeEl.value = curP.code;
+          codeEl.addEventListener('input', (e) => {
+            curP.code = e.target.value;
+          });
+        }
+
+        this.setSoftKeys([
+          { label: 'RUN' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'LIST' }
+        ]);
+        return;
+      }
+
+      if (bn.subView === 'prgm-run') {
+        const curP = bn.programs[bn.activePrgmIdx] || bn.programs[0];
+        const outHtml = bn.prgmOutputs
+          .map(
+            (o) =>
+              `<div style="display:flex;justify-content:space-between;border-bottom:1px dotted #94a3b8;"><span>${o.label} =</span><span style="color:#1d4ed8;">${o.val}</span></div>`
+          )
+          .join('');
+
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Run : ${curP.name}</div>
+          <div style="display:flex;gap:4px;font-size:10px;font-weight:900;margin-bottom:3px;">
+            <div>A? <input type="number" step="any" data-pg-in="A" value="${bn.prgmInputs.A}" style="width:42px;font-weight:800;" /></div>
+            <div>B? <input type="number" step="any" data-pg-in="B" value="${bn.prgmInputs.B}" style="width:42px;font-weight:800;" /></div>
+            <div>C? <input type="number" step="any" data-pg-in="C" value="${bn.prgmInputs.C}" style="width:42px;font-weight:800;" /></div>
+          </div>
+          <div style="flex:1;overflow-y:auto;font-size:11px;font-weight:900;line-height:1.35;">
+            ${outHtml || '<div>Done</div>'}
+          </div>
+        `;
+        vp.querySelectorAll('[data-pg-in]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            bn.prgmInputs[inp.getAttribute('data-pg-in')] = parseFloat(e.target.value) || 0;
+            this.runCasioBasicProgram(bn.activePrgmIdx);
+            this.renderOSDisplay();
+          });
+        });
+
+        this.setSoftKeys([
+          { label: 'RE-RN' },
+          { label: 'EDIT' },
+          null,
+          null,
+          null,
+          { label: 'LIST' }
+        ]);
+        return;
+      }
+
+      const baseNames = { 10: 'DEC', 16: 'HEX', 2: 'BIN', 8: 'OCT' };
+      bn.value32 = evaluateBaseNBitwise(bn.expr, bn.base);
+      const v = bn.value32 | 0;
+
+      vp.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+          <span>Base-N [${baseNames[bn.base]}]</span>
+          <span style="color:#1d4ed8;">32-Bit Signed Logic</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:900;margin-bottom:2px;">
+          <span>In:</span>
+          <input type="text" id="cg-bn-expr" placeholder="e.g. 42 and 15, FF xor 0F" style="flex:1;background:#fff;border:1px solid #334155;font-weight:900;font-family:inherit;padding:1px 4px;" />
+        </div>
+        <div style="font-size:10.5px;font-weight:900;line-height:1.3;">
+          <div>DEC : <span style="color:#0f172a;">${formatBaseNValue(v, 10)}</span> &nbsp;•&nbsp; HEX : <span style="color:#1d4ed8;">${formatBaseNValue(v, 16)}</span></div>
+          <div>OCT : <span style="color:#15803d;">${formatBaseNValue(v, 8)}</span></div>
+          <div>BIN : <span style="color:#b91c1c;font-size:9.5px;">${formatBaseNValue(v, 2)}</span></div>
+        </div>
+      `;
+      const bnInp = vp.querySelector('#cg-bn-expr');
+      if (bnInp) {
+        bnInp.value = bn.expr;
+        bnInp.addEventListener('change', (e) => {
+          bn.expr = e.target.value;
+          this.renderOSDisplay();
+        });
+      }
+
+      if (bn.logicBar) {
+        this.setSoftKeys([
+          { label: 'and' },
+          { label: 'or' },
+          { label: 'xor' },
+          { label: 'xnor' },
+          { label: 'Not(' },
+          { label: 'BACK' }
+        ]);
+      } else {
+        this.setSoftKeys([
+          { label: 'DEC' },
+          { label: 'HEX' },
+          { label: 'BIN' },
+          { label: 'OCT' },
+          { label: 'LOGI' },
+          { label: 'PRGM' }
+        ]);
+      }
+      return;
+    }
+
+    // 9. Section 4 (Task 38): Complete Mode C — Financial Suite (Menu, Simple, Compound TVM, Cash Flow, Amortization, APR⇔EFF)
+    if (this.activeAppId === 'fin') {
+      const f = this.finConfig;
+
+      if (f.subMode === 'menu') {
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">Financial</div>
+          <div style="font-size:11px;font-weight:900;line-height:1.45;padding-left:4px;">
+            <div style="cursor:pointer;" data-fin-pick="smpl">F1: Simple Interest (SI, SFV)</div>
+            <div style="cursor:pointer;" data-fin-pick="cmpd">F2: Compound Interest (Solve n, I%, PV, PMT, FV)</div>
+            <div style="cursor:pointer;" data-fin-pick="cash">F3: Cash Flow (NPV, IRR, PBP)</div>
+            <div style="cursor:pointer;" data-fin-pick="amrt">F4: Amortization (BAL, INT, PRN, ΣINT)</div>
+            <div style="cursor:pointer;" data-fin-pick="cnvt">F5: Interest Conversion (APR ⇔ EFF)</div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-fin-pick]').forEach((el) => {
+          el.addEventListener('click', () => {
+            f.subMode = el.getAttribute('data-fin-pick');
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([
+          { label: 'SMPL' },
+          { label: 'CMPD' },
+          { label: 'CASH' },
+          { label: 'AMRT' },
+          { label: 'CNVT' },
+          null
+        ]);
+        return;
+      }
+
+      if (f.subMode === 'smpl') {
+        const si = (-f.PV * (f.I / 100) * f.smplDays) / f.daysMode;
+        const sfv = -f.PV + si;
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+            <span>Simple Interest</span>
+            <span>Year: ${f.daysMode}d</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;font-size:10.5px;font-weight:900;">
+            <div>Days:<input type="number" data-fin="smplDays" value="${f.smplDays}" style="width:42px;font-weight:800;" /></div>
+            <div>I%:<input type="number" step="any" data-fin="I" value="${f.I}" style="width:40px;font-weight:800;" /></div>
+            <div>PV:<input type="number" step="any" data-fin="PV" value="${f.PV}" style="width:52px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:11px;font-weight:900;line-height:1.4;margin-top:4px;">
+            <div>SI &nbsp;= <span style="color:#1d4ed8;">${si.toFixed(2)}</span></div>
+            <div>SFV = <span style="color:#15803d;">${sfv.toFixed(2)}</span></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-fin]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            f[inp.getAttribute('data-fin')] = parseFloat(e.target.value) || 0;
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([
+          { label: f.daysMode === 365 ? '360d' : '365d' },
+          null,
+          null,
+          null,
+          null,
+          { label: 'MENU' }
+        ]);
+        return;
+      }
+
+      if (f.subMode === 'cmpd') {
+        const fields = [
+          ['n', 'n'],
+          ['I', 'I%'],
+          ['PV', 'PV'],
+          ['PMT', 'PMT'],
+          ['FV', 'FV'],
+          ['PY', 'P/Y']
+        ];
+        const gridHtml = fields
+          .map(([k, lbl]) => {
+            const isSolved = f.lastSolvedKey === k;
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 2px;${isSolved ? 'background:rgba(37,99,235,0.18);border-radius:3px;' : ''}">
+                <span style="${isSolved ? 'color:#1d4ed8;' : ''}">${lbl}=</span>
+                <input type="number" step="any" data-fin="${k}" value="${f[k]}" style="width:58px;font-weight:900;text-align:right;font-size:10.5px;" />
+              </div>
+            `;
+          })
+          .join('');
+
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+            <span>Compound Interest : TVM</span>
+            <span style="color:#1d4ed8;">Click F1–F5 to Solve Variable</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;font-size:10.5px;font-weight:900;">
+            ${gridHtml}
+          </div>
+        `;
+        vp.querySelectorAll('[data-fin]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            f[inp.getAttribute('data-fin')] = parseFloat(e.target.value) || 0;
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([
+          { label: 'n' },
+          { label: 'I%' },
+          { label: 'PV' },
+          { label: 'PMT' },
+          { label: 'FV' },
+          { label: 'MENU' }
+        ]);
+        return;
+      }
+
+      if (f.subMode === 'cash') {
+        const metrics = computeCashFlowMetrics(f.cashRate, f.cashFlows);
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Cash Flow (NPV, IRR, Payback)</div>
+          <div style="display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:900;margin-bottom:2px;">
+            <span>I%:</span>
+            <input type="number" step="any" id="cg-cf-rate" value="${f.cashRate}" style="width:42px;font-weight:800;" />
+            <span>CF0..n:</span>
+            <input type="text" id="cg-cf-list" value="${f.cashFlows.join(', ')}" style="flex:1;font-weight:800;font-size:10px;" />
+          </div>
+          <div style="font-size:11px;font-weight:900;line-height:1.35;">
+            <div>NPV = <span style="color:#1d4ed8;">${metrics.npv.toFixed(2)}</span></div>
+            <div>IRR = <span style="color:#15803d;">${Number.isFinite(metrics.irrPct) ? metrics.irrPct.toFixed(3) + '%' : 'N/A'}</span> &nbsp;•&nbsp; PBP = ${metrics.pbp.toFixed(2)} yr</div>
+          </div>
+        `;
+        vp.querySelector('#cg-cf-rate')?.addEventListener('change', (e) => {
+          f.cashRate = parseFloat(e.target.value) || 0;
+          this.renderOSDisplay();
+        });
+        vp.querySelector('#cg-cf-list')?.addEventListener('change', (e) => {
+          const parsed = e.target.value
+            .split(',')
+            .map((s) => parseFloat(s.trim()))
+            .filter(Number.isFinite);
+          if (parsed.length > 0) f.cashFlows = parsed;
+          this.renderOSDisplay();
+        });
+        this.setSoftKeys([{ label: 'MENU' }, null, null, null, null, null]);
+        return;
+      }
+
+      if (f.subMode === 'amrt') {
+        const am = computeAmortizationSchedule(f);
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">Amortization (PV=${f.PV}, I%=${f.I})</div>
+          <div style="display:flex;gap:8px;font-size:10.5px;font-weight:900;margin-bottom:2px;">
+            <div>PM1: <input type="number" data-am="PM1" value="${f.PM1}" style="width:38px;font-weight:800;" /></div>
+            <div>PM2: <input type="number" data-am="PM2" value="${f.PM2}" style="width:38px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:10.5px;font-weight:900;line-height:1.32;">
+            <div>BAL(PM2) = <span style="color:#1d4ed8;">${am.BAL.toFixed(2)}</span></div>
+            <div>INT(PM1) = ${am.INT.toFixed(2)} &nbsp;•&nbsp; PRN(PM1) = ${am.PRN.toFixed(2)}</div>
+            <div>∑INT = <span style="color:#dc2626;">${am.sumINT.toFixed(2)}</span> &nbsp;•&nbsp; ∑PRN = <span style="color:#15803d;">${am.sumPRN.toFixed(2)}</span></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-am]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            f[inp.getAttribute('data-am')] = parseFloat(e.target.value) || 1;
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([{ label: 'MENU' }, null, null, null, null, null]);
+        return;
+      }
+
+      if (f.subMode === 'cnvt') {
+        const m = Math.max(1, f.cnvtN || 12);
+        const eff = (Math.pow(1 + f.cnvtI / 100 / m, m) - 1) * 100;
+        const aprFromEff = m * (Math.pow(1 + f.cnvtI / 100, 1 / m) - 1) * 100;
+        vp.innerHTML = `
+          <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">Interest Conversion (APR ⇔ EFF)</div>
+          <div style="display:flex;gap:8px;font-size:10.5px;font-weight:900;margin-bottom:3px;">
+            <div>n (Comp/Yr): <input type="number" data-cv="cnvtN" value="${f.cnvtN}" style="width:42px;font-weight:800;" /></div>
+            <div>Rate %: <input type="number" step="any" data-cv="cnvtI" value="${f.cnvtI}" style="width:48px;font-weight:800;" /></div>
+          </div>
+          <div style="font-size:11px;font-weight:900;line-height:1.4;">
+            <div>APR → EFF = <span style="color:#1d4ed8;">${eff.toFixed(4)}%</span></div>
+            <div>EFF → APR = <span style="color:#15803d;">${aprFromEff.toFixed(4)}%</span></div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-cv]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            f[inp.getAttribute('data-cv')] = parseFloat(e.target.value) || 1;
+            this.renderOSDisplay();
+          });
+        });
+        this.setSoftKeys([{ label: 'MENU' }, null, null, null, null, null]);
+        return;
+      }
+    }
+
+    // 10. Section 5 (Task 39): Mode D — E-CON4 EA-200 Physics Sensor Simulator & Live Oscilloscope
+    if (this.activeAppId === 'econ') {
+      const ec = this.econState;
+      const sensor = ec.sensors[ec.sensorIdx] || ec.sensors[0];
+
+      if (ec.subView === 'graph') {
+        vp.innerHTML = `
+          <div style="position:relative;flex:1;display:flex;flex-direction:column;">
+            <canvas id="cg-econ-canvas" width="320" height="114" style="width:100%;height:100%;background:#e6ebe8;"></canvas>
+            <div style="position:absolute;left:4px;bottom:1px;background:rgba(230,235,232,0.92);font-size:9.5px;font-weight:900;color:#9333ea;">
+              ${sensor.name} → Saved to List 1 (t) &amp; List 2 (${sensor.unit})
+            </div>
+          </div>
+        `;
+        requestAnimationFrame(() => this.drawEconOscilloscopeCanvas());
+      } else {
+        vp.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+            <span>E-CON4 : EA-200 Lab Logger</span>
+            <span style="color:#9333ea;">Noise: ${ec.noise ? 'ON' : 'OFF'}</span>
+          </div>
+          <div style="font-size:10.5px;font-weight:900;line-height:1.38;">
+            <div>Sensor CH1 : <span style="color:#1d4ed8;">${sensor.name} (${sensor.unit})</span></div>
+            <div>Model Law &nbsp;: <span style="color:#15803d;">y(t) = ${sensor.formula}</span></div>
+            <div style="display:flex;gap:8px;margin-top:2px;">
+              <span>Samples:<input type="number" data-ec="samples" value="${ec.samples}" style="width:38px;font-weight:800;" /></span>
+              <span>Δt(s):<input type="number" step="0.05" data-ec="dt" value="${ec.dt}" style="width:42px;font-weight:800;" /></span>
+            </div>
+            <div style="color:#6b21a8;margin-top:2px;">Press [F1] STRT to sample into List 1 &amp; List 2!</div>
+          </div>
+        `;
+        vp.querySelectorAll('[data-ec]').forEach((inp) => {
+          inp.addEventListener('change', (e) => {
+            ec[inp.getAttribute('data-ec')] = parseFloat(e.target.value) || 0.1;
+          });
+        });
+      }
+
+      this.setSoftKeys([
+        { label: 'STRT' },
+        { label: ec.noise ? 'NOIS:Y' : 'NOIS:N' },
+        { label: 'SENS' },
+        { label: 'GRPH' },
+        { label: 'STAT' },
+        { label: 'SETUP' }
+      ]);
+      return;
+    }
+
+    // 11. Section 5 (Task 39): Mode E — Link (OmniBoard Canvas Stamp, JSON Backup & List→Table)
+    if (this.activeAppId === 'link') {
+      vp.innerHTML = `
+        <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:3px;">Communication Link (OmniBoard Bridge)</div>
+        <div style="font-size:10.5px;font-weight:900;line-height:1.42;">
+          <div>F1 [CAPT] : Stamp Active Calculation / Graph to Board</div>
+          <div>F2 [SEND] : Export All Calculator Memory (.cg50.json)</div>
+          <div>F3 [RECV] : Import Calculator Memory File (.cg50.json)</div>
+          <div>F4 [L→TB] : Spawn Stat List 1 &amp; List 2 as Board Table</div>
+        </div>
+      `;
+      this.setSoftKeys([
+        { label: 'CAPT' },
+        { label: 'SEND' },
+        { label: 'RECV' },
+        { label: 'L→TB' },
+        null,
+        null
+      ]);
+      return;
+    }
+
+    // 12. Section 5 (Task 39): Mode F — Live Memory Inspector & Selective Manager
+    if (this.activeAppId === 'mem') {
+      const matCount = ['A', 'B', 'C', 'D', 'E', 'F'].filter(
+        (k) => (this.matrices[k] || []).length > 0
+      ).length;
+      const listCount = [1, 2, 3, 4, 5, 6].reduce(
+        (acc, k) => acc + (this.statLists[k] || []).length,
+        0
+      );
+      const sheetCount = Object.keys(this.sheetRaw || {}).length;
+      const usedBytes =
+        this.historyEntries.length * 48 +
+        matCount * 128 +
+        listCount * 16 +
+        sheetCount * 32 +
+        this.baseNState.programs.length * 160;
+      const freeBytes = Math.max(0, 65536 - usedBytes);
+
+      vp.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">
+          <span>Memory Usage</span>
+          <span style="color:#15803d;">Free: ${freeBytes.toLocaleString()} B</span>
+        </div>
+        <div style="font-size:10.5px;font-weight:900;line-height:1.36;">
+          <div style="display:flex;justify-content:space-between;"><span>Variables (A–Z)</span><span>208 B [F1:CLR]</span></div>
+          <div style="display:flex;justify-content:space-between;"><span>Matrices (${matCount} active)</span><span>${matCount * 128} B [F2:CLR]</span></div>
+          <div style="display:flex;justify-content:space-between;"><span>Stat Lists (${listCount} items)</span><span>${listCount * 16} B [F3:CLR]</span></div>
+          <div style="display:flex;justify-content:space-between;"><span>Spreadsheet (${sheetCount} cells)</span><span>${sheetCount * 32} B [F4:CLR]</span></div>
+        </div>
+      `;
+      this.setSoftKeys([
+        { label: 'VARS' },
+        { label: 'MAT' },
+        { label: 'LIST' },
+        { label: 'SHET' },
+        null,
+        { label: 'INIT' }
+      ]);
+      return;
+    }
+
+    // 13. Section 5 (Task 39): Mode G — System Settings (Contrast, LCD Palette, Angle/Frac, Reset)
+    if (this.activeAppId === 'sys') {
+      const sy = this.sysState;
+      const curTheme = sy.themes[sy.themeIdx] || sy.themes[0];
+      const barBlocks = '█'.repeat(sy.contrast) + '░'.repeat(10 - sy.contrast);
+
+      vp.innerHTML = `
+        <div style="font-weight:900;font-size:10.5px;border-bottom:1px solid #1e293b;margin-bottom:2px;">System Settings (OS 03.70.0200)</div>
+        <div style="font-size:10.5px;font-weight:900;line-height:1.4;">
+          <div>Contrast &nbsp;&nbsp;&nbsp;: <span style="color:#1d4ed8;">[${barBlocks}] ${sy.contrast}/10</span></div>
+          <div>LCD Palette : <span style="color:#15803d;">${curTheme.name}</span></div>
+          <div>Setup Mode &nbsp;: Angle=${this.angleUnit} • Frac=${this.fracDisplayMode}</div>
+          <div style="font-size:9.5px;color:#475569;">OmniBoard PRIZM Engine • 16 Apps Active</div>
+        </div>
+      `;
+      this.setSoftKeys([
+        { label: 'LIGHT' },
+        { label: 'DARK' },
+        { label: 'TINT' },
+        { label: 'ANG' },
+        { label: 'FRAC' },
+        { label: 'RSET' }
+      ]);
+      return;
+    }
+
+    this.activeAppId = 'runmat';
+    this.renderOSDisplay();
+  }
+
+  evalGraphFuncAt(fnKey, xVal) {
+    const expr = this.graphFuncs[fnKey];
+    if (!expr || !expr.trim()) return NaN;
+    const savedX = this.vars.X;
+    this.vars.X = xVal;
+    try {
+      return this.evaluateMathString(expr);
+    } catch (_) {
+      return NaN;
+    } finally {
+      this.vars.X = savedX;
+    }
+  }
+
+  autoScaleGraphYWindow() {
+    const { xMin, xMax } = this.vWin;
+    let minY = Infinity, maxY = -Infinity;
+    ['Y1', 'Y2', 'Y3', 'Y4'].forEach((k) => {
+      if (!this.graphEnabled[k] || !(this.graphFuncs[k] || '').trim()) return;
+      for (let i = 0; i <= 80; i += 1) {
+        const x = xMin + (i / 80) * (xMax - xMin);
+        const y = this.evalGraphFuncAt(k, x);
+        if (Number.isFinite(y) && Math.abs(y) < 1e4) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    });
+    if (Number.isFinite(minY) && Number.isFinite(maxY)) {
+      const pad = Math.max(1, (maxY - minY) * 0.15);
+      this.vWin.yMin = minY - pad;
+      this.vWin.yMax = maxY + pad;
+    }
+  }
+
+  /**
+   * Section 2 (Task 36): Analytical G-Solv Engine for Graph Mode (ROOT, MAX, MIN, Y-ICPT, ISCT, ∫dx)
+   */
+  computeGraphGSolv(modeType) {
+    this.traceState.active = false;
+    const { xMin, xMax } = this.vWin;
+    const primaryKey =
+      ['Y1', 'Y2', 'Y3', 'Y4'].find(
+        (k) => this.graphEnabled[k] && (this.graphFuncs[k] || '').trim()
+      ) || 'Y1';
+
+    const f1 = (x) => this.evalGraphFuncAt(primaryKey, x);
+    const points = [];
+
+    const bisectZero = (fn, a, b) => {
+      let lo = a, hi = b;
+      let flo = fn(lo);
+      for (let iter = 0; iter < 38; iter += 1) {
+        const mid = 0.5 * (lo + hi);
+        const fmid = fn(mid);
+        if (Math.abs(fmid) < 1e-11) return mid;
+        if (flo * fmid <= 0) {
+          hi = mid;
+        } else {
+          lo = mid;
+          flo = fmid;
+        }
+      }
+      return 0.5 * (lo + hi);
+    };
+
+    if (modeType === 'Y-ICPT') {
+      const y0 = f1(0);
+      if (Number.isFinite(y0)) {
+        points.push({ x: 0, y: y0, label: `Y-ICPT: X=0, Y=${Number(y0.toFixed(5))}` });
+      }
+    } else if (modeType === 'ROOT') {
+      const steps = 160;
+      const dx = (xMax - xMin) / steps;
+      for (let i = 0; i < steps; i += 1) {
+        const xA = xMin + i * dx;
+        const xB = xA + dx;
+        const yA = f1(xA), yB = f1(xB);
+        if (Number.isFinite(yA) && Number.isFinite(yB) && yA * yB <= 0) {
+          const rx = bisectZero(f1, xA, xB);
+          const ry = f1(rx);
+          if (Math.abs(ry) < 0.05 && !points.some((p) => Math.abs(p.x - rx) < dx * 0.5)) {
+            points.push({
+              x: rx,
+              y: 0,
+              label: `ROOT: X=${Number(rx.toFixed(5))}, Y=0`
+            });
+          }
+        }
+      }
+    } else if (modeType === 'MAX' || modeType === 'MIN') {
+      const df = (x) => derivativeAt(f1, x);
+      const steps = 140;
+      const dx = (xMax - xMin) / steps;
+      for (let i = 0; i < steps; i += 1) {
+        const xA = xMin + i * dx;
+        const xB = xA + dx;
+        const dA = df(xA), dB = df(xB);
+        if (Number.isFinite(dA) && Number.isFinite(dB) && dA * dB <= 0) {
+          const cx = bisectZero(df, xA, xB);
+          const d2 = secondDerivativeAt(f1, cx);
+          const isMax = d2 < -1e-5;
+          const isMin = d2 > 1e-5;
+          if ((modeType === 'MAX' && isMax) || (modeType === 'MIN' && isMin)) {
+            const cy = f1(cx);
+            if (Number.isFinite(cy) && !points.some((p) => Math.abs(p.x - cx) < dx * 0.5)) {
+              points.push({
+                x: cx,
+                y: cy,
+                label: `${modeType}: X=${Number(cx.toFixed(5))}, Y=${Number(cy.toFixed(5))}`
+              });
+            }
+          }
+        }
+      }
+    } else if (modeType === 'ISCT') {
+      const diffFn = (x) => this.evalGraphFuncAt('Y1', x) - this.evalGraphFuncAt('Y2', x);
+      const steps = 160;
+      const dx = (xMax - xMin) / steps;
+      for (let i = 0; i < steps; i += 1) {
+        const xA = xMin + i * dx;
+        const xB = xA + dx;
+        const dA = diffFn(xA), dB = diffFn(xB);
+        if (Number.isFinite(dA) && Number.isFinite(dB) && dA * dB <= 0) {
+          const ix = bisectZero(diffFn, xA, xB);
+          const iy = f1(ix);
+          if (
+            Number.isFinite(iy) &&
+            Math.abs(diffFn(ix)) < 0.05 &&
+            !points.some((p) => Math.abs(p.x - ix) < dx * 0.5)
+          ) {
+            points.push({
+              x: ix,
+              y: iy,
+              label: `ISCT: X=${Number(ix.toFixed(5))}, Y=${Number(iy.toFixed(5))}`
+            });
+          }
+        }
+      }
+    } else if (modeType === 'INTG') {
+      const a = this.gSolvState.intLower;
+      const b = this.gSolvState.intUpper;
+      const val = integrateDefinite(f1, a, b);
+      this.gSolvState.intVal = val;
+      points.push({
+        x: 0.5 * (a + b),
+        y: f1(0.5 * (a + b)),
+        label: `∫[${a},${b}]dx = ${Number(val.toFixed(6))}`
+      });
+    }
+
+    if (points.length === 0) {
+      points.push({ x: NaN, y: NaN, label: `${modeType}: Not Found in V-Window` });
+    }
+
+    this.gSolvState.type = modeType;
+    this.gSolvState.points = points;
+    this.gSolvState.idx = 0;
+  }
+
+  drawCasioGraphCanvas() {
+    const canvas = this.osViewportEl.querySelector('#cg-graph-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const { xMin, xMax, yMin, yMax } = this.vWin;
+    const toSx = (x) => ((x - xMin) / (xMax - xMin || 1)) * w;
+    const toSy = (y) => h - ((y - yMin) / (yMax - yMin || 1)) * h;
+
+    // 1. If G-Solv ∫dx is active, shade the area between Y1 and the X-axis first!
+    if (this.gSolvState.type === 'INTG') {
+      const lo = Math.min(this.gSolvState.intLower, this.gSolvState.intUpper);
+      const hi = Math.max(this.gSolvState.intLower, this.gSolvState.intUpper);
+      const sxLo = Math.max(0, Math.min(w, toSx(lo)));
+      const sxHi = Math.max(0, Math.min(w, toSx(hi)));
+      const sy0 = Math.max(0, Math.min(h, toSy(0)));
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(sxLo, sy0);
+      for (let px = sxLo; px <= sxHi; px += 2) {
+        const xv = xMin + (px / w) * (xMax - xMin);
+        const yv = this.evalGraphFuncAt('Y1', xv);
+        if (Number.isFinite(yv)) {
+          ctx.lineTo(px, Math.max(-20, Math.min(h + 20, toSy(yv))));
+        }
+      }
+      ctx.lineTo(sxHi, sy0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Casio Coordinate Axes & Ticks
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    const ox = toSx(0), oy = toSy(0);
+    ctx.beginPath();
+    ctx.moveTo(0, oy);
+    ctx.lineTo(w, oy);
+    ctx.moveTo(ox, 0);
+    ctx.lineTo(ox, h);
+    const xStep = Math.max(0.5, this.vWin.xScale || 1);
+    for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax; x += xStep) {
+      const sx = toSx(x);
+      ctx.moveTo(sx, oy - 2.5);
+      ctx.lineTo(sx, oy + 2.5);
+    }
+    const yStep = Math.max(0.5, this.vWin.yScale || 1);
+    for (let y = Math.ceil(yMin / yStep) * yStep; y <= yMax; y += yStep) {
+      const sy = toSy(y);
+      ctx.moveTo(ox - 2.5, sy);
+      ctx.lineTo(ox + 2.5, sy);
+    }
+    ctx.stroke();
+
+    // 3. Plot all enabled functions Y1..Y4
+    ['Y1', 'Y2', 'Y3', 'Y4'].forEach((k) => {
+      if (!this.graphEnabled[k] || !(this.graphFuncs[k] || '').trim()) return;
+      ctx.strokeStyle = this.graphColors[k];
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let started = false;
+      for (let px = 0; px <= w; px += 1.5) {
+        const xVal = xMin + (px / w) * (xMax - xMin);
+        const yVal = this.evalGraphFuncAt(k, xVal);
+        if (Number.isFinite(yVal) && Math.abs(yVal) < (yMax - yMin) * 8) {
+          const py = toSy(yVal);
+          if (!started) {
+            ctx.moveTo(px, py);
+            started = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        } else {
+          started = false;
+        }
+      }
+      ctx.stroke();
+    });
+
+    // 4. Draw Trace Crosshair OR G-Solv Analytical Point Crosshair + Readout
+    const readoutEl = this.osViewportEl.querySelector('#cg-graph-readout');
+
+    if (this.traceState.active) {
+      const tx = this.traceState.x;
+      const fnK = this.traceState.fnKey;
+      const ty = this.evalGraphFuncAt(fnK, tx);
+      const slope = derivativeAt((v) => this.evalGraphFuncAt(fnK, v), tx);
+      if (Number.isFinite(ty)) {
+        const sx = toSx(tx), sy = toSy(ty);
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sx - 6, sy);
+        ctx.lineTo(sx + 6, sy);
+        ctx.moveTo(sx, sy - 6);
+        ctx.lineTo(sx, sy + 6);
+        ctx.stroke();
+      }
+      if (readoutEl) {
+        readoutEl.innerHTML = `<span>${fnK}: X=${Number(tx.toFixed(3))}</span><span>Y=${Number(ty.toFixed(3))}</span><span>dY/dX=${Number(slope.toFixed(3))}</span>`;
+      }
+    } else if (this.gSolvState.type && this.gSolvState.points.length > 0) {
+      const pt = this.gSolvState.points[this.gSolvState.idx] || this.gSolvState.points[0];
+      if (Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        const sx = toSx(pt.x), sy = toSy(pt.y);
+        ctx.strokeStyle = '#dc2626';
+        ctx.fillStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(sx - 8, sy);
+        ctx.lineTo(sx + 8, sy);
+        ctx.moveTo(sx, sy - 8);
+        ctx.lineTo(sx, sy + 8);
+        ctx.stroke();
+      }
+      if (readoutEl) {
+        const navHint =
+          this.gSolvState.points.length > 1
+            ? ` (${this.gSolvState.idx + 1}/${this.gSolvState.points.length} ◀▶)`
+            : '';
+        readoutEl.innerHTML = `<span>${pt.label}${navHint}</span>`;
+      }
+    } else if (readoutEl) {
+      readoutEl.innerHTML = `<span>Y1=${this.graphFuncs.Y1 || 'None'}</span><span>[F5]:G-Solv</span>`;
+    }
+  }
+
+  /**
+   * Section 2 (Task 36): Mode 6 — Dyna Graph Animated Parameter Sweeper
+   */
+  startOrUpdateDynaGraphCanvas() {
+    const ds = this.dynaState;
+    if (ds.timerId) {
+      clearInterval(ds.timerId);
+      ds.timerId = null;
+    }
+
+    const renderFrame = () => {
+      if (!this.visible || this.activeAppId !== 'dyna' || ds.subView !== 'plot') {
+        if (ds.timerId) {
+          clearInterval(ds.timerId);
+          ds.timerId = null;
+        }
+        return;
+      }
+      const canvas = this.osViewportEl.querySelector('#cg-dyna-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const xMin = -6.3, xMax = 6.3, yMin = -3.5, yMax = 3.5;
+      const toSx = (x) => ((x - xMin) / (xMax - xMin)) * w;
+      const toSy = (y) => h - ((y - yMin) / (yMax - yMin)) * h;
+
+      // Axes
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, toSy(0));
+      ctx.lineTo(w, toSy(0));
+      ctx.moveTo(toSx(0), 0);
+      ctx.lineTo(toSx(0), h);
+      ctx.stroke();
+
+      // Ghost family curves for all steps of A
+      const savedA = this.vars.A;
+      const savedX = this.vars.X;
+      const step = Math.max(0.1, Math.abs(ds.step) || 0.5);
+      for (let aVal = ds.start; aVal <= ds.end + 1e-6; aVal += step) {
+        const isCurrent = Math.abs(aVal - ds.currentA) < step * 0.35;
+        ctx.strokeStyle = isCurrent ? '#1d4ed8' : 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = isCurrent ? 2.2 : 1;
+        this.vars.A = aVal;
+        ctx.beginPath();
+        let started = false;
+        for (let px = 0; px <= w; px += 2) {
+          this.vars.X = xMin + (px / w) * (xMax - xMin);
+          try {
+            const y = this.evaluateMathString(ds.expr);
+            if (Number.isFinite(y) && Math.abs(y) < 20) {
+              const py = toSy(y);
+              if (!started) { ctx.moveTo(px, py); started = true; }
+              else ctx.lineTo(px, py);
+            } else started = false;
+          } catch (_) { started = false; }
+        }
+        ctx.stroke();
+      }
+      this.vars.A = savedA;
+      this.vars.X = savedX;
+
+      const ro = this.osViewportEl.querySelector('#cg-dyna-readout');
+      if (ro) ro.textContent = `Y1=${ds.expr}  [A = ${ds.currentA.toFixed(2)}]`;
+    };
+
+    renderFrame();
+
+    if (ds.playing) {
+      ds.timerId = setInterval(() => {
+        const step = Math.max(0.1, Math.abs(ds.step) || 0.5);
+        ds.currentA += ds.dir * step;
+        if (ds.currentA >= ds.end) {
+          ds.currentA = ds.end;
+          ds.dir = -1;
+        } else if (ds.currentA <= ds.start) {
+          ds.currentA = ds.start;
+          ds.dir = 1;
+        }
+        renderFrame();
+      }, ds.speedMs);
+    }
+  }
+
+  /**
+   * Section 2 (Task 36): Mode 9 — Conic Graphs Analytical G-Solv & Renderer
+   */
+  computeConicGSolv(fNum) {
+    const cc = this.conicConfig;
+    const tpl = this.conicTemplates[cc.templateIdx] || this.conicTemplates[0];
+    const { A, B, H, K, R } = cc;
+    const a = Math.max(0.001, Math.abs(A));
+    const b = Math.max(0.001, Math.abs(B));
+
+    if (tpl.id === 'parab-x') {
+      // X = A(Y - K)^2 + H -> Focal distance p = 1 / (4A)
+      const p = 1 / (4 * (A || 1));
+      if (fNum === 1) cc.gSolvInfo = { label: `Focus: (${Number((H + p).toFixed(4))}, ${K})`, x: H + p, y: K };
+      else if (fNum === 2) cc.gSolvInfo = { label: `Vertex: (${H}, ${K})`, x: H, y: K };
+      else if (fNum === 3) cc.gSolvInfo = { label: `Directrix: X = ${Number((H - p).toFixed(4))}`, drawLineX: H - p };
+      else if (fNum === 4) cc.gSolvInfo = { label: `Latus Rectum = ${Number(Math.abs(1 / (A || 1)).toFixed(4))}` };
+      else if (fNum === 5) cc.gSolvInfo = { label: `Eccentricity e = 1` };
+    } else if (tpl.id === 'parab-y') {
+      // Y = A(X - H)^2 + K -> Focal distance p = 1 / (4A)
+      const p = 1 / (4 * (A || 1));
+      if (fNum === 1) cc.gSolvInfo = { label: `Focus: (${H}, ${Number((K + p).toFixed(4))})`, x: H, y: K + p };
+      else if (fNum === 2) cc.gSolvInfo = { label: `Vertex: (${H}, ${K})`, x: H, y: K };
+      else if (fNum === 3) cc.gSolvInfo = { label: `Directrix: Y = ${Number((K - p).toFixed(4))}`, drawLineY: K - p };
+      else if (fNum === 4) cc.gSolvInfo = { label: `Latus Rectum = ${Number(Math.abs(1 / (A || 1)).toFixed(4))}` };
+      else if (fNum === 5) cc.gSolvInfo = { label: `Eccentricity e = 1` };
+    } else if (tpl.id === 'circle') {
+      if (fNum === 1 || fNum === 3) cc.gSolvInfo = { label: `Center: (${H}, ${K})`, x: H, y: K };
+      else if (fNum === 2) cc.gSolvInfo = { label: `Vertices: (${H - R}, ${K}), (${H + R}, ${K})`, x: H + R, y: K };
+      else if (fNum === 4) cc.gSolvInfo = { label: `Radius R = ${Math.abs(R)}` };
+      else if (fNum === 5) cc.gSolvInfo = { label: `Eccentricity e = 0` };
+    } else if (tpl.id === 'ellipse') {
+      if (a >= b) {
+        const c = Math.sqrt(a * a - b * b);
+        const e = c / a;
+        if (fNum === 1) cc.gSolvInfo = { label: `Foci: (${H}±${Number(c.toFixed(3))}, ${K})`, x: H + c, y: K, x2: H - c, y2: K };
+        else if (fNum === 2) cc.gSolvInfo = { label: `Vertices: (${H}±${a}, ${K})`, x: H + a, y: K, x2: H - a, y2: K };
+        else if (fNum === 3) cc.gSolvInfo = { label: `Center: (${H}, ${K})`, x: H, y: K };
+        else if (fNum === 4) cc.gSolvInfo = { label: `Minor Semi-Axis B = ${b}` };
+        else if (fNum === 5) cc.gSolvInfo = { label: `Eccentricity e = ${Number(e.toFixed(5))}` };
+      } else {
+        const c = Math.sqrt(b * b - a * a);
+        const e = c / b;
+        if (fNum === 1) cc.gSolvInfo = { label: `Foci: (${H}, ${K}±${Number(c.toFixed(3))})`, x: H, y: K + c, x2: H, y2: K - c };
+        else if (fNum === 2) cc.gSolvInfo = { label: `Vertices: (${H}, ${K}±${b})`, x: H, y: K + b, x2: H, y2: K - b };
+        else if (fNum === 3) cc.gSolvInfo = { label: `Center: (${H}, ${K})`, x: H, y: K };
+        else if (fNum === 4) cc.gSolvInfo = { label: `Minor Semi-Axis A = ${a}` };
+        else if (fNum === 5) cc.gSolvInfo = { label: `Eccentricity e = ${Number(e.toFixed(5))}` };
+      }
+    } else if (tpl.id === 'hyperbola') {
+      const c = Math.sqrt(a * a + b * b);
+      const e = c / a;
+      const slope = b / a;
+      if (fNum === 1) cc.gSolvInfo = { label: `Foci: (${H}±${Number(c.toFixed(3))}, ${K})`, x: H + c, y: K, x2: H - c, y2: K };
+      else if (fNum === 2) cc.gSolvInfo = { label: `Vertices: (${H}±${a}, ${K})`, x: H + a, y: K, x2: H - a, y2: K };
+      else if (fNum === 3) cc.gSolvInfo = { label: `Center: (${H}, ${K})`, x: H, y: K };
+      else if (fNum === 4) cc.gSolvInfo = { label: `Asymptotes: Y−${K} = ±${Number(slope.toFixed(3))}(X−${H})`, drawAsym: true };
+      else if (fNum === 5) cc.gSolvInfo = { label: `Eccentricity e = ${Number(e.toFixed(5))}` };
+    }
+  }
+
+  drawConicGraphCanvas() {
+    const canvas = this.osViewportEl.querySelector('#cg-conic-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Maintain square aspect scale so circles look truly circular!
+    const ySpan = 4.2;
+    const xSpan = ySpan * (w / h);
+    const xMin = -xSpan, xMax = xSpan, yMin = -ySpan, yMax = ySpan;
+    const toSx = (x) => ((x - xMin) / (xMax - xMin)) * w;
+    const toSy = (y) => h - ((y - yMin) / (yMax - yMin)) * h;
+
+    // Axes
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(0, toSy(0));
+    ctx.lineTo(w, toSy(0));
+    ctx.moveTo(toSx(0), 0);
+    ctx.lineTo(toSx(0), h);
+    ctx.stroke();
+
+    const cc = this.conicConfig;
+    const tpl = this.conicTemplates[cc.templateIdx] || this.conicTemplates[0];
+    const { A, B, H, K, R } = cc;
+
+    ctx.strokeStyle = '#0369a1';
+    ctx.lineWidth = 2;
+
+    if (tpl.id === 'parab-x') {
+      ctx.beginPath();
+      for (let py = 0; py <= h; py += 2) {
+        const y = yMax - (py / h) * (yMax - yMin);
+        const x = A * (y - K) ** 2 + H;
+        const sx = toSx(x);
+        if (py === 0) ctx.moveTo(sx, py);
+        else ctx.lineTo(sx, py);
+      }
+      ctx.stroke();
+    } else if (tpl.id === 'parab-y') {
+      ctx.beginPath();
+      for (let px = 0; px <= w; px += 2) {
+        const x = xMin + (px / w) * (xMax - xMin);
+        const y = A * (x - H) ** 2 + K;
+        const sy = toSy(y);
+        if (px === 0) ctx.moveTo(px, sy);
+        else ctx.lineTo(px, sy);
+      }
+      ctx.stroke();
+    } else if (tpl.id === 'circle' || tpl.id === 'ellipse') {
+      const rx = tpl.id === 'circle' ? Math.abs(R) : Math.abs(A);
+      const ry = tpl.id === 'circle' ? Math.abs(R) : Math.abs(B);
+      ctx.beginPath();
+      for (let i = 0; i <= 90; i += 1) {
+        const th = (i / 90) * Math.PI * 2;
+        const x = H + rx * Math.cos(th);
+        const y = K + ry * Math.sin(th);
+        if (i === 0) ctx.moveTo(toSx(x), toSy(y));
+        else ctx.lineTo(toSx(x), toSy(y));
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else if (tpl.id === 'hyperbola') {
+      const a = Math.abs(A) || 1, b = Math.abs(B) || 1;
+      [-1, 1].forEach((branch) => {
+        ctx.beginPath();
+        for (let t = -2.2; t <= 2.2; t += 0.08) {
+          const x = H + branch * a * Math.cosh(t);
+          const y = K + b * Math.sinh(t);
+          if (t === -2.2) ctx.moveTo(toSx(x), toSy(y));
+          else ctx.lineTo(toSx(x), toSy(y));
+        }
+        ctx.stroke();
+      });
+
+      if (cc.gSolvInfo?.drawAsym) {
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.2;
+        const m = b / a;
+        ctx.beginPath();
+        ctx.moveTo(toSx(xMin), toSy(K + m * (xMin - H)));
+        ctx.lineTo(toSx(xMax), toSy(K + m * (xMax - H)));
+        ctx.moveTo(toSx(xMin), toSy(K - m * (xMin - H)));
+        ctx.lineTo(toSx(xMax), toSy(K - m * (xMax - H)));
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Highlight G-Solv Focus / Vertex / Directrix / Center markers
+    const info = cc.gSolvInfo;
+    if (info) {
+      ctx.save();
+      ctx.strokeStyle = '#dc2626';
+      ctx.fillStyle = '#fef08a';
+      ctx.lineWidth = 1.6;
+      if (typeof info.drawLineX === 'number') {
+        const sx = toSx(info.drawLineX);
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, h);
+        ctx.stroke();
+      }
+      if (typeof info.drawLineY === 'number') {
+        const sy = toSy(info.drawLineY);
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(w, sy);
+        ctx.stroke();
+      }
+      const drawMarker = (mx, my) => {
+        if (typeof mx !== 'number' || typeof my !== 'number') return;
+        const sx = toSx(mx), sy = toSy(my);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      };
+      drawMarker(info.x, info.y);
+      drawMarker(info.x2, info.y2);
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Section 3 (Task 37): Renders Statistical Scatter Plot (+ Regression Curve), Histogram, or Med-Box Plot
+   */
+  drawStatPlotCanvas() {
+    const canvas = this.osViewportEl.querySelector('#cg-stat-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const l1 = (this.statLists[1] || []).filter(Number.isFinite);
+    const l2 = (this.statLists[2] || []).filter(Number.isFinite);
+
+    if (l1.length === 0) {
+      ctx.fillStyle = '#b91c1c';
+      ctx.font = '800 12px "JetBrains Mono", monospace';
+      ctx.fillText('No Data in List 1', 80, 56);
+      return;
+    }
+
+    if (this.statPlotType === 'box') {
+      const s = computeOneVarStats(l1);
+      if (!s) return;
+      const pad = Math.max(1, (s.maxX - s.minX) * 0.15);
+      const xMin = s.minX - pad, xMax = s.maxX + pad;
+      const toSx = (v) => 16 + ((v - xMin) / (xMax - xMin || 1)) * (w - 32);
+
+      // Bottom axis
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(12, h - 18);
+      ctx.lineTo(w - 12, h - 18);
+      ctx.stroke();
+
+      const sxMin = toSx(s.minX), sxQ1 = toSx(s.q1), sxMed = toSx(s.med), sxQ3 = toSx(s.q3), sxMax = toSx(s.maxX);
+      const cy = 48, boxH = 34;
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.22)';
+      ctx.lineWidth = 1.8;
+
+      // Whiskers
+      ctx.beginPath();
+      ctx.moveTo(sxMin, cy - 10);
+      ctx.lineTo(sxMin, cy + 10);
+      ctx.moveTo(sxMin, cy);
+      ctx.lineTo(sxQ1, cy);
+      ctx.moveTo(sxQ3, cy);
+      ctx.lineTo(sxMax, cy);
+      ctx.moveTo(sxMax, cy - 10);
+      ctx.lineTo(sxMax, cy + 10);
+      ctx.stroke();
+
+      // Box [Q1..Q3] + Median line
+      ctx.fillRect(sxQ1, cy - boxH / 2, Math.max(2, sxQ3 - sxQ1), boxH);
+      ctx.strokeRect(sxQ1, cy - boxH / 2, Math.max(2, sxQ3 - sxQ1), boxH);
+      ctx.beginPath();
+      ctx.strokeStyle = '#dc2626';
+      ctx.moveTo(sxMed, cy - boxH / 2);
+      ctx.lineTo(sxMed, cy + boxH / 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 9.5px "JetBrains Mono", monospace';
+      ctx.fillText(`Min:${s.minX}  Q1:${s.q1}  Med:${s.med}  Q3:${s.q3}  Max:${s.maxX}`, 10, h - 5);
+      return;
+    }
+
+    if (this.statPlotType === 'hist') {
+      const minV = Math.min(...l1), maxV = Math.max(...l1);
+      const binsCount = Math.min(7, Math.max(4, Math.ceil(Math.sqrt(l1.length))));
+      const span = Math.max(1, maxV - minV);
+      const binW = span / binsCount;
+      const counts = new Array(binsCount).fill(0);
+      l1.forEach((v) => {
+        const idx = Math.min(binsCount - 1, Math.floor((v - minV) / binW));
+        counts[idx] += 1;
+      });
+      const maxC = Math.max(1, ...counts);
+
+      const chartLeft = 24, chartRight = w - 14, chartBottom = h - 18, chartTop = 12;
+      const barPxW = (chartRight - chartLeft) / binsCount;
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.fillStyle = 'rgba(13, 148, 136, 0.45)';
+      ctx.lineWidth = 1.5;
+
+      counts.forEach((c, i) => {
+        const bh = (c / maxC) * (chartBottom - chartTop);
+        const bx = chartLeft + i * barPxW;
+        const by = chartBottom - bh;
+        ctx.fillRect(bx, by, barPxW - 2, bh);
+        ctx.strokeRect(bx, by, barPxW - 2, bh);
+      });
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 9.5px "JetBrains Mono", monospace';
+      ctx.fillText(`Histogram List 1 (${binsCount} bins, max freq=${maxC})`, 14, h - 4);
+      return;
+    }
+
+    // Default: Scatter Plot (List 1 vs List 2) + Optional Active Regression Curve Overlay!
+    const n = Math.min(l1.length, l2.length);
+    if (n === 0) return;
+    const xs = l1.slice(0, n), ys = l2.slice(0, n);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const padX = Math.max(1, (maxX - minX) * 0.18);
+    const padY = Math.max(1, (maxY - minY) * 0.18);
+    const x0 = minX - padX, x1 = maxX + padX;
+    const y0 = minY - padY, y1 = maxY + padY;
+
+    const toSx = (x) => 16 + ((x - x0) / (x1 - x0 || 1)) * (w - 32);
+    const toSy = (y) => h - 18 - ((y - y0) / (y1 - y0 || 1)) * (h - 28);
+
+    // Axes box
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(16, 10, w - 32, h - 28);
+
+    // Regression overlay if active
+    const reg = this.statActiveReg || computeRegressionModel(xs, ys, 'linear');
+    if (reg && typeof reg.evalFn === 'function') {
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let started = false;
+      for (let px = 16; px <= w - 16; px += 2) {
+        const xv = x0 + ((px - 16) / (w - 32)) * (x1 - x0);
+        const yv = reg.evalFn(xv);
+        if (Number.isFinite(yv)) {
+          const sy = toSy(yv);
+          if (sy >= 8 && sy <= h - 16) {
+            if (!started) { ctx.moveTo(px, sy); started = true; }
+            else ctx.lineTo(px, sy);
+          }
+        }
+      }
+      ctx.stroke();
+    }
+
+    // Scatter points (Casio square markers)
+    ctx.fillStyle = '#1d4ed8';
+    ctx.strokeStyle = '#0f172a';
+    for (let i = 0; i < n; i += 1) {
+      const sx = toSx(xs[i]), sy = toSy(ys[i]);
+      ctx.fillRect(sx - 3, sy - 3, 6, 6);
+      ctx.strokeRect(sx - 3, sy - 3, 6, 6);
+    }
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '800 9.5px "JetBrains Mono", monospace';
+    ctx.fillText(`Scatter L1×L2 (${reg ? reg.formula : 'n=' + n})`, 16, h - 4);
+  }
+
+  /**
+   * Section 3 (Task 37): Recursive Spreadsheet Cell & Range Formula Evaluator
+   * Supports `=SUM(A1:B4)`, `=MEAN(A1:A5)`, `=MIN(...)`, `=MAX(...)`, and cell arithmetic `=A1*2+B1`
+   */
+  evalSpreadsheetCell(cellId, visited = new Set()) {
+    const id = String(cellId).toUpperCase();
+    const raw = this.sheetRaw[id];
+    if (raw === undefined || raw === '') return '';
+    const str = String(raw).trim();
+    if (!str.startsWith('=')) {
+      const num = Number(str);
+      return Number.isFinite(num) ? String(num) : str;
+    }
+
+    if (visited.has(id)) return 'CIRC!';
+    visited.add(id);
+
+    const expandRangeValues = (rangeStr) => {
+      const m = /^([A-F])(\d+):([A-F])(\d+)$/i.exec(rangeStr.trim());
+      if (!m) return [];
+      const c1 = m[1].toUpperCase().charCodeAt(0) - 65;
+      const r1 = parseInt(m[2], 10);
+      const c2 = m[3].toUpperCase().charCodeAt(0) - 65;
+      const r2 = parseInt(m[4], 10);
+      const vals = [];
+      for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c += 1) {
+        for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r += 1) {
+          const subId = `${String.fromCharCode(65 + c)}${r}`;
+          const v = Number(this.evalSpreadsheetCell(subId, new Set(visited)));
+          if (Number.isFinite(v)) vals.push(v);
+        }
+      }
+      return vals;
+    };
+
+    let expr = str.slice(1).trim();
+
+    expr = expr.replace(/\b(SUM|MEAN|AVG|MIN|MAX)\(\s*([A-F]\d+:[A-F]\d+)\s*\)/gi, (_, fn, rng) => {
+      const arr = expandRangeValues(rng);
+      if (arr.length === 0) return '0';
+      const u = fn.toUpperCase();
+      if (u === 'SUM') return String(arr.reduce((a, b) => a + b, 0));
+      if (u === 'MEAN' || u === 'AVG') return String(arr.reduce((a, b) => a + b, 0) / arr.length);
+      if (u === 'MIN') return String(Math.min(...arr));
+      if (u === 'MAX') return String(Math.max(...arr));
+      return '0';
+    });
+
+    expr = expr.replace(/\b([A-F])(\d{1,2})\b/gi, (_, col, row) => {
+      const refId = `${col.toUpperCase()}${row}`;
+      const v = Number(this.evalSpreadsheetCell(refId, new Set(visited)));
+      return Number.isFinite(v) ? `(${v})` : '0';
+    });
+
+    try {
+      const res = this.evaluateMathString(expr);
+      return Number.isFinite(res) ? String(Number(res.toPrecision(8))) : 'ERR';
+    } catch (_) {
+      return 'ERR';
+    }
+  }
+
+  buildTableXArray() {
+    const tc = this.tableConfig;
+    const step = Math.abs(tc.step) > 1e-6 ? Math.abs(tc.step) : 1;
+    const lo = Math.min(tc.start, tc.end);
+    const hi = Math.max(tc.start, tc.end);
+    const out = [];
+    for (let x = lo; x <= hi + 1e-9 && out.length < 50; x += step) {
+      out.push(Number(x.toPrecision(8)));
+    }
+    return out;
+  }
+
+  computeRecursionTerms() {
+    const rc = this.recurConfig;
+    const n0 = Math.max(0, Math.round(rc.nStart));
+    const n1 = Math.max(n0, Math.min(n0 + 40, Math.round(rc.nEnd)));
+    const rows = [];
+    let sum = 0;
+
+    let prev1 = rc.a1;
+    let prev2 = rc.a2;
+
+    const evalRecExpr = (rawStr, nVal, anVal, an1Val) => {
+      const clean = String(rawStr)
+        .replace(/\ban1\b/gi, `(${an1Val})`)
+        .replace(/\ban\b/gi, `(${anVal})`)
+        .replace(/\bn\b/gi, `(${nVal})`);
+      return this.evaluateMathString(clean);
+    };
+
+    for (let n = n0; n <= n1; n += 1) {
+      let an = 0;
+      if (rc.type === 'an') {
+        try {
+          an = evalRecExpr(rc.exprAn, n, 0, 0);
+        } catch (_) {
+          an = 0;
+        }
+      } else if (rc.type === 'an+1') {
+        if (n === n0) {
+          an = rc.a1;
+        } else {
+          try {
+            an = evalRecExpr(rc.exprAn1, n - 1, prev1, 0);
+          } catch (_) {
+            an = 0;
+          }
+        }
+        prev1 = an;
+      } else {
+        // 3-Term Fibonacci-style recurrence: a_{n+2} = f(a_{n+1}, a_n, n)
+        if (n === n0) {
+          an = rc.a1;
+        } else if (n === n0 + 1) {
+          an = rc.a2;
+        } else {
+          try {
+            an = evalRecExpr(rc.exprAn2, n - 2, prev1, prev2);
+          } catch (_) {
+            an = 0;
+          }
+          prev1 = prev2;
+          prev2 = an;
+        }
+      }
+      sum += an;
+      rows.push({ n, an, sum });
+    }
+    return rows;
+  }
+
+  drawTableOrRecursionCanvas(mode) {
+    const canvas = this.osViewportEl.querySelector('#cg-table-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (mode === 'recur' && this.recurConfig.plotMode === 'web' && this.recurConfig.type === 'an+1') {
+      // Cobweb Phase Plot for a_{n+1} = f(a_n) against y = x!
+      const terms = this.computeRecursionTerms();
+      const vals = terms.map((t) => t.an).filter(Number.isFinite);
+      const minV = Math.min(0, ...vals) - 1;
+      const maxV = Math.max(5, ...vals) + 1;
+      const toSx = (v) => 16 + ((v - minV) / (maxV - minV || 1)) * (w - 32);
+      const toSy = (v) => h - 14 - ((v - minV) / (maxV - minV || 1)) * (h - 24);
+
+      // Diagonal y = x line
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(toSx(minV), toSy(minV));
+      ctx.lineTo(toSx(maxV), toSy(maxV));
+      ctx.stroke();
+
+      // Curve y = f(x)
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let px = 16; px <= w - 16; px += 3) {
+        const xv = minV + ((px - 16) / (w - 32)) * (maxV - minV);
+        const clean = String(this.recurConfig.exprAn1)
+          .replace(/\ban\b/gi, `(${xv})`)
+          .replace(/\bn\b/gi, '1');
+        try {
+          const yv = this.evaluateMathString(clean);
+          if (px === 16) ctx.moveTo(px, toSy(yv));
+          else ctx.lineTo(px, toSy(yv));
+        } catch (_) {}
+      }
+      ctx.stroke();
+
+      // Red Cobweb Staircase
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      if (vals.length >= 2) {
+        ctx.moveTo(toSx(vals[0]), toSy(0));
+        for (let i = 0; i < vals.length - 1; i += 1) {
+          ctx.lineTo(toSx(vals[i]), toSy(vals[i + 1]));
+          ctx.lineTo(toSx(vals[i + 1]), toSy(vals[i + 1]));
+        }
+      }
+      ctx.stroke();
+      return;
+    }
+
+    // Standard Discrete / Connected Table or Sequence Plot
+    let pts = [];
+    if (mode === 'recur') {
+      pts = this.computeRecursionTerms().map((t) => ({ x: t.n, y: t.an }));
+    } else {
+      const xs = this.tableConfig.customXList || this.buildTableXArray();
+      pts = xs.map((x) => {
+        const savedX = this.vars.X;
+        this.vars.X = x;
+        let y = 0;
+        try {
+          y = this.evaluateMathString(this.tableConfig.Y1);
+        } catch (_) {}
+        this.vars.X = savedX;
+        return { x, y };
+      });
+    }
+
+    const valid = pts.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    if (valid.length === 0) return;
+    const minX = Math.min(...valid.map((p) => p.x)) - 0.5;
+    const maxX = Math.max(...valid.map((p) => p.x)) + 0.5;
+    const minY = Math.min(0, ...valid.map((p) => p.y)) - 1;
+    const maxY = Math.max(1, ...valid.map((p) => p.y)) + 1;
+    const toSx = (x) => 16 + ((x - minX) / (maxX - minX || 1)) * (w - 32);
+    const toSy = (y) => h - 14 - ((y - minY) / (maxY - minY || 1)) * (h - 24);
+
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(12, toSy(0));
+    ctx.lineTo(w - 12, toSy(0));
+    ctx.stroke();
+
+    if (mode === 'table' && this.tableConfig.plotConnected) {
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      valid.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(toSx(p.x), toSy(p.y));
+        else ctx.lineTo(toSx(p.x), toSy(p.y));
+      });
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#dc2626';
+    valid.forEach((p) => {
+      ctx.fillRect(toSx(p.x) - 2.5, toSy(p.y) - 2.5, 5, 5);
+    });
+  }
+
+  runCasioBasicProgram(prgmIdx = 0) {
+    const bn = this.baseNState;
+    const prgm = bn.programs[prgmIdx] || bn.programs[0];
+    if (!prgm) return;
+
+    this.vars.A = Number(bn.prgmInputs.A) || 0;
+    this.vars.B = Number(bn.prgmInputs.B) || 0;
+    this.vars.C = Number(bn.prgmInputs.C) || 0;
+
+    const outputs = [];
+    const statements = prgm.code.split(':').map((s) => s.trim()).filter(Boolean);
+
+    statements.forEach((stmt) => {
+      if (/^\?\s*→\s*([A-Z])$/i.test(stmt)) return;
+
+      const isPrint = stmt.endsWith('◢');
+      const cleanStmt = isPrint ? stmt.slice(0, -1).trim() : stmt;
+
+      const assignMatch = /^(.+?)\s*→\s*([A-Z])$/i.exec(cleanStmt);
+      if (assignMatch) {
+        const exprPart = assignMatch[1];
+        const targetVar = assignMatch[2].toUpperCase();
+        try {
+          const val = this.evaluateMathString(exprPart);
+          if (Number.isFinite(val)) {
+            this.vars[targetVar] = Number(val.toPrecision(8));
+            if (isPrint) {
+              outputs.push({ label: targetVar, val: this.vars[targetVar] });
+            }
+          }
+        } catch (_) {}
+      } else if (isPrint) {
+        try {
+          const val = this.evaluateMathString(cleanStmt);
+          if (Number.isFinite(val)) {
+            outputs.push({ label: cleanStmt, val: Number(val.toPrecision(8)) });
+          }
+        } catch (_) {}
+      }
+    });
+
+    bn.prgmOutputs = outputs;
+  }
+
+  sampleEconSensorToLists() {
+    const ec = this.econState;
+    const sensor = ec.sensors[ec.sensorIdx] || ec.sensors[0];
+    const count = Math.max(5, Math.min(100, Math.round(ec.samples || 40)));
+    const dt = Math.max(0.01, Number(ec.dt) || 0.1);
+
+    const tList = [];
+    const yList = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const t = Number((i * dt).toFixed(4));
+      const expr = sensor.formula.replace(/\bt\b/g, `(${t})`);
+      let y = 0;
+      try {
+        y = this.evaluateMathString(expr);
+      } catch (_) {}
+      if (ec.noise) {
+        y += (Math.random() - 0.5) * 0.12;
+      }
+      tList.push(t);
+      yList.push(Number(y.toFixed(4)));
+    }
+
+    this.statLists[1] = tList;
+    this.statLists[2] = yList;
+  }
+
+  drawEconOscilloscopeCanvas() {
+    const canvas = this.osViewportEl.querySelector('#cg-econ-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const ts = this.statLists[1] || [];
+    const ys = this.statLists[2] || [];
+    const n = Math.min(ts.length, ys.length);
+    if (n < 2) return;
+
+    const minT = Math.min(...ts), maxT = Math.max(...ts);
+    const minY = Math.min(0, ...ys), maxY = Math.max(1, ...ys);
+    const padY = Math.max(0.2, (maxY - minY) * 0.15);
+    const y0 = minY - padY, y1 = maxY + padY;
+
+    const toSx = (t) => 14 + ((t - minT) / (maxT - minT || 1)) * (w - 28);
+    const toSy = (y) => h - 18 - ((y - y0) / (y1 - y0 || 1)) * (h - 26);
+
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(10, toSy(0));
+    ctx.lineTo(w - 10, toSy(0));
+    ctx.stroke();
+
+    ctx.strokeStyle = '#9333ea';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let i = 0; i < n; i += 1) {
+      const sx = toSx(ts[i]), sy = toSy(ys[i]);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = '#1d4ed8';
+    for (let i = 0; i < n; i += 1) {
+      ctx.fillRect(toSx(ts[i]) - 2, toSy(ys[i]) - 2, 4, 4);
+    }
+  }
+
+  exportCalculatorMemoryJSON() {
+    const payload = {
+      calculator: 'OmniBoard fx-CG50 PRIZM',
+      exportedAt: new Date().toISOString(),
+      vars: this.vars,
+      matrices: this.matrices,
+      vectors: this.vectors,
+      statLists: this.statLists,
+      sheetRaw: this.sheetRaw,
+      eActState: this.eActState,
+      programs: this.baseNState.programs
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'omniboard-fxcg50-memory.cg50.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    if (this.onToast) {
+      this.onToast('⬇️ Exported fx-CG50 Memory Backup (.cg50.json)');
+    }
+  }
+
+  importCalculatorMemoryJSON() {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.json';
+    inp.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(String(ev.target.result));
+          if (data.vars) Object.assign(this.vars, data.vars);
+          if (data.matrices) Object.assign(this.matrices, data.matrices);
+          if (data.vectors) Object.assign(this.vectors, data.vectors);
+          if (data.statLists) Object.assign(this.statLists, data.statLists);
+          if (data.sheetRaw) this.sheetRaw = data.sheetRaw;
+          if (data.eActState) this.eActState = data.eActState;
+          if (Array.isArray(data.programs)) this.baseNState.programs = data.programs;
+          this.renderOSDisplay();
+          if (this.onToast) {
+            this.onToast('⬆️ Restored fx-CG50 Calculator Memories!');
+          }
+        } catch (_) {}
+      };
+      reader.readAsText(file);
+    });
+    inp.click();
+  }
+
+  stampStatListsAsBoardTable() {
+    const l1 = this.statLists[1] || [];
+    const l2 = this.statLists[2] || [];
+    const numRows = Math.min(12, Math.max(2, Math.max(l1.length, l2.length) + 1));
+    const cellsData = ['List 1 (X)', 'List 2 (Y)'];
+    for (let r = 0; r < numRows - 1; r += 1) {
+      cellsData.push(
+        l1[r] !== undefined ? String(l1[r]) : '',
+        l2[r] !== undefined ? String(l2[r]) : ''
+      );
+    }
+    const tableObj = this.boardManager.spawnDefaultTable();
+    if (tableObj && tableObj.tableMeta) {
+      tableObj.tableMeta.rows = numRows;
+      tableObj.tableMeta.cols = 2;
+      tableObj.tableMeta.cellsData = cellsData;
+      this.boardManager.openTableCellEditor(tableObj, 0, 0);
+      this.boardManager.closeTableCellEditor(true);
+      if (this.onToast) {
+        this.onToast('📊 Stamped Stat List 1 & List 2 onto Board as an Interactive Table!');
+      }
+    }
+  }
+
+  applySystemScreenTheme() {
+    const screenEl = this.winEl?.querySelector('.cg-lcd-screen');
+    if (!screenEl) return;
+    const sy = this.sysState;
+    const theme = sy.themes[sy.themeIdx] || sy.themes[0];
+    screenEl.style.background = theme.bg;
+    screenEl.style.color = theme.fg;
+    const contrastScale = 0.76 + (sy.contrast / 10) * 0.34;
+    screenEl.style.filter = `contrast(${contrastScale.toFixed(2)})`;
+  }
+
+  evaluateMathString(rawExpr) {
+    const isDeg = this.angleUnit === 'Deg';
+    const toRad = (v) => (isDeg ? (v * Math.PI) / 180 : v);
+    const fromRad = (v) => (isDeg ? (v * 180) / Math.PI : v);
+
+    let expr = String(rawExpr)
+      .replace(/×/g, '*')
+      .replace(/÷/g, '/')
+      .replace(/−/g, '-')
+      .replace(/π/g, 'pi')
+      // Convert Casio mixed fractions `2_3/8` into `(2 + (3)/(8))`
+      .replace(/(\d+)_(\d+)\/(\d+)/g, '($1 + ($2)/($3))')
+      .replace(/(\d+|\([^()]+\))!/g, '__fact($1)')
+      .replace(/(\d+(?:\.\d+)?)%/g, '($1*0.01)')
+      .replace(/\bderiv2\(\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__deriv2((X)=>$1, $2)')
+      .replace(/\bderiv\(\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__deriv((X)=>$1, $2)')
+      .replace(/\bintegrate\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__integrate((X)=>$1, $2, $3)')
+      .replace(/\bsum\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__sum((X)=>$1, $2, $3)')
+      .replace(/\^/g, '**');
+
+    expr = expr
+      .replace(/(\d|\))(?=\s*(sin|cos|tan|asin|acos|atan|sqrt|cbrt|log10|log|ln|exp|abs|nPr|nCr|pi|Ans|[A-Z]|\())/g, '$1*')
+      .replace(/(pi|Ans|[A-Z]|\))(?=\s*(\d|\(|pi|Ans|[A-Z]))/g, '$1*');
+
+    const context = {
+      sin: (v) => Math.sin(toRad(v)),
+      cos: (v) => Math.cos(toRad(v)),
+      tan: (v) => Math.tan(toRad(v)),
+      asin: (v) => fromRad(Math.asin(v)),
+      acos: (v) => fromRad(Math.acos(v)),
+      atan: (v) => fromRad(Math.atan(v)),
+      sqrt: Math.sqrt,
+      cbrt: Math.cbrt,
+      log10: Math.log10,
+      ln: Math.log,
+      log: (a, b) => (b === undefined ? Math.log10(a) : Math.log(b) / Math.log(a)),
+      exp: Math.exp,
+      abs: Math.abs,
+      nPr,
+      nCr,
+      __fact: factorial,
+      __deriv: derivativeAt,
+      __deriv2: secondDerivativeAt,
+      __integrate: integrateDefinite,
+      __sum: (fn, lo, hi) => {
+        let s = 0;
+        for (let k = Math.round(lo); k <= Math.round(hi); k += 1) s += fn(k);
+        return s;
+      },
+      pi: Math.PI,
+      e: Math.E,
+      Ans: this.ansValue,
+      ...this.vars
+    };
+
+    const keys = Object.keys(context);
+    const vals = keys.map((k) => context[k]);
+    // eslint-disable-next-line no-new-func
+    const fn = new Function(...keys, `"use strict"; return (${expr});`);
+    return fn(...vals);
+  }
+
+  async stampToBoard() {
+    const activeCanvas = this.osViewportEl?.querySelector('canvas');
+    if (activeCanvas && window.fabric) {
+      const dataUrl = activeCanvas.toDataURL('image/png');
+      window.fabric.Image.fromURL(dataUrl, (imgObj) => {
+        if (!imgObj) return;
+        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+        const zoom = vpt[0] || 1;
+        const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - 160);
+        const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - 60);
+        imgObj.set({
+          left: cx,
+          top: cy,
+          scaleX: 1.5,
+          scaleY: 1.5
+        });
+        imgObj.__omniAllowSelect = true;
+        this.canvas.add(imgObj);
+        this.canvas.setActiveObject(imgObj);
+        this.canvas.requestRenderAll();
+        if (this.onToast) {
+          this.onToast('📌 Stamped fx-CG50 LCD Graph Plot onto Board!');
+        }
+      });
+      return;
+    }
+
+    const last = this.historyEntries[this.historyEntries.length - 1];
+    if (!last) return;
+    const sym = trySymbolicSurdOrFractionHTML(
+      last.expr,
+      last.val,
+      this.fracDisplayMode === 'ab/c'
+    );
+    const resTex = sym ? sym.latex : String(Number(last.val.toPrecision(10)));
+    const exprTex = last.expr
+      .replace(/(\d+)_(\d+)\/(\d+)/g, '$1\\frac{$2}{$3}')
+      .replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}')
+      .replace(/sqrt\(([^()]+)\)/g, '\\sqrt{$1}')
+      .replace(/\*/g, ' \\times ');
+    const fullLatex = `${exprTex} = ${resTex}`;
+
+    const mathPlugin = this.app.features?.get('latex-math');
+    if (mathPlugin) {
+      mathPlugin.openMathModal(null);
+      mathPlugin.setEditorLatexValue(fullLatex);
+      await mathPlugin.commitMathToBoard();
+      if (this.onToast) {
+        this.onToast('📌 Stamped fx-CG50 Calculation onto Board!');
+      }
+    }
+  }
+
+  bindDragAnd8WayResize() {
+    const headerEl = this.winEl.querySelector('[data-calc-drag-handle]');
+    let dragState = null;
+
+    headerEl?.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      e.preventDefault();
+      const rect = this.winEl.getBoundingClientRect();
+      dragState = {
+        mode: 'move',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        initLeft: rect.left,
+        initTop: rect.top
+      };
+      try {
+        headerEl.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    this.winEl.querySelectorAll('[data-resize-dir]').forEach((handle) => {
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = this.winEl.getBoundingClientRect();
+        dragState = {
+          mode: 'resize',
+          dir: handle.getAttribute('data-resize-dir'),
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          initLeft: rect.left,
+          initTop: rect.top,
+          initW: rect.width,
+          initH: rect.height
+        };
+        try {
+          handle.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      });
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+
+      if (dragState.mode === 'move') {
+        const nextL = Math.max(8, Math.min(window.innerWidth - 120, dragState.initLeft + dx));
+        const nextT = Math.max(8, Math.min(window.innerHeight - 80, dragState.initTop + dy));
+        this.winEl.style.left = `${Math.round(nextL)}px`;
+        this.winEl.style.top = `${Math.round(nextT)}px`;
+        return;
+      }
+
+      if (dragState.mode === 'resize') {
+        const dir = dragState.dir;
+        let newLeft = dragState.initLeft;
+        let newTop = dragState.initTop;
+        let newW = dragState.initW;
+        let newH = dragState.initH;
+
+        const minW = 320;
+        const maxW = Math.min(920, window.innerWidth - 16);
+        const minH = 520;
+        const maxH = Math.min(920, window.innerHeight - 16);
+
+        if (dir.includes('e')) newW = Math.max(minW, Math.min(maxW, dragState.initW + dx));
+        if (dir.includes('s')) newH = Math.max(minH, Math.min(maxH, dragState.initH + dy));
+        if (dir.includes('w')) {
+          const pw = Math.max(minW, Math.min(maxW, dragState.initW - dx));
+          newLeft = dragState.initLeft + (dragState.initW - pw);
+          newW = pw;
+        }
+        if (dir.includes('n')) {
+          const ph = Math.max(minH, Math.min(maxH, dragState.initH - dy));
+          newTop = dragState.initTop + (dragState.initH - ph);
+          newH = ph;
+        }
+
+        Object.assign(this.winEl.style, {
+          left: `${Math.round(newLeft)}px`,
+          top: `${Math.round(newTop)}px`,
+          width: `${Math.round(newW)}px`,
+          height: `${Math.round(newH)}px`
+        });
+      }
+    });
+
+    const endDrag = (e) => {
+      if (dragState && e.pointerId === dragState.pointerId) {
+        dragState = null;
+      }
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+  }
+}
+
+export function initScientificCalculator(omniApp) {
+  return new ScientificCalculatorFeature(omniApp);
+}
+
+export default initScientificCalculator;

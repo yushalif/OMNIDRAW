@@ -194,22 +194,32 @@ function injectVectorUIStyles() {
       flex-shrink: 0;
     }
 
-    /* + More Tools Overflow Tray above Bottom Dock */
+    /* Hide Spawn Test Shapes from the main dock as well */
+    #btn-dock-test-shapes {
+      display: none !important;
+    }
+
+    /* Full-Height 2-Column + More Tools Overflow Tray (No Scrollbar!) */
     .omni-more-tools-tray {
       position: absolute;
-      bottom: calc(100% + 12px);
-      right: 120px;
-      width: 224px;
+      bottom: calc(100% + 10px);
+      right: 60px;
+      width: min(430px, 95vw);
+      max-height: none;
+      overflow: visible;
       background: var(--bg-panel);
       border: 1.5px solid var(--border-subtle);
       border-radius: 16px;
-      padding: 8px;
+      padding: 10px 12px;
       z-index: 625;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56);
       backdrop-filter: blur(16px);
+    }
+    .omni-more-tools-tray.hidden {
+      display: none !important;
     }
 
     .bottom-dock-container.dock-vertical .omni-more-tools-tray {
@@ -220,27 +230,30 @@ function injectVectorUIStyles() {
       transform: translateY(-50%);
     }
 
-    .omni-more-tray-header {
+    .omni-more-tray-header,
+    .omni-more-tools-tray .ctx-divider {
+      grid-column: 1 / -1;
       font-size: 10px;
       font-weight: 800;
       color: var(--text-secondary);
       letter-spacing: 0.05em;
       text-transform: uppercase;
-      padding: 4px 8px 2px;
+      padding: 4px 6px 1px;
     }
 
     .omni-more-tray-item {
-      background: transparent;
+      background: rgba(255, 255, 255, 0.03);
       color: var(--text-primary);
-      border: 1px solid transparent;
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12px;
+      padding: 7px 8px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 4px;
       transition: all 0.12s ease;
     }
 
@@ -856,11 +869,6 @@ export class VectorUIAndMenusFeature {
         <span class="omni-more-item-left">${SVG_ICONS.web}<span>Web / YouTube Embed</span></span>
         <span class="omni-more-shortcut">Ctrl+V</span>
       </button>
-      <div class="ctx-divider" style="margin:3px 0;"></div>
-      <button type="button" class="omni-more-tray-item" data-more-target="#btn-dock-test-shapes">
-        <span class="omni-more-item-left" style="color:#fde047;">${SVG_ICONS.sparkles}<span>Spawn Test Shapes</span></span>
-        <span class="omni-more-shortcut">QA</span>
-      </button>
     `;
 
     dockContainer.appendChild(tray);
@@ -1017,12 +1025,110 @@ export class VectorUIAndMenusFeature {
       }
     });
 
+    // 1. Guarantee [data-arrow-type="straight-line"] exists in the Lines options bar
+    const arrowSegGroup = document.querySelector('#arrows-type-group .segmented-pill-group');
+    if (arrowSegGroup && !arrowSegGroup.querySelector('[data-arrow-type="straight-line"]')) {
+      const sBtn = document.createElement('button');
+      sBtn.type = 'button';
+      sBtn.className = 'seg-pill-btn';
+      sBtn.setAttribute('data-arrow-type', 'straight-line');
+      sBtn.title = 'Dedicated Straight Line (No Arrowheads, 2 Endpoints)';
+      sBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/></svg><span>Straight</span>`;
+      arrowSegGroup.insertBefore(sBtn, arrowSegGroup.firstChild);
+    }
+
+    // 2. Inject a dedicated "Line" (Straight Line) tool button directly onto the Main Bottom Dock right before "Lines / Arrows"!
+    const dockArrowsBtn = document.querySelector('#main-dock .dock-tool-btn[data-tool="arrows"]');
+    if (dockArrowsBtn && !document.getElementById('btn-dock-dedicated-line')) {
+      const nameSpan = dockArrowsBtn.querySelector('.tool-name');
+      if (nameSpan) nameSpan.textContent = 'Arrows';
+
+      const lineDockBtn = document.createElement('button');
+      lineDockBtn.type = 'button';
+      lineDockBtn.id = 'btn-dock-dedicated-line';
+      lineDockBtn.className = 'dock-tool-btn';
+      lineDockBtn.title = 'Dedicated Straight Line Tool (No Arrowheads, 2 Endpoints)';
+      lineDockBtn.innerHTML = `
+        <span class="tool-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/></svg></span>
+        <span class="tool-name">Line</span>
+      `;
+      dockArrowsBtn.parentNode.insertBefore(lineDockBtn, dockArrowsBtn);
+
+      lineDockBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        store.setState(
+          {
+            activeTool: 'arrows',
+            arrowType: 'straight-line',
+            arrowStartHeadStyle: 'none',
+            arrowEndHeadStyle: 'none'
+          },
+          'tool:changed'
+        );
+        store.emit('ink:config', store.getState());
+      });
+
+      dockArrowsBtn.addEventListener('click', () => {
+        if (store.getState().arrowType === 'straight-line') {
+          store.setState(
+            {
+              arrowType: 'arrow',
+              arrowEndHeadStyle:
+                store.getState().arrowEndHeadStyle === 'none'
+                  ? 'stealth'
+                  : store.getState().arrowEndHeadStyle
+            },
+            'ink:config'
+          );
+        }
+      });
+    }
+
+    // 3. Wire all [data-arrow-type] buttons in the options bar
+    document.querySelectorAll('[data-arrow-type]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const type = btn.getAttribute('data-arrow-type');
+        if (type) {
+          const patch = { arrowType: type, activeTool: 'arrows' };
+          if (type === 'straight-line') {
+            patch.arrowStartHeadStyle = 'none';
+            patch.arrowEndHeadStyle = 'none';
+          } else if (store.getState().arrowEndHeadStyle === 'none') {
+            patch.arrowEndHeadStyle = 'stealth';
+          }
+          store.setState(patch, 'tool:changed');
+          store.emit('ink:config', store.getState());
+        }
+      });
+    });
+
+    const syncDedicatedLineAndArrowButtons = () => {
+      const st = store.getState();
+      const curArrow = st.arrowType || 'arrow';
+      const isArrowsTool = st.activeTool === 'arrows';
+      const isPureLine = isArrowsTool && curArrow === 'straight-line';
+
+      document.querySelectorAll('[data-arrow-type]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-arrow-type') === curArrow);
+      });
+
+      const lineDockEl = document.getElementById('btn-dock-dedicated-line');
+      if (lineDockEl && dockArrowsBtn) {
+        lineDockEl.classList.toggle('active', isPureLine);
+        dockArrowsBtn.classList.toggle('active', isArrowsTool && !isPureLine);
+      }
+    };
+
     store.on('state:changed', () => {
       this.syncDockLockVectorIcon();
       this.syncPenBrushVectorIcon();
       this.syncMoreTrayActiveTool();
       this.syncAppearancePopoverState();
+      syncDedicatedLineAndArrowButtons();
     });
+    store.on('tool:changed', syncDedicatedLineAndArrowButtons);
+    store.on('ink:config', syncDedicatedLineAndArrowButtons);
   }
 }
 
