@@ -818,6 +818,8 @@ export class Model3DViewerFeature {
     this.threeLoaded = false;
     this.loadingPromise = null;
     this.instances = new Map();
+    this.isApplyingRemote3D = false;
+    this.app.model3DViewer = this;
 
     ensure3DPropsRegistered();
     inject3DViewerStyles();
@@ -2171,11 +2173,20 @@ export class Model3DViewerFeature {
       }
     };
 
+    inst.sourceData = sourceData;
     this.instances.set(omniId, inst);
     this.initCrossSectionState(inst);
 
+    let lastCamBroadcast = 0;
     const request3DRender = () => {
       inst.needsRender = true;
+      if (!this.isApplyingRemote3D) {
+        const now = performance.now();
+        if (now - lastCamBroadcast > 36) {
+          lastCamBroadcast = now;
+          this.broadcast3DInstanceState(inst, 'camera');
+        }
+      }
     };
     controls.addEventListener('change', request3DRender);
 
@@ -3031,6 +3042,149 @@ export class Model3DViewerFeature {
     }
   }
 
+  broadcast3DInstanceState(inst, kind = 'full', includeBinary = false) {
+    if (this.isApplyingRemote3D || !inst) return;
+    const payload = {
+      omniId: inst.omniId,
+      kind,
+      camera: {
+        px: Number(inst.camera.position.x.toFixed(4)),
+        py: Number(inst.camera.position.y.toFixed(4)),
+        pz: Number(inst.camera.position.z.toFixed(4)),
+        tx: Number(inst.controls.target.x.toFixed(4)),
+        ty: Number(inst.controls.target.y.toFixed(4)),
+        tz: Number(inst.controls.target.z.toFixed(4))
+      },
+      wireframe: inst.wireframe,
+      bgMode: inst.bgMode,
+      spatialVis: {
+        grid: inst.spatialRef?.gridGroup?.visible ?? true,
+        axes: inst.spatialRef?.axesGroup?.visible ?? true,
+        ticks: inst.spatialRef?.ticksGroup?.visible ?? true,
+        xy: inst.spatialRef?.planes?.xy?.visible ?? false,
+        xz: inst.spatialRef?.planes?.xz?.visible ?? false,
+        yz: inst.spatialRef?.planes?.yz?.visible ?? false
+      },
+      shapeState: JSON.parse(JSON.stringify(inst.shapeState || {})),
+      vectorState: inst.vectorState
+        ? {
+            vecA: inst.vectorState.vecA,
+            vecB: inst.vectorState.vecB,
+            showA: inst.vectorState.showA,
+            showB: inst.vectorState.showB,
+            showSum: inst.vectorState.showSum,
+            showCross: inst.vectorState.showCross,
+            angleTarget: inst.vectorState.angleTarget,
+            showAxisAngles: inst.vectorState.showAxisAngles,
+            showPlaneAngles: inst.vectorState.showPlaneAngles,
+            projPlane: inst.vectorState.projPlane
+          }
+        : null,
+      clipState: inst.clipState
+        ? {
+            enabled: inst.clipState.enabled,
+            axis: inst.clipState.axis,
+            offset: inst.clipState.offset,
+            flipped: inst.clipState.flipped
+          }
+        : null
+    };
+
+    // Persist lightweight state onto the Fabric proxy object so full-board syncs include it automatically!
+    if (inst.proxyObj) {
+      inst.proxyObj.set('model3DMeta', {
+        ...(inst.proxyObj.model3DMeta || {}),
+        liveState: payload
+      });
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('omni:3d-state-changed', {
+        detail: {
+          ...payload,
+          ext: inst.sourceData?.ext || null,
+          fileName: inst.sourceData?.fileName || null,
+          arrayBuffer: includeBinary ? inst.sourceData?.arrayBuffer || null : null
+        }
+      })
+    );
+  }
+
+  async applyRemote3DState(msg) {
+    if (!msg || !msg.omniId) return;
+    let inst = this.instances.get(msg.omniId);
+
+    // If the 3D stage isn't mounted yet on the Student's screen, find its proxy object and mount it now!
+    if (!inst) {
+      const proxyObj = this.canvas
+        .getObjects()
+        .find((o) => o.omniId === msg.omniId && o.omniType === 'model-3d');
+      if (proxyObj) {
+        await this.mountWebGLStageForProxy(proxyObj, {
+          fileName: msg.fileName || proxyObj.model3DMeta?.title || '3D Studio',
+          ext: msg.ext || null,
+          arrayBuffer: msg.arrayBuffer || null,
+          emptySpaceOnly: !msg.arrayBuffer
+        });
+        inst = this.instances.get(msg.omniId);
+      }
+    }
+    if (!inst) return;
+
+    this.isApplyingRemote3D = true;
+    try {
+      if (msg.arrayBuffer && msg.ext && !inst.sourceData?.arrayBuffer) {
+        inst.sourceData = {
+          fileName: msg.fileName || '3D Model',
+          ext: msg.ext,
+          arrayBuffer: msg.arrayBuffer
+        };
+        inst.shapeState.isProcedural = false;
+        if (inst.modelRoot) inst.scene.remove(inst.modelRoot);
+        await this.parseAndCenterMesh(inst, inst.sourceData);
+      }
+
+      if (msg.camera) {
+        inst.camera.position.set(msg.camera.px, msg.camera.py, msg.camera.pz);
+        inst.controls.target.set(msg.camera.tx, msg.camera.ty, msg.camera.tz);
+        inst.controls.update();
+      }
+
+      if (msg.spatialVis && inst.spatialRef) {
+        inst.spatialRef.gridGroup.visible = Boolean(msg.spatialVis.grid);
+        inst.spatialRef.axesGroup.visible = Boolean(msg.spatialVis.axes);
+        inst.spatialRef.ticksGroup.visible = Boolean(msg.spatialVis.ticks);
+        if (inst.spatialRef.planes) {
+          inst.spatialRef.planes.xy.visible = Boolean(msg.spatialVis.xy);
+          inst.spatialRef.planes.xz.visible = Boolean(msg.spatialVis.xz);
+          inst.spatialRef.planes.yz.visible = Boolean(msg.spatialVis.yz);
+        }
+      }
+
+      if (msg.kind !== 'camera') {
+        if (typeof msg.wireframe === 'boolean') {
+          inst.wireframe = msg.wireframe;
+        }
+        if (msg.shapeState && inst.shapeState.isProcedural) {
+          Object.assign(inst.shapeState, msg.shapeState);
+          this.rebuildProceduralShapeOrSurface(inst);
+        }
+        if (msg.vectorState && inst.vectorState) {
+          Object.assign(inst.vectorState, msg.vectorState);
+          this.rebuildVectorAnalysisScene(inst);
+        }
+        if (msg.clipState && inst.clipState) {
+          Object.assign(inst.clipState, msg.clipState);
+          this.applyCrossSectionClipping(inst);
+        }
+      }
+
+      inst.needsRender = true;
+    } finally {
+      this.isApplyingRemote3D = false;
+    }
+  }
+
   syncAllInstances() {
     this.instances.forEach((inst) => this.syncSingleInstanceTransform(inst));
   }
@@ -3039,6 +3193,40 @@ export class Model3DViewerFeature {
     this.canvas.on('after:render', () => {
       this.syncAllInstances();
     });
+
+    // Auto-mount WebGL 3D Viewer whenever a `model-3d` proxy object is added via P2P Sync or Undo/Redo!
+    this.canvas.on('object:added', async (opt) => {
+      const obj = opt.target;
+      if (obj && obj.omniType === 'model-3d' && obj.omniId && !this.instances.has(obj.omniId)) {
+        const meta = obj.model3DMeta || {};
+        await this.mountWebGLStageForProxy(obj, {
+          fileName: meta.title || '3D Vector & Shape Studio',
+          emptySpaceOnly: true
+        });
+        if (meta.liveState) {
+          await this.applyRemote3DState(meta.liveState);
+        }
+      }
+    });
+
+    // Hook into rebuild methods so knob/vector/slice changes broadcast immediately to connected peers
+    const origRebuildShape = this.rebuildProceduralShapeOrSurface.bind(this);
+    this.rebuildProceduralShapeOrSurface = (inst) => {
+      origRebuildShape(inst);
+      if (!this.isApplyingRemote3D) this.broadcast3DInstanceState(inst, 'shape');
+    };
+
+    const origRebuildVec = this.rebuildVectorAnalysisScene.bind(this);
+    this.rebuildVectorAnalysisScene = (inst) => {
+      origRebuildVec(inst);
+      if (!this.isApplyingRemote3D) this.broadcast3DInstanceState(inst, 'vector');
+    };
+
+    const origApplyClip = this.applyCrossSectionClipping.bind(this);
+    this.applyCrossSectionClipping = (inst) => {
+      origApplyClip(inst);
+      if (!this.isApplyingRemote3D) this.broadcast3DInstanceState(inst, 'clip');
+    };
 
     this.canvas.on('object:removed', (opt) => {
       const obj = opt.target;

@@ -539,8 +539,11 @@ async function bootstrapOmniBoard() {
     ['geometry-tools', './features/geometry-tools.js'],
     ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js'],
     ['scientific-calculator', './features/scientific-calculator.js'],
+    ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js'],
+    ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js'],
+    ['stem-formula-vault', './features/stem-formula-vault.js'],
     ['mobile-performance', './features/mobile-performance.js']
-  ];
+];
 
   for (const [name, path] of pluginRegistry) {
     await window.__OMNIBOARD__.loadFeaturePlugin(name, path);
