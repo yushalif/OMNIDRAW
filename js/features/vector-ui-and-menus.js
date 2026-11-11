@@ -106,9 +106,67 @@ function injectVectorUIStyles() {
       display: none !important;
     }
 
-    /* Hide #btn-seed-demo from top bar since it lives in the + More Tools dock tray */
-    #btn-seed-demo {
+    /* Hide #btn-seed-demo and the 4 items moved into the Top-Bar Hamburger Menu */
+    #btn-seed-demo,
+    #top-bar #btn-top-import-pdf,
+    #top-bar #btn-top-export-pdf,
+    #top-bar #btn-toggle-hud,
+    #top-bar #btn-top-appearance-menu {
       display: none !important;
+    }
+
+    /* Section D: Top-Bar Hamburger Dropdown Menu */
+    .omni-hamburger-dropdown {
+      position: fixed;
+      top: 54px;
+      right: 12px;
+      width: 248px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 8px;
+      z-index: 9350;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(16px);
+    }
+    .omni-hamburger-dropdown.hidden {
+      display: none !important;
+    }
+    .omni-hamburger-item {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: all 0.12s ease;
+    }
+    .omni-hamburger-item:hover {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .omni-hamburger-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .omni-hamburger-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      color: #38bdf8;
     }
 
     /* Consolidated Appearance & Grid Popover Card */
@@ -122,7 +180,7 @@ function injectVectorUIStyles() {
       border: 1.5px solid var(--border-subtle);
       border-radius: 18px;
       padding: 14px 16px;
-      z-index: 9300;
+      z-index: 9360;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -199,23 +257,23 @@ function injectVectorUIStyles() {
       display: none !important;
     }
 
-    /* Full-Height 2-Column + More Tools Overflow Tray (No Scrollbar!) */
+    /* Section E: 4 Collapsible Pop-Out Groups inside the + More Tools Tray */
     .omni-more-tools-tray {
       position: absolute;
       bottom: calc(100% + 10px);
-      right: 60px;
-      width: min(430px, 95vw);
-      max-height: none;
-      overflow: visible;
+      right: 40px;
+      width: min(440px, 95vw);
+      max-height: 78vh;
+      overflow-y: auto;
       background: var(--bg-panel);
       border: 1.5px solid var(--border-subtle);
       border-radius: 16px;
-      padding: 10px 12px;
+      padding: 8px 10px;
       z-index: 625;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
       backdrop-filter: blur(16px);
     }
     .omni-more-tools-tray.hidden {
@@ -230,15 +288,58 @@ function injectVectorUIStyles() {
       transform: translateY(-50%);
     }
 
+    .omni-tray-group {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border-subtle);
+      border-radius: 11px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .omni-tray-group-header {
+      background: rgba(30, 41, 59, 0.72);
+      color: var(--text-primary);
+      border: none;
+      padding: 8px 11px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+    .omni-tray-group-header:hover {
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .omni-tray-group.open .omni-tray-group-header {
+      background: rgba(37, 99, 235, 0.24);
+      color: #38bdf8;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .omni-tray-group-chevron {
+      font-size: 11px;
+      color: var(--text-secondary);
+      transition: transform 0.15s ease;
+    }
+    .omni-tray-group.open .omni-tray-group-chevron {
+      transform: rotate(90deg);
+      color: #38bdf8;
+    }
+    .omni-tray-group-body {
+      display: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      padding: 8px;
+    }
+    .omni-tray-group.open .omni-tray-group-body {
+      display: grid;
+    }
+
     .omni-more-tray-header,
     .omni-more-tools-tray .ctx-divider {
-      grid-column: 1 / -1;
-      font-size: 10px;
-      font-weight: 800;
-      color: var(--text-secondary);
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      padding: 4px 6px 1px;
+      display: none !important;
     }
 
     .omni-more-tray-item {
@@ -814,15 +915,117 @@ export class VectorUIAndMenusFeature {
   }
 
   /**
-   * 3. Declutters the Main Dock by moving secondary tools (Table, Graph, Math, Web/YT, Test Shapes)
-   *    into a clean "+ More" popover tray on the dock.
+   * Section D: Builds the Top-Bar Hamburger Dropdown Menu (☰) containing:
+   *  - Board & Grid Settings
+   *  - Import PDF
+   *  - Export PDF (1080p)
+   *  - QA Telemetry HUD
+   */
+  buildTopBarHamburgerMenu() {
+    const topBarRight = document.querySelector('#top-bar .top-bar-right');
+    if (!topBarRight || document.getElementById('btn-top-hamburger')) return;
+
+    const hamBtn = document.createElement('button');
+    hamBtn.type = 'button';
+    hamBtn.id = 'btn-top-hamburger';
+    hamBtn.className = 'top-pill-btn';
+    hamBtn.title = 'Menu (Board & Grid, Import/Export PDF, QA Telemetry HUD)';
+    hamBtn.innerHTML = `
+      <span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </span>
+      <span>Menu</span>
+    `;
+    topBarRight.appendChild(hamBtn);
+    this.hamburgerBtnEl = hamBtn;
+
+    const dropdown = document.createElement('div');
+    dropdown.id = 'omni-hamburger-dropdown';
+    dropdown.className = 'omni-hamburger-dropdown hidden';
+    dropdown.innerHTML = `
+      <button type="button" class="omni-hamburger-item" id="ham-item-board-grid">
+        <span class="omni-hamburger-item-left">${SVG_ICONS.paletteGrid}<span>Board &amp; Grid</span></span>
+        <span class="omni-hamburger-badge">Theme</span>
+      </button>
+      <button type="button" class="omni-hamburger-item" id="ham-item-import-pdf">
+        <span class="omni-hamburger-item-left">${SVG_ICONS.pdfImport}<span>Import PDF</span></span>
+        <span class="omni-hamburger-badge">.pdf</span>
+      </button>
+      <button type="button" class="omni-hamburger-item" id="ham-item-export-pdf">
+        <span class="omni-hamburger-item-left">${SVG_ICONS.pdfExport}<span>Export PDF</span></span>
+        <span class="omni-hamburger-badge">1080p</span>
+      </button>
+      <button type="button" class="omni-hamburger-item" id="ham-item-qa-hud">
+        <span class="omni-hamburger-item-left">${SVG_ICONS.hud}<span>QA Telemetry HUD</span></span>
+        <span class="omni-hamburger-badge" id="ham-badge-hud-state">OFF</span>
+      </button>
+    `;
+    document.body.appendChild(dropdown);
+    this.hamburgerDropdownEl = dropdown;
+
+    const syncHudBadge = () => {
+      const badge = document.getElementById('ham-badge-hud-state');
+      if (badge) {
+        const on = Boolean(store.getState().hudVisible);
+        badge.textContent = on ? 'ON' : 'OFF';
+        badge.style.color = on ? '#34d399' : '#94a3b8';
+      }
+    };
+
+    hamBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = dropdown.classList.contains('hidden');
+      this.closeAllCustomMenus();
+      if (willOpen) {
+        syncHudBadge();
+        dropdown.classList.remove('hidden');
+        hamBtn.classList.add('active');
+      }
+    });
+
+    dropdown.querySelector('#ham-item-board-grid')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dropdown.classList.add('hidden');
+      hamBtn.classList.remove('active');
+      if (this.appearancePopoverEl) {
+        this.syncAppearancePopoverState();
+        this.appearancePopoverEl.classList.remove('hidden');
+      }
+    });
+
+    dropdown.querySelector('#ham-item-import-pdf')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeAllCustomMenus();
+      document.getElementById('btn-top-import-pdf')?.click();
+    });
+
+    dropdown.querySelector('#ham-item-export-pdf')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeAllCustomMenus();
+      document.getElementById('btn-top-export-pdf')?.click();
+    });
+
+    dropdown.querySelector('#ham-item-qa-hud')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('btn-toggle-hud')?.click();
+      syncHudBadge();
+    });
+  }
+
+  /**
+   * Section E: Declutters the Main Dock and organizes the "+ More" toolbox into 4 collapsible pop-out groups:
+   *  1. STEM, 3D & Collab Studio
+   *  2. Geometry Tools (Ruler, Protractor, Compass)
+   *  3. Media & Imports (Web/YouTube, Local Video/Image, Import .glb, Borderless Camera)
+   *  4. Features & System (Mobile Perf Boost, Palm Guard, Emergency JSON Backup)
    */
   buildMoreToolsDockOverflowTray() {
+    this.buildTopBarHamburgerMenu();
+
     const dockTools = document.querySelector('#main-dock .dock-tools');
     const dockContainer = document.getElementById('bottom-dock-container');
     if (!dockTools || !dockContainer || document.getElementById('btn-dock-more-tools')) return;
 
-    // Hide secondary buttons from the primary horizontal row while keeping them in DOM so their click handlers stay wired
     const overflowSelectors = [
       '.dock-tool-btn[data-tool="table"]',
       '.dock-tool-btn[data-tool="graph"]',
@@ -840,7 +1043,7 @@ export class VectorUIAndMenusFeature {
     moreBtn.type = 'button';
     moreBtn.id = 'btn-dock-more-tools';
     moreBtn.className = 'dock-tool-btn';
-    moreBtn.title = 'More Classroom & STEM Tools (Table, Cartesian Graph, LaTeX Math, Web/YouTube Embed, QA Shapes)';
+    moreBtn.title = 'Open Categorized Toolbox (STEM & Collab, Geometry Tools, Media & Imports, Features)';
     moreBtn.innerHTML = `
       <span class="tool-icon">${SVG_ICONS.morePlus}</span>
       <span class="tool-name">More</span>
@@ -852,7 +1055,40 @@ export class VectorUIAndMenusFeature {
     tray.id = 'omni-more-tools-tray';
     tray.className = 'omni-more-tools-tray hidden';
     tray.innerHTML = `
-      <div class="omni-more-tray-header">STEM &amp; Media Tools</div>
+      <!-- 4 Collapsible Pop-Out Group Containers -->
+      <div class="omni-tray-group open" data-tray-group="stem">
+        <button type="button" class="omni-tray-group-header">
+          <span>🧪 STEM, 3D &amp; Collab Studio</span>
+          <span class="omni-tray-group-chevron">▸</span>
+        </button>
+        <div class="omni-tray-group-body" id="omni-tray-body-stem"></div>
+      </div>
+
+      <div class="omni-tray-group" data-tray-group="geometry">
+        <button type="button" class="omni-tray-group-header">
+          <span>📐 Geometry Tools (Ruler, Protractor, Compass)</span>
+          <span class="omni-tray-group-chevron">▸</span>
+        </button>
+        <div class="omni-tray-group-body" id="omni-tray-body-geometry"></div>
+      </div>
+
+      <div class="omni-tray-group" data-tray-group="media">
+        <button type="button" class="omni-tray-group-header">
+          <span>🎬 Media, Camera &amp; 3D Imports</span>
+          <span class="omni-tray-group-chevron">▸</span>
+        </button>
+        <div class="omni-tray-group-body" id="omni-tray-body-media"></div>
+      </div>
+
+      <div class="omni-tray-group" data-tray-group="features">
+        <button type="button" class="omni-tray-group-header">
+          <span>⚙️ Features &amp; System</span>
+          <span class="omni-tray-group-chevron">▸</span>
+        </button>
+        <div class="omni-tray-group-body" id="omni-tray-body-features"></div>
+      </div>
+
+      <!-- Initial Seed Items (Auto-sorted into the 4 groups above) -->
       <button type="button" class="omni-more-tray-item" data-more-target='[data-tool="table"]' data-more-tool="table">
         <span class="omni-more-item-left">${SVG_ICONS.table}<span>Interactive Table</span></span>
         <span class="omni-more-shortcut">B</span>
@@ -871,14 +1107,35 @@ export class VectorUIAndMenusFeature {
       </button>
     `;
 
+    // Safe insertBefore override so plugins that insert relative to a button already inside a group body never throw a DOMException
+    const origInsertBefore = tray.insertBefore.bind(tray);
+    tray.insertBefore = (newNode, refNode) => {
+      if (refNode && refNode.parentNode && refNode.parentNode !== tray) {
+        return refNode.parentNode.insertBefore(newNode, refNode);
+      }
+      return origInsertBefore(newNode, refNode);
+    };
+
     dockContainer.appendChild(tray);
     this.moreToolsTrayEl = tray;
+
+    // Toggle collapsible groups when their header is clicked
+    tray.querySelectorAll('.omni-tray-group-header').forEach((hdr) => {
+      hdr.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const grp = hdr.closest('.omni-tray-group');
+        if (grp) {
+          grp.classList.toggle('open');
+        }
+      });
+    });
 
     moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const willOpen = tray.classList.contains('hidden');
       this.closeAllCustomMenus();
       if (willOpen) {
+        this.organizeMoreTrayIntoGroups();
         this.syncMoreTrayActiveTool();
         tray.classList.remove('hidden');
       }
@@ -895,6 +1152,62 @@ export class VectorUIAndMenusFeature {
         }
         this.syncMoreTrayActiveTool();
       });
+    });
+
+    setTimeout(() => this.organizeMoreTrayIntoGroups(), 220);
+  }
+
+  /**
+   * Automatically routes every `.omni-more-tray-item` into its designated collapsible group:
+   *  - Geometry Tools: Ruler, Protractor, Compass
+   *  - Features & System: Mobile Perf Boost, Palm Guard, Emergency JSON Backup
+   *  - Media & Imports: Web/YouTube, Local Video/Image, Import 3D .glb, Borderless Live Camera
+   *  - STEM, 3D & Collab Studio: Collab, Podcast, 3D Space, Atomic Studio, Calculator, Vault, Chem, Math, Graph, MindMap, Table, Sticky
+   */
+  organizeMoreTrayIntoGroups() {
+    const tray = this.moreToolsTrayEl;
+    if (!tray) return;
+
+    const bodyStem = tray.querySelector('#omni-tray-body-stem');
+    const bodyGeom = tray.querySelector('#omni-tray-body-geometry');
+    const bodyMedia = tray.querySelector('#omni-tray-body-media');
+    const bodyFeat = tray.querySelector('#omni-tray-body-features');
+    if (!bodyStem || !bodyGeom || !bodyMedia || !bodyFeat) return;
+
+    // Remove any legacy flat headers appended by plugins
+    Array.from(tray.children).forEach((ch) => {
+      if (ch.classList.contains('omni-more-tray-header')) {
+        ch.remove();
+      }
+    });
+
+    const looseItems = Array.from(tray.children).filter((ch) =>
+      ch.classList.contains('omni-more-tray-item')
+    );
+
+    looseItems.forEach((btn) => {
+      const id = btn.id || '';
+      const toolAttr = btn.getAttribute('data-more-tool') || '';
+      const geomAttr = btn.getAttribute('data-geom-toggle') || '';
+
+      if (geomAttr || id.includes('geom')) {
+        bodyGeom.appendChild(btn);
+      } else if (
+        id === 'btn-more-mobile-boost' ||
+        id === 'btn-more-palm-guard' ||
+        id === 'btn-more-emergency-backup'
+      ) {
+        bodyFeat.appendChild(btn);
+      } else if (
+        toolAttr === 'web-embed' ||
+        id === 'btn-more-local-media' ||
+        id === 'btn-more-3d-model' ||
+        id === 'btn-more-live-camera'
+      ) {
+        bodyMedia.appendChild(btn);
+      } else {
+        bodyStem.appendChild(btn);
+      }
     });
   }
 
@@ -927,7 +1240,6 @@ export class VectorUIAndMenusFeature {
       const prefixText =
         parentWrap.querySelector('.pill-prefix, .omni-font-select-label')?.textContent || '';
 
-      // Hide the native select while keeping it in DOM so existing change listeners work
       nativeSelect.classList.add('hidden');
       const prefixEl = parentWrap.querySelector('.pill-prefix, .omni-font-select-label');
       if (prefixEl) prefixEl.classList.add('hidden');
@@ -1004,6 +1316,12 @@ export class VectorUIAndMenusFeature {
     if (this.appearanceBtnEl) {
       this.appearanceBtnEl.classList.remove('active');
     }
+    if (this.hamburgerDropdownEl) {
+      this.hamburgerDropdownEl.classList.add('hidden');
+    }
+    if (this.hamburgerBtnEl) {
+      this.hamburgerBtnEl.classList.remove('active');
+    }
     if (this.moreToolsTrayEl) {
       this.moreToolsTrayEl.classList.add('hidden');
     }
@@ -1017,6 +1335,8 @@ export class VectorUIAndMenusFeature {
       if (
         !e.target.closest('#omni-appearance-popover') &&
         !e.target.closest('#btn-top-appearance-menu') &&
+        !e.target.closest('#omni-hamburger-dropdown') &&
+        !e.target.closest('#btn-top-hamburger') &&
         !e.target.closest('#omni-more-tools-tray') &&
         !e.target.closest('#btn-dock-more-tools') &&
         !e.target.closest('.omni-custom-select-wrap')

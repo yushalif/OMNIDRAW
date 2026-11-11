@@ -1048,6 +1048,27 @@ export class LatexMathAndFontsFeature {
     this.configureMathFieldInlineShortcuts();
     this.renderSymbolsGrid('basic');
     this.renderPresetStrip('physics');
+
+    const emitLiveMath = () => this.emitLiveMathPreview(true);
+    this.mathFieldEl?.addEventListener('input', emitLiveMath);
+    this.linearInputEl?.addEventListener('input', emitLiveMath);
+  }
+
+  emitLiveMathPreview(visible = true) {
+    const isOpen =
+      visible &&
+      this.editorStageEl &&
+      !this.editorStageEl.classList.contains('hidden');
+    window.dispatchEvent(
+      new CustomEvent('omni:math-live-state', {
+        detail: {
+          visible: Boolean(isOpen),
+          worldPos: { ...this.activeWorldPos },
+          latex: isOpen ? this.getEditorLatexValue() : '',
+          fontSize: this.currentMathFontSize || 28
+        }
+      })
+    );
   }
 
   renderPresetStrip(catKey = 'physics') {
@@ -1230,6 +1251,9 @@ export class LatexMathAndFontsFeature {
     }
     if (this.linearInputEl) {
       this.linearInputEl.value = clean;
+    }
+    if (this.editorStageEl && !this.editorStageEl.classList.contains('hidden')) {
+      this.emitLiveMathPreview(true);
     }
   }
 
@@ -1416,6 +1440,7 @@ export class LatexMathAndFontsFeature {
     this.modalEl.classList.remove('hidden');
     this.editorStageEl.classList.remove('hidden');
     this.syncInPlaceStagePosition();
+    this.emitLiveMathPreview(true);
 
     this.focusMathFieldImmediate();
     requestAnimationFrame(() => {
@@ -1434,6 +1459,7 @@ export class LatexMathAndFontsFeature {
     }
     this.modalEl?.classList.add('hidden');
     this.editorStageEl?.classList.add('hidden');
+    this.emitLiveMathPreview(false);
   }
 
   bindInPlaceEvents() {
@@ -1800,6 +1826,7 @@ export class LatexMathAndFontsFeature {
     this.modalEl?.classList.add('hidden');
     this.editorStageEl?.classList.add('hidden');
     this.closeFloatingDropdown();
+    this.emitLiveMathPreview(false);
 
     try {
       const state = store.getState();

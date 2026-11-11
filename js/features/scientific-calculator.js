@@ -2028,6 +2028,97 @@ export class ScientificCalculatorFeature {
     if (this.visible) {
       this.renderOSDisplay();
     }
+    this.emitLiveCalculatorState(true);
+  }
+
+  emitLiveCalculatorState(force = false) {
+    if (this.isApplyingRemoteCalc) return;
+    const now = performance.now();
+    if (!force && now - (this.lastCalcEmitTime || 0) < 35) return;
+    this.lastCalcEmitTime = now;
+
+    this.app.scientificCalculator = this;
+    const rect = this.winEl?.getBoundingClientRect();
+
+    window.dispatchEvent(
+      new CustomEvent('omni:calc-live-state', {
+        detail: {
+          visible: Boolean(this.visible),
+          left: rect ? Math.round(rect.left) : 96,
+          top: rect ? Math.round(rect.top) : 52,
+          width: rect ? Math.round(rect.width) : 382,
+          height: rect ? Math.round(rect.height) : 670,
+          activeAppId: this.activeAppId,
+          menuOpen: this.menuOpen,
+          menuCursorIdx: this.menuCursorIdx,
+          angleUnit: this.angleUnit,
+          fracDisplayMode: this.fracDisplayMode,
+          shiftActive: this.shiftActive,
+          alphaActive: this.alphaActive,
+          currentInput: this.currentInput,
+          historyEntries: this.historyEntries.slice(-4),
+          graphFuncs: this.graphFuncs,
+          graphEnabled: this.graphEnabled,
+          graphSubView: this.graphSubView,
+          vWin: this.vWin,
+          traceState: this.traceState,
+          gSolvState: this.gSolvState,
+          eqnSubMode: this.eqnSubMode,
+          simulUnknowns: this.simulUnknowns,
+          simulGrid: this.simulGrid,
+          simulSolved: this.simulSolved,
+          polyDegree: this.polyDegree,
+          polyGrid: this.polyGrid,
+          polySolved: this.polySolved,
+          statLists: this.statLists,
+          statSubView: this.statSubView,
+          tableConfig: this.tableConfig,
+          recurConfig: this.recurConfig,
+          conicConfig: this.conicConfig
+        }
+      })
+    );
+  }
+
+  applyRemoteCalculatorState(payload) {
+    if (!payload) return;
+    this.isApplyingRemoteCalc = true;
+    try {
+      this.visible = Boolean(payload.visible);
+      this.winEl?.classList.toggle('hidden', !this.visible);
+      if (!this.visible) return;
+
+      if (this.winEl && typeof payload.left === 'number') {
+        Object.assign(this.winEl.style, {
+          left: `${payload.left}px`,
+          top: `${payload.top}px`,
+          width: `${payload.width || 382}px`,
+          height: `${payload.height || 670}px`
+        });
+      }
+
+      const syncKeys = [
+        'activeAppId', 'menuOpen', 'menuCursorIdx', 'angleUnit', 'fracDisplayMode',
+        'shiftActive', 'alphaActive', 'currentInput', 'historyEntries',
+        'graphFuncs', 'graphEnabled', 'graphSubView', 'vWin', 'traceState', 'gSolvState',
+        'eqnSubMode', 'simulUnknowns', 'simulGrid', 'simulSolved',
+        'polyDegree', 'polyGrid', 'polySolved', 'statLists', 'statSubView',
+        'tableConfig', 'recurConfig', 'conicConfig'
+      ];
+      syncKeys.forEach((k) => {
+        if (payload[k] !== undefined) this[k] = payload[k];
+      });
+
+      this.mainMenuEl?.classList.toggle('hidden', !this.menuOpen);
+      if (this.menuOpen) this.renderMainMenuTiles();
+      this.syncStatusIndicators();
+      const appObj = CG50_MENU_APPS.find((a) => a.id === this.activeAppId);
+      const appNameEl = this.winEl?.querySelector('#cg-stat-appname');
+      if (appNameEl && appObj) appNameEl.textContent = appObj.title;
+      this.renderOSDisplay();
+    } finally {
+      this.isApplyingRemoteCalc = false;
+    }
   }
 
   buildCalculatorWindow() {
@@ -3204,6 +3295,7 @@ export class ScientificCalculatorFeature {
 
   dispatchCalculatorAction(act) {
     if (!act) return;
+    requestAnimationFrame(() => this.emitLiveCalculatorState(true));
 
     if (act.startsWith('fkey:')) {
       this.handleSoftKeyPress(Number(act.split(':')[1]));
@@ -7102,6 +7194,7 @@ export class ScientificCalculatorFeature {
           height: `${Math.round(newH)}px`
         });
       }
+      this.emitLiveCalculatorState(false);
     });
 
     const endDrag = (e) => {

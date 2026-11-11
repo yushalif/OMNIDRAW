@@ -174,6 +174,12 @@ export class InkEngine {
     this.lastPolyClickTime = 0;
     this.lastPolyClickPos = null;
 
+    // Section A: Real-Time P2P Wet-Ink & Shape Stream State
+    this.remoteLiveStrokes = new Map(); // senderKey -> live stroke/shape/eraser state
+    this.activeLiveStrokeId = null;
+    this.lastLiveBroadcastTime = 0;
+    this.lastBroadcastPointIndex = 0;
+
     this.handlePointerDown = this.handlePointerDown.bind(this);
     this.handlePointerMove = this.handlePointerMove.bind(this);
     this.handlePointerUp = this.handlePointerUp.bind(this);
@@ -274,16 +280,20 @@ export class InkEngine {
       const vpt = this.canvas?.viewportTransform || [1, 0, 0, 1, 0, 0];
       const dpr = bm?.overlayDpr || Math.min(window.devicePixelRatio || 1, 2);
 
-      this.overlayCtx.save();
-      this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.overlayCtx.clearRect(
-        0,
-        0,
-        this.overlayCanvas.width / dpr,
-        this.overlayCanvas.height / dpr
-      );
-      this.renderLiveStroke(this.overlayCtx, vpt);
-      this.overlayCtx.restore();
+      if (bm && typeof bm.renderScreenSpaceOverlay === 'function') {
+        bm.renderScreenSpaceOverlay(vpt);
+      } else {
+        this.overlayCtx.save();
+        this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.overlayCtx.clearRect(
+          0,
+          0,
+          this.overlayCanvas.width / dpr,
+          this.overlayCanvas.height / dpr
+        );
+        this.renderLiveStroke(this.overlayCtx, vpt);
+        this.overlayCtx.restore();
+      }
     });
   }
 
@@ -631,6 +641,10 @@ export class InkEngine {
       // Ignore synthetic event capture errors
     }
 
+    this.activeLiveStrokeId = generateOmniId('live');
+    this.lastBroadcastPointIndex = 0;
+    this.emitLiveInkFrame('start', true);
+
     if (state.activeTool === 'eraser') {
       this.applyEraserStep(worldPt, worldPt);
       this.canvas.requestRenderAll();
@@ -711,6 +725,7 @@ export class InkEngine {
     this.cursorWorldPos = worldPt;
 
     if (this.polyVertices.length > 0 && this.isMultiClickPolygonMode(state)) {
+      this.emitLiveInkFrame('poly', false);
       this.scheduleLiveOverlayRepaint();
       return;
     }
@@ -800,6 +815,7 @@ export class InkEngine {
         pressure: 0.5,
         time: performance.now()
       };
+      this.emitLiveInkFrame('move', false);
       this.scheduleLiveOverlayRepaint();
       return;
     }
@@ -808,6 +824,7 @@ export class InkEngine {
       const fromPt = this.lastEraseWorldPos || prevCursor;
       this.applyEraserStep(fromPt, worldPt);
       this.lastEraseWorldPos = worldPt;
+      this.emitLiveInkFrame('move', false);
       if (this.eraserMutatedDuringDrag) {
         this.canvas.requestRenderAll();
       } else {
@@ -872,6 +889,7 @@ export class InkEngine {
       this.emitLightweightPressure(latest.pressure, e.pointerType || 'mouse', false);
     }
 
+    this.emitLiveInkFrame('move', false);
     this.scheduleLiveOverlayRepaint();
   }
 
@@ -902,6 +920,7 @@ export class InkEngine {
       // Ignore
     }
 
+    this.emitLiveInkFrame('end', true);
     this.isDrawing = false;
     this.activePointerId = null;
     this.lastEraseWorldPos = null;
@@ -933,6 +952,7 @@ export class InkEngine {
   handlePointerCancel() {
     this.clearShapeHoldTimer();
     if (!this.isDrawing) return;
+    this.emitLiveInkFrame('end', true);
     this.isDrawing = false;
     this.activePointerId = null;
     this.lastEraseWorldPos = null;
@@ -2187,12 +2207,321 @@ export class InkEngine {
    * Bakes older segments of long continuous strokes onto `this.wetInkCanvas` and only
    * computes the active 6-point tail on each animation frame.
    */
+  /**
+   * Emits incremental live stroke/shape/eraser frames at ~42fps for real-time P2P streaming
+   */
+  emitLiveInkFrame(phase = 'move', force = false) {
+    const now = performance.now();
+    if (!force && now - this.lastLiveBroadcastTime < 24) return;
+    this.lastLiveBroadcastTime = now;
+
+    const state = store.getState();
+    const tool = state.activeTool;
+
+    if (phase === 'end') {
+      window.dispatchEvent(
+        new CustomEvent('omni:live-ink-frame', {
+          detail: {
+            phase: 'end',
+            strokeId: this.activeLiveStrokeId,
+            tool
+          }
+        })
+      );
+      return;
+    }
+
+    if (phase === 'poly') {
+      const { color: previewColor } = this.resolveColorWithAutoContrast(
+        state.shapeColor || state.penColor,
+        state.shapeAutoContrast ?? state.penAutoContrast,
+        state.theme
+      );
+      window.dispatchEvent(
+        new CustomEvent('omni:live-ink-frame', {
+          detail: {
+            phase: 'poly',
+            tool: 'polygon',
+            polyVertices: this.polyVertices.map((p) => ({
+              x: Number(p.x.toFixed(1)),
+              y: Number(p.y.toFixed(1))
+            })),
+            cursorWorldPos: this.cursorWorldPos
+              ? {
+                  x: Number(this.cursorWorldPos.x.toFixed(1)),
+                  y: Number(this.cursorWorldPos.y.toFixed(1))
+                }
+              : null,
+            color: previewColor,
+            width: Number(state.shapeStrokeWidth || state.penWidth) || 4
+          }
+        })
+      );
+      return;
+    }
+
+    const style = this.resolveActiveInkStyle();
+    const isShapeOrArrow = tool === 'shapes' || tool === 'arrows';
+    // Overlap by 2 points so Catmull-Rom spline subdivisions stay 100% synchronized
+    const syncStartIdx =
+      phase === 'start' || isShapeOrArrow
+        ? 0
+        : Math.max(0, this.lastBroadcastPointIndex - 2);
+
+    const slicePts = this.points.slice(syncStartIdx).map((p) => ({
+      x: Number(p.x.toFixed(1)),
+      y: Number(p.y.toFixed(1)),
+      pressure: Number((p.pressure ?? 0.5).toFixed(3))
+    }));
+    this.lastBroadcastPointIndex = this.points.length;
+
+    window.dispatchEvent(
+      new CustomEvent('omni:live-ink-frame', {
+        detail: {
+          phase,
+          strokeId: this.activeLiveStrokeId,
+          tool,
+          style,
+          usePressure: Boolean(state.usePressure),
+          eraserMode: state.eraserMode || 'stroke',
+          eraserSize: Number(state.eraserSize) || 24,
+          cursorWorldPos: this.cursorWorldPos
+            ? {
+                x: Number(this.cursorWorldPos.x.toFixed(1)),
+                y: Number(this.cursorWorldPos.y.toFixed(1))
+              }
+            : null,
+          startIndex: syncStartIdx,
+          newPoints: slicePts
+        }
+      })
+    );
+  }
+
+  /**
+   * Receives and buffers incoming live stroke/shape/eraser frames from a remote peer
+   */
+  applyRemoteLiveInkFrame(msg) {
+    if (!msg) return;
+    const senderKey = msg.senderName || msg.strokeId || 'remote-peer';
+
+    if (msg.phase === 'end') {
+      const existing = this.remoteLiveStrokes.get(senderKey);
+      if (existing) {
+        // Hold for 85ms so the committed Fabric object lands before clearing the overlay preview
+        setTimeout(() => {
+          const cur = this.remoteLiveStrokes.get(senderKey);
+          if (cur && cur.strokeId === msg.strokeId) {
+            this.remoteLiveStrokes.delete(senderKey);
+            this.scheduleLiveOverlayRepaint();
+          }
+        }, 85);
+      }
+      return;
+    }
+
+    if (msg.phase === 'poly') {
+      this.remoteLiveStrokes.set(senderKey, {
+        ...msg,
+        updatedAt: performance.now()
+      });
+      this.scheduleLiveOverlayRepaint();
+      return;
+    }
+
+    let entry = this.remoteLiveStrokes.get(senderKey);
+    if (!entry || msg.phase === 'start' || entry.strokeId !== msg.strokeId) {
+      entry = {
+        strokeId: msg.strokeId,
+        tool: msg.tool,
+        style: msg.style || this.resolveActiveInkStyle(),
+        usePressure: Boolean(msg.usePressure),
+        eraserMode: msg.eraserMode || 'stroke',
+        eraserSize: msg.eraserSize || 24,
+        cursorWorldPos: msg.cursorWorldPos || null,
+        points: Array.isArray(msg.newPoints) ? [...msg.newPoints] : [],
+        updatedAt: performance.now()
+      };
+      this.remoteLiveStrokes.set(senderKey, entry);
+    } else {
+      entry.tool = msg.tool || entry.tool;
+      if (msg.style) entry.style = msg.style;
+      if (msg.cursorWorldPos) entry.cursorWorldPos = msg.cursorWorldPos;
+      if (Array.isArray(msg.newPoints) && msg.newPoints.length > 0) {
+        const startIdx =
+          typeof msg.startIndex === 'number'
+            ? Math.max(0, Math.min(entry.points.length, msg.startIndex))
+            : entry.points.length;
+        entry.points.splice(startIdx, entry.points.length - startIdx, ...msg.newPoints);
+      }
+      entry.updatedAt = performance.now();
+    }
+
+    this.scheduleLiveOverlayRepaint();
+  }
+
+  renderRemoteLiveStrokesOnCtx(ctx, viewportTransform) {
+    if (!this.remoteLiveStrokes || this.remoteLiveStrokes.size === 0) return;
+    const now = performance.now();
+    const zoom = viewportTransform[0] || 1;
+
+    this.remoteLiveStrokes.forEach((remote, key) => {
+      // Auto-expire stale frames if a packet was dropped
+      if (now - (remote.updatedAt || 0) > 4000) {
+        this.remoteLiveStrokes.delete(key);
+        return;
+      }
+
+      ctx.save();
+
+      // 1. Remote Multi-Click Polygon / Zigzag Live Preview
+      if (remote.phase === 'poly' && Array.isArray(remote.polyVertices) && remote.polyVertices.length > 0) {
+        const hover = remote.cursorWorldPos || remote.polyVertices[remote.polyVertices.length - 1];
+        ctx.strokeStyle = remote.color || '#38bdf8';
+        ctx.lineWidth = remote.width || 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(remote.polyVertices[0].x, remote.polyVertices[0].y);
+        for (let i = 1; i < remote.polyVertices.length; i += 1) {
+          ctx.lineTo(remote.polyVertices[i].x, remote.polyVertices[i].y);
+        }
+        ctx.lineTo(hover.x, hover.y);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // 2. Remote Eraser Cursor & Lasso Loop
+      if (remote.tool === 'eraser') {
+        if (remote.eraserMode === 'lasso' && remote.points.length >= 2) {
+          this.traceSmoothCenterlineOnCtx(ctx, remote.points);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.14)';
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 2 / zoom;
+          ctx.setLineDash([6 / zoom, 4 / zoom]);
+          ctx.fill();
+          ctx.stroke();
+        } else if (remote.cursorWorldPos) {
+          const r = Math.max(6, (Number(remote.eraserSize) || 24) / 2);
+          ctx.fillStyle = 'rgba(248, 113, 113, 0.24)';
+          ctx.strokeStyle = '#f87171';
+          ctx.lineWidth = 1.8 / zoom;
+          ctx.beginPath();
+          ctx.arc(remote.cursorWorldPos.x, remote.cursorWorldPos.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+
+      // 3. Remote Shapes & Arrows Drag Preview
+      if ((remote.tool === 'shapes' || remote.tool === 'arrows') && remote.points.length >= 2) {
+        const p0 = remote.points[0];
+        const p1 = remote.points[1];
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2 / zoom;
+        ctx.setLineDash([6 / zoom, 4 / zoom]);
+        if (remote.tool === 'shapes') {
+          ctx.strokeRect(
+            Math.min(p0.x, p1.x),
+            Math.min(p0.y, p1.y),
+            Math.abs(p1.x - p0.x),
+            Math.abs(p1.y - p0.y)
+          );
+        }
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // 4. Remote Live Pen, Brush, Calligraphy, Highlighter & Laser Strokes
+      if (!remote.points || remote.points.length === 0) {
+        ctx.restore();
+        return;
+      }
+
+      const style = remote.style || this.resolveActiveInkStyle();
+      ctx.globalAlpha = style.opacity ?? 1.0;
+      ctx.globalCompositeOperation = style.composite || 'source-over';
+
+      if (style.tool === 'laser' || remote.tool === 'laser') {
+        ctx.shadowColor = style.color || '#ef4444';
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = style.color || '#ef4444';
+        ctx.lineWidth = (style.width || 4) * 1.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        this.traceSmoothCenterlineOnCtx(ctx, remote.points);
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1.5, (style.width || 4) * 0.55);
+        ctx.stroke();
+      } else if (style.tool === 'highlighter' || remote.tool === 'highlighter') {
+        ctx.strokeStyle = style.color || '#facc15';
+        ctx.lineWidth = style.width || 24;
+        ctx.lineCap = 'square';
+        ctx.lineJoin = 'bevel';
+        this.traceSmoothCenterlineOnCtx(ctx, remote.points);
+        ctx.stroke();
+      } else if (style.brushType === 'ballpoint') {
+        ctx.strokeStyle = style.color || '#38bdf8';
+        ctx.lineWidth = style.width || 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        this.traceSmoothCenterlineOnCtx(ctx, remote.points);
+        ctx.stroke();
+      } else {
+        const geom = this.computeVariableWidthRibbonRing(
+          remote.points,
+          style,
+          remote.usePressure,
+          { skipRDP: true }
+        );
+        if (geom) {
+          ctx.fillStyle = style.color || '#38bdf8';
+          ctx.beginPath();
+          if (geom.singleDot) {
+            ctx.arc(geom.singleDot.x, geom.singleDot.y, geom.singleDot.r, 0, Math.PI * 2);
+          } else if (geom.ring && geom.ring.length >= 3) {
+            const { ring } = geom;
+            ctx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
+            for (let i = 1; i < ring.length; i += 1) {
+              const curr = ring[i];
+              const next = ring[(i + 1) % ring.length];
+              ctx.quadraticCurveTo(
+                curr.x,
+                curr.y,
+                (curr.x + next.x) * 0.5,
+                (curr.y + next.y) * 0.5
+              );
+            }
+            ctx.closePath();
+          }
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    });
+  }
+
   renderLiveStroke(ctx, viewportTransform) {
     const state = store.getState();
 
     ctx.save();
     ctx.translate(viewportTransform[4], viewportTransform[5]);
     ctx.scale(viewportTransform[0], viewportTransform[3]);
+
+    // Render any incoming real-time strokes/shapes/erasers from connected peers
+    this.renderRemoteLiveStrokesOnCtx(ctx, viewportTransform);
 
     for (let i = 0; i < this.laserTrails.length; i += 1) {
       const t = this.laserTrails[i];

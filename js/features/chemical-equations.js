@@ -2886,6 +2886,41 @@ export class ChemicalEquationsFeature {
     this.syncModularButtonsState();
   }
 
+  emitLiveChemState(forceVisible = null) {
+    const isOpen =
+      forceVisible !== null
+        ? Boolean(forceVisible)
+        : Boolean(this.modalEl && !this.modalEl.classList.contains('hidden'));
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const worldX = this.editingChemTarget
+      ? Math.round(this.editingChemTarget.left || 400)
+      : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - 120);
+    const worldY = this.editingChemTarget
+      ? Math.round(this.editingChemTarget.top || 260)
+      : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - 30);
+
+    let skeletalSnapshot = null;
+    if (isOpen && this.activeTab === 'skeletal' && this.skeletalCanvasEl) {
+      try {
+        skeletalSnapshot = this.skeletalCanvasEl.toDataURL('image/png');
+      } catch (_) {}
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('omni:chem-live-state', {
+        detail: {
+          visible: isOpen,
+          activeTab: this.activeTab,
+          worldPos: { x: worldX, y: worldY },
+          latex: isOpen ? cleanMathLiveLatex(this.getUnifiedLatexValue()) : '',
+          iupac: this.currentProceduralIUPAC || '',
+          skeletalSnapshot
+        }
+      })
+    );
+  }
+
   syncModularButtonsState() {
     const parsed = parseUnifiedChemicalEquation(this.getUnifiedLatexValue());
     const hasArrow = parsed.hasReactionArrow;
@@ -2896,6 +2931,10 @@ export class ChemicalEquationsFeature {
     if (arrowOnlyBtn) arrowOnlyBtn.disabled = !hasArrow;
     if (prodOnlyBtn) prodOnlyBtn.disabled = !hasArrow || !parsed.products;
     if (sepBtn) sepBtn.disabled = !hasArrow || !parsed.products;
+
+    if (this.modalEl && !this.modalEl.classList.contains('hidden')) {
+      this.emitLiveChemState(true);
+    }
   }
 
   handleAutoBalanceButtonClick() {
@@ -5446,6 +5485,9 @@ export class ChemicalEquationsFeature {
       .forEach((k) => order.push(`${k}${subDigits(counts[k])}`));
 
     readoutEl.textContent = `${order.join('') || 'Structure'} • ${mw.toFixed(2)} g/mol`;
+    if (this.modalEl && !this.modalEl.classList.contains('hidden') && this.activeTab === 'skeletal') {
+      requestAnimationFrame(() => this.emitLiveChemState(true));
+    }
   }
 
   renderSkeletalPreviewCanvas() {
@@ -6379,6 +6421,7 @@ export class ChemicalEquationsFeature {
     if (!this.modalEl) return;
     this.modalEl.classList.add('hidden');
     this.editingChemTarget = null;
+    this.emitLiveChemState(false);
     store.setState({ activeTool: 'select' }, 'tool:changed');
   }
 

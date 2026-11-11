@@ -542,7 +542,9 @@ async function bootstrapOmniBoard() {
     ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js'],
     ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js'],
     ['stem-formula-vault', './features/stem-formula-vault.js'],
-    ['mobile-performance', './features/mobile-performance.js']
+    ['atomic-orbital-studio', './features/atomic-orbital-studio.js'],
+    ['mobile-performance', './features/mobile-performance.js'],
+    ['theme-and-layout-studio', './features/theme-and-layout-studio.js']
 ];
 
   for (const [name, path] of pluginRegistry) {

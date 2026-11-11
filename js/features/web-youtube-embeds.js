@@ -88,14 +88,28 @@ export function normalizeEmbedUrl(rawInput) {
     }
 
     if (videoId && /^[a-zA-Z0-9_-]{6,15}$/.test(videoId)) {
+      const originParam =
+        window.location.origin && window.location.origin !== 'null'
+          ? `&origin=${encodeURIComponent(window.location.origin)}`
+          : '';
       return {
-        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1`,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1${originParam}`,
         originalUrl: urlStr,
         title: `YouTube Video (${videoId})`,
         kind: 'youtube',
         videoId
       };
     }
+  }
+
+  if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(parsed.pathname)) {
+    return {
+      embedUrl: parsed.href,
+      originalUrl: parsed.href,
+      title: parsed.pathname.split('/').pop() || 'Direct Video',
+      kind: 'direct-video',
+      videoId: null
+    };
   }
 
   return {
@@ -765,17 +779,63 @@ export class WebYoutubeEmbedsFeature {
       cardEl.className = 'omni-web-card';
       cardEl.dataset.omniId = omniId;
 
-      const iframeEl = document.createElement('iframe');
-      iframeEl.src = meta.embedUrl;
-      iframeEl.allow =
-        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
-      iframeEl.allowFullscreen = true;
-      cardEl.appendChild(iframeEl);
+      // Security Guard: Only allow valid https:// URLs in synced embeds (blocks javascript:, data:, file:)
+      let parsedSafeUrl = null;
+      try {
+        const u = new URL(String(meta.embedUrl || ''));
+        if (u.protocol === 'https:') {
+          parsedSafeUrl = u.href;
+        }
+      } catch (_) {}
+      if (!parsedSafeUrl) return;
+
+      const isDirectVideo = meta.kind === 'direct-video';
+      const isYoutube =
+        meta.kind === 'youtube' || /youtube(-nocookie)?\.com\/embed\//i.test(parsedSafeUrl);
+
+      let iframeEl = null;
+      let videoEl = null;
+
+      if (isDirectVideo) {
+        videoEl = document.createElement('video');
+        videoEl.src = parsedSafeUrl;
+        videoEl.controls = true;
+        videoEl.playsInline = true;
+        videoEl.style.width = '100%';
+        videoEl.style.height = '100%';
+        videoEl.style.objectFit = 'contain';
+        cardEl.appendChild(videoEl);
+      } else {
+        iframeEl = document.createElement('iframe');
+        let srcUrl = parsedSafeUrl;
+        if (isYoutube && !srcUrl.includes('enablejsapi=1')) {
+          srcUrl += (srcUrl.includes('?') ? '&' : '?') + 'enablejsapi=1';
+        }
+        // Sandbox external iframes so they can never access OmniBoard's window, cookies, or IndexedDB
+        iframeEl.setAttribute(
+          'sandbox',
+          'allow-scripts allow-same-origin allow-presentation allow-popups'
+        );
+        iframeEl.referrerPolicy = 'no-referrer';
+        iframeEl.src = srcUrl;
+        iframeEl.allow =
+          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
+        iframeEl.allowFullscreen = true;
+        cardEl.appendChild(iframeEl);
+      }
       this.embedLayerEl.appendChild(cardEl);
 
+      const showMediaBtns = isYoutube || isDirectVideo;
       const hudBarEl = document.createElement('div');
       hudBarEl.className = 'omni-web-floating-bar';
       hudBarEl.innerHTML = `
+        ${
+          showMediaBtns
+            ? `<button type="button" class="omni-web-pill-btn btn-media-playpause" title="Synced Play / Pause across all devices">⏯</button>
+               <button type="button" class="omni-web-pill-btn btn-media-back10" title="Synced Rewind 10s">-10s</button>
+               <button type="button" class="omni-web-pill-btn btn-media-fwd10" title="Synced Forward 10s">+10s</button>`
+            : ''
+        }
         <button type="button" class="omni-web-pill-btn btn-toggle-mode"></button>
         <button type="button" class="omni-web-pill-btn btn-select-frame" title="Select frame to move or resize corners">✥ Move</button>
         <button type="button" class="omni-web-pill-btn btn-bookmark-this" title="Save this link to ★ Bookmarks">★</button>
@@ -787,21 +847,105 @@ export class WebYoutubeEmbedsFeature {
       const modeBtnEl = hudBarEl.querySelector('.btn-toggle-mode');
 
       entry = {
+        omniId,
         cardEl,
         hudBarEl,
         modeBtnEl,
         iframeEl,
-        browseMode: Boolean(initialBrowseMode)
+        videoEl,
+        isYoutube,
+        isDirectVideo,
+        ytPlaying: false,
+        ytCurrentTime: 0,
+        suppressSyncUntil: 0,
+        browseMode: Boolean(initialBrowseMode) && !document.body.classList.contains('omni-student-laser-locked')
       };
       this.embedDomMap.set(omniId, entry);
 
+      // Register YouTube IFrame API listener so native Play/Pause/Seek inside the YouTube player broadcasts to peers
+      if (isYoutube && iframeEl) {
+        const registerYtBridge = () => {
+          try {
+            iframeEl.contentWindow?.postMessage(
+              JSON.stringify({ event: 'listening', id: omniId, channel: 'widget' }),
+              '*'
+            );
+            iframeEl.contentWindow?.postMessage(
+              JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: omniId, channel: 'widget' }),
+              '*'
+            );
+          } catch (_) {}
+        };
+        iframeEl.addEventListener('load', () => {
+          registerYtBridge();
+          setTimeout(registerYtBridge, 600);
+        });
+      }
+
+      // Bind HTML5 <video> native playback sync events
+      if (isDirectVideo && videoEl) {
+        const emitDirectVideoSync = (action) => {
+          if (performance.now() < entry.suppressSyncUntil) return;
+          if (document.body.classList.contains('omni-student-laser-locked')) return;
+          this.emitPlaybackSyncEvent(omniId, action, videoEl.currentTime || 0);
+        };
+        videoEl.addEventListener('play', () => emitDirectVideoSync('play'));
+        videoEl.addEventListener('pause', () => emitDirectVideoSync('pause'));
+        videoEl.addEventListener('seeked', () => emitDirectVideoSync(videoEl.paused ? 'pause' : 'play'));
+      }
+
+      // Synced HUD Transport Buttons (Play/Pause, -10s, +10s)
+      hudBarEl.querySelector('.btn-media-playpause')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        const nextAction = entry.isDirectVideo
+          ? entry.videoEl?.paused
+            ? 'play'
+            : 'pause'
+          : entry.ytPlaying
+          ? 'pause'
+          : 'play';
+        const curT = entry.isDirectVideo ? entry.videoEl?.currentTime || 0 : entry.ytCurrentTime || 0;
+        this.applyLocalOrRemotePlaybackCommand(entry, nextAction, curT, false);
+        this.emitPlaybackSyncEvent(omniId, nextAction, curT);
+      });
+
+      hudBarEl.querySelector('.btn-media-back10')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        const curT = entry.isDirectVideo ? entry.videoEl?.currentTime || 0 : entry.ytCurrentTime || 0;
+        const targetT = Math.max(0, curT - 10);
+        const act = entry.isDirectVideo
+          ? entry.videoEl?.paused ? 'pause' : 'play'
+          : entry.ytPlaying ? 'play' : 'pause';
+        this.applyLocalOrRemotePlaybackCommand(entry, act, targetT, true);
+        this.emitPlaybackSyncEvent(omniId, act, targetT);
+      });
+
+      hudBarEl.querySelector('.btn-media-fwd10')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        const curT = entry.isDirectVideo ? entry.videoEl?.currentTime || 0 : entry.ytCurrentTime || 0;
+        const targetT = curT + 10;
+        const act = entry.isDirectVideo
+          ? entry.videoEl?.paused ? 'pause' : 'play'
+          : entry.ytPlaying ? 'play' : 'pause';
+        this.applyLocalOrRemotePlaybackCommand(entry, act, targetT, true);
+        this.emitPlaybackSyncEvent(omniId, act, targetT);
+      });
+
       modeBtnEl.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) {
+          if (this.onToast) this.onToast('🔒 Teacher locked video controls in Laser-Only Mode.');
+          return;
+        }
         this.setCardBrowseMode(omniId, !entry.browseMode);
       });
 
       hudBarEl.querySelector('.btn-select-frame').addEventListener('click', (e) => {
         e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
         this.setCardBrowseMode(omniId, false);
         store.setState({ activeTool: 'select' }, 'tool:changed');
         const target = this.canvas.getObjects().find((o) => o.omniId === omniId);
@@ -832,6 +976,7 @@ export class WebYoutubeEmbedsFeature {
 
       hudBarEl.querySelector('.btn-delete-embed').addEventListener('click', (e) => {
         e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
         this.removeEmbedById(omniId, true);
       });
 
@@ -841,9 +986,78 @@ export class WebYoutubeEmbedsFeature {
     this.syncSingleCardTransform(proxyObj, entry);
   }
 
+  emitPlaybackSyncEvent(omniId, action, currentTime = 0) {
+    window.dispatchEvent(
+      new CustomEvent('omni:media-playback-sync', {
+        detail: {
+          omniId,
+          action,
+          currentTime: Number(Number(currentTime || 0).toFixed(2))
+        }
+      })
+    );
+  }
+
+  applyLocalOrRemotePlaybackCommand(entry, action, currentTime = 0, forceSeek = false) {
+    if (!entry) return;
+    entry.suppressSyncUntil = performance.now() + 650;
+
+    if (entry.isDirectVideo && entry.videoEl) {
+      if (
+        forceSeek ||
+        (typeof currentTime === 'number' && Math.abs((entry.videoEl.currentTime || 0) - currentTime) > 1.2)
+      ) {
+        entry.videoEl.currentTime = currentTime;
+      }
+      if (action === 'play') {
+        entry.videoEl.play().catch(() => {});
+      } else if (action === 'pause') {
+        entry.videoEl.pause();
+      }
+      return;
+    }
+
+    if (entry.isYoutube && entry.iframeEl?.contentWindow) {
+      const win = entry.iframeEl.contentWindow;
+      if (
+        forceSeek ||
+        (typeof currentTime === 'number' && Math.abs((entry.ytCurrentTime || 0) - currentTime) > 1.5)
+      ) {
+        entry.ytCurrentTime = currentTime;
+        win.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [currentTime, true] }),
+          '*'
+        );
+      }
+      if (action === 'play') {
+        entry.ytPlaying = true;
+        win.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+          '*'
+        );
+      } else if (action === 'pause') {
+        entry.ytPlaying = false;
+        win.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          '*'
+        );
+      }
+    }
+  }
+
+  applyRemotePlaybackSync(msg) {
+    if (!msg || !msg.omniId) return;
+    const entry = this.embedDomMap.get(msg.omniId);
+    if (!entry) return;
+    this.applyLocalOrRemotePlaybackCommand(entry, msg.action, msg.currentTime, true);
+  }
+
   setCardBrowseMode(omniId, browseMode, showNotification = true) {
     const entry = this.embedDomMap.get(omniId);
     if (!entry) return;
+    if (document.body.classList.contains('omni-student-laser-locked')) {
+      browseMode = false;
+    }
 
     entry.browseMode = Boolean(browseMode);
     entry.cardEl.classList.toggle('browsing-active', entry.browseMode);
@@ -995,6 +1209,68 @@ export class WebYoutubeEmbedsFeature {
         e.preventDefault();
         this.spawnWebEmbedFromUrl(text);
       }
+    });
+
+    // Listen to YouTube IFrame API postMessage state changes (Play = 1, Pause = 2, CurrentTime)
+    window.addEventListener('message', (e) => {
+      if (!e.data || typeof e.data !== 'string') return;
+      try {
+        const data = JSON.parse(e.data);
+        let matchedEntry = null;
+        for (const entry of this.embedDomMap.values()) {
+          if (
+            (data.id && data.id === entry.omniId) ||
+            (entry.iframeEl && entry.iframeEl.contentWindow === e.source)
+          ) {
+            matchedEntry = entry;
+            break;
+          }
+        }
+        if (!matchedEntry || !matchedEntry.isYoutube) return;
+
+        const info = data.info;
+        if (!info || typeof info !== 'object') return;
+
+        const prevTime = matchedEntry.ytCurrentTime || 0;
+        if (typeof info.currentTime === 'number') {
+          matchedEntry.ytCurrentTime = info.currentTime;
+        }
+
+        if (
+          performance.now() < matchedEntry.suppressSyncUntil ||
+          document.body.classList.contains('omni-student-laser-locked')
+        ) {
+          return;
+        }
+
+        if (typeof info.playerState === 'number') {
+          if (info.playerState === 1) {
+            matchedEntry.ytPlaying = true;
+            this.emitPlaybackSyncEvent(
+              matchedEntry.omniId,
+              'play',
+              matchedEntry.ytCurrentTime
+            );
+          } else if (info.playerState === 2) {
+            matchedEntry.ytPlaying = false;
+            this.emitPlaybackSyncEvent(
+              matchedEntry.omniId,
+              'pause',
+              matchedEntry.ytCurrentTime
+            );
+          }
+        } else if (
+          typeof info.currentTime === 'number' &&
+          Math.abs(info.currentTime - prevTime) > 2.2
+        ) {
+          // User scrubbed the YouTube timeline bar directly
+          this.emitPlaybackSyncEvent(
+            matchedEntry.omniId,
+            matchedEntry.ytPlaying ? 'play' : 'pause',
+            info.currentTime
+          );
+        }
+      } catch (_) {}
     });
   }
 

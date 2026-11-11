@@ -1,0 +1,1248 @@
+/**
+ * OmniBoard PWA — No-Code Visual UI Theme, Icon, Layout & Figma Tokens Studio
+ * (`js/features/theme-and-layout-studio.js`)
+ *
+ * Capabilities:
+ *  1. High-Specificity CSS Cascade Override Engine:
+ *     - Dynamically overrides both `:root` CSS variables and hardcoded hex styles embedded inside
+ *       other `.js` feature modals (Collab, Formula Vault, Atomic Studio, Comms Dock, Top Bar, Main Dock).
+ *  2. Visual Palette, Glassmorphism & Corner Radius Editor + Built-in Presets.
+ *  3. Figma "Copy as SVG" Icon Swapper (with strict XSS sanitization):
+ *     - Users can right-click any icon in Figma -> "Copy as SVG" -> paste directly to replace any tool icon.
+ *  4. Drag-Free Toolbar & Group Layout Organizer:
+ *     - Move the Main Dock (Bottom, Left, Right, Top-Floating), toggle Compact Top Bar, and reassign
+ *       any tool button between the Main Dock and the 4 Collapsible Toolbox Groups.
+ *  5. Two-Way Figma Variables / W3C Design Tokens (`.tokens.json`) Bridge:
+ *     - Export a W3C Design Tokens JSON file for Figma (Tokens Studio / Figma Variables) or drag-and-drop
+ *       an exported Figma JSON file onto the studio to skin the entire app without writing code.
+ */
+
+const THEME_STORAGE_KEY = 'omniboard_custom_ui_theme_v1';
+
+const STUDIO_ICON_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`;
+
+export const DEFAULT_UI_CONFIG = {
+  presetName: 'OmniBoard Slate (Default)',
+  colors: {
+    bgPanel: '#0f172a',
+    bgPill: '#1e293b',
+    textPrimary: '#f8fafc',
+    textSecondary: '#94a3b8',
+    accentPrimary: '#2563eb',
+    accentHighlight: '#38bdf8',
+    borderSubtle: '#334155',
+    iconColor: '#e2e8f0'
+  },
+  metrics: {
+    panelRadius: 16,
+    buttonRadius: 9,  
+    blurPx: 16,
+    panelOpacity: 0.94,
+    uiScale: 100,
+    motionSpeed: 1.0 // 1.0 = Fluid Spring, 0.6 = Snappy, 0 = Instant/Off
+  },
+  layout: {
+    dockPosition: 'bottom', // 'bottom' | 'left' | 'right' | 'top-float'
+    topBarCompact: false,
+    buttonSlots: {} // selectorOrId -> 'main-dock' | 'stem' | 'geometry' | 'media' | 'features'
+  },
+  customIcons: {} // selectorOrId -> sanitized <svg> markup
+};
+
+export const THEME_PRESETS = {
+  slate: {
+    presetName: 'OmniBoard Slate',
+    colors: {
+      bgPanel: '#0f172a',
+      bgPill: '#1e293b',
+      textPrimary: '#f8fafc',
+      textSecondary: '#94a3b8',
+      accentPrimary: '#2563eb',
+      accentHighlight: '#38bdf8',
+      borderSubtle: '#334155',
+      iconColor: '#e2e8f0'
+    }
+  },
+  oled: {
+    presetName: 'Obsidian OLED Pitch',
+    colors: {
+      bgPanel: '#050507',
+      bgPill: '#121217',
+      textPrimary: '#ffffff',
+      textSecondary: '#8e8ea0',
+      accentPrimary: '#6366f1',
+      accentHighlight: '#a855f7',
+      borderSubtle: '#27272a',
+      iconColor: '#f4f4f5'
+    }
+  },
+  matcha: {
+    presetName: 'Emerald Forest Studio',
+    colors: {
+      bgPanel: '#062019',
+      bgPill: '#0d3328',
+      textPrimary: '#ecfdf5',
+      textSecondary: '#6ee7b7',
+      accentPrimary: '#059669',
+      accentHighlight: '#34d399',
+      borderSubtle: '#115e59',
+      iconColor: '#d1fae5'
+    }
+  },
+  cyber: {
+    presetName: 'Synthwave Neon',
+    colors: {
+      bgPanel: '#160b28',
+      bgPill: '#261447',
+      textPrimary: '#fdf4ff',
+      textSecondary: '#f0abfc',
+      accentPrimary: '#db2777',
+      accentHighlight: '#00f5d4',
+      borderSubtle: '#701a75',
+      iconColor: '#f5d0fe'
+    }
+  },
+  daylight: {
+    presetName: 'Daylight Paper UI',
+    colors: {
+      bgPanel: '#f8fafc',
+      bgPill: '#e2e8f0',
+      textPrimary: '#0f172a',
+      textSecondary: '#475569',
+      accentPrimary: '#2563eb',
+      accentHighlight: '#0284c7',
+      borderSubtle: '#cbd5e1',
+      iconColor: '#1e293b'
+    }
+  }
+};
+
+function hexToRgba(hex, alpha = 1) {
+  const clean = String(hex || '#0f172a').replace('#', '').trim();
+  const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+  if (Number.isNaN(num)) return `rgba(15, 23, 42, ${alpha})`;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Strictly sanitizes user-pasted Figma <svg> markup so no <script> or on* handlers can execute
+ */
+export function sanitizeSvgMarkup(rawSvg) {
+  if (!rawSvg || typeof rawSvg !== 'string') return null;
+  const trimmed = rawSvg.trim();
+  if (!trimmed.toLowerCase().includes('<svg')) return null;
+
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(trimmed, 'image/svg+xml');
+    const svgEl = doc.querySelector('svg');
+    if (!svgEl || doc.querySelector('parsererror')) return null;
+
+    // Remove dangerous elements
+    svgEl.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((el) => el.remove());
+
+    // Strip any on* event attributes or javascript: hrefs on all nodes
+    const allNodes = [svgEl, ...Array.from(svgEl.querySelectorAll('*'))];
+    allNodes.forEach((node) => {
+      Array.from(node.attributes || []).forEach((attr) => {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || '').toLowerCase();
+        if (name.startsWith('on') || val.includes('javascript:') || val.includes('data:text/html')) {
+          node.removeAttribute(attr.name);
+        }
+      });
+    });
+
+    if (!svgEl.getAttribute('viewBox')) {
+      const w = svgEl.getAttribute('width') || '24';
+      const h = svgEl.getAttribute('height') || '24';
+      svgEl.setAttribute('viewBox', `0 0 ${parseFloat(w) || 24} ${parseFloat(h) || 24}`);
+    }
+    svgEl.setAttribute('width', '16');
+    svgEl.setAttribute('height', '16');
+
+    return new XMLSerializer().serializeToString(svgEl);
+  } catch (_) {
+    return null;
+  }
+}
+
+export class ThemeAndLayoutStudioFeature {
+  constructor(omniApp) {
+    this.app = omniApp;
+    this.onToast = omniApp.showStatusToast;
+    this.config = JSON.parse(JSON.stringify(DEFAULT_UI_CONFIG));
+    this.activeTab = 'palette'; // 'palette' | 'layout' | 'icons' | 'figma'
+    this.selectedIconTargetKey = null;
+    this.originalIconsBackup = new Map();
+    this.db = null;
+
+    this.injectStudioModalStyles();
+    this.buildStudioModalDOM();
+    this.injectLauncherButtons();
+    this.initStorageAndApply();
+    this.bindFluidCanvasAndUIAnimations();
+  }
+
+  async initStorageAndApply() {
+    // 1. Load from localStorage first for instant zero-flash startup
+    try {
+      const raw = localStorage.getItem(THEME_STORAGE_KEY);
+      if (raw) {
+        this.mergeLoadedConfig(JSON.parse(raw));
+      }
+    } catch (_) {}
+
+    // 2. Load from Dexie IndexedDB if available
+    if (window.Dexie) {
+      try {
+        this.db = new window.Dexie('OmniBoardThemeStudioDB');
+        this.db.version(1).stores({ themes: 'id' });
+        const saved = await this.db.themes.get('active');
+        if (saved && saved.config) {
+          this.mergeLoadedConfig(saved.config);
+        }
+      } catch (_) {}
+    }
+
+    this.applyAllCustomizations();
+  }
+
+  mergeLoadedConfig(loaded) {
+    if (!loaded || typeof loaded !== 'object') return;
+    this.config = {
+      presetName: loaded.presetName || DEFAULT_UI_CONFIG.presetName,
+      colors: { ...DEFAULT_UI_CONFIG.colors, ...(loaded.colors || {}) },
+      metrics: { ...DEFAULT_UI_CONFIG.metrics, ...(loaded.metrics || {}) },
+      layout: {
+        ...DEFAULT_UI_CONFIG.layout,
+        ...(loaded.layout || {}),
+        buttonSlots: { ...(loaded.layout?.buttonSlots || {}) }
+      },
+      customIcons: { ...(loaded.customIcons || {}) }
+    };
+  }
+
+  async saveConfigToStorage() {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(this.config));
+    } catch (_) {}
+    if (this.db) {
+      try {
+        await this.db.themes.put({ id: 'active', config: this.config });
+      } catch (_) {}
+    }
+  }
+
+  /**
+   * Generates a high-specificity <style id="omni-custom-theme-overrides"> tag at the bottom of <head>
+   * so user customizations override even hardcoded hex values inside other .js feature modules!
+   */
+  applyThemeCssOverrides() {
+    let styleEl = document.getElementById('omni-custom-theme-overrides');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'omni-custom-theme-overrides';
+      document.head.appendChild(styleEl);
+    }
+
+    const c = this.config.colors;
+    const m = this.config.metrics;
+    const l = this.config.layout;
+    const panelBgRgba = hexToRgba(c.bgPanel, m.panelOpacity ?? 0.94);
+
+    let dockLayoutCss = '';
+    if (l.dockPosition === 'top-float') {
+      dockLayoutCss = `
+        #bottom-dock-container {
+          bottom: auto !important;
+          top: 56px !important;
+          left: 50% !important;
+          transform: translateX(-50%) !important;
+        }
+        .omni-more-tools-tray {
+          bottom: auto !important;
+          top: calc(100% + 10px) !important;
+        }
+      `;
+    }
+
+    styleEl.textContent = `
+      :root {
+        --bg-panel: ${panelBgRgba} !important;
+        --bg-pill: ${c.bgPill} !important;
+        --text-primary: ${c.textPrimary} !important;
+        --text-secondary: ${c.textSecondary} !important;
+        --accent-blue: ${c.accentPrimary} !important;
+        --border-subtle: ${c.borderSubtle} !important;
+      }
+
+      /* Override hardcoded JS feature modals & panels across all modules */
+      #top-bar,
+      #main-dock,
+      .contextual-toolbar,
+      .omni-more-tools-tray,
+      .omni-hamburger-dropdown,
+      .omni-appearance-popover,
+      .omni-m1-card,
+      .omni-vault-card,
+      .omni-atom-modal-card,
+      .omni-comms-dock {
+        background: ${panelBgRgba} !important;
+        color: ${c.textPrimary} !important;
+        border-color: ${c.borderSubtle} !important;
+        border-radius: ${m.panelRadius}px !important;
+        backdrop-filter: blur(${m.blurPx}px) !important;
+      }
+
+      /* Override buttons, pills, and tray items */
+      .top-pill-btn,
+      .dock-tool-btn,
+      .omni-more-tray-item,
+      .omni-hamburger-item,
+      .omni-m1-btn,
+      .omni-vault-btn,
+      .omni-atom-btn {
+        background: ${c.bgPill} !important;
+        color: ${c.textPrimary} !important;
+        border-color: ${c.borderSubtle} !important;
+        border-radius: ${m.buttonRadius}px !important;
+      }
+
+      .top-pill-btn:hover,
+      .dock-tool-btn:hover,
+      .omni-more-tray-item:hover,
+      .omni-hamburger-item:hover,
+      .omni-m1-btn:hover,
+      .omni-vault-btn:hover,
+      .omni-atom-btn:hover {
+        border-color: ${c.accentHighlight} !important;
+      }
+
+      .dock-tool-btn.active,
+      .top-pill-btn.active,
+      .omni-more-tray-item.active,
+      .omni-m1-btn.primary,
+      .omni-vault-btn.primary,
+      .omni-atom-btn.active {
+        background: ${c.accentPrimary} !important;
+        border-color: ${c.accentHighlight} !important;
+        color: #ffffff !important;
+      }
+
+      /* Global SVG Icon Color Tint */
+      .dock-tool-btn .tool-icon svg,
+      .top-pill-btn svg,
+      .omni-more-tray-item svg,
+      .omni-hamburger-item svg {
+        color: ${c.iconColor} !important;
+      }
+      .dock-tool-btn.active .tool-icon svg {
+        color: #ffffff !important;
+      }
+
+      /* Optional Compact Top Bar */
+      ${
+        l.topBarCompact
+          ? `#top-bar .brand-title, #top-bar .pill-label { display: none !important; }`
+          : ''
+      }
+      ${dockLayoutCss}
+
+      /* ==========================================================================
+       * FLUID MOTION & HARDWARE-ACCELERATED MICRO-INTERACTION ENGINE
+       * ========================================================================== */
+      :root {
+        --omni-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+        --omni-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --omni-dur-fast: ${Math.round(140 * (m.motionSpeed ?? 1))}ms;
+        --omni-dur-med: ${Math.round(230 * (m.motionSpeed ?? 1))}ms;
+      }
+
+      @keyframes omniTraySlideUp {
+        0% {
+          opacity: 0;
+          transform: translateY(12px) scale(0.96);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes omniDropdownPopIn {
+        0% {
+          opacity: 0;
+          transform: translateY(-8px) scale(0.95);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes omniCenteredPopIn {
+        0% {
+          opacity: 0;
+          transform: translateX(-50%) translateY(-8px) scale(0.95);
+        }
+        100% {
+          opacity: 1;
+          transform: translateX(-50%) translateY(0) scale(1);
+        }
+      }
+
+      @keyframes omniModalBackdropFade {
+        0% { opacity: 0; }
+        100% { opacity: 1; }
+      }
+
+      @keyframes omniModalCardSpring {
+        0% {
+          opacity: 0;
+          transform: translateY(14px) scale(0.95);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes omniAccordionReveal {
+        0% {
+          opacity: 0;
+          transform: translateY(-5px);
+        }
+        100% {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* 1. Tactile Button & Dock Icon Spring Physics */
+      .dock-tool-btn,
+      .top-pill-btn,
+      .omni-more-tray-item,
+      .omni-hamburger-item,
+      .omni-m1-btn,
+      .omni-vault-btn,
+      .omni-atom-btn {
+        transition:
+          transform var(--omni-dur-fast) var(--omni-ease-spring),
+          background-color var(--omni-dur-fast) ease,
+          border-color var(--omni-dur-fast) ease,
+          box-shadow var(--omni-dur-fast) ease !important;
+        will-change: transform;
+      }
+
+      .dock-tool-btn:hover {
+        transform: translateY(-3px) scale(1.05);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+      }
+
+      .top-pill-btn:hover,
+      .omni-more-tray-item:hover,
+      .omni-hamburger-item:hover {
+        transform: translateY(-1.5px);
+      }
+
+      .dock-tool-btn:active,
+      .top-pill-btn:active,
+      .omni-more-tray-item:active,
+      .omni-hamburger-item:active,
+      .omni-m1-btn:active,
+      .omni-vault-btn:active,
+      .omni-atom-btn:active {
+        transform: translateY(0) scale(0.93) !important;
+      }
+
+      .dock-tool-btn .tool-icon svg {
+        transition: transform var(--omni-dur-fast) var(--omni-ease-spring);
+      }
+      .dock-tool-btn.active .tool-icon svg {
+        transform: scale(1.12);
+      }
+
+      /* 2. Fluid Entrances for Trays, Dropdowns & Popovers */
+      .omni-more-tools-tray:not(.hidden),
+      .omni-comms-dock:not(.hidden) {
+        animation: omniTraySlideUp var(--omni-dur-med) var(--omni-ease-spring) forwards;
+        transform-origin: bottom right;
+      }
+
+      .omni-hamburger-dropdown:not(.hidden),
+      .omni-custom-select-menu:not(.hidden) {
+        animation: omniDropdownPopIn var(--omni-dur-fast) var(--omni-ease-spring) forwards;
+        transform-origin: top right;
+      }
+
+      .omni-appearance-popover:not(.hidden),
+      .contextual-toolbar:not(.hidden) {
+        animation: omniCenteredPopIn var(--omni-dur-med) var(--omni-ease-spring) forwards;
+      }
+
+      /* 3. Collapsible Toolbox Group Accordion Reveal */
+      .omni-tray-group.open .omni-tray-group-body {
+        animation: omniAccordionReveal var(--omni-dur-fast) var(--omni-ease-out) forwards;
+      }
+
+      /* 4. Smooth Modal Backdrop & Card Spring Entrance */
+      .omni-m1-modal-backdrop:not(.hidden),
+      .omni-vault-modal-backdrop:not(.hidden),
+      .omni-atom-backdrop:not(.hidden),
+      .omni-ts-backdrop:not(.hidden) {
+        animation: omniModalBackdropFade var(--omni-dur-fast) ease-out forwards;
+      }
+
+      .omni-m1-modal-backdrop:not(.hidden) .omni-m1-card,
+      .omni-vault-modal-backdrop:not(.hidden) .omni-vault-card,
+      .omni-atom-backdrop:not(.hidden) .omni-atom-modal-card,
+      .omni-ts-backdrop:not(.hidden) .omni-ts-card {
+        animation: omniModalCardSpring var(--omni-dur-med) var(--omni-ease-spring) forwards;
+      }
+
+      /* 5. 60fps Remote Peer Cursor & Live Preview Box Glide */
+      .omni-remote-peer-cursor {
+        transition: left 45ms linear, top 45ms linear;
+        will-change: left, top;
+      }
+
+      #omni-remote-live-math-box,
+      #omni-remote-live-chem-box {
+        transition: left 60ms var(--omni-ease-out), top 60ms var(--omni-ease-out);
+      }
+
+      /* 6. Live 3D Atom & Model Cards Smooth Repositioning */
+      .omni-live-atom-card,
+      .omni-3d-card {
+        transition: border-color var(--omni-dur-fast) ease, box-shadow var(--omni-dur-fast) ease;
+      }
+    `;
+  }
+
+  applyLayoutAndIconOverrides() {
+    // 1. Apply Dock Orientation (Bottom vs Left/Right Vertical vs Top-Float)
+    const dockContainer = document.getElementById('bottom-dock-container');
+    if (dockContainer) {
+      const pos = this.config.layout.dockPosition;
+      dockContainer.classList.remove('dock-vertical', 'dock-left', 'dock-right');
+      if (pos === 'left') {
+        dockContainer.classList.add('dock-vertical', 'dock-left');
+      } else if (pos === 'right') {
+        dockContainer.classList.add('dock-vertical', 'dock-right');
+      }
+    }
+
+    // 2. Apply Custom Button Slot Assignments (Main Dock vs 4 Collapsible Tray Groups)
+    const dockTools = document.querySelector('#main-dock .dock-tools');
+    const groupBodies = {
+      'main-dock': dockTools,
+      stem: document.getElementById('omni-tray-body-stem'),
+      geometry: document.getElementById('omni-tray-body-geometry'),
+      media: document.getElementById('omni-tray-body-media'),
+      features: document.getElementById('omni-tray-body-features')
+    };
+
+    Object.entries(this.config.layout.buttonSlots || {}).forEach(([btnId, targetSlot]) => {
+      const btn = document.getElementById(btnId);
+      const container = groupBodies[targetSlot];
+      if (!btn || !container || btn.parentElement === container) return;
+      if (targetSlot === 'main-dock') {
+        const moreBtn = document.getElementById('btn-dock-more-tools');
+        container.insertBefore(btn, moreBtn || null);
+      } else {
+        container.appendChild(btn);
+      }
+    });
+
+    // 3. Apply Custom Figma SVG Icons
+    Object.entries(this.config.customIcons || {}).forEach(([key, svgMarkup]) => {
+      const safeSvg = sanitizeSvgMarkup(svgMarkup);
+      if (!safeSvg) return;
+      const el = this.resolveButtonElementByKey(key);
+      if (!el) return;
+      const iconHolder =
+        el.querySelector('.tool-icon') ||
+        el.querySelector('.omni-more-item-left') ||
+        el.querySelector('.omni-hamburger-item-left');
+      if (!iconHolder) return;
+
+      if (!this.originalIconsBackup.has(key)) {
+        const origSvg = iconHolder.querySelector('svg');
+        if (origSvg) this.originalIconsBackup.set(key, origSvg.outerHTML);
+      }
+      const currentSvg = iconHolder.querySelector('svg');
+      if (currentSvg) {
+        currentSvg.outerHTML = safeSvg;
+      }
+    });
+  }
+
+  applyAllCustomizations() {
+    this.applyThemeCssOverrides();
+    this.applyLayoutAndIconOverrides();
+  }
+
+  getCustomizableButtonsCatalog() {
+    const items = [];
+    const seen = new Set();
+
+    const scan = (selector, categoryLabel) => {
+      document.querySelectorAll(selector).forEach((btn) => {
+        if (btn.id === 'btn-dock-test-shapes') return;
+        const key =
+          btn.id ||
+          (btn.getAttribute('data-tool') ? `tool:${btn.getAttribute('data-tool')}` : null) ||
+          (btn.getAttribute('data-more-tool') ? `more:${btn.getAttribute('data-more-tool')}` : null);
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+
+        const label =
+          btn.querySelector('.tool-name')?.textContent ||
+          btn.querySelector('.omni-more-item-left span:last-child')?.textContent ||
+          btn.textContent.trim();
+        items.push({
+          key,
+          id: btn.id || '',
+          label: label.trim() || key,
+          category: categoryLabel,
+          element: btn
+        });
+      });
+    };
+
+    scan('#main-dock .dock-tool-btn', 'Main Dock');
+    scan('#omni-more-tools-tray .omni-more-tray-item', 'More Toolbox');
+    scan('#omni-hamburger-dropdown .omni-hamburger-item', 'Top Menu');
+    return items;
+  }
+
+  resolveButtonElementByKey(key) {
+    if (!key) return null;
+    if (key.startsWith('tool:')) {
+      return document.querySelector(`#main-dock .dock-tool-btn[data-tool="${key.slice(5)}"]`);
+    }
+    if (key.startsWith('more:')) {
+      return document.querySelector(
+        `#omni-more-tools-tray .omni-more-tray-item[data-more-tool="${key.slice(5)}"]`
+      );
+    }
+    return document.getElementById(key);
+  }
+
+  injectLauncherButtons() {
+    const attach = () => {
+      const featBody =
+        document.getElementById('omni-tray-body-features') ||
+        document.getElementById('omni-more-tools-tray');
+      if (featBody && !document.getElementById('btn-more-theme-studio')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'btn-more-theme-studio';
+        btn.className = 'omni-more-tray-item';
+        btn.innerHTML = `
+          <span class="omni-more-item-left">${STUDIO_ICON_SVG}<span>UI &amp; Figma Theme Studio</span></span>
+          <span class="omni-more-shortcut">UI</span>
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById('omni-more-tools-tray')?.classList.add('hidden');
+          this.openStudioModal();
+        });
+        featBody.appendChild(btn);
+      }
+
+      const hamDropdown = document.getElementById('omni-hamburger-dropdown');
+      if (hamDropdown && !document.getElementById('ham-item-theme-studio')) {
+        const hBtn = document.createElement('button');
+        hBtn.type = 'button';
+        hBtn.id = 'ham-item-theme-studio';
+        hBtn.className = 'omni-hamburger-item';
+        hBtn.innerHTML = `
+          <span class="omni-hamburger-item-left">${STUDIO_ICON_SVG}<span>UI &amp; Figma Theme Studio</span></span>
+          <span class="omni-hamburger-badge">Figma</span>
+        `;
+        hBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hamDropdown.classList.add('hidden');
+          this.openStudioModal();
+        });
+        hamDropdown.appendChild(hBtn);
+      }
+
+      this.applyLayoutAndIconOverrides();
+    };
+
+    attach();
+    setTimeout(attach, 350);
+  }
+
+  injectStudioModalStyles() {
+    document.getElementById('omniboard-theme-studio-styles')?.remove();
+    const style = document.createElement('style');
+    style.id = 'omniboard-theme-studio-styles';
+    style.textContent = `
+      .omni-ts-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9850;
+        background: rgba(2, 6, 23, 0.78);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 14px;
+        backdrop-filter: blur(8px);
+        font-family: Inter, system-ui, sans-serif;
+      }
+      .omni-ts-backdrop.hidden {
+        display: none !important;
+      }
+      .omni-ts-card {
+        width: min(860px, 96vw);
+        max-height: 88vh;
+        background: #0f172a;
+        color: #f8fafc;
+        border: 1.5px solid #38bdf8;
+        border-radius: 18px;
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .omni-ts-header {
+        padding: 12px 18px;
+        background: rgba(15, 23, 42, 0.96);
+        border-bottom: 1px solid #334155;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .omni-ts-tabs {
+        display: flex;
+        gap: 6px;
+        padding: 8px 18px;
+        background: #090d16;
+        border-bottom: 1px solid #334155;
+        flex-wrap: wrap;
+      }
+      .omni-ts-body {
+        flex: 1;
+        padding: 16px 18px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .omni-ts-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 10px;
+      }
+      .omni-ts-field {
+        background: rgba(30, 41, 59, 0.65);
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+      .omni-ts-field input[type="color"] {
+        width: 34px;
+        height: 26px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        cursor: pointer;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  buildStudioModalDOM() {
+    document.getElementById('omni-theme-studio-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'omni-theme-studio-modal';
+    modal.className = 'omni-ts-backdrop hidden';
+
+    modal.innerHTML = `
+      <div class="omni-ts-card" role="dialog" aria-label="No-Code Visual Theme, Icon & Figma Studio">
+        <div class="omni-ts-header">
+          <div style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:900;color:#38bdf8;">
+            ${STUDIO_ICON_SVG}
+            <span>Visual UI, Icon, Layout &amp; Figma Tokens Studio</span>
+          </div>
+          <div style="display:inline-flex;gap:6px;">
+            <button type="button" class="omni-m1-btn danger" id="btn-ts-reset">↺ Reset Factory Default</button>
+            <button type="button" class="omni-m1-btn" id="btn-ts-close">✕</button>
+          </div>
+        </div>
+
+        <div class="omni-ts-tabs">
+          <button type="button" class="omni-m1-btn primary" data-ts-tab="palette">🎨 1. Colors &amp; Glass</button>
+          <button type="button" class="omni-m1-btn" data-ts-tab="layout">📐 2. Toolbar &amp; Group Layout</button>
+          <button type="button" class="omni-m1-btn" data-ts-tab="icons">✨ 3. Figma SVG Icon Swapper</button>
+          <button type="button" class="omni-m1-btn" data-ts-tab="figma">📦 4. Figma Tokens JSON Import/Export</button>
+        </div>
+
+        <div class="omni-ts-body" id="omni-ts-body-container"></div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    this.modalEl = modal;
+
+    modal.querySelector('#btn-ts-close')?.addEventListener('click', () => {
+      modal.classList.add('hidden');
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    modal.querySelector('#btn-ts-reset')?.addEventListener('click', () => {
+      this.resetToFactoryDefault();
+    });
+
+    modal.querySelectorAll('[data-ts-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeTab = btn.getAttribute('data-ts-tab');
+        modal.querySelectorAll('[data-ts-tab]').forEach((b) => {
+          b.classList.toggle('primary', b === btn);
+        });
+        this.renderActiveTabContent();
+      });
+    });
+  }
+
+  openStudioModal() {
+    this.modalEl?.classList.remove('hidden');
+    this.renderActiveTabContent();
+  }
+
+  renderActiveTabContent() {
+    const body = this.modalEl?.querySelector('#omni-ts-body-container');
+    if (!body) return;
+    const c = this.config.colors;
+    const m = this.config.metrics;
+    const l = this.config.layout;
+
+    if (this.activeTab === 'palette') {
+      const presetBtns = Object.entries(THEME_PRESETS)
+        .map(
+          ([k, p]) =>
+            `<button type="button" class="omni-m1-btn" data-ts-preset="${k}">${p.presetName}</button>`
+        )
+        .join('');
+
+      body.innerHTML = `
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Quick Theme Presets</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${presetBtns}</div>
+        </div>
+
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Global Color Palette (Overrides All JS Modules)</div>
+          <div class="omni-ts-grid">
+            <label class="omni-ts-field"><span>Panel Background</span><input type="color" data-ts-color="bgPanel" value="${c.bgPanel}" /></label>
+            <label class="omni-ts-field"><span>Button / Pill Fill</span><input type="color" data-ts-color="bgPill" value="${c.bgPill}" /></label>
+            <label class="omni-ts-field"><span>Primary Text</span><input type="color" data-ts-color="textPrimary" value="${c.textPrimary}" /></label>
+            <label class="omni-ts-field"><span>Secondary Text</span><input type="color" data-ts-color="textSecondary" value="${c.textSecondary}" /></label>
+            <label class="omni-ts-field"><span>Active Accent</span><input type="color" data-ts-color="accentPrimary" value="${c.accentPrimary}" /></label>
+            <label class="omni-ts-field"><span>Highlight Glow</span><input type="color" data-ts-color="accentHighlight" value="${c.accentHighlight}" /></label>
+            <label class="omni-ts-field"><span>Borders &amp; Dividers</span><input type="color" data-ts-color="borderSubtle" value="${c.borderSubtle}" /></label>
+            <label class="omni-ts-field"><span>SVG Icon Tint</span><input type="color" data-ts-color="iconColor" value="${c.iconColor}" /></label>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Corner Roundness &amp; Frosted Glass</div>
+          <div class="omni-ts-grid">
+            <label class="omni-ts-field">
+              <span>Panel Radius (${m.panelRadius}px)</span>
+              <input type="range" data-ts-metric="panelRadius" min="0" max="28" value="${m.panelRadius}" style="width:85px;" />
+            </label>
+            <label class="omni-ts-field">
+              <span>Button Radius (${m.buttonRadius}px)</span>
+              <input type="range" data-ts-metric="buttonRadius" min="0" max="22" value="${m.buttonRadius}" style="width:85px;" />
+            </label>
+            <label class="omni-ts-field">
+              <span>Glass Blur (${m.blurPx}px)</span>
+              <input type="range" data-ts-metric="blurPx" min="0" max="32" value="${m.blurPx}" style="width:85px;" />
+            </label>
+            <label class="omni-ts-field">
+              <span>Panel Opacity (${Math.round((m.panelOpacity ?? 0.94) * 100)}%)</span>
+              <input type="range" data-ts-metric="panelOpacity" min="0.5" max="1" step="0.02" value="${m.panelOpacity ?? 0.94}" style="width:85px;" />
+            </label>
+            <label class="omni-ts-field">
+              <span>Animation Speed (${m.motionSpeed === 0 ? 'Off' : `${m.motionSpeed ?? 1}x`})</span>
+              <input type="range" data-ts-metric="motionSpeed" min="0" max="1.6" step="0.2" value="${m.motionSpeed ?? 1.0}" style="width:85px;" />
+            </label>
+          </div>
+        </div>
+      `;
+
+      body.querySelectorAll('[data-ts-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = THEME_PRESETS[btn.getAttribute('data-ts-preset')];
+          if (!preset) return;
+          this.config.presetName = preset.presetName;
+          this.config.colors = { ...this.config.colors, ...preset.colors };
+          this.applyAllCustomizations();
+          this.saveConfigToStorage();
+          this.renderActiveTabContent();
+        });
+      });
+
+      body.querySelectorAll('[data-ts-color]').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const k = inp.getAttribute('data-ts-color');
+          this.config.colors[k] = e.target.value;
+          this.applyThemeCssOverrides();
+          this.saveConfigToStorage();
+        });
+      });
+
+      body.querySelectorAll('[data-ts-metric]').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const k = inp.getAttribute('data-ts-metric');
+          this.config.metrics[k] = parseFloat(e.target.value);
+          this.applyThemeCssOverrides();
+          this.saveConfigToStorage();
+        });
+      });
+      return;
+    }
+
+    if (this.activeTab === 'layout') {
+      const trayItems = Array.from(
+        document.querySelectorAll('#omni-more-tools-tray .omni-more-tray-item')
+      ).filter((b) => b.id);
+
+      const slotRowsHtml = trayItems
+        .map((btn) => {
+          const currentGroup =
+            this.config.layout.buttonSlots[btn.id] ||
+            btn.closest('.omni-tray-group')?.getAttribute('data-tray-group') ||
+            'stem';
+          const label = btn.querySelector('.omni-more-item-left span:last-child')?.textContent || btn.id;
+          return `
+            <div class="omni-ts-field">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>
+              <select data-ts-slot-btn="${btn.id}" style="background:#090d16;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:3px 6px;font-size:11px;">
+                <option value="stem" ${currentGroup === 'stem' ? 'selected' : ''}>🧪 STEM Studio</option>
+                <option value="geometry" ${currentGroup === 'geometry' ? 'selected' : ''}>📐 Geometry</option>
+                <option value="media" ${currentGroup === 'media' ? 'selected' : ''}>🎬 Media</option>
+                <option value="features" ${currentGroup === 'features' ? 'selected' : ''}>⚙️ Features</option>
+              </select>
+            </div>
+          `;
+        })
+        .join('');
+
+      body.innerHTML = `
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Main Dock Position &amp; Top Bar</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'bottom' ? 'primary' : ''}" data-ts-dock="bottom">⬇ Bottom Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'left' ? 'primary' : ''}" data-ts-dock="left">⬅ Left Vertical Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'right' ? 'primary' : ''}" data-ts-dock="right">➡ Right Vertical Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'top-float' ? 'primary' : ''}" data-ts-dock="top-float">⬆ Top Floating Dock</button>
+            <button type="button" class="omni-m1-btn ${l.topBarCompact ? 'primary' : ''}" id="btn-ts-compact-top">Compact Top Bar: ${l.topBarCompact ? 'ON' : 'OFF'}</button>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Reassign Tools Between the 4 Collapsible Toolbox Groups</div>
+          <div class="omni-ts-grid">${slotRowsHtml}</div>
+        </div>
+      `;
+
+      body.querySelectorAll('[data-ts-dock]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.config.layout.dockPosition = btn.getAttribute('data-ts-dock');
+          this.applyAllCustomizations();
+          this.saveConfigToStorage();
+          this.renderActiveTabContent();
+        });
+      });
+
+      body.querySelector('#btn-ts-compact-top')?.addEventListener('click', () => {
+        this.config.layout.topBarCompact = !this.config.layout.topBarCompact;
+        this.applyAllCustomizations();
+        this.saveConfigToStorage();
+        this.renderActiveTabContent();
+      });
+
+      body.querySelectorAll('[data-ts-slot-btn]').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const btnId = sel.getAttribute('data-ts-slot-btn');
+          this.config.layout.buttonSlots[btnId] = e.target.value;
+          this.applyLayoutAndIconOverrides();
+          this.saveConfigToStorage();
+        });
+      });
+      return;
+    }
+
+    if (this.activeTab === 'icons') {
+      const catalog = this.getCustomizableButtonsCatalog();
+      if (!this.selectedIconTargetKey && catalog.length > 0) {
+        this.selectedIconTargetKey = catalog[0].key;
+      }
+
+      const optionsHtml = catalog
+        .map(
+          (item) =>
+            `<option value="${item.key}" ${item.key === this.selectedIconTargetKey ? 'selected' : ''}>[${item.category}] ${item.label}</option>`
+        )
+        .join('');
+
+      const existingSvg = this.config.customIcons[this.selectedIconTargetKey] || '';
+
+      body.innerHTML = `
+        <div style="font-size:12px;color:#cbd5e1;line-height:1.45;">
+          <strong>How to swap any icon from Figma without code:</strong> In Figma, right-click any vector icon, click <strong>Copy/Paste as → Copy as SVG</strong>, select the target OmniBoard button below, and paste!
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <label style="font-size:12px;font-weight:800;">Target Tool Button:</label>
+          <select id="ts-icon-target-select" style="flex:1;min-width:220px;background:#090d16;color:#f8fafc;border:1px solid #38bdf8;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:700;">
+            ${optionsHtml}
+          </select>
+        </div>
+        <textarea id="ts-svg-paste-box" class="omni-m1-textarea" style="min-height:110px;" placeholder="Paste <svg ...>...</svg> code copied from Figma here...">${existingSvg}</textarea>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="omni-m1-btn success" id="btn-ts-apply-svg">✨ Apply Custom SVG Icon</button>
+          <button type="button" class="omni-m1-btn" id="btn-ts-restore-svg">Restore Default Icon</button>
+        </div>
+      `;
+
+      body.querySelector('#ts-icon-target-select')?.addEventListener('change', (e) => {
+        this.selectedIconTargetKey = e.target.value;
+        this.renderActiveTabContent();
+      });
+
+      body.querySelector('#btn-ts-apply-svg')?.addEventListener('click', () => {
+        const raw = body.querySelector('#ts-svg-paste-box')?.value || '';
+        const clean = sanitizeSvgMarkup(raw);
+        if (!clean) {
+          this.onToast?.('⚠️ Please paste valid <svg>...</svg> markup copied from Figma.');
+          return;
+        }
+        this.config.customIcons[this.selectedIconTargetKey] = clean;
+        this.applyLayoutAndIconOverrides();
+        this.saveConfigToStorage();
+        this.onToast?.('✨ Custom Figma SVG Icon applied!');
+      });
+
+      body.querySelector('#btn-ts-restore-svg')?.addEventListener('click', () => {
+        const key = this.selectedIconTargetKey;
+        delete this.config.customIcons[key];
+        const orig = this.originalIconsBackup.get(key);
+        const el = this.resolveButtonElementByKey(key);
+        const svgNode = el?.querySelector('svg');
+        if (orig && svgNode) svgNode.outerHTML = orig;
+        this.saveConfigToStorage();
+        this.renderActiveTabContent();
+        this.onToast?.('↺ Restored original tool icon.');
+      });
+      return;
+    }
+
+    // Tab 4: Figma W3C Design Tokens JSON Import / Export
+    const w3cTokensJson = JSON.stringify(this.buildW3CFigmaTokensPayload(), null, 2);
+    body.innerHTML = `
+      <div style="font-size:12px;color:#cbd5e1;line-height:1.45;">
+        Export your current UI as a <strong>W3C Design Tokens / Figma Variables (<code>.tokens.json</code>)</strong> file, edit colors/radii/icons in Figma (via <em>Tokens Studio</em> or native <em>Figma Variables</em>), and import or paste the JSON back here!
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="omni-m1-btn primary" id="btn-ts-export-figma">📤 Download Figma .tokens.json</button>
+        <button type="button" class="omni-m1-btn success" id="btn-ts-import-figma">📥 Upload Figma .tokens.json File</button>
+        <button type="button" class="omni-m1-btn" id="btn-ts-apply-json-box">⚡ Apply Edited JSON Below</button>
+      </div>
+      <textarea id="ts-figma-json-box" class="omni-m1-textarea" style="min-height:210px;font-size:11px;">${w3cTokensJson}</textarea>
+    `;
+
+    body.querySelector('#btn-ts-export-figma')?.addEventListener('click', () => {
+      const blob = new Blob([w3cTokensJson], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'omniboard-figma-theme.tokens.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      this.onToast?.('📤 Exported omniboard-figma-theme.tokens.json for Figma!');
+    });
+
+    body.querySelector('#btn-ts-apply-json-box')?.addEventListener('click', () => {
+      const raw = body.querySelector('#ts-figma-json-box')?.value || '';
+      this.importFromFigmaTokensJsonString(raw);
+    });
+
+    body.querySelector('#btn-ts-import-figma')?.addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => this.importFromFigmaTokensJsonString(String(ev.target.result));
+        reader.readAsText(file);
+      });
+      inp.click();
+    });
+  }
+
+  buildW3CFigmaTokensPayload() {
+    const c = this.config.colors;
+    const m = this.config.metrics;
+    return {
+      $schema: 'https://tr.designtokens.org/format/',
+      meta: { name: this.config.presetName, generator: 'OmniBoard Figma Studio' },
+      color: {
+        bgPanel: { $type: 'color', $value: c.bgPanel },
+        bgPill: { $type: 'color', $value: c.bgPill },
+        textPrimary: { $type: 'color', $value: c.textPrimary },
+        textSecondary: { $type: 'color', $value: c.textSecondary },
+        accentPrimary: { $type: 'color', $value: c.accentPrimary },
+        accentHighlight: { $type: 'color', $value: c.accentHighlight },
+        borderSubtle: { $type: 'color', $value: c.borderSubtle },
+        iconColor: { $type: 'color', $value: c.iconColor }
+      },
+      dimension: {
+        panelRadius: { $type: 'dimension', $value: `${m.panelRadius}px` },
+        buttonRadius: { $type: 'dimension', $value: `${m.buttonRadius}px` },
+        blurPx: { $type: 'dimension', $value: `${m.blurPx}px` }
+      },
+      layout: this.config.layout,
+      customIcons: this.config.customIcons
+    };
+  }
+
+  importFromFigmaTokensJsonString(rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      const readToken = (node) =>
+        node && typeof node === 'object' ? node.$value ?? node.value ?? null : node;
+
+      if (parsed.color && typeof parsed.color === 'object') {
+        Object.keys(this.config.colors).forEach((k) => {
+          const v = readToken(parsed.color[k]);
+          if (typeof v === 'string' && v.trim()) this.config.colors[k] = v.trim();
+        });
+      } else if (parsed.colors && typeof parsed.colors === 'object') {
+        Object.assign(this.config.colors, parsed.colors);
+      }
+
+      if (parsed.dimension && typeof parsed.dimension === 'object') {
+        ['panelRadius', 'buttonRadius', 'blurPx'].forEach((k) => {
+          const v = parseFloat(readToken(parsed.dimension[k]));
+          if (!Number.isNaN(v)) this.config.metrics[k] = v;
+        });
+      }
+      if (parsed.layout && typeof parsed.layout === 'object') {
+        this.config.layout = { ...this.config.layout, ...parsed.layout };
+      }
+      if (parsed.customIcons && typeof parsed.customIcons === 'object') {
+        Object.entries(parsed.customIcons).forEach(([k, svg]) => {
+          const safe = sanitizeSvgMarkup(svg);
+          if (safe) this.config.customIcons[k] = safe;
+        });
+      }
+
+      this.applyAllCustomizations();
+      this.saveConfigToStorage();
+      this.renderActiveTabContent();
+      this.onToast?.('🎨 Imported & applied Figma Design Tokens JSON!');
+    } catch (_) {
+      this.onToast?.('⚠️ Invalid JSON format. Could not parse Figma Design Tokens.');
+    }
+  }
+
+  resetToFactoryDefault() {
+    this.originalIconsBackup.forEach((origSvg, key) => {
+      const el = this.resolveButtonElementByKey(key);
+      const svgNode = el?.querySelector('svg');
+      if (svgNode) svgNode.outerHTML = origSvg;
+    });
+    this.config = JSON.parse(JSON.stringify(DEFAULT_UI_CONFIG));
+    this.applyAllCustomizations();
+    this.saveConfigToStorage();
+    this.renderActiveTabContent();
+    this.onToast?.('↺ Restored OmniBoard Factory UI & Icons!');
+  }
+
+  /**
+   * Animates newly stamped board items (Formulas, LaTeX Math, Chemical Equations,
+   * Sticky Notes, Atom Diagrams) with a crisp 160ms spring pop-in on the Fabric.js canvas.
+   */
+  bindFluidCanvasAndUIAnimations() {
+    const canvas = this.app?.boardManager?.canvas;
+    if (!canvas) return;
+
+    const STAMP_TYPES = new Set([
+      'latex-math',
+      'chem-equation',
+      'atomic-model-diagram',
+      'sticky-note'
+    ]);
+
+    canvas.on('object:added', (opt) => {
+      const obj = opt.target;
+      if (!obj || obj.__popAnimated) return;
+      if ((this.config.metrics.motionSpeed ?? 1) <= 0) return;
+
+      // Never animate during page switches, undo/redo restores, or freehand pen strokes
+      const st = this.app.store?.getState?.();
+      if (st?.isPageSwitching) return;
+      const collab = this.app.features?.get('collab-podcast-and-recovery');
+      if (collab?.isApplyingRemoteDelta) return;
+
+      if (!STAMP_TYPES.has(obj.omniType)) return;
+      obj.__popAnimated = true;
+
+      const targetScaleX = obj.scaleX || 1;
+      const targetScaleY = obj.scaleY || 1;
+      const startScaleX = targetScaleX * 0.84;
+      const startScaleY = targetScaleY * 0.84;
+      const duration = Math.max(90, Math.round(165 * (this.config.metrics.motionSpeed ?? 1)));
+      const t0 = performance.now();
+
+      obj.set({ scaleX: startScaleX, scaleY: startScaleY });
+
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / duration);
+        // Back-out spring curve for a subtle tactile overshoot
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        const ease = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+
+        obj.set({
+          scaleX: startScaleX + (targetScaleX - startScaleX) * ease,
+          scaleY: startScaleY + (targetScaleY - startScaleY) * ease
+        });
+        obj.setCoords();
+        canvas.requestRenderAll();
+
+        if (p < 1) {
+          requestAnimationFrame(step);
+        }
+      };
+
+      requestAnimationFrame(step);
+    });
+  }
+}
+
+export function initThemeAndLayoutStudio(omniApp) {
+  return new ThemeAndLayoutStudioFeature(omniApp);
+}
+
+export default initThemeAndLayoutStudio;

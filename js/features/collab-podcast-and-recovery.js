@@ -22,6 +22,61 @@ const P2P_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 const PODCAST_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`;
 const SHIELD_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
 
+const PEERJS_CDN_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+
+function ensurePeerJSLoaded() {
+  if (window.Peer) return Promise.resolve(true);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${PEERJS_CDN_URL}"]`);
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = PEERJS_CDN_URL;
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.onload = () => resolve(true);
+    s.onerror = () => reject(new Error('Failed to load PeerJS signaling library'));
+    document.head.appendChild(s);
+  });
+}
+
+function generateRoomCode() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let part1 = '';
+  let part2 = '';
+  for (let i = 0; i < 4; i += 1) {
+    part1 += chars[Math.floor(Math.random() * chars.length)];
+    part2 += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `omni-${part1}-${part2}`;
+}
+
+function escapePeerHtml(raw) {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function extractRoomIdFromInput(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  try {
+    if (str.includes('omniroom=')) {
+      const url = new URL(str, window.location.origin);
+      return (url.searchParams.get('omniroom') || '').trim();
+    }
+  } catch (_) {
+    const match = str.match(/[?&]omniroom=([a-zA-Z0-9_-]+)/);
+    if (match) return match[1];
+  }
+  return str.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
 function encodeSignalToken(obj) {
   try {
     return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
@@ -216,8 +271,16 @@ function injectCollabPodcastRecoveryStyles() {
     body.omni-student-laser-locked .omni-3d-card .omni-3d-spatial-bar,
     body.omni-student-laser-locked .omni-3d-card .omni-3d-shape-drawer,
     body.omni-student-laser-locked .omni-3d-card .omni-3d-vector-drawer,
-    body.omni-student-laser-locked .omni-3d-card .omni-3d-clip-bar {
+    body.omni-student-laser-locked .omni-3d-card .omni-3d-clip-bar,
+    body.omni-student-laser-locked .omni-web-card,
+    body.omni-student-laser-locked .omni-web-card.browsing-active,
+    body.omni-student-laser-locked .omni-web-floating-bar,
+    body.omni-student-laser-locked .omni-video-transport-bar {
       pointer-events: none !important;
+    }
+    body.omni-student-laser-locked .omni-web-floating-bar,
+    body.omni-student-laser-locked .omni-video-transport-bar {
+      opacity: 0.35 !important;
     }
 
     /* Floating Podcast Mode Recording Studio Bar */
@@ -302,6 +365,241 @@ function injectCollabPodcastRecoveryStyles() {
       box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
       white-space: nowrap;
     }
+
+    /* Chunk 3: Discord-Style Tabbed Voice & Ephemeral Text Chat Dock */
+    .omni-comms-dock {
+      position: fixed;
+      right: 16px;
+      bottom: 84px;
+      width: 315px;
+      height: 390px;
+      z-index: 890;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid #334155;
+      border-radius: 16px;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.68);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      backdrop-filter: blur(14px);
+      font-family: Inter, system-ui, sans-serif;
+    }
+    .omni-comms-dock.hidden {
+      display: none !important;
+    }
+
+    .omni-comms-top-tabs {
+      display: flex;
+      align-items: center;
+      background: #090d16;
+      border-bottom: 1px solid #334155;
+      padding: 4px 6px 0;
+      gap: 4px;
+      cursor: grab;
+      user-select: none;
+    }
+    .omni-comms-tab-btn {
+      flex: 1;
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      border-bottom: 2.5px solid transparent;
+      padding: 7px 6px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.12s ease;
+    }
+    .omni-comms-tab-btn:hover {
+      color: #f8fafc;
+    }
+    .omni-comms-tab-btn.active {
+      color: #38bdf8;
+      border-bottom-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.08);
+      border-radius: 8px 8px 0 0;
+    }
+    .omni-comms-min-btn {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      border-radius: 6px;
+      width: 26px;
+      height: 26px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .omni-comms-min-btn:hover {
+      background: #1e293b;
+      color: #ffffff;
+    }
+
+    .omni-comms-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 10px;
+      gap: 8px;
+    }
+    .omni-comms-panel.hidden {
+      display: none !important;
+    }
+
+    /* Voice Chat Roster & Speaking Rings */
+    .omni-voice-roster {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .omni-voice-user-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 6px 10px;
+      transition: border-color 0.1s ease, box-shadow 0.1s ease;
+    }
+    .omni-voice-user-row.speaking-active {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35);
+      background: rgba(20, 83, 45, 0.32);
+    }
+    .omni-voice-avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 2px solid #475569;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .omni-voice-user-row.speaking-active .omni-voice-avatar {
+      border-color: #22c55e;
+      box-shadow: 0 0 10px #22c55e;
+    }
+    .omni-ping-pill {
+      font-family: var(--font-mono, monospace);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+    }
+    .omni-ping-good { color: #34d399; }
+    .omni-ping-med  { color: #fbbf24; }
+    .omni-ping-high { color: #f87171; }
+
+    .omni-voice-controls-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #334155;
+    }
+
+    /* Ephemeral Text Chat Messages & Input */
+    .omni-chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 2px;
+    }
+    .omni-chat-msg {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      line-height: 1.38;
+      color: #f8fafc;
+      word-break: break-word;
+    }
+    .omni-chat-msg.self {
+      background: rgba(37, 99, 235, 0.24);
+      border-color: rgba(59, 130, 246, 0.45);
+      align-self: flex-end;
+      max-width: 92%;
+    }
+    .omni-chat-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #93c5fd;
+      margin-bottom: 2px;
+    }
+    .omni-chat-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 4px;
+      border-top: 1px solid #334155;
+    }
+    .omni-chat-input {
+      flex: 1;
+      background: #090d16;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      outline: none;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
+    .omni-chat-input:focus {
+      border-color: #38bdf8;
+    }
+
+    /* Floating Restore Pill when Comms Dock is Hidden */
+    .omni-comms-restore-pill {
+      position: fixed;
+      right: 16px;
+      bottom: 84px;
+      z-index: 889;
+      background: rgba(15, 23, 42, 0.95);
+      color: #f8fafc;
+      border: 1.5px solid #38bdf8;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+    .omni-comms-restore-pill.hidden {
+      display: none !important;
+    }
+    .omni-unread-badge {
+      background: #ef4444;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -314,10 +612,17 @@ export class CollabPodcastAndRecoveryFeature {
     this.inkEngine = omniApp.boardManager.inkEngine;
     this.onToast = omniApp.showStatusToast;
 
-    // Part 2: P2P WebRTC + Role & Student Restriction State
+    // Part 2: Watch2Gether Room, Password, Display Name & Ephemeral P2P State
     this.rtcPeer = null;
     this.dataChannel = null;
+    this.peerInstance = null;
+    this.peerConnections = new Map(); // peerId -> { conn, name, role, authenticated, pingMs }
+    this.roomId = null;
+    this.roomPassword = '';
+    this.localUserName = `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
     this.localBroadcast = null;
+    this.sessionActive = false;
+    this.preSessionStudentBackup = null;
     this.isApplyingRemoteDelta = false;
     this.p2pStatus = 'Disconnected';
     this.peerRole = 'host'; // 'host' (Teacher) | 'guest' (Student)
@@ -349,8 +654,28 @@ export class CollabPodcastAndRecoveryFeature {
     this.buildStudentLaserLockBanner();
     this.buildPodcastStudioBar();
     this.buildErrorRecoveryModal();
+    // Chunk 3: Serverless Voice Chat, Ephemeral Text Chat & Live RTT Ping State
+    this.activeCommsTab = 'voice'; // 'voice' | 'chat'
+    this.commsDockMinimized = false;
+    this.inVoiceChannel = false;
+    this.voiceMuted = false;
+    this.voiceDeafened = false;
+    this.localSpeaking = false;
+    this.localPingMs = null;
+    this.localVoiceStream = null;
+    this.voiceAudioCtx = null;
+    this.voiceAnalyserRaf = null;
+    this.mediaCalls = new Map(); // peerId -> PeerJS MediaConnection
+    this.remoteAudioEls = new Map(); // peerId -> HTMLAudioElement
+    this.chatMessages = []; // Ephemeral array wiped on session end
+    this.unreadChatCount = 0;
+    this.pingIntervalId = null;
+
+    this.buildCommsDockUI();
+    this.startPingHeartbeatLoop();
     this.bindP2PCanvasAnd3DSyncHooks();
     this.installGlobalErrorAndStorageQuotaBoundary();
+    this.checkUrlForInviteLinkOnBoot();
   }
 
   injectUIControls() {
@@ -438,8 +763,12 @@ export class CollabPodcastAndRecoveryFeature {
     if (this.isLockedAsStudent) {
       this.canvas.discardActiveObject();
       this.canvas.selection = false;
+      const webEmbeds = this.app.features?.get('web-youtube-embeds');
+      if (webEmbeds?.embedDomMap) {
+        webEmbeds.embedDomMap.forEach((_, id) => webEmbeds.setCardBrowseMode(id, false, false));
+      }
       store.setState({ activeTool: 'laser' }, 'tool:changed');
-      this.onToast?.('🔒 Teacher enabled Laser-Only Mode — Use the Laser tool to point things out!');
+      this.onToast?.('🔒 Teacher enabled Laser-Only Mode — Host controls video playback; use Laser to point!');
     } else {
       this.onToast?.('🔓 Teacher unlocked full board editing!');
     }
@@ -452,12 +781,13 @@ export class CollabPodcastAndRecoveryFeature {
     modal.className = 'omni-m1-modal-backdrop hidden';
 
     modal.innerHTML = `
-      <div class="omni-m1-card" role="dialog" aria-label="P2P WebRTC Collaboration">
+      <div class="omni-m1-card" role="dialog" aria-label="Watch2Gether Live Room & Invite Link">
         <div class="omni-m1-header">
-          <div class="omni-m1-title">${P2P_SVG}<span>Serverless P2P Live Board &amp; 3D Collaboration</span></div>
+          <div class="omni-m1-title">${P2P_SVG}<span>Watch2Gether Live Classroom Room</span></div>
           <button type="button" class="omni-m1-btn" data-p2p-close>✕</button>
         </div>
 
+        <!-- Status & Host Action Bar -->
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:8px 12px;font-size:12px;">
           <span>Status: <strong id="omni-p2p-status-text" style="color:#38bdf8;">Disconnected</strong></span>
           <div style="display:inline-flex;gap:6px;flex-wrap:wrap;">
@@ -465,32 +795,77 @@ export class CollabPodcastAndRecoveryFeature {
               🔓 Students: Can Edit
             </button>
             <button type="button" class="omni-m1-btn primary" id="btn-p2p-push-full">📤 Sync Board &amp; 3D Now</button>
+            <button type="button" class="omni-m1-btn danger hidden" id="btn-p2p-end-session" title="Permanently close the live session (wipes temporary slides on Student devices)">
+              ⏹ End Session
+            </button>
           </div>
         </div>
 
-        <!-- Step 1: Host (Teacher / Presenter) -->
-        <div style="border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;">
-          <div style="font-size:12px;font-weight:800;color:#fbbf24;">1. Host Session (Teacher / Presenter)</div>
-          <div class="omni-m1-btn-row">
-            <button type="button" class="omni-m1-btn primary" id="btn-p2p-create-host">⚡ Generate Host Invite Code</button>
-            <button type="button" class="omni-m1-btn" id="btn-p2p-copy-host">📋 Copy Invite Code</button>
+        <!-- Participant Display Name Bar -->
+        <div style="display:flex;align-items:center;gap:8px;background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:8px 12px;">
+          <label for="p2p-user-display-name" style="font-size:12px;font-weight:800;color:#e2e8f0;white-space:nowrap;">👤 Your Display Name:</label>
+          <input
+            type="text"
+            id="p2p-user-display-name"
+            class="omni-m1-textarea"
+            style="min-height:32px;height:32px;flex:1;font-size:12.5px;font-weight:700;color:#f8fafc;"
+            value="${this.localUserName}"
+            placeholder="Enter your name (e.g. Teacher, Arsalan, Guest-1234)..."
+          />
+        </div>
+
+        <!-- Connected Room Participants Strip -->
+        <div id="p2p-participants-strip" class="hidden" style="background:rgba(15,23,42,0.55);border:1px solid #334155;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;">Connected in Room</div>
+          <div id="p2p-participants-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+
+        <!-- 1. Create Room & Share Invite Link (Host / Teacher) -->
+        <div id="p2p-host-section" style="border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:12px;font-weight:800;color:#fbbf24;">1. Create a Room (Host / Teacher)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input
+              type="password"
+              id="p2p-host-password"
+              class="omni-m1-textarea"
+              style="min-height:34px;height:34px;flex:1;color:#f8fafc;"
+              placeholder="Optional Room Password (leave blank for open link)"
+            />
+            <button type="button" class="omni-m1-btn primary" id="btn-p2p-create-host">⚡ Create Room &amp; Link</button>
           </div>
-          <textarea id="p2p-host-offer-out" class="omni-m1-textarea" readonly placeholder="Click 'Generate Host Invite Code' and send this token to your student..."></textarea>
           <div style="display:flex;gap:6px;align-items:center;">
-            <input type="text" id="p2p-host-answer-in" class="omni-m1-textarea" style="min-height:34px;height:34px;" placeholder="Paste Student's Reply Code here and click Connect..." />
-            <button type="button" class="omni-m1-btn success" id="btn-p2p-accept-answer">🔗 Connect</button>
+            <input
+              type="text"
+              id="p2p-invite-link-out"
+              class="omni-m1-textarea"
+              style="min-height:34px;height:34px;flex:1;"
+              readonly
+              placeholder="Click 'Create Room & Link' to generate a shareable Watch2Gether link..."
+            />
+            <button type="button" class="omni-m1-btn success" id="btn-p2p-copy-host">📋 Copy Invite Link</button>
           </div>
         </div>
 
-        <!-- Step 2: Guest (Student) -->
-        <div style="border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;">
-          <div style="font-size:12px;font-weight:800;color:#34d399;">2. Join Session (Student / Guest)</div>
-          <textarea id="p2p-guest-offer-in" class="omni-m1-textarea" placeholder="Paste the Teacher's Host Invite Code here..."></textarea>
-          <div class="omni-m1-btn-row">
-            <button type="button" class="omni-m1-btn primary" id="btn-p2p-create-answer">🔑 Generate Join Reply Code</button>
-            <button type="button" class="omni-m1-btn" id="btn-p2p-copy-answer">📋 Copy Reply Code</button>
+        <!-- 2. Join Room via Invite Link & Password (Student / Guest Lobby) -->
+        <div id="p2p-guest-section" style="border:1px solid rgba(52,211,153,0.3);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:12px;font-weight:800;color:#34d399;">2. Join a Room (Student / Guest Lobby)</div>
+          <input
+            type="text"
+            id="p2p-guest-room-in"
+            class="omni-m1-textarea"
+            style="min-height:34px;height:34px;color:#38bdf8;"
+            placeholder="Paste Teacher's Invite Link or Room Code (e.g. omni-xxxx-xxxx)..."
+          />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input
+              type="password"
+              id="p2p-guest-password-in"
+              class="omni-m1-textarea"
+              style="min-height:34px;height:34px;flex:1;color:#f8fafc;"
+              placeholder="Enter Room Password (if required by Teacher)..."
+            />
+            <button type="button" class="omni-m1-btn success" id="btn-p2p-join-room">🚀 Join Room</button>
           </div>
-          <textarea id="p2p-guest-answer-out" class="omni-m1-textarea" readonly placeholder="Copy this Reply Code and send it back to the Teacher..."></textarea>
         </div>
       </div>
     `;
@@ -516,7 +891,11 @@ export class CollabPodcastAndRecoveryFeature {
       if (e.target === modal) modal.classList.add('hidden');
     });
 
-    // Teacher Restriction Toggle: Lock Students to Laser-Only!
+    const nameInp = modal.querySelector('#p2p-user-display-name');
+    nameInp?.addEventListener('input', (e) => {
+      this.localUserName = e.target.value.trim() || this.localUserName;
+    });
+
     const lockBtn = modal.querySelector('#btn-p2p-toggle-student-lock');
     lockBtn?.addEventListener('click', () => {
       if (this.peerRole === 'guest') {
@@ -543,39 +922,145 @@ export class CollabPodcastAndRecoveryFeature {
     });
 
     modal.querySelector('#btn-p2p-create-host')?.addEventListener('click', () => {
-      this.createHostOfferToken();
-    });
-    modal.querySelector('#btn-p2p-copy-host')?.addEventListener('click', () => {
-      const val = modal.querySelector('#p2p-host-offer-out').value;
-      if (val) {
-        navigator.clipboard?.writeText(val);
-        this.onToast?.('📋 Copied Host Invite Code!');
-      }
-    });
-    modal.querySelector('#btn-p2p-accept-answer')?.addEventListener('click', () => {
-      const raw = modal.querySelector('#p2p-host-answer-in').value;
-      this.acceptGuestAnswerToken(raw);
+      this.createWatch2GetherRoom();
     });
 
-    modal.querySelector('#btn-p2p-create-answer')?.addEventListener('click', () => {
-      const raw = modal.querySelector('#p2p-guest-offer-in').value;
-      this.createGuestAnswerToken(raw);
-    });
-    modal.querySelector('#btn-p2p-copy-answer')?.addEventListener('click', () => {
-      const val = modal.querySelector('#p2p-guest-answer-out').value;
+    modal.querySelector('#btn-p2p-copy-host')?.addEventListener('click', () => {
+      const val = modal.querySelector('#p2p-invite-link-out')?.value;
       if (val) {
         navigator.clipboard?.writeText(val);
-        this.onToast?.('📋 Copied Student Reply Code!');
+        this.onToast?.('📋 Copied Room Invite Link to Clipboard!');
       }
     });
+
+    modal.querySelector('#btn-p2p-join-room')?.addEventListener('click', () => {
+      const rawRoom = modal.querySelector('#p2p-guest-room-in')?.value || '';
+      const pwd = modal.querySelector('#p2p-guest-password-in')?.value || '';
+      this.joinWatch2GetherRoom(rawRoom, pwd);
+    });
+
+    modal.querySelector('#p2p-guest-password-in')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        modal.querySelector('#btn-p2p-join-room')?.click();
+      }
+    });
+
     modal.querySelector('#btn-p2p-push-full')?.addEventListener('click', () => {
       this.broadcastFullBoardState();
       this.onToast?.('📤 Synced full board & 3D viewports to peers!');
     });
+
+    modal.querySelector('#btn-p2p-end-session')?.addEventListener('click', () => {
+      this.endSessionPermanently(true, 'Session ended by user');
+    });
+
+    const topBarRight = document.querySelector('#top-bar .top-bar-right');
+    if (topBarRight && !document.getElementById('btn-top-end-session')) {
+      const topEndBtn = document.createElement('button');
+      topEndBtn.type = 'button';
+      topEndBtn.id = 'btn-top-end-session';
+      topEndBtn.className = 'top-pill-btn hidden';
+      topEndBtn.style.background = '#dc2626';
+      topEndBtn.style.borderColor = '#f87171';
+      topEndBtn.style.color = '#ffffff';
+      topEndBtn.title = 'End Live P2P Session Now (Student slides will be cleared unless exported as PDF)';
+      topEndBtn.innerHTML = `<span>⏹</span><span>End Session</span>`;
+      topEndBtn.addEventListener('click', () => {
+        this.endSessionPermanently(true, 'Session ended');
+      });
+      topBarRight.insertBefore(topEndBtn, topBarRight.firstChild);
+      this.topEndSessionBtn = topEndBtn;
+    }
   }
 
   openP2PModal() {
     this.p2pModalEl?.classList.remove('hidden');
+  }
+
+  checkUrlForInviteLinkOnBoot() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const invitedRoom = params.get('omniroom');
+      if (!invitedRoom) return;
+
+      // Immediately strip ?omniroom=... from the browser URL bar so reloading the tab later will NEVER auto-rejoin!
+      const cleanUrl = window.location.origin + window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+
+      const roomInp = this.p2pModalEl?.querySelector('#p2p-guest-room-in');
+      if (roomInp) roomInp.value = invitedRoom.trim();
+
+      this.openP2PModal();
+      setTimeout(() => {
+        const nameInp = this.p2pModalEl?.querySelector('#p2p-user-display-name');
+        nameInp?.focus();
+        nameInp?.select();
+      }, 60);
+      this.onToast?.(`🔗 Invite Link detected (${invitedRoom}) — Enter your Display Name & Password to join!`);
+    } catch (_) {}
+  }
+
+  getParticipantsList() {
+    const list = [
+      {
+        peerId: this.peerInstance?.id || 'local',
+        name: this.localUserName,
+        role: this.peerRole,
+        pingMs: this.localPingMs,
+        inVoice: this.inVoiceChannel,
+        voiceMuted: this.voiceMuted,
+        speaking: this.localSpeaking
+      }
+    ];
+    this.peerConnections.forEach((entry, pid) => {
+      if (entry.authenticated) {
+        list.push({
+          peerId: pid,
+          name: entry.name || 'Student',
+          role: entry.role || 'guest',
+          pingMs: entry.pingMs ?? null,
+          inVoice: Boolean(entry.inVoice),
+          voiceMuted: Boolean(entry.voiceMuted),
+          speaking: Boolean(entry.speaking)
+        });
+      }
+    });
+    return list;
+  }
+
+  renderParticipantsStrip(customList = null) {
+    if (customList) {
+      this.latestRosterList = customList;
+    }
+    const list = customList || this.latestRosterList || this.getParticipantsList();
+    this.renderVoiceRosterUI(list);
+
+    const stripEl = this.p2pModalEl?.querySelector('#p2p-participants-strip');
+    const listEl = this.p2pModalEl?.querySelector('#p2p-participants-list');
+    if (!stripEl || !listEl) return;
+
+    if (!this.sessionActive && !this.peerInstance) {
+      stripEl.classList.add('hidden');
+      return;
+    }
+
+    stripEl.classList.remove('hidden');
+    listEl.innerHTML = list
+      .map((p) => {
+        const isHost = p.role === 'host';
+        const badgeBg = isHost ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)';
+        const badgeBorder = isHost ? '#f59e0b' : '#10b981';
+        const icon = isHost ? '👑' : '🎓';
+        const pingTxt = typeof p.pingMs === 'number' ? ` • ${p.pingMs}ms` : '';
+        return `
+          <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:${badgeBg};border:1px solid ${badgeBorder};font-size:11px;font-weight:700;color:#f8fafc;">
+            <span>${icon}</span>
+            <span>${p.name}${pingTxt}</span>
+          </span>
+        `;
+      })
+      .join('');
   }
 
   updateP2PStatusUI(statusText, isConnected = false) {
@@ -587,133 +1072,495 @@ export class CollabPodcastAndRecoveryFeature {
     }
     const pill = document.querySelector('[data-p2p-pill]');
     if (pill) pill.textContent = isConnected ? 'LIVE' : 'P2P';
+
+    const hasRoomOrConn = Boolean(isConnected || this.peerInstance || this.rtcPeer);
+    const modalEndBtn = this.p2pModalEl?.querySelector('#btn-p2p-end-session');
+    modalEndBtn?.classList.toggle('hidden', !hasRoomOrConn);
+    this.topEndSessionBtn?.classList.toggle('hidden', !hasRoomOrConn);
+    this.renderParticipantsStrip();
   }
 
-  initRTCPeerConnection() {
+  enterStudentZeroSaveSandbox() {
+    if (this.boardManager.isEphemeralStudentSession) return;
+    const st = store.getState();
+    this.preSessionStudentBackup = {
+      currentFileId: st.currentFileId,
+      currentFileTitle: st.currentFileTitle,
+      currentCourseFolder: st.currentCourseFolder,
+      currentPageIndex: st.currentPageIndex,
+      pages: JSON.parse(JSON.stringify(st.pages || []))
+    };
+    this.boardManager.isEphemeralStudentSession = true;
+    if (this.boardManager.thumbTimer) {
+      clearTimeout(this.boardManager.thumbTimer);
+      this.boardManager.thumbTimer = null;
+    }
+    store.setState(
+      { autosaveStatus: 'Temp Session (Export PDF to Save)' },
+      'autosave:status'
+    );
+  }
+
+  wipeStudentTemporarySessionBoard() {
+    if (!this.boardManager.isEphemeralStudentSession) return;
+    this.boardManager.isEphemeralStudentSession = false;
+
+    if (this.app.model3DViewer?.instances) {
+      Array.from(this.app.model3DViewer.instances.keys()).forEach((id) => {
+        this.app.model3DViewer.destroyInstance(id, false);
+      });
+    }
+
+    const backup = this.preSessionStudentBackup;
+    this.preSessionStudentBackup = null;
+
+    if (backup && Array.isArray(backup.pages) && backup.pages.length > 0) {
+      store.setState(
+        {
+          currentFileId: backup.currentFileId,
+          currentFileTitle: backup.currentFileTitle,
+          currentCourseFolder: backup.currentCourseFolder,
+          pages: backup.pages,
+          currentPageIndex: backup.currentPageIndex || 0,
+          autosaveStatus: 'Saved'
+        },
+        'pages:updated'
+      );
+      this.boardManager.switchToPage(backup.currentPageIndex || 0, true);
+    } else {
+      const freshPage = store.createPageDescriptor(1);
+      store.setState(
+        {
+          pages: [freshPage],
+          currentPageIndex: 0,
+          autosaveStatus: 'Saved'
+        },
+        'pages:updated'
+      );
+      this.boardManager.switchToPage(0, true);
+    }
+  }
+
+  endSessionPermanently(notifyPeer = true, reason = 'Session ended') {
+    const wasStudent = this.peerRole === 'guest';
+    const wasActive =
+      this.sessionActive || Boolean(this.peerInstance) || Boolean(this.rtcPeer);
+
+    if (notifyPeer) {
+      this.sendPeerPayload({ type: 'session:ended', reason });
+    }
+
+    this.sessionActive = false;
+    this.roomId = null;
+    this.roomPassword = '';
+    this.latestRosterList = null;
+    this.incomingBinaryChunks.clear();
+    this.teardownVoiceAndEphemeralChat();
+
+    this.peerConnections.forEach((entry) => {
+      try {
+        entry.conn.close();
+      } catch (_) {}
+    });
+    this.peerConnections.clear();
+
+    if (this.peerInstance) {
+      try {
+        this.peerInstance.destroy();
+      } catch (_) {}
+      this.peerInstance = null;
+    }
+
+    if (this.dataChannel) {
+      try {
+        this.dataChannel.close();
+      } catch (_) {}
+      this.dataChannel = null;
+    }
     if (this.rtcPeer) {
       try {
         this.rtcPeer.close();
       } catch (_) {}
+      this.rtcPeer = null;
     }
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-    });
-    this.rtcPeer = pc;
-    return pc;
-  }
 
-  waitForIceGatheringComplete(pc, timeoutMs = 2800) {
-    return new Promise((resolve) => {
-      if (pc.iceGatheringState === 'complete') {
-        resolve();
-        return;
-      }
-      const timer = setTimeout(() => resolve(), timeoutMs);
-      pc.addEventListener('icegatheringstatechange', () => {
-        if (pc.iceGatheringState === 'complete') {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
-    });
-  }
-
-  async createHostOfferToken() {
-    this.peerRole = 'host';
+    this.remoteCursorEl?.classList.add('hidden');
     this.applyStudentLaserLockState(false);
 
-    const pc = this.initRTCPeerConnection();
-    const dc = pc.createDataChannel('omniboard-p2p-sync', { ordered: true });
-    this.setupDataChannelEvents(dc);
+    const linkOut = this.p2pModalEl?.querySelector('#p2p-invite-link-out');
+    if (linkOut) linkOut.value = '';
 
-    this.updateP2PStatusUI('Gathering ICE Candidates...');
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await this.waitForIceGatheringComplete(pc);
-
-    const token = encodeSignalToken(pc.localDescription);
-    const outEl = this.p2pModalEl?.querySelector('#p2p-host-offer-out');
-    if (outEl) outEl.value = token;
-    this.updateP2PStatusUI('Waiting for Student Reply Code...');
-    this.onToast?.('⚡ Host Invite Code Ready!');
-  }
-
-  async createGuestAnswerToken(rawOfferToken) {
-    const offerDesc = decodeSignalToken(rawOfferToken);
-    if (!offerDesc || offerDesc.type !== 'offer') {
-      this.onToast?.('⚠️ Invalid Host Invite Code');
-      return;
+    // Ensure URL bar has no leftover ?omniroom= parameter
+    if (window.location.search.includes('omniroom=')) {
+      window.history.replaceState({}, document.title, window.location.pathname);
     }
 
-    this.peerRole = 'guest';
-    const pc = this.initRTCPeerConnection();
-    pc.addEventListener('datachannel', (ev) => {
-      this.setupDataChannelEvents(ev.channel);
+    if (wasStudent) {
+      this.wipeStudentTemporarySessionBoard();
+    }
+
+    this.updateP2PStatusUI('Disconnected (Session Closed)', false);
+    if (wasActive) {
+      this.onToast?.(
+        wasStudent
+          ? `⏹ ${reason} — Temporary session slides were deleted.`
+          : `⏹ Live Session Ended Permanently.`
+      );
+    }
+  }
+
+  async createWatch2GetherRoom() {
+    try {
+      this.endSessionPermanently(false);
+      const nameInput = this.p2pModalEl?.querySelector('#p2p-user-display-name');
+      if (nameInput && nameInput.value.trim()) {
+        this.localUserName = nameInput.value.trim();
+      } else if (this.localUserName.startsWith('Guest-')) {
+        this.localUserName = 'Teacher (Host)';
+        if (nameInput) nameInput.value = this.localUserName;
+      }
+
+      const pwdInput = this.p2pModalEl?.querySelector('#p2p-host-password');
+      this.roomPassword = (pwdInput?.value || '').trim();
+      this.peerRole = 'host';
+      this.boardManager.isEphemeralStudentSession = false;
+      this.applyStudentLaserLockState(false);
+
+      this.updateP2PStatusUI('Creating Room...', false);
+      await ensurePeerJSLoaded();
+
+      const roomCode = generateRoomCode();
+      this.roomId = roomCode;
+
+      const peer = new window.Peer(roomCode, {
+        config: {
+          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+        }
+      });
+      this.peerInstance = peer;
+
+      peer.on('open', (id) => {
+        const inviteUrl = `${window.location.origin}${window.location.pathname}?omniroom=${encodeURIComponent(id)}`;
+        const outEl = this.p2pModalEl?.querySelector('#p2p-invite-link-out');
+        if (outEl) outEl.value = inviteUrl;
+        navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+        this.updateP2PStatusUI(
+          `🟢 Room Live (${id})${this.roomPassword ? ' 🔒 Password Set' : ''}`,
+          true
+        );
+        this.onToast?.('🔗 Room Created & Invite Link Copied! Send it to your students.');
+      });
+
+      this.bindPeerVoiceCallHandler(peer);
+      this.showCommsDockWhenActive();
+
+      peer.on('connection', (conn) => {
+        this.handleIncomingHostConnection(conn);
+      });
+
+      peer.on('error', (err) => {
+        this.onToast?.(`⚠️ Room Error: ${err.type || err.message}`);
+      });
+    } catch (err) {
+      this.onToast?.(`⚠️ Could not create room: ${err.message}`);
+    }
+  }
+
+  handleIncomingHostConnection(conn) {
+    const peerId = conn.peer;
+    this.peerConnections.set(peerId, {
+      conn,
+      name: 'Connecting...',
+      role: 'guest',
+      authenticated: false
     });
 
-    this.updateP2PStatusUI('Generating Join Reply Code...');
-    await pc.setRemoteDescription(new RTCSessionDescription(offerDesc));
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    await this.waitForIceGatheringComplete(pc);
-
-    const token = encodeSignalToken(pc.localDescription);
-    const outEl = this.p2pModalEl?.querySelector('#p2p-guest-answer-out');
-    if (outEl) outEl.value = token;
-    this.updateP2PStatusUI('Reply Code Ready — Send to Teacher!');
-    this.onToast?.('🔑 Reply Code generated! Copy and send it to the Teacher.');
-  }
-
-  async acceptGuestAnswerToken(rawAnswerToken) {
-    const ansDesc = decodeSignalToken(rawAnswerToken);
-    if (!ansDesc || ansDesc.type !== 'answer' || !this.rtcPeer) {
-      this.onToast?.('⚠️ Invalid Student Reply Code');
-      return;
-    }
-    await this.rtcPeer.setRemoteDescription(new RTCSessionDescription(ansDesc));
-    this.updateP2PStatusUI('Connecting P2P DataChannel...', true);
-  }
-
-  setupDataChannelEvents(dc) {
-    this.dataChannel = dc;
-    dc.onopen = () => {
-      this.updateP2PStatusUI('🟢 Connected', true);
-      this.onToast?.('🟢 WebRTC P2P Connected! Board & 3D Viewport sync is active.');
-      if (this.peerRole === 'host') {
-        this.sendPeerPayload({
-          type: 'collab:permissions',
-          laserOnly: this.restrictStudentsToLaser,
-          fromRole: 'host'
-        });
-        this.broadcastFullBoardState();
-      }
-    };
-    dc.onclose = () => {
-      this.updateP2PStatusUI('Disconnected', false);
-      this.remoteCursorEl?.classList.add('hidden');
-      if (this.peerRole === 'guest') {
-        this.applyStudentLaserLockState(false);
-      }
-    };
-    dc.onmessage = (ev) => {
+    conn.on('data', (raw) => {
       try {
-        const msg = JSON.parse(ev.data);
+        // Security Guard 1: Drop oversized payloads (>2.5 MB) to prevent memory DoS attacks
+        if (typeof raw === 'string' && raw.length > 2500000) {
+          return;
+        }
+        const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!msg || typeof msg !== 'object') return;
+        const entry = this.peerConnections.get(peerId);
+        if (!entry) return;
+
+        // 1. Verify Student Join Request & Room Password
+        if (msg.type === 'room:join-request') {
+          if (this.roomPassword && String(msg.password || '') !== this.roomPassword) {
+            conn.send(
+              JSON.stringify({
+                type: 'room:join-rejected',
+                reason: '🔒 Incorrect Room Password!'
+              })
+            );
+            setTimeout(() => {
+              try {
+                conn.close();
+              } catch (_) {}
+              this.peerConnections.delete(peerId);
+            }, 250);
+            return;
+          }
+
+          entry.authenticated = true;
+          entry.name = escapePeerHtml(String(msg.name || 'Student').trim().slice(0, 28)) || 'Student';
+          this.sessionActive = true;
+
+          const roster = this.getParticipantsList();
+          conn.send(
+            JSON.stringify({
+              type: 'room:join-accepted',
+              hostName: this.localUserName,
+              laserOnly: this.restrictStudentsToLaser,
+              participants: roster
+            })
+          );
+
+          this.sendPeerPayload({
+            type: 'room:roster',
+            participants: roster
+          });
+
+          this.updateP2PStatusUI(
+            `🟢 Room Live (${this.peerConnections.size} Student${this.peerConnections.size === 1 ? '' : 's'})`,
+            true
+          );
+          this.onToast?.(`🎓 ${entry.name} joined the room!`);
+          this.broadcastFullBoardState();
+          return;
+        }
+
+        if (!entry.authenticated) return;
+
+        // Security Guard 2: Force senderName & fromRole to the Host's verified record so a student cannot impersonate the Teacher
+        msg.senderName = entry.name;
+        msg.fromRole = 'guest';
+
+        // Security Guard 3: Block guests from spoofing Host-only control or full-board-wipe packets
+        if (
+          msg.type === 'collab:permissions' ||
+          msg.type === 'room:roster' ||
+          msg.type === 'session:ended' ||
+          msg.type === 'board:full-sync'
+        ) {
+          return;
+        }
+
+        // Security Guard 4: Strictly enforce Laser-Only Mode on the Host before accepting or relaying any board edits
+        if (this.restrictStudentsToLaser) {
+          const allowedInLaserLock =
+            msg.type === 'cursor:move' ||
+            msg.type === 'laser:stroke' ||
+            (msg.type === 'ink:live-frame' && msg.tool === 'laser') ||
+            msg.type === 'collab:chat' ||
+            msg.type === 'collab:ping' ||
+            msg.type === 'collab:pong' ||
+            msg.type === 'collab:ping-report' ||
+            msg.type === 'collab:voice-state';
+          if (!allowedInLaserLock) {
+            return;
+          }
+        }
+
+        // Handle per-connection Ping/Pong & Voice State on Host
+        if (msg.type === 'collab:ping') {
+          try {
+            conn.send(JSON.stringify({ type: 'collab:pong', t0: msg.t0 }));
+          } catch (_) {}
+          return;
+        }
+        if (msg.type === 'collab:pong' && typeof msg.t0 === 'number') {
+          entry.pingMs = Math.max(1, Math.round(performance.now() - msg.t0));
+          this.localPingMs = entry.pingMs;
+          this.sendPeerPayload({
+            type: 'room:roster',
+            participants: this.getParticipantsList()
+          });
+          this.renderParticipantsStrip();
+          return;
+        }
+        if (msg.type === 'collab:ping-report' && typeof msg.pingMs === 'number') {
+          entry.pingMs = msg.pingMs;
+          this.localPingMs = msg.pingMs;
+          this.sendPeerPayload({
+            type: 'room:roster',
+            participants: this.getParticipantsList()
+          });
+          this.renderParticipantsStrip();
+          return;
+        }
+        if (msg.type === 'collab:voice-state') {
+          entry.inVoice = Boolean(msg.inVoice);
+          entry.voiceMuted = Boolean(msg.voiceMuted);
+          entry.speaking = Boolean(msg.speaking);
+          this.sendPeerPayload({
+            type: 'room:roster',
+            participants: this.getParticipantsList()
+          });
+          this.renderParticipantsStrip();
+          return;
+        }
+
+        // Relay verified & sanitized student events to all other students in the room
+        const safeRelayJson = JSON.stringify(msg);
+        this.peerConnections.forEach((other, otherId) => {
+          if (otherId !== peerId && other.authenticated && other.conn?.open) {
+            try {
+              other.conn.send(safeRelayJson);
+            } catch (_) {}
+          }
+        });
+
         this.handleIncomingPeerPayload(msg);
       } catch (_) {}
+    });
+
+    const handleDisconnect = () => {
+      const entry = this.peerConnections.get(peerId);
+      this.peerConnections.delete(peerId);
+      if (entry?.authenticated) {
+        this.onToast?.(`👋 ${entry.name} left the room.`);
+        this.sendPeerPayload({
+          type: 'room:roster',
+          participants: this.getParticipantsList()
+        });
+      }
+      this.updateP2PStatusUI(
+        `🟢 Room Live (${this.peerConnections.size} Student${this.peerConnections.size === 1 ? '' : 's'})`,
+        true
+      );
     };
+
+    conn.on('close', handleDisconnect);
+    conn.on('error', handleDisconnect);
+  }
+
+  async joinWatch2GetherRoom(rawRoomInput, enteredPassword = '') {
+    const targetRoomId = extractRoomIdFromInput(rawRoomInput);
+    if (!targetRoomId) {
+      this.onToast?.('⚠️ Paste a valid Invite Link or Room Code first.');
+      return;
+    }
+
+    try {
+      this.endSessionPermanently(false);
+      const nameInput = this.p2pModalEl?.querySelector('#p2p-user-display-name');
+      if (nameInput && nameInput.value.trim()) {
+        this.localUserName = nameInput.value.trim();
+      }
+
+      this.peerRole = 'guest';
+      this.roomId = targetRoomId;
+      this.updateP2PStatusUI(`Connecting to ${targetRoomId}...`, false);
+
+      await ensurePeerJSLoaded();
+
+      const peer = new window.Peer({
+        config: {
+          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+        }
+      });
+      this.peerInstance = peer;
+      this.bindPeerVoiceCallHandler(peer);
+
+      peer.on('open', () => {
+        const conn = peer.connect(targetRoomId, { reliable: true });
+        this.dataChannel = conn;
+
+        conn.on('open', () => {
+          conn.send(
+            JSON.stringify({
+              type: 'room:join-request',
+              name: this.localUserName,
+              password: String(enteredPassword || '').trim()
+            })
+          );
+        });
+
+        conn.on('data', (raw) => {
+          try {
+            const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (msg.type === 'room:join-rejected') {
+              this.onToast?.(msg.reason || '🔒 Join rejected by Host.');
+              this.endSessionPermanently(false, msg.reason || 'Join rejected');
+              return;
+            }
+            if (msg.type === 'room:join-accepted') {
+              this.sessionActive = true;
+              this.enterStudentZeroSaveSandbox();
+              this.peerConnections.set(targetRoomId, {
+                conn,
+                name: msg.hostName || 'Teacher',
+                role: 'host',
+                authenticated: true
+              });
+              this.applyStudentLaserLockState(Boolean(msg.laserOnly));
+              this.updateP2PStatusUI(`🟢 Connected to ${msg.hostName || 'Teacher'}`, true);
+              this.renderParticipantsStrip(msg.participants);
+              this.showCommsDockWhenActive();
+              this.p2pModalEl?.classList.add('hidden');
+              this.onToast?.(
+                `🟢 Joined ${msg.hostName || 'Teacher'}'s Room as "${this.localUserName}"! (Slides are temporary unless exported to PDF)`
+              );
+              return;
+            }
+            if (msg.type === 'room:roster' && Array.isArray(msg.participants)) {
+              this.renderParticipantsStrip(msg.participants);
+              return;
+            }
+            this.handleIncomingPeerPayload(msg);
+          } catch (_) {}
+        });
+
+        conn.on('close', () => {
+          if (this.sessionActive) {
+            this.endSessionPermanently(false, 'Host closed the room');
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        this.onToast?.(`⚠️ Could not join room "${targetRoomId}": ${err.type || err.message}`);
+        this.endSessionPermanently(false, 'Room unavailable');
+      });
+    } catch (err) {
+      this.onToast?.(`⚠️ Join Error: ${err.message}`);
+    }
   }
 
   sendPeerPayload(payload) {
-    const json = JSON.stringify(payload);
-    if (this.dataChannel && this.dataChannel.readyState === 'open') {
-      try {
-        this.dataChannel.send(json);
-      } catch (_) {}
-    }
-    if (this.localBroadcast) {
-      try {
-        this.localBroadcast.postMessage(payload);
-      } catch (_) {}
+    const enriched = {
+      ...payload,
+      senderName: this.localUserName
+    };
+    const json = JSON.stringify(enriched);
+
+    // Send to all authenticated PeerJS connections (Host -> all Students, or Student -> Host)
+    this.peerConnections.forEach((entry) => {
+      if (entry.authenticated && entry.conn && entry.conn.open) {
+        try {
+          entry.conn.send(json);
+        } catch (_) {}
+      }
+    });
+
+    // Fallback if Student's primary connection is stored in this.dataChannel
+    if (
+      this.peerRole === 'guest' &&
+      this.dataChannel &&
+      this.dataChannel.open &&
+      this.sessionActive
+    ) {
+      const alreadySent = Array.from(this.peerConnections.values()).some(
+        (e) => e.conn === this.dataChannel
+      );
+      if (!alreadySent) {
+        try {
+          this.dataChannel.send(json);
+        } catch (_) {}
+      }
     }
   }
 
@@ -773,6 +1620,11 @@ export class CollabPodcastAndRecoveryFeature {
         viewer3D.broadcast3DInstanceState(inst, 'full', false);
       });
     }
+
+    // Also sync any open Ruler, Protractor, or Compass on the board
+    const geomTools =
+      this.app.geometryTools || this.app.features?.get('geometry-tools');
+    geomTools?.emitGeometryLiveState(true);
   }
 
   renderRemoteLaserStroke(objData) {
@@ -809,6 +1661,45 @@ export class CollabPodcastAndRecoveryFeature {
   async handleIncomingPeerPayload(msg) {
     if (!msg || typeof msg !== 'object') return;
 
+    // 0. Permanent Session Termination Signal from Peer
+    if (msg.type === 'session:ended') {
+      this.endSessionPermanently(false, msg.reason || 'Peer ended the session');
+      return;
+    }
+
+    // 0A. Ping / Pong Latency Measurement on Student Side
+    if (msg.type === 'collab:ping') {
+      this.sendPeerPayload({ type: 'collab:pong', t0: msg.t0 });
+      return;
+    }
+    if (msg.type === 'collab:pong' && typeof msg.t0 === 'number') {
+      const rtt = Math.max(1, Math.round(performance.now() - msg.t0));
+      this.localPingMs = rtt;
+      this.sendPeerPayload({ type: 'collab:ping-report', pingMs: rtt });
+      this.renderParticipantsStrip();
+      return;
+    }
+
+    // 0B. Ephemeral Text Chat Message
+    if (msg.type === 'collab:chat' && msg.text) {
+      this.appendChatMessageToUI({
+        sender: msg.senderName || 'Peer',
+        role: msg.fromRole || 'guest',
+        text: msg.text,
+        time: msg.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isSelf: false
+      });
+      return;
+    }
+
+    // 0C. Voice Activity / Mute State Update
+    if (msg.type === 'collab:voice-state') {
+      if (this.peerRole === 'host') {
+        this.renderParticipantsStrip();
+      }
+      return;
+    }
+
     // 1. Classroom Laser-Only Restriction Toggle from Teacher
     if (msg.type === 'collab:permissions') {
       if (this.peerRole === 'guest' || !this.dataChannel) {
@@ -829,14 +1720,121 @@ export class CollabPodcastAndRecoveryFeature {
         this.remoteCursorEl.style.left = `${Math.round(sx)}px`;
         this.remoteCursorEl.style.top = `${Math.round(sy)}px`;
         const lbl = this.remoteCursorEl.querySelector('#omni-remote-peer-label');
-        if (lbl) lbl.textContent = msg.role === 'host' ? 'Teacher' : 'Student';
+        if (lbl) {
+          lbl.textContent =
+            msg.senderName || (msg.role === 'host' ? 'Teacher' : 'Student');
+        }
       }
+      return;
+    }
+
+    // 2B. Real-Time Wet-Ink, Shape, Arrow & Eraser Live Frame (Draws BEFORE pen is lifted!)
+    if (msg.type === 'ink:live-frame') {
+      if (
+        this.peerRole === 'host' &&
+        this.restrictStudentsToLaser &&
+        msg.fromRole === 'guest' &&
+        msg.tool !== 'laser'
+      ) {
+        return;
+      }
+      this.inkEngine?.applyRemoteLiveInkFrame(msg);
+      return;
+    }
+
+    // 2B. Real-Time Wet-Ink, Shape, Arrow & Eraser Live Frame (Draws BEFORE pen is lifted!)
+    if (msg.type === 'ink:live-frame') {
+      if (
+        this.peerRole === 'host' &&
+        this.restrictStudentsToLaser &&
+        msg.fromRole === 'guest' &&
+        msg.tool !== 'laser'
+      ) {
+        return;
+      }
+      this.inkEngine?.applyRemoteLiveInkFrame(msg);
+      return;
+    }
+
+    // 2C. Live Geometry Instruments Mirroring (Ruler, Protractor & Compass)
+    if (msg.type === 'geom:live-state' && msg.state) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      const geomTools =
+        this.app.geometryTools || this.app.features?.get('geometry-tools');
+      geomTools?.applyRemoteGeometryLiveState(msg.state);
+      return;
+    }
+
+    // 2C. Live Geometry Instruments Mirroring (Ruler, Protractor & Compass)
+    if (msg.type === 'geom:live-state' && msg.state) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      const geomTools =
+        this.app.geometryTools || this.app.features?.get('geometry-tools');
+      geomTools?.applyRemoteGeometryLiveState(msg.state);
+      return;
+    }
+
+    // 2D. Live On-Canvas LaTeX Math Preview while typing
+    if (msg.type === 'math:live-state' && msg.state) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      this.renderRemoteLiveMathPreview(msg.state, msg.senderName || 'Teacher');
+      return;
+    }
+
+    // 2E. Live Chemical Formula & MolDraw 2D Studio Preview while typing/drawing
+    if (msg.type === 'chem:live-state' && msg.state) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      this.renderRemoteLiveChemPreview(msg.state, msg.senderName || 'Teacher');
+      return;
+    }
+
+    // 2F. Live Casio fx-CG50 Calculator Window & LCD Mirroring
+    if (msg.type === 'calc:live-state' && msg.state) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      const calcFeat =
+        this.app.scientificCalculator ||
+        this.app.features?.get('scientific-calculator');
+      calcFeat?.applyRemoteCalculatorState(msg.state);
+      return;
+    }
+
+    // 2G. Live 3D Atomic & Orbital Dissection Studio Mirroring
+    if (msg.type === 'atom:live-state' && msg.state) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      const atomFeat =
+        this.app.atomicStudio ||
+        this.app.features?.get('atomic-orbital-studio');
+      atomFeat?.applyRemoteAtomStudioState(msg.state);
       return;
     }
 
     // 3. Live Disappearing Laser Pointer Stroke (Allowed from both Teacher & Laser-Locked Students!)
     if (msg.type === 'laser:stroke' && msg.objData) {
       this.renderRemoteLaserStroke(msg.objData);
+      return;
+    }
+
+    // 3B. Synchronized YouTube & Video Playback (Host-locked when Student Laser-Only mode is on)
+    if (msg.type === 'media:playback-sync' && msg.omniId) {
+      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
+        return;
+      }
+      const webEmbeds = this.app.features?.get('web-youtube-embeds');
+      if (webEmbeds && typeof webEmbeds.applyRemotePlaybackSync === 'function') {
+        webEmbeds.applyRemotePlaybackSync(msg);
+      }
       return;
     }
 
@@ -967,20 +1965,687 @@ export class CollabPodcastAndRecoveryFeature {
   }
 
   isPeerChannelActive() {
-    return (
-      (this.dataChannel && this.dataChannel.readyState === 'open') ||
-      Boolean(this.localBroadcast)
+    if (!this.sessionActive) return false;
+    for (const entry of this.peerConnections.values()) {
+      if (entry.authenticated && entry.conn && entry.conn.open) return true;
+    }
+    return Boolean(
+      this.dataChannel && (this.dataChannel.open || this.dataChannel.readyState === 'open')
     );
   }
 
-  bindP2PCanvasAnd3DSyncHooks() {
-    if (typeof BroadcastChannel !== 'undefined') {
-      this.localBroadcast = new BroadcastChannel('omniboard_p2p_local_channel');
-      this.localBroadcast.onmessage = (ev) => {
-        if (this.dataChannel?.readyState === 'open') return;
-        this.handleIncomingPeerPayload(ev.data);
-      };
+  /* ============================================================================
+   * CHUNK 3: DISCORD-STYLE VOICE CHAT, EPHEMERAL TEXT CHAT & LIVE PING ENGINE
+   * ============================================================================ */
+
+  buildCommsDockUI() {
+    document.getElementById('omni-comms-dock')?.remove();
+    document.getElementById('omni-comms-restore-pill')?.remove();
+    document.getElementById('omni-voice-audio-container')?.remove();
+
+    const audioBucket = document.createElement('div');
+    audioBucket.id = 'omni-voice-audio-container';
+    audioBucket.className = 'hidden';
+    document.body.appendChild(audioBucket);
+    this.audioBucketEl = audioBucket;
+
+    const dock = document.createElement('div');
+    dock.id = 'omni-comms-dock';
+    dock.className = 'omni-comms-dock hidden';
+    dock.innerHTML = `
+      <div class="omni-comms-top-tabs" id="omni-comms-drag-handle">
+        <button type="button" class="omni-comms-tab-btn active" data-comms-tab="voice">
+          <span>🔊 Voice Chat</span>
+        </button>
+        <button type="button" class="omni-comms-tab-btn" data-comms-tab="chat">
+          <span>💬 Text Chat</span>
+          <span id="omni-chat-tab-badge" class="omni-unread-badge hidden">0</span>
+        </button>
+        <button type="button" class="omni-comms-min-btn" id="btn-comms-minimize" title="Hide Voice &amp; Chat Window">−</button>
+      </div>
+
+      <!-- TAB 1: Serverless Discord-Style Voice Chat & Live Ping -->
+      <div class="omni-comms-panel" data-comms-panel="voice">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;">
+          <span>Room Participants &amp; Ping</span>
+          <span id="omni-local-ping-readout" style="color:#34d399;font-family:var(--font-mono,monospace);">Ping: -- ms</span>
+        </div>
+        <div id="omni-voice-roster" class="omni-voice-roster"></div>
+        <div class="omni-voice-controls-bar">
+          <button type="button" class="omni-m1-btn success" id="btn-voice-join" style="flex:1;justify-content:center;">
+            🎙️ Join Voice
+          </button>
+          <button type="button" class="omni-m1-btn hidden" id="btn-voice-mute" title="Mute / Unmute Microphone">
+            🎤 Mic ON
+          </button>
+          <button type="button" class="omni-m1-btn hidden" id="btn-voice-deafen" title="Deafen / Undeafen Incoming Audio">
+            🎧
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: Ephemeral Session Text Chat (Auto-Deletes on Session End) -->
+      <div class="omni-comms-panel hidden" data-comms-panel="chat">
+        <div style="font-size:10px;color:#94a3b8;text-align:center;border-bottom:1px solid rgba(148,163,184,0.15);padding-bottom:4px;">
+          🔒 Ephemeral Room Chat — Messages disappear when session ends
+        </div>
+        <div id="omni-chat-messages" class="omni-chat-messages"></div>
+        <div class="omni-chat-input-row">
+          <input
+            type="text"
+            id="omni-chat-input"
+            class="omni-chat-input"
+            placeholder="Message room (Enter to send)..."
+            autocomplete="off"
+          />
+          <button type="button" class="omni-m1-btn primary" id="btn-chat-send" style="padding:6px 10px;">➤</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dock);
+    this.commsDockEl = dock;
+
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.id = 'omni-comms-restore-pill';
+    pill.className = 'omni-comms-restore-pill hidden';
+    pill.innerHTML = `
+      <span>🔊 Voice &amp; Chat</span>
+      <span id="omni-pill-unread-badge" class="omni-unread-badge hidden">0</span>
+    `;
+    document.body.appendChild(pill);
+    this.commsRestorePillEl = pill;
+
+    ['pointerdown', 'mousedown', 'click', 'dblclick', 'wheel', 'keydown'].forEach((ev) => {
+      dock.addEventListener(ev, (e) => e.stopPropagation());
+    });
+
+    dock.querySelectorAll('[data-comms-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.switchCommsTab(btn.getAttribute('data-comms-tab'));
+      });
+    });
+
+    dock.querySelector('#btn-comms-minimize')?.addEventListener('click', () => {
+      this.commsDockMinimized = true;
+      dock.classList.add('hidden');
+      pill.classList.remove('hidden');
+    });
+
+    pill.addEventListener('click', () => {
+      this.commsDockMinimized = false;
+      pill.classList.add('hidden');
+      dock.classList.remove('hidden');
+      if (this.activeCommsTab === 'chat') {
+        this.clearUnreadChatCount();
+      }
+    });
+
+    dock.querySelector('#btn-voice-join')?.addEventListener('click', () => {
+      this.toggleJoinVoiceChannel();
+    });
+    dock.querySelector('#btn-voice-mute')?.addEventListener('click', () => {
+      this.toggleVoiceMute();
+    });
+    dock.querySelector('#btn-voice-deafen')?.addEventListener('click', () => {
+      this.toggleVoiceDeafen();
+    });
+
+    const chatInp = dock.querySelector('#omni-chat-input');
+    const sendBtn = dock.querySelector('#btn-chat-send');
+    sendBtn?.addEventListener('click', () => this.sendEphemeralChatMessage());
+    chatInp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.sendEphemeralChatMessage();
+      }
+    });
+  }
+
+  showCommsDockWhenActive() {
+    if (this.commsDockMinimized) {
+      this.commsRestorePillEl?.classList.remove('hidden');
+    } else {
+      this.commsDockEl?.classList.remove('hidden');
     }
+    this.renderParticipantsStrip();
+  }
+
+  switchCommsTab(tabId) {
+    this.activeCommsTab = tabId === 'chat' ? 'chat' : 'voice';
+    this.commsDockEl?.querySelectorAll('[data-comms-tab]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-comms-tab') === this.activeCommsTab);
+    });
+    this.commsDockEl?.querySelectorAll('[data-comms-panel]').forEach((p) => {
+      p.classList.toggle('hidden', p.getAttribute('data-comms-panel') !== this.activeCommsTab);
+    });
+    if (this.activeCommsTab === 'chat') {
+      this.clearUnreadChatCount();
+      setTimeout(() => {
+        this.commsDockEl?.querySelector('#omni-chat-input')?.focus();
+      }, 20);
+    }
+  }
+
+  clearUnreadChatCount() {
+    this.unreadChatCount = 0;
+    document.getElementById('omni-chat-tab-badge')?.classList.add('hidden');
+    document.getElementById('omni-pill-unread-badge')?.classList.add('hidden');
+  }
+
+  sendEphemeralChatMessage() {
+    const inp = this.commsDockEl?.querySelector('#omni-chat-input');
+    if (!inp) return;
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = '';
+
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    this.appendChatMessageToUI({
+      sender: this.localUserName,
+      role: this.peerRole,
+      text,
+      time,
+      isSelf: true
+    });
+
+    this.sendPeerPayload({
+      type: 'collab:chat',
+      fromRole: this.peerRole,
+      text,
+      time
+    });
+  }
+
+  appendChatMessageToUI(msgObj) {
+    this.chatMessages.push(msgObj);
+    const listEl = this.commsDockEl?.querySelector('#omni-chat-messages');
+    if (!listEl) return;
+
+    const div = document.createElement('div');
+    div.className = `omni-chat-msg ${msgObj.isSelf ? 'self' : ''}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'omni-chat-meta';
+    const roleIcon = msgObj.role === 'host' ? '👑' : '🎓';
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = `${roleIcon} ${msgObj.sender}`;
+    const timeSpan = document.createElement('span');
+    timeSpan.style.color = '#94a3b8';
+    timeSpan.textContent = msgObj.time || '';
+    meta.append(nameSpan, timeSpan);
+
+    const body = document.createElement('div');
+    body.textContent = msgObj.text;
+
+    div.append(meta, body);
+    listEl.appendChild(div);
+    listEl.scrollTop = listEl.scrollHeight;
+
+    if (!msgObj.isSelf && (this.activeCommsTab !== 'chat' || this.commsDockMinimized)) {
+      this.unreadChatCount += 1;
+      const tabBadge = document.getElementById('omni-chat-tab-badge');
+      const pillBadge = document.getElementById('omni-pill-unread-badge');
+      if (tabBadge) {
+        tabBadge.textContent = String(this.unreadChatCount);
+        tabBadge.classList.remove('hidden');
+      }
+      if (pillBadge) {
+        pillBadge.textContent = String(this.unreadChatCount);
+        pillBadge.classList.remove('hidden');
+      }
+    }
+  }
+
+  renderVoiceRosterUI(participants = []) {
+    const rosterEl = this.commsDockEl?.querySelector('#omni-voice-roster');
+    if (!rosterEl) return;
+
+    const pingReadout = document.getElementById('omni-local-ping-readout');
+    if (pingReadout) {
+      pingReadout.textContent =
+        typeof this.localPingMs === 'number' ? `Ping: ${this.localPingMs} ms` : 'Ping: -- ms';
+    }
+
+    rosterEl.innerHTML = participants
+      .map((p) => {
+        const initials = String(p.name || 'U')
+          .trim()
+          .slice(0, 2)
+          .toUpperCase();
+        const isSpeaking = Boolean(p.inVoice && p.speaking && !p.voiceMuted);
+        const pingVal = typeof p.pingMs === 'number' ? p.pingMs : null;
+        const pingClass =
+          pingVal === null
+            ? 'omni-ping-good'
+            : pingVal < 80
+            ? 'omni-ping-good'
+            : pingVal < 180
+            ? 'omni-ping-med'
+            : 'omni-ping-high';
+        const pingText = pingVal !== null ? `${pingVal} ms` : 'LIVE';
+        const micStatus = !p.inVoice
+          ? '🔇 Not in voice'
+          : p.voiceMuted
+          ? '🔴 Muted'
+          : isSpeaking
+          ? '🟢 Speaking'
+          : '🎙️ Connected';
+
+        return `
+          <div class="omni-voice-user-row ${isSpeaking ? 'speaking-active' : ''}">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span class="omni-voice-avatar">${initials}</span>
+              <div style="display:flex;flex-direction:column;min-width:0;">
+                <span style="font-size:11.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${p.role === 'host' ? '👑' : '🎓'} ${p.name}
+                </span>
+                <span style="font-size:9.5px;font-weight:700;color:${isSpeaking ? '#4ade80' : '#94a3b8'};">
+                  ${micStatus}
+                </span>
+              </div>
+            </div>
+            <span class="omni-ping-pill ${pingClass}">${pingText}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  isPeerAuthenticatedForVoice(remotePeerId) {
+    if (!remotePeerId || !this.sessionActive) return false;
+    if (this.peerRole === 'host') {
+      const entry = this.peerConnections.get(remotePeerId);
+      return Boolean(entry && entry.authenticated);
+    }
+    if (remotePeerId === this.roomId) return true;
+    if (Array.isArray(this.latestRosterList)) {
+      return this.latestRosterList.some((p) => p.peerId === remotePeerId);
+    }
+    return false;
+  }
+
+  bindPeerVoiceCallHandler(peer) {
+    if (!peer) return;
+    peer.on('call', (call) => {
+      // Security Guard: Reject voice calls from peers who haven't passed the Room Password check!
+      if (!this.isPeerAuthenticatedForVoice(call.peer)) {
+        try {
+          call.close();
+        } catch (_) {}
+        return;
+      }
+      try {
+        if (this.localVoiceStream) {
+          call.answer(this.localVoiceStream);
+        } else {
+          call.answer();
+        }
+      } catch (_) {}
+      this.attachMediaCallEvents(call);
+    });
+  }
+
+  attachMediaCallEvents(call) {
+    if (!call) return;
+    const remotePeerId = call.peer;
+    this.mediaCalls.set(remotePeerId, call);
+
+    call.on('stream', (remoteStream) => {
+      let audioEl = this.remoteAudioEls.get(remotePeerId);
+      if (!audioEl) {
+        audioEl = document.createElement('audio');
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        this.audioBucketEl?.appendChild(audioEl);
+        this.remoteAudioEls.set(remotePeerId, audioEl);
+      }
+      audioEl.srcObject = remoteStream;
+      audioEl.muted = Boolean(this.voiceDeafened);
+      audioEl.play().catch(() => {});
+    });
+
+    const cleanup = () => {
+      const audioEl = this.remoteAudioEls.get(remotePeerId);
+      if (audioEl) {
+        audioEl.srcObject = null;
+        audioEl.remove();
+        this.remoteAudioEls.delete(remotePeerId);
+      }
+      this.mediaCalls.delete(remotePeerId);
+    };
+    call.on('close', cleanup);
+    call.on('error', cleanup);
+  }
+
+  async toggleJoinVoiceChannel() {
+    if (this.inVoiceChannel) {
+      this.leaveVoiceChannel();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
+        video: false
+      });
+
+      this.localVoiceStream = stream;
+      this.inVoiceChannel = true;
+      this.voiceMuted = false;
+
+      // Call all currently connected peers in the room
+      if (this.peerInstance) {
+        const targets = new Set();
+        this.peerConnections.forEach((_, pid) => targets.add(pid));
+        if (this.peerRole === 'guest' && this.roomId) {
+          targets.add(this.roomId);
+        }
+        if (Array.isArray(this.latestRosterList)) {
+          this.latestRosterList.forEach((p) => {
+            if (p.peerId && p.peerId !== this.peerInstance.id && p.peerId !== 'local') {
+              targets.add(p.peerId);
+            }
+          });
+        }
+        targets.forEach((pid) => {
+          try {
+            const call = this.peerInstance.call(pid, stream);
+            this.attachMediaCallEvents(call);
+          } catch (_) {}
+        });
+      }
+
+      this.startLocalVoiceActivityDetector(stream);
+      this.syncVoiceButtonsUI();
+      this.broadcastVoiceState();
+      this.onToast?.('🎙️ Joined Serverless Voice Chat!');
+    } catch (err) {
+      this.onToast?.(`⚠️ Microphone access required for Voice Chat: ${err.message}`);
+    }
+  }
+
+  leaveVoiceChannel() {
+    this.inVoiceChannel = false;
+    this.voiceMuted = false;
+    this.localSpeaking = false;
+
+    if (this.voiceAnalyserRaf) {
+      cancelAnimationFrame(this.voiceAnalyserRaf);
+      this.voiceAnalyserRaf = null;
+    }
+    if (this.voiceAudioCtx) {
+      try {
+        this.voiceAudioCtx.close();
+      } catch (_) {}
+      this.voiceAudioCtx = null;
+    }
+    if (this.localVoiceStream) {
+      this.localVoiceStream.getTracks().forEach((t) => t.stop());
+      this.localVoiceStream = null;
+    }
+    this.mediaCalls.forEach((call) => {
+      try {
+        call.close();
+      } catch (_) {}
+    });
+    this.mediaCalls.clear();
+
+    this.syncVoiceButtonsUI();
+    this.broadcastVoiceState();
+  }
+
+  toggleVoiceMute() {
+    if (!this.localVoiceStream) return;
+    this.voiceMuted = !this.voiceMuted;
+    this.localVoiceStream.getAudioTracks().forEach((t) => {
+      t.enabled = !this.voiceMuted;
+    });
+    if (this.voiceMuted) this.localSpeaking = false;
+    this.syncVoiceButtonsUI();
+    this.broadcastVoiceState();
+  }
+
+  toggleVoiceDeafen() {
+    this.voiceDeafened = !this.voiceDeafened;
+    this.remoteAudioEls.forEach((audioEl) => {
+      audioEl.muted = this.voiceDeafened;
+    });
+    this.syncVoiceButtonsUI();
+  }
+
+  syncVoiceButtonsUI() {
+    const joinBtn = this.commsDockEl?.querySelector('#btn-voice-join');
+    const muteBtn = this.commsDockEl?.querySelector('#btn-voice-mute');
+    const deafBtn = this.commsDockEl?.querySelector('#btn-voice-deafen');
+
+    if (joinBtn) {
+      joinBtn.className = `omni-m1-btn ${this.inVoiceChannel ? 'danger' : 'success'}`;
+      joinBtn.textContent = this.inVoiceChannel ? '📴 Leave Voice' : '🎙️ Join Voice';
+    }
+    if (muteBtn) {
+      muteBtn.classList.toggle('hidden', !this.inVoiceChannel);
+      muteBtn.className = `omni-m1-btn ${this.voiceMuted ? 'danger' : 'primary'}`;
+      muteBtn.textContent = this.voiceMuted ? '🔇 Muted' : '🎤 Mic ON';
+    }
+    if (deafBtn) {
+      deafBtn.classList.toggle('hidden', !this.inVoiceChannel);
+      deafBtn.className = `omni-m1-btn ${this.voiceDeafened ? 'danger' : ''}`;
+      deafBtn.textContent = this.voiceDeafened ? '🙉' : '🎧';
+    }
+  }
+
+  startLocalVoiceActivityDetector(stream) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.voiceAudioCtx = new AudioCtx();
+      const src = this.voiceAudioCtx.createMediaStreamSource(stream);
+      const analyser = this.voiceAudioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      let lastBroadcastTime = 0;
+      const checkLevel = (now) => {
+        if (!this.inVoiceChannel) return;
+        this.voiceAnalyserRaf = requestAnimationFrame(checkLevel);
+        if (this.voiceMuted) {
+          if (this.localSpeaking) {
+            this.localSpeaking = false;
+            this.broadcastVoiceState();
+          }
+          return;
+        }
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((a, b) => a + b, 0) / data.length;
+        const speakingNow = avg > 14;
+        if (speakingNow !== this.localSpeaking && now - lastBroadcastTime > 160) {
+          lastBroadcastTime = now;
+          this.localSpeaking = speakingNow;
+          this.broadcastVoiceState();
+        }
+      };
+      this.voiceAnalyserRaf = requestAnimationFrame(checkLevel);
+    } catch (_) {}
+  }
+
+  broadcastVoiceState() {
+    if (this.peerRole === 'host') {
+      this.sendPeerPayload({
+        type: 'room:roster',
+        participants: this.getParticipantsList()
+      });
+    } else {
+      this.sendPeerPayload({
+        type: 'collab:voice-state',
+        inVoice: this.inVoiceChannel,
+        voiceMuted: this.voiceMuted,
+        speaking: this.localSpeaking
+      });
+    }
+    this.renderParticipantsStrip();
+  }
+
+  startPingHeartbeatLoop() {
+    if (this.pingIntervalId) clearInterval(this.pingIntervalId);
+    this.pingIntervalId = setInterval(() => {
+      if (!this.isPeerChannelActive()) return;
+      this.sendPeerPayload({
+        type: 'collab:ping',
+        t0: performance.now()
+      });
+    }, 2500);
+  }
+
+  teardownVoiceAndEphemeralChat() {
+    this.leaveVoiceChannel();
+    this.remoteAudioEls.forEach((a) => {
+      a.srcObject = null;
+      a.remove();
+    });
+    this.remoteAudioEls.clear();
+
+    // Permanently wipe all ephemeral text chat messages
+    this.chatMessages = [];
+    this.clearUnreadChatCount();
+    const listEl = this.commsDockEl?.querySelector('#omni-chat-messages');
+    if (listEl) listEl.innerHTML = '';
+
+    this.commsDockEl?.classList.add('hidden');
+    this.commsRestorePillEl?.classList.add('hidden');
+  }
+
+  renderRemoteLiveMathPreview(state, senderName = 'Teacher') {
+    let badge = document.getElementById('omni-remote-live-math-box');
+    if (!state || !state.visible) {
+      badge?.classList.add('hidden');
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.id = 'omni-remote-live-math-box';
+      Object.assign(badge.style, {
+        position: 'fixed',
+        zIndex: '865',
+        background: 'rgba(15, 23, 42, 0.92)',
+        border: '2px dashed #3b82f6',
+        borderRadius: '10px',
+        padding: '6px 12px',
+        color: '#38bdf8',
+        fontFamily: "'STIX Two Text', 'Cambria Math', Georgia, serif",
+        pointerEvents: 'none',
+        boxShadow: '0 10px 26px rgba(0, 0, 0, 0.5)'
+      });
+      document.body.appendChild(badge);
+    }
+
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+    const sx = rect.left + ((state.worldPos?.x || 400) * zoom + vpt[4]);
+    const sy = rect.top + ((state.worldPos?.y || 260) * zoom + vpt[5]);
+
+    badge.style.left = `${Math.round(sx)}px`;
+    badge.style.top = `${Math.round(sy)}px`;
+    badge.style.fontSize = `${Math.max(14, Math.round((state.fontSize || 28) * zoom))}px`;
+    badge.innerHTML = `
+      <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:800;color:#93c5fd;margin-bottom:2px;">
+        ∑ ${escapePeerHtml(senderName)} is typing equation...
+      </div>
+      <div>${escapePeerHtml(state.latex || '...')}</div>
+    `;
+    badge.classList.remove('hidden');
+  }
+
+  renderRemoteLiveChemPreview(state, senderName = 'Teacher') {
+    let badge = document.getElementById('omni-remote-live-chem-box');
+    if (!state || !state.visible) {
+      badge?.classList.add('hidden');
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.id = 'omni-remote-live-chem-box';
+      Object.assign(badge.style, {
+        position: 'fixed',
+        zIndex: '866',
+        background: 'rgba(15, 23, 42, 0.94)',
+        border: '2px dashed #10b981',
+        borderRadius: '12px',
+        padding: '8px 14px',
+        color: '#f8fafc',
+        fontFamily: "'Latin Modern Math', 'STIX Two Text', Georgia, serif",
+        pointerEvents: 'none',
+        boxShadow: '0 12px 30px rgba(0, 0, 0, 0.55)'
+      });
+      document.body.appendChild(badge);
+    }
+
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+    const sx = rect.left + ((state.worldPos?.x || 400) * zoom + vpt[4]);
+    const sy = rect.top + ((state.worldPos?.y || 260) * zoom + vpt[5]);
+
+    badge.style.left = `${Math.round(sx)}px`;
+    badge.style.top = `${Math.round(sy)}px`;
+
+    const safeSender = escapePeerHtml(senderName);
+    const safeIupac = escapePeerHtml(state.iupac || 'MolDraw');
+    const safeLatex = escapePeerHtml(state.latex || '...');
+    const isSafePngDataUrl =
+      typeof state.skeletalSnapshot === 'string' &&
+      /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(state.skeletalSnapshot);
+
+    if (state.activeTab === 'skeletal' && isSafePngDataUrl) {
+      badge.innerHTML = `
+        <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:800;color:#34d399;margin-bottom:4px;">
+          ⛓ ${safeSender} is building 2D Structure (${safeIupac})...
+        </div>
+        <img src="${state.skeletalSnapshot}" style="max-width:280px;border-radius:6px;border:1px solid #334155;display:block;" />
+      `;
+    } else {
+      badge.innerHTML = `
+        <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:800;color:#34d399;margin-bottom:2px;">
+          ⚗️ ${safeSender} is typing chemical formula...
+        </div>
+        <div style="font-size:20px;color:#38bdf8;">${safeLatex}</div>
+      `;
+    }
+    badge.classList.remove('hidden');
+  }
+
+  bindP2PCanvasAnd3DSyncHooks() {
+    // Strictly disable automatic BroadcastChannel sync on page load so sessions NEVER auto-resume after reload/restart.
+    this.localBroadcast = null;
+
+    // Permanently close the active session if the Teacher or Student reloads or closes the browser tab
+    const teardownOnUnload = () => {
+      if (this.sessionActive || this.rtcPeer) {
+        this.endSessionPermanently(true, 'Tab reloaded or closed');
+      }
+    };
+    window.addEventListener('pagehide', teardownOnUnload);
+    window.addEventListener('beforeunload', teardownOnUnload);
+
+    // Listen for YouTube & Video Playback Sync events from `web-youtube-embeds.js`
+    window.addEventListener('omni:media-playback-sync', (ev) => {
+      if (this.isApplyingRemoteDelta || this.isLockedAsStudent) return;
+      if (!this.isPeerChannelActive()) return;
+      const detail = ev.detail;
+      if (!detail || !detail.omniId) return;
+      this.sendPeerPayload({
+        type: 'media:playback-sync',
+        fromRole: this.peerRole,
+        omniId: detail.omniId,
+        action: detail.action,
+        currentTime: detail.currentTime
+      });
+    });
 
     // Listen for live 3D Viewport state changes from `model-3d-viewer.js`
     window.addEventListener('omni:3d-state-changed', (ev) => {
@@ -1003,6 +2668,60 @@ export class CollabPodcastAndRecoveryFeature {
         type: '3d:sync',
         fromRole: this.peerRole,
         state: cleanState
+      });
+    });
+
+    // Stream live wet-ink strokes, shapes, arrows & eraser movements while the pointer is down!
+    window.addEventListener('omni:live-ink-frame', (ev) => {
+      if (this.isApplyingRemoteDelta) return;
+      if (!this.isPeerChannelActive()) return;
+      const detail = ev.detail;
+      if (!detail) return;
+      if (this.isLockedAsStudent && detail.tool !== 'laser') return;
+
+      this.sendPeerPayload({
+        type: 'ink:live-frame',
+        fromRole: this.peerRole,
+        ...detail
+      });
+    });
+
+    // Stream live Ruler, Protractor & Compass movements and arc sweeps over WebRTC
+    window.addEventListener('omni:geom-live-state', (ev) => {
+      if (this.isApplyingRemoteDelta || this.isLockedAsStudent) return;
+      if (!this.isPeerChannelActive()) return;
+      if (!ev.detail) return;
+      this.sendPeerPayload({
+        type: 'geom:live-state',
+        fromRole: this.peerRole,
+        state: ev.detail
+      });
+    });
+
+    // Clear any lingering remote overlay preview as soon as the final Fabric object arrives
+    this.canvas.on('object:added', () => {
+      if (this.isApplyingRemoteDelta && this.inkEngine?.remoteLiveStrokes?.size > 0) {
+        this.inkEngine.remoteLiveStrokes.clear();
+        this.inkEngine.scheduleLiveOverlayRepaint();
+      }
+    });
+
+    // Stream live On-Canvas LaTeX Math, Chemistry Studio, fx-CG50 Calculator & 3D Atomic Studio states!
+    const liveToolEvents = [
+      ['omni:math-live-state', 'math:live-state'],
+      ['omni:chem-live-state', 'chem:live-state'],
+      ['omni:calc-live-state', 'calc:live-state'],
+      ['omni:atom-live-state', 'atom:live-state']
+    ];
+    liveToolEvents.forEach(([domEvent, msgType]) => {
+      window.addEventListener(domEvent, (ev) => {
+        if (this.isApplyingRemoteDelta || this.isLockedAsStudent) return;
+        if (!this.isPeerChannelActive() || !ev.detail) return;
+        this.sendPeerPayload({
+          type: msgType,
+          fromRole: this.peerRole,
+          state: ev.detail
+        });
       });
     });
 
@@ -1448,6 +3167,13 @@ export class CollabPodcastAndRecoveryFeature {
       try {
         return origSetItem.call(this, key, value);
       } catch (err) {
+        // Ignore the legacy 5MB localStorage mirror key because primary storage lives in IndexedDB
+        if (key === 'omniboard_files_backup_v3') {
+          try {
+            localStorage.removeItem('omniboard_files_backup_v3');
+          } catch (_) {}
+          return undefined;
+        }
         if (
           err &&
           (err.name === 'QuotaExceededError' ||

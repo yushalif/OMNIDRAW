@@ -225,6 +225,9 @@ export class GeometryToolsFeature {
     this.activeInstrumentDrag = null;
     this.activePenConstraint = null;
     this.cachedIntersections = [];
+    this.lastGeomBroadcastTime = 0;
+    this.isApplyingRemoteGeom = false;
+    this.app.geometryTools = this;
 
     ensureCompassArcPropsRegistered();
     injectGeometryToolsStyles();
@@ -330,6 +333,7 @@ export class GeometryToolsFeature {
       }
     }
     this.syncGeometryButtonsUI();
+    this.emitGeometryLiveState(true);
     this.canvas.requestRenderAll();
   }
 
@@ -908,6 +912,7 @@ export class GeometryToolsFeature {
           if (compassHit === 'close') {
             this.compass.visible = false;
             this.syncGeometryButtonsUI();
+            this.emitGeometryLiveState(true);
             this.canvas.requestRenderAll();
             return;
           }
@@ -936,6 +941,7 @@ export class GeometryToolsFeature {
           try {
             upperEl.setPointerCapture(e.pointerId);
           } catch (_) {}
+          this.emitGeometryLiveState(true);
           this.canvas.requestRenderAll();
           return;
         }
@@ -948,6 +954,7 @@ export class GeometryToolsFeature {
           if (protHit === 'close') {
             this.protractor.visible = false;
             this.syncGeometryButtonsUI();
+            this.emitGeometryLiveState(true);
             this.canvas.requestRenderAll();
             return;
           }
@@ -960,6 +967,7 @@ export class GeometryToolsFeature {
                   : '📐 Protractor Angle Snap: OFF (Freehand)'
               );
             }
+            this.emitGeometryLiveState(true);
             this.canvas.requestRenderAll();
             return;
           }
@@ -971,6 +979,7 @@ export class GeometryToolsFeature {
             if (this.onToast) {
               this.onToast(`📐 Protractor Snap Increment: ${this.protractor.snapStepDeg}°`);
             }
+            this.emitGeometryLiveState(true);
             this.canvas.requestRenderAll();
             return;
           }
@@ -990,6 +999,7 @@ export class GeometryToolsFeature {
           try {
             upperEl.setPointerCapture(e.pointerId);
           } catch (_) {}
+          this.emitGeometryLiveState(true);
           return;
         }
 
@@ -1001,6 +1011,7 @@ export class GeometryToolsFeature {
           if (rulerHit === 'close') {
             this.ruler.visible = false;
             this.syncGeometryButtonsUI();
+            this.emitGeometryLiveState(true);
             this.canvas.requestRenderAll();
             return;
           }
@@ -1030,6 +1041,7 @@ export class GeometryToolsFeature {
           try {
             upperEl.setPointerCapture(e.pointerId);
           } catch (_) {}
+          this.emitGeometryLiveState(true);
           return;
         }
       },
@@ -1063,7 +1075,6 @@ export class GeometryToolsFeature {
 
         if (drag.instrument === 'compass') {
           if (drag.zone === 'needle') {
-            // Zone 1: Move Needle Point directly to where the user drags it, snapping to intersections!
             let targetX = worldPt.x - drag.offsetX;
             let targetY = worldPt.y - drag.offsetY;
             const snap = !e.altKey ? this.findClosestGeometricSnapPoint(targetX, targetY, 20) : null;
@@ -1077,7 +1088,6 @@ export class GeometryToolsFeature {
             this.compass.nx = targetX;
             this.compass.ny = targetY;
           } else if (drag.zone === 'pencil') {
-            // Zone 2: Extend/contract the radius & aim the pencil leg (also snaps to intersections!)
             let targetX = worldPt.x;
             let targetY = worldPt.y;
             const snap = !e.altKey ? this.findClosestGeometricSnapPoint(targetX, targetY, 18) : null;
@@ -1093,7 +1103,6 @@ export class GeometryToolsFeature {
             this.compass.radius = Math.max(20, Math.min(950, Math.hypot(dx, dy)));
             this.compass.angle = Math.atan2(dy, dx);
           } else if (drag.zone === 'head') {
-            // Zone 3: Revolve the Top Knurled Head around the stationary Needle Point to sweep & draw the arc!
             const curPointerAngle = Math.atan2(
               worldPt.y - this.compass.ny,
               worldPt.x - this.compass.nx
@@ -1106,6 +1115,7 @@ export class GeometryToolsFeature {
             );
             this.compass.angle = this.compass.arcStartAngle + this.compass.arcSweepAngle;
           }
+          this.emitGeometryLiveState(false);
           this.inkEngine.scheduleLiveOverlayRepaint();
           return;
         }
@@ -1139,6 +1149,7 @@ export class GeometryToolsFeature {
             );
             this.protractor.radius = Math.max(110, Math.min(480, dist));
           }
+          this.emitGeometryLiveState(false);
           this.inkEngine.scheduleLiveOverlayRepaint();
           return;
         }
@@ -1163,6 +1174,7 @@ export class GeometryToolsFeature {
             this.ruler.x = drag.pivotX + dirSign * Math.cos(ang) * (newLen / 2);
             this.ruler.y = drag.pivotY + dirSign * Math.sin(ang) * (newLen / 2);
           }
+          this.emitGeometryLiveState(false);
           this.inkEngine.scheduleLiveOverlayRepaint();
         }
       },
@@ -1191,6 +1203,7 @@ export class GeometryToolsFeature {
       this.compass.activeDragZone = null;
       this.compass.snappedPoint = null;
       this.activeInstrumentDrag = null;
+      this.emitGeometryLiveState(true);
       this.inkEngine.scheduleLiveOverlayRepaint();
     };
 
@@ -1204,6 +1217,46 @@ export class GeometryToolsFeature {
       origRenderLiveStroke(ctx, viewportTransform);
       this.renderGeometryInstrumentsOverlay(ctx, viewportTransform);
     };
+  }
+
+  /**
+   * Section B: Broadcasts live Ruler, Protractor & Compass state at ~35fps over WebRTC
+   */
+  emitGeometryLiveState(force = false) {
+    if (this.isApplyingRemoteGeom) return;
+    const now = performance.now();
+    if (!force && now - this.lastGeomBroadcastTime < 28) return;
+    this.lastGeomBroadcastTime = now;
+
+    window.dispatchEvent(
+      new CustomEvent('omni:geom-live-state', {
+        detail: {
+          ruler: { ...this.ruler },
+          protractor: { ...this.protractor },
+          compass: {
+            ...this.compass,
+            snappedPoint: this.compass.snappedPoint ? { ...this.compass.snappedPoint } : null
+          }
+        }
+      })
+    );
+  }
+
+  /**
+   * Applies incoming live Ruler, Protractor & Compass coordinates from a connected peer
+   */
+  applyRemoteGeometryLiveState(payload) {
+    if (!payload) return;
+    this.isApplyingRemoteGeom = true;
+    try {
+      if (payload.ruler) Object.assign(this.ruler, payload.ruler);
+      if (payload.protractor) Object.assign(this.protractor, payload.protractor);
+      if (payload.compass) Object.assign(this.compass, payload.compass);
+      this.syncGeometryButtonsUI();
+      this.inkEngine.scheduleLiveOverlayRepaint();
+    } finally {
+      this.isApplyingRemoteGeom = false;
+    }
   }
 
   renderGeometryInstrumentsOverlay(ctx, vpt) {

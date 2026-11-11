@@ -170,9 +170,16 @@ export class BoardManager {
 
   writeLocalStorageFiles(filesArray) {
     try {
-      localStorage.setItem(LOCAL_STORAGE_BACKUP_KEY, JSON.stringify(filesArray));
+      // When Dexie IndexedDB (this.db) is active, it stores 100% of the board data locally (up to GBs).
+      // Never mirror payloads > 3.5 MB into the 5 MB localStorage bucket, and clear any old bloated backup key.
+      const serialized = JSON.stringify(filesArray);
+      if (this.db && serialized.length > 3500000) {
+        localStorage.removeItem(LOCAL_STORAGE_BACKUP_KEY);
+        return;
+      }
+      localStorage.setItem(LOCAL_STORAGE_BACKUP_KEY, serialized);
     } catch (_) {
-      // Ignore quota errors
+      // IndexedDB is primary storage; ignore 5MB localStorage mirror limit
     }
   }
 
@@ -200,16 +207,16 @@ export class BoardManager {
   }
 
   async persistFileDelta() {
+    if (this.isEphemeralStudentSession) {
+      store.setState(
+        { autosaveStatus: 'Temp Session (Export PDF to Save)' },
+        'autosave:status'
+      );
+      return;
+    }
     const state = store.getState();
     if (state.isPageSwitching) return;
-
     const currentPage = store.getCurrentPage();
-    if (currentPage && this.canvas) {
-      currentPage.fabricJSON = historyManager.serializeCleanCanvas();
-      currentPage.worldBounds = { ...state.worldBounds };
-      currentPage.viewportTransform = [...(this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62])];
-    }
-
     store.setState({ autosaveStatus: 'Saving...' }, 'autosave:status');
 
     const record = {
