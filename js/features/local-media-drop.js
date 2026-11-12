@@ -16,6 +16,7 @@
 
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { getViewportCenterWorld } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -316,10 +317,9 @@ export class LocalMediaDropFeature {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
       if (files.length === 0) return;
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-      const zoom = vpt[0] || 1;
-      const centerWorldX = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
-      const centerWorldY = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
+      const center = getViewportCenterWorld(this.canvas);
+      const centerWorldX = center.x;
+      const centerWorldY = center.y;
       await this.handleMediaFilesList(files, centerWorldX, centerWorldY);
     };
 
@@ -615,10 +615,9 @@ export class LocalMediaDropFeature {
       const w = isCircle ? 320 : 560;
       const h = isCircle ? 320 : Math.round((560 * rawH) / Math.max(1, rawW));
 
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-      const zoom = vpt[0] || 1;
-      const centerWorldX = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
-      const centerWorldY = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
+      const center = getViewportCenterWorld(this.canvas);
+      const centerWorldX = center.x;
+      const centerWorldY = center.y;
 
       const omniId = generateOmniId('live-camera');
       const { fabric } = window;
@@ -1080,10 +1079,9 @@ export class LocalMediaDropFeature {
       if (mediaFiles.length > 0) {
         e.preventDefault();
         this.boardManager.clipboardSerialized = null;
-        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-        const zoom = vpt[0] || 1;
-        const cx = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
-        const cy = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
+        const center = getViewportCenterWorld(this.canvas);
+        const cx = center.x;
+        const cy = center.y;
         await this.handleMediaFilesList(mediaFiles, cx, cy);
         return;
       }

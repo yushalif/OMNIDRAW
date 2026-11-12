@@ -23,6 +23,7 @@ import {
   resolveAutoContrastColor,
   NEUTRAL_DARK_INK
 } from '../core/state.js';
+import { gcd, lcm, getViewportCenterWorld, dist } from '../core/utils.js';
 import { historyManager } from '../core/history.js';
 import {
   CUSTOM_FABRIC_PROPS,
@@ -385,22 +386,6 @@ export function buildUnifiedLatexFromParsed(parsed) {
  * 1. EXACT RATIONAL RREF MATRIX CHEMICAL EQUATION BALANCER
  * ============================================================================
  */
-function gcd(a, b) {
-  let x = Math.abs(Math.round(a));
-  let y = Math.abs(Math.round(b));
-  while (y !== 0) {
-    const t = y;
-    y = x % y;
-    x = t;
-  }
-  return x || 1;
-}
-
-function lcm(a, b) {
-  if (a === 0 || b === 0) return 0;
-  return Math.abs(Math.round((a * b) / gcd(a, b)));
-}
-
 function makeFrac(num, den = 1) {
   if (den === 0 || num === 0) return { n: 0, d: 1 };
   const sign = (num < 0) ^ (den < 0) ? -1 : 1;
@@ -2891,14 +2876,13 @@ export class ChemicalEquationsFeature {
       forceVisible !== null
         ? Boolean(forceVisible)
         : Boolean(this.modalEl && !this.modalEl.classList.contains('hidden'));
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
+    const center = getViewportCenterWorld(this.canvas);
     const worldX = this.editingChemTarget
       ? Math.round(this.editingChemTarget.left || 400)
-      : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - 120);
+      : Math.round(center.x - 120);
     const worldY = this.editingChemTarget
       ? Math.round(this.editingChemTarget.top || 260)
-      : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - 30);
+      : Math.round(center.y - 30);
 
     let skeletalSnapshot = null;
     if (isOpen && this.activeTab === 'skeletal' && this.skeletalCanvasEl) {
@@ -3044,10 +3028,9 @@ export class ChemicalEquationsFeature {
   }
 
   commitChemicalPartOrFullToBoard(partMode = 'full') {
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const center = getViewportCenterWorld(this.canvas);
+    const centerWorldX = Math.round(center.x);
+    const centerWorldY = Math.round(center.y);
 
     const targetToReplace =
       this.editingChemTarget && this.editingChemTarget.omniType === 'chemical-equation'
@@ -3086,10 +3069,9 @@ export class ChemicalEquationsFeature {
   }
 
   commitSeparatePartsToBoard() {
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const center = getViewportCenterWorld(this.canvas);
+    const centerWorldX = Math.round(center.x);
+    const centerWorldY = Math.round(center.y);
 
     this.editingChemTarget = null;
     const rObj = this.spawnVectorChemPartOnBoard('reactants', centerWorldX - 210, centerWorldY, null);
@@ -6076,10 +6058,9 @@ export class ChemicalEquationsFeature {
       );
     }
 
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const center = getViewportCenterWorld(this.canvas);
+    const centerWorldX = Math.round(center.x);
+    const centerWorldY = Math.round(center.y);
 
     const targetToReplace =
       this.editingChemTarget && this.editingChemTarget.omniType === 'skeletal-structure'
@@ -6303,10 +6284,9 @@ export class ChemicalEquationsFeature {
 
     const state = store.getState();
     const strokeColor = resolveAutoContrastColor(state.theme, state.customBgColor);
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const center = getViewportCenterWorld(this.canvas);
+    const cx = Math.round(center.x);
+    const cy = Math.round(center.y);
 
     let groupObj = null;
     if (kind === 'kekule-benzene') {

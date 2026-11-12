@@ -15,6 +15,8 @@
  *      • Direct PC keyboard typing (numbers, operators, functions, Enter=EXE, Backspace=DEL, F1–F6).
  */
 
+import { gcd, getViewportCenterWorld } from '../core/utils.js';
+
 const CALC_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>`;
 
 export const CG50_MENU_APPS = [
@@ -131,17 +133,6 @@ export const CG50_MENU_APPS = [
     svg: `<svg width="46" height="24" viewBox="0 0 46 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4v8M13 12h6v3l-1.5 2v4h-3v-4L13 15v-3z"/><path d="M29 5a4 4 0 0 0-3 6.5V21h4v-9.5A4 4 0 0 0 31 5l-2 2.5-2-2.5z"/></svg>`
   }
 ];
-
-function gcd(a, b) {
-  let x = Math.abs(Math.round(a));
-  let y = Math.abs(Math.round(b));
-  while (y !== 0) {
-    const t = y;
-    y = x % y;
-    x = t;
-  }
-  return x || 1;
-}
 
 export function decimalToFractionInfo(val, maxDenom = 100000) {
   if (!Number.isFinite(val)) return null;
@@ -1695,6 +1686,126 @@ function injectCalculatorStyles() {
       border-bottom: 1.5px solid #ffffff;
       padding: 0 2px 1px;
     }
+
+    /* Authentic Casio fx-CG50 Setup Mode Screen (SHIFT + MENU) */
+    .cg-setup-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+      background: #eef2f0;
+      font-family: inherit;
+    }
+    .cg-setup-header {
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 1px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #0369a1;
+      height: 19px;
+      flex-shrink: 0;
+      letter-spacing: 0.03em;
+    }
+    .cg-setup-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 3px 2px;
+    }
+    .cg-setup-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2.5px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      user-select: none;
+      border-radius: 2px;
+      margin: 1px 2px;
+      color: #0f172a;
+      transition: background 0.08s ease;
+    }
+    .cg-setup-row.active {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      font-weight: 900;
+    }
+    .cg-setup-row:hover:not(.active) {
+      background: #e2e8f0;
+    }
+    .cg-setup-key {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cg-setup-val {
+      font-weight: 900;
+      margin-left: 8px;
+      white-space: nowrap;
+    }
+
+    /* Authentic Casio Catalog Screen (SHIFT + 4) */
+    .cg-catalog-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+      background: #eef2f0;
+      font-family: inherit;
+    }
+    .cg-catalog-header {
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 1px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #334155;
+      height: 19px;
+      flex-shrink: 0;
+    }
+    .cg-catalog-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2px 2px;
+    }
+    .cg-catalog-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2.5px 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      border-radius: 2px;
+      margin: 1px 2px;
+      color: #0f172a;
+    }
+    .cg-catalog-row.active {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      font-weight: 900;
+    }
+    .cg-catalog-row:hover:not(.active) {
+      background: #e2e8f0;
+    }
+    .cg-catalog-cmd {
+      font-family: inherit;
+    }
+    .cg-catalog-desc {
+      font-size: 9.5px;
+      color: #64748b;
+    }
+    .cg-catalog-row.active .cg-catalog-desc {
+      color: #e0f2fe;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -1710,12 +1821,44 @@ export class ScientificCalculatorFeature {
     this.shiftActive = false;
     this.alphaActive = false;
     this.stoPending = false;
-    this.angleUnit = 'Rad'; // 'Rad' | 'Deg'
+    this.angleUnit = 'Rad'; // 'Rad' | 'Deg' | 'Gra'
     this.fracDisplayMode = 'd/c'; // 'd/c' (improper) | 'ab/c' (mixed) | 'dec'
 
     this.activeAppId = 'runmat';
     this.menuOpen = false;
     this.menuCursorIdx = 0;
+
+    // Authentic Casio fx-CG50 Setup Mode State (SHIFT + MENU)
+    this.setupOpen = false;
+    this.setupCursorIdx = 0;
+    this.setupSettings = {
+      inputOutput: 'Math', // 'Math' | 'Line'
+      mode: 'Comp', // 'Comp' | 'Dec' | 'Hex' | 'Bin' | 'Oct'
+      fracResult: 'd/c', // 'd/c' | 'ab/c'
+      funcType: 'Y=', // 'Y=' | 'r=' | 'Parm' | 'X='
+      drawType: 'Connect', // 'Connect' | 'Plot'
+      derivative: 'Off', // 'On' | 'Off'
+      angle: 'Rad', // 'Deg' | 'Rad' | 'Gra'
+      complexMode: 'Real', // 'Real' | 'a+bi' | 'r∠θ'
+      coord: 'On', // 'On' | 'Off'
+      grid: 'Off', // 'On' | 'Line' | 'Off'
+      axes: 'Scale', // 'On' | 'Scale' | 'Off'
+      label: 'Off', // 'On' | 'Off'
+      display: 'Norm1', // 'Fix0'..'Fix9' | 'Sci0'..'Sci9' | 'Norm1' | 'Norm2' | 'Eng'
+      statWind: 'Auto', // 'Auto' | 'Manual'
+      residList: 'None', // 'None' | 'List1'..'List6'
+      dualScreen: 'Off', // 'Off' | 'G+G' | 'GtoT'
+      simulGraph: 'Off', // 'On' | 'Off'
+      simplify: 'Auto', // 'Auto' | 'Manual'
+      q1q3: 'Std' // 'Std' | 'OnData'
+    };
+
+    // Authentic Casio fx-CG50 OPTN, VARS, and CATALOG (SHIFT + 4) Systems
+    this.optnMenu = null; // null | 'root' | 'root-p2' | 'cplx' | 'calc' | 'matvct' | 'list' | 'hyprbl' | 'prob' | 'num' | 'num-p2' | 'angl' | 'esym'
+    this.varsMenu = null; // null | 'root' | 'vwin' | 'stat' | 'grph' | 'tabl' | 'dyna'
+    this.catalogOpen = false;
+    this.catalogCursorIdx = 0;
+    this.catalogFilter = 'All'; // 'All' | 'Calc' | 'Stat' | 'Matrix' | 'Cplx'
 
     // Run-Matrix OS State + F3: MAT/VCT Shell State
     this.runMatSubbar = 'root'; // 'root' | 'del' | 'math' | 'matvct-ops'
@@ -2051,6 +2194,9 @@ export class ScientificCalculatorFeature {
           activeAppId: this.activeAppId,
           menuOpen: this.menuOpen,
           menuCursorIdx: this.menuCursorIdx,
+          setupOpen: this.setupOpen,
+          setupCursorIdx: this.setupCursorIdx,
+          setupSettings: this.setupSettings,
           angleUnit: this.angleUnit,
           fracDisplayMode: this.fracDisplayMode,
           shiftActive: this.shiftActive,
@@ -2098,7 +2244,8 @@ export class ScientificCalculatorFeature {
       }
 
       const syncKeys = [
-        'activeAppId', 'menuOpen', 'menuCursorIdx', 'angleUnit', 'fracDisplayMode',
+        'activeAppId', 'menuOpen', 'menuCursorIdx', 'setupOpen', 'setupCursorIdx', 'setupSettings',
+        'angleUnit', 'fracDisplayMode',
         'shiftActive', 'alphaActive', 'currentInput', 'historyEntries',
         'graphFuncs', 'graphEnabled', 'graphSubView', 'vWin', 'traceState', 'gSolvState',
         'eqnSubMode', 'simulUnknowns', 'simulGrid', 'simulSolved',
@@ -2142,7 +2289,7 @@ export class ScientificCalculatorFeature {
       { main: 'SHIFT', sLbl: '', aLbl: '', cls: 'shift-gold-text', act: 'shift' },
       { main: 'OPTN', sLbl: '', aLbl: '', cls: 'dark-key', act: 'optn' },
       { main: 'VARS', sLbl: 'PRGM', aLbl: '', cls: 'dark-key', act: 'vars', shiftAct: 'app:B' },
-      { main: 'MENU', sLbl: 'SET UP', aLbl: '', cls: 'dark-key', act: 'menu', shiftAct: 'setup-angle' },
+      { main: 'MENU', sLbl: 'SET UP', aLbl: '', cls: 'dark-key', act: 'menu', shiftAct: 'setup' },
 
       { main: 'ALPHA', sLbl: 'A-LOCK', aLbl: '', cls: 'alpha-pink-text', act: 'alpha' },
       { main: '<i>x</i>²', sLbl: '√', aLbl: '<i>r</i>', cls: 'dark-key', act: 'ins:^2', shiftAct: 'ins:sqrt(', alphaAct: 'var:R' },
@@ -2182,8 +2329,8 @@ export class ScientificCalculatorFeature {
       { main: 'DEL', sLbl: 'INS', aLbl: 'UNDO', cls: 'blue-del-ac', act: 'del' },
       { main: 'AC<sup>/ON</sup>', sLbl: 'OFF', aLbl: '', cls: 'blue-del-ac', act: 'ac', shiftAct: 'close' },
 
-      { main: '4', sLbl: 'CATALOG', aLbl: 'P', cls: 'white-num', act: 'ins:4', shiftAct: 'app:4', alphaAct: 'var:P' },
-      { main: '5', sLbl: 'FORMAT', aLbl: 'Q', cls: 'white-num', act: 'ins:5', shiftAct: 'app:5', alphaAct: 'var:Q' },
+      { main: '4', sLbl: 'CATALOG', aLbl: 'P', cls: 'white-num', act: 'ins:4', shiftAct: 'catalog', alphaAct: 'var:P' },
+      { main: '5', sLbl: 'FORMAT', aLbl: 'Q', cls: 'white-num', act: 'ins:5', shiftAct: 'format', alphaAct: 'var:Q' },
       { main: '6', sLbl: 'd/dx', aLbl: 'R', cls: 'white-num', act: 'ins:6', shiftAct: 'ins:deriv(', alphaAct: 'var:R' },
       { main: '×', sLbl: '{', aLbl: 'S', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:nPr(', alphaAct: 'var:S' },
       { main: '÷', sLbl: '}', aLbl: 'T', cls: 'white-num', act: 'ins:/', shiftAct: 'ins:nCr(', alphaAct: 'var:T' },
@@ -2254,11 +2401,11 @@ export class ScientificCalculatorFeature {
               <span class="cg-bat-icon" title="Battery Full"></span>
               <span id="cg-stat-shift" class="cg-stat-box hidden active-shift">S</span>
               <span id="cg-stat-alpha" class="cg-stat-box hidden active-alpha">A</span>
-              <span class="cg-stat-box">Math</span>
+              <span id="cg-stat-io" class="cg-stat-box">Math</span>
               <span id="cg-stat-angle" class="cg-stat-box">Rad</span>
-              <span class="cg-stat-box">Norm1</span>
+              <span id="cg-stat-disp" class="cg-stat-box">Norm1</span>
               <span id="cg-stat-frac" class="cg-stat-box">d/c</span>
-              <span class="cg-stat-box">Real</span>
+              <span id="cg-stat-cplx" class="cg-stat-box">Real</span>
             </div>
             <span id="cg-stat-appname" style="font-size:8.5px;">Run-Matrix</span>
           </div>
@@ -2431,6 +2578,21 @@ export class ScientificCalculatorFeature {
           return;
         }
 
+        if (e.key === 'Shift') {
+          this.dispatchCalculatorAction('shift');
+          return;
+        }
+
+        // Shift + M (or SHIFT then M) opens Authentic Casio SET UP screen!
+        if ((e.key === 'm' || e.key === 'M') && (e.shiftKey || this.shiftActive)) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.shiftActive = false;
+          this.syncStatusIndicators();
+          this.dispatchCalculatorAction('setup');
+          return;
+        }
+
         // Function keys F1–F6
         if (/^F[1-6]$/.test(e.key)) {
           e.preventDefault();
@@ -2503,10 +2665,12 @@ export class ScientificCalculatorFeature {
   }
 
   toggleAngleUnit() {
-    this.angleUnit = this.angleUnit === 'Rad' ? 'Deg' : 'Rad';
-    const topBtn = this.winEl.querySelector('[data-top-act="deg-rad"]');
+    const next = this.angleUnit === 'Rad' ? 'Deg' : this.angleUnit === 'Deg' ? 'Gra' : 'Rad';
+    this.angleUnit = next;
+    if (this.setupSettings) this.setupSettings.angle = next;
+    const topBtn = this.winEl?.querySelector('[data-top-act="deg-rad"]');
     if (topBtn) topBtn.textContent = this.angleUnit;
-    const statEl = this.winEl.querySelector('#cg-stat-angle');
+    const statEl = this.winEl?.querySelector('#cg-stat-angle');
     if (statEl) statEl.textContent = this.angleUnit;
     this.renderOSDisplay();
   }
@@ -2527,6 +2691,54 @@ export class ScientificCalculatorFeature {
   }
 
   handleSoftKeyPress(fNum) {
+    // 0. Authentic Casio Setup Screen Soft-Keys
+    if (this.setupOpen) {
+      const items = this.getSetupItems();
+      const curItem = items[this.setupCursorIdx];
+      if (curItem && curItem.options) {
+        const opt = curItem.options.find((o) => o.f === fNum);
+        if (opt) {
+          this.applySetupOption(curItem, opt);
+        }
+      }
+      return;
+    }
+
+    // 0b. Authentic Casio Catalog Screen Soft-Keys (SHIFT + 4)
+    if (this.catalogOpen) {
+      if (fNum === 1 || fNum === 6) {
+        const cmds = this.getCatalogCommands();
+        const cmd = cmds[this.catalogCursorIdx];
+        if (cmd) {
+          this.appendInputToken(cmd.insert || cmd.name);
+        }
+        this.catalogOpen = false;
+        this.renderOSDisplay();
+        return;
+      }
+      if (fNum === 2) {
+        const filters = ['All', 'Calc', 'Stat', 'Matrix', 'Cplx'];
+        const curIdx = filters.indexOf(this.catalogFilter);
+        this.catalogFilter = filters[(curIdx + 1) % filters.length];
+        this.catalogCursorIdx = 0;
+        this.renderOSDisplay();
+        return;
+      }
+      return;
+    }
+
+    // 0c. Authentic Casio OPTN Soft-Keys
+    if (this.optnMenu) {
+      this.handleOptnSoftKey(fNum);
+      return;
+    }
+
+    // 0d. Authentic Casio VARS Soft-Keys
+    if (this.varsMenu) {
+      this.handleVarsSoftKey(fNum);
+      return;
+    }
+
     // 1. If the Casio Confirmation Dialog ("Delete All? / Yes:[F1] / No:[F6]") is open:
     if (this.confirmDialog) {
       if (fNum === 1 && typeof this.confirmDialog.onYes === 'function') {
@@ -3328,6 +3540,63 @@ export class ScientificCalculatorFeature {
       return;
     }
 
+    if (act === 'setup') {
+      this.setupOpen = !this.setupOpen;
+      if (this.setupOpen) {
+        this.menuOpen = false;
+        this.mainMenuEl?.classList.add('hidden');
+      }
+      this.renderOSDisplay();
+      return;
+    }
+
+    if (this.setupOpen) {
+      if (act === 'exit' || act === 'ac') {
+        this.setupOpen = false;
+        this.renderOSDisplay();
+        return;
+      }
+      if (act === 'menu') {
+        this.setupOpen = false;
+        this.menuOpen = true;
+        this.mainMenuEl?.classList.remove('hidden');
+        this.renderMainMenuTiles();
+        return;
+      }
+      if (act === 'exe') {
+        this.setupOpen = false;
+        this.renderOSDisplay();
+        return;
+      }
+      if (act === 'dpad:up') {
+        this.moveSetupCursor(-1);
+        return;
+      }
+      if (act === 'dpad:down') {
+        this.moveSetupCursor(1);
+        return;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        const char = act.slice(4);
+        if (/^[0-9]$/.test(char)) {
+          const curItem = this.getSetupItems()[this.setupCursorIdx];
+          if (curItem && curItem.key === 'display') {
+            if (this.setupSettings.display.startsWith('Fix')) {
+              this.setupSettings.display = `Fix${char}`;
+              this.syncStatusIndicators();
+              this.renderOSDisplay();
+              return;
+            } else if (this.setupSettings.display.startsWith('Sci')) {
+              this.setupSettings.display = `Sci${char}`;
+              this.syncStatusIndicators();
+              this.renderOSDisplay();
+              return;
+            }
+          }
+        }
+      }
+    }
+
     if (act === 'menu') {
       this.menuOpen = !this.menuOpen;
       this.mainMenuEl?.classList.toggle('hidden', !this.menuOpen);
@@ -3436,7 +3705,63 @@ export class ScientificCalculatorFeature {
       }
     }
 
+    if (this.catalogOpen) {
+      if (act === 'dpad:up') {
+        const cmds = this.getCatalogCommands();
+        this.catalogCursorIdx = Math.max(0, this.catalogCursorIdx - 1);
+        this.renderOSDisplay();
+        return;
+      }
+      if (act === 'dpad:down') {
+        const cmds = this.getCatalogCommands();
+        this.catalogCursorIdx = Math.min(cmds.length - 1, this.catalogCursorIdx + 1);
+        this.renderOSDisplay();
+        return;
+      }
+      if (act === 'exe') {
+        const cmds = this.getCatalogCommands();
+        const cmd = cmds[this.catalogCursorIdx];
+        if (cmd) this.appendInputToken(cmd.insert || cmd.name);
+        this.catalogOpen = false;
+        this.renderOSDisplay();
+        return;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        const letter = act.slice(4).toUpperCase();
+        const cmds = this.getCatalogCommands();
+        const foundIdx = cmds.findIndex((c) => c.name.toUpperCase().startsWith(letter));
+        if (foundIdx !== -1) {
+          this.catalogCursorIdx = foundIdx;
+          this.renderOSDisplay();
+          return;
+        }
+      }
+    }
+
     if (act === 'exit') {
+      if (this.catalogOpen) {
+        this.catalogOpen = false;
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.optnMenu) {
+        if (this.optnMenu === 'root' || this.optnMenu === 'root-p2') {
+          this.optnMenu = null;
+        } else {
+          this.optnMenu = 'root';
+        }
+        this.renderOSDisplay();
+        return;
+      }
+      if (this.varsMenu) {
+        if (this.varsMenu === 'root') {
+          this.varsMenu = null;
+        } else {
+          this.varsMenu = 'root';
+        }
+        this.renderOSDisplay();
+        return;
+      }
       if (this.activeAppId === 'graph') {
         if (this.graphBarMode !== 'root') {
           this.graphBarMode = 'root';
@@ -3605,15 +3930,34 @@ export class ScientificCalculatorFeature {
         }
         this.renderOSDisplay();
         break;
+      case 'setup':
       case 'setup-angle':
-        this.toggleAngleUnit();
+        this.setupOpen = !this.setupOpen;
+        if (this.setupOpen) {
+          this.menuOpen = false;
+          this.mainMenuEl?.classList.add('hidden');
+        }
+        this.renderOSDisplay();
         break;
       case 'optn':
-        this.runMatSubbar = this.runMatSubbar === 'math' ? 'root' : 'math';
+        this.varsMenu = null;
+        this.optnMenu = this.optnMenu ? null : 'root';
         this.renderOSDisplay();
         break;
       case 'vars':
-        this.appendInputToken('X');
+        this.optnMenu = null;
+        this.varsMenu = this.varsMenu ? null : 'root';
+        this.renderOSDisplay();
+        break;
+      case 'catalog':
+        this.catalogOpen = !this.catalogOpen;
+        if (this.catalogOpen) {
+          this.optnMenu = null;
+          this.varsMenu = null;
+          this.setupOpen = false;
+          this.menuOpen = false;
+        }
+        this.renderOSDisplay();
         break;
       case 'stamp':
         this.stampToBoard();
@@ -3627,8 +3971,807 @@ export class ScientificCalculatorFeature {
   }
 
   syncStatusIndicators() {
+    if (!this.winEl) return;
     this.winEl.querySelector('#cg-stat-shift')?.classList.toggle('hidden', !this.shiftActive);
     this.winEl.querySelector('#cg-stat-alpha')?.classList.toggle('hidden', !this.alphaActive);
+
+    const ioEl = this.winEl.querySelector('#cg-stat-io');
+    if (ioEl && this.setupSettings) ioEl.textContent = this.setupSettings.inputOutput;
+
+    const angleEl = this.winEl.querySelector('#cg-stat-angle');
+    if (angleEl && this.setupSettings) angleEl.textContent = this.setupSettings.angle;
+
+    const topDegRad = this.winEl.querySelector('[data-top-act="deg-rad"]');
+    if (topDegRad && this.setupSettings) topDegRad.textContent = this.setupSettings.angle;
+
+    const dispEl = this.winEl.querySelector('#cg-stat-disp');
+    if (dispEl && this.setupSettings) dispEl.textContent = this.setupSettings.display;
+
+    const fracEl = this.winEl.querySelector('#cg-stat-frac');
+    if (fracEl && this.setupSettings) fracEl.textContent = this.setupSettings.fracResult;
+
+    const cplxEl = this.winEl.querySelector('#cg-stat-cplx');
+    if (cplxEl && this.setupSettings) cplxEl.textContent = this.setupSettings.complexMode;
+
+    const appNameEl = this.winEl.querySelector('#cg-stat-appname');
+    if (appNameEl) {
+      if (this.setupOpen) {
+        appNameEl.textContent = 'SET UP';
+      } else {
+        const appObj = CG50_MENU_APPS.find((a) => a.id === this.activeAppId);
+        if (appObj) appNameEl.textContent = appObj.title;
+      }
+    }
+  }
+
+  getSetupItems() {
+    return [
+      {
+        key: 'inputOutput',
+        label: 'Input/Output',
+        options: [
+          { f: 1, label: 'Math', val: 'Math' },
+          { f: 2, label: 'Line', val: 'Line' }
+        ]
+      },
+      {
+        key: 'mode',
+        label: 'Mode',
+        options: [
+          { f: 1, label: 'Comp', val: 'Comp' },
+          { f: 2, label: 'Dec', val: 'Dec' },
+          { f: 3, label: 'Hex', val: 'Hex' },
+          { f: 4, label: 'Bin', val: 'Bin' },
+          { f: 5, label: 'Oct', val: 'Oct' }
+        ]
+      },
+      {
+        key: 'fracResult',
+        label: 'Frac Result',
+        options: [
+          { f: 1, label: 'd/c', val: 'd/c' },
+          { f: 2, label: 'ab/c', val: 'ab/c' }
+        ]
+      },
+      {
+        key: 'funcType',
+        label: 'Func Type',
+        options: [
+          { f: 1, label: 'Y=', val: 'Y=' },
+          { f: 2, label: 'r=', val: 'r=' },
+          { f: 3, label: 'Parm', val: 'Parm' },
+          { f: 4, label: 'X=', val: 'X=' }
+        ]
+      },
+      {
+        key: 'drawType',
+        label: 'Draw Type',
+        options: [
+          { f: 1, label: 'Connect', val: 'Connect' },
+          { f: 2, label: 'Plot', val: 'Plot' }
+        ]
+      },
+      {
+        key: 'derivative',
+        label: 'Derivative',
+        options: [
+          { f: 1, label: 'On', val: 'On' },
+          { f: 2, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'angle',
+        label: 'Angle',
+        options: [
+          { f: 1, label: 'Deg', val: 'Deg' },
+          { f: 2, label: 'Rad', val: 'Rad' },
+          { f: 3, label: 'Gra', val: 'Gra' }
+        ]
+      },
+      {
+        key: 'complexMode',
+        label: 'Complex Mode',
+        options: [
+          { f: 1, label: 'Real', val: 'Real' },
+          { f: 2, label: 'a+bi', val: 'a+bi' },
+          { f: 3, label: 'r∠θ', val: 'r∠θ' }
+        ]
+      },
+      {
+        key: 'coord',
+        label: 'Coord',
+        options: [
+          { f: 1, label: 'On', val: 'On' },
+          { f: 2, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'grid',
+        label: 'Grid',
+        options: [
+          { f: 1, label: 'On', val: 'On' },
+          { f: 2, label: 'Line', val: 'Line' },
+          { f: 3, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'axes',
+        label: 'Axes',
+        options: [
+          { f: 1, label: 'On', val: 'On' },
+          { f: 2, label: 'Scale', val: 'Scale' },
+          { f: 3, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'label',
+        label: 'Label',
+        options: [
+          { f: 1, label: 'On', val: 'On' },
+          { f: 2, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'display',
+        label: 'Display',
+        options: [
+          { f: 1, label: 'Fix', val: 'Fix' },
+          { f: 2, label: 'Sci', val: 'Sci' },
+          { f: 3, label: 'Norm', val: 'Norm' },
+          { f: 4, label: 'Eng', val: 'Eng' }
+        ]
+      },
+      {
+        key: 'statWind',
+        label: 'Stat Wind',
+        options: [
+          { f: 1, label: 'Auto', val: 'Auto' },
+          { f: 2, label: 'Manual', val: 'Manual' }
+        ]
+      },
+      {
+        key: 'residList',
+        label: 'Resid List',
+        options: [
+          { f: 1, label: 'None', val: 'None' },
+          { f: 2, label: 'LIST', val: 'List1' }
+        ]
+      },
+      {
+        key: 'dualScreen',
+        label: 'Dual Screen',
+        options: [
+          { f: 1, label: 'G+G', val: 'G+G' },
+          { f: 2, label: 'GtoT', val: 'GtoT' },
+          { f: 3, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'simulGraph',
+        label: 'Simul Graph',
+        options: [
+          { f: 1, label: 'On', val: 'On' },
+          { f: 2, label: 'Off', val: 'Off' }
+        ]
+      },
+      {
+        key: 'simplify',
+        label: 'Simplify',
+        options: [
+          { f: 1, label: 'Auto', val: 'Auto' },
+          { f: 2, label: 'Manual', val: 'Manual' }
+        ]
+      },
+      {
+        key: 'q1q3',
+        label: 'Q1Q3 Type',
+        options: [
+          { f: 1, label: 'Std', val: 'Std' },
+          { f: 2, label: 'OnData', val: 'OnData' }
+        ]
+      }
+    ];
+  }
+
+  moveSetupCursor(delta) {
+    const items = this.getSetupItems();
+    this.setupCursorIdx = Math.max(0, Math.min(items.length - 1, this.setupCursorIdx + delta));
+    this.renderOSDisplay();
+  }
+
+  applySetupOption(item, opt) {
+    if (!item || !opt) return;
+    if (item.key === 'display') {
+      if (opt.val === 'Fix') {
+        const curDigits = this.setupSettings.display.startsWith('Fix')
+          ? parseInt(this.setupSettings.display.slice(3), 10) || 0
+          : 2;
+        const nextDigits = (curDigits + 1) % 10;
+        this.setupSettings.display = `Fix${nextDigits}`;
+      } else if (opt.val === 'Sci') {
+        const curDigits = this.setupSettings.display.startsWith('Sci')
+          ? parseInt(this.setupSettings.display.slice(3), 10) || 0
+          : 3;
+        const nextDigits = (curDigits + 1) % 10;
+        this.setupSettings.display = `Sci${nextDigits}`;
+      } else if (opt.val === 'Norm') {
+        this.setupSettings.display = this.setupSettings.display === 'Norm1' ? 'Norm2' : 'Norm1';
+      } else {
+        this.setupSettings.display = opt.val;
+      }
+    } else {
+      this.setupSettings[item.key] = opt.val;
+    }
+
+    if (item.key === 'angle') {
+      this.angleUnit = this.setupSettings.angle;
+    } else if (item.key === 'fracResult') {
+      this.fracDisplayMode = this.setupSettings.fracResult;
+    } else if (item.key === 'derivative') {
+      this.tableConfig.showDeriv = this.setupSettings.derivative === 'On';
+    } else if (item.key === 'mode') {
+      if (this.setupSettings.mode !== 'Comp') {
+        const baseMap = { Dec: 10, Hex: 16, Bin: 2, Oct: 8 };
+        if (baseMap[this.setupSettings.mode]) {
+          this.progBaseNConfig.baseMode = baseMap[this.setupSettings.mode];
+        }
+      }
+    }
+
+    this.syncStatusIndicators();
+    this.renderOSDisplay();
+  }
+
+  renderSetupScreen() {
+    const vp = this.osViewportEl;
+    if (!vp) return;
+
+    const items = this.getSetupItems();
+    if (this.setupCursorIdx >= items.length) this.setupCursorIdx = items.length - 1;
+    if (this.setupCursorIdx < 0) this.setupCursorIdx = 0;
+
+    const curItem = items[this.setupCursorIdx];
+
+    const rowsHtml = items
+      .map((item, idx) => {
+        const isSel = idx === this.setupCursorIdx;
+        const val = this.setupSettings[item.key] || '';
+        return `
+          <div class="cg-setup-row ${isSel ? 'active' : ''}" data-setup-idx="${idx}">
+            <span class="cg-setup-key">${item.label}</span>
+            <span class="cg-setup-val">: ${val}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    vp.innerHTML = `
+      <div class="cg-setup-container">
+        <div class="cg-setup-header">
+          <span>Mode Settings (SET UP)</span>
+          <span style="font-size:9.5px;color:#e0f2fe;">[EXIT] Return</span>
+        </div>
+        <div class="cg-setup-list" id="cg-setup-scroll-list">
+          ${rowsHtml}
+        </div>
+      </div>
+    `;
+
+    requestAnimationFrame(() => {
+      const activeEl = vp.querySelector('.cg-setup-row.active');
+      activeEl?.scrollIntoView({ block: 'nearest' });
+    });
+
+    vp.querySelectorAll('[data-setup-idx]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const idx = Number(el.getAttribute('data-setup-idx'));
+        if (this.setupCursorIdx === idx) {
+          const item = items[idx];
+          if (item && item.options && item.options.length > 0) {
+            const curVal = this.setupSettings[item.key];
+            const optIdx = item.options.findIndex((o) => o.val === curVal || (item.key === 'display' && curVal.startsWith(o.val)));
+            const nextOpt = item.options[(optIdx + 1) % item.options.length];
+            this.applySetupOption(item, nextOpt);
+            return;
+          }
+        }
+        this.setupCursorIdx = idx;
+        this.renderOSDisplay();
+      });
+    });
+
+    if (curItem && curItem.options) {
+      const softKeyDefs = new Array(6).fill(null);
+      curItem.options.forEach((opt) => {
+        if (opt.f >= 1 && opt.f <= 6) {
+          softKeyDefs[opt.f - 1] = { label: opt.label };
+        }
+      });
+      this.setSoftKeys(softKeyDefs);
+    } else {
+      this.setSoftKeys([]);
+    }
+
+    this.syncStatusIndicators();
+  }
+
+  formatNumericResult(val) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return String(val);
+    const disp = this.setupSettings?.display || 'Norm1';
+    if (disp.startsWith('Fix')) {
+      const digits = parseInt(disp.slice(3), 10);
+      const d = Number.isFinite(digits) ? Math.min(9, Math.max(0, digits)) : 2;
+      return val.toFixed(d);
+    }
+    if (disp.startsWith('Sci')) {
+      const digits = parseInt(disp.slice(3), 10);
+      const d = Number.isFinite(digits) ? Math.min(9, Math.max(0, digits)) : 3;
+      return val.toExponential(d);
+    }
+    if (disp === 'Eng') {
+      if (val === 0) return '0';
+      const exp = Math.floor(Math.log10(Math.abs(val)));
+      const engExp = Math.floor(exp / 3) * 3;
+      const mantissa = val / Math.pow(10, engExp);
+      return `${Number(mantissa.toPrecision(5))}×10^${engExp}`;
+    }
+    if (disp === 'Norm2') {
+      if (val !== 0 && (Math.abs(val) < 1e-9 || Math.abs(val) >= 1e10)) {
+        return val.toExponential(4);
+      }
+      return String(Number(val.toPrecision(10)));
+    }
+    // Norm1 (default)
+    if (val !== 0 && (Math.abs(val) < 0.01 || Math.abs(val) >= 1e10)) {
+      return val.toExponential(4);
+    }
+    return String(Number(val.toPrecision(10)));
+  }
+
+  handleOptnSoftKey(fNum) {
+    if (this.optnMenu === 'root') {
+      if (fNum === 1) this.optnMenu = 'list';
+      else if (fNum === 2) this.optnMenu = 'matvct';
+      else if (fNum === 3) this.optnMenu = 'cplx';
+      else if (fNum === 4) this.optnMenu = 'calc';
+      else if (fNum === 5) this.optnMenu = 'stat';
+      else if (fNum === 6) this.optnMenu = 'root-p2';
+      this.renderOSDisplay();
+      return;
+    }
+
+    if (this.optnMenu === 'root-p2') {
+      if (fNum === 1) this.optnMenu = 'hyprbl';
+      else if (fNum === 2) this.optnMenu = 'prob';
+      else if (fNum === 3) this.optnMenu = 'num';
+      else if (fNum === 4) this.optnMenu = 'angl';
+      else if (fNum === 5) this.optnMenu = 'esym';
+      else if (fNum === 6) this.optnMenu = 'root';
+      this.renderOSDisplay();
+      return;
+    }
+
+    if (this.optnMenu === 'hyprbl') {
+      const tokens = ['sinh(', 'cosh(', 'tanh(', 'asinh(', 'acosh(', 'atanh('];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'prob') {
+      const tokens = ['!', ' nPr ', ' nCr ', 'RanNum'];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'num') {
+      if (fNum === 1) this.appendInputToken('abs(');
+      else if (fNum === 2) this.appendInputToken('int(');
+      else if (fNum === 3) this.appendInputToken('frac(');
+      else if (fNum === 4) this.appendInputToken('rnd(');
+      else if (fNum === 5) this.appendInputToken('intg(');
+      else if (fNum === 6) {
+        this.optnMenu = 'num-p2';
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    if (this.optnMenu === 'num-p2') {
+      if (fNum === 1) this.appendInputToken('gcd(');
+      else if (fNum === 2) this.appendInputToken('lcm(');
+      else if (fNum === 3) this.appendInputToken('mod(');
+      else if (fNum === 6) {
+        this.optnMenu = 'num';
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    if (this.optnMenu === 'cplx') {
+      const tokens = ['i', 'abs(', 'arg(', 'conj(', 'ReP(', 'ImP('];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'calc') {
+      const tokens = ['solve(', 'deriv(', 'deriv2(', 'integrate(', 'sum(', 'log('];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'matvct') {
+      const tokens = ['Mat ', 'Vct ', 'Det Mat ', 'Trn Mat ', 'Identity ', 'Rref Mat '];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'list') {
+      const tokens = ['List ', 'Dim ', 'Fill(', 'Seq(', 'Min(', 'Max('];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'angl') {
+      const tokens = ['°', 'r', 'g', '°', 'pol(', 'rec('];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+
+    if (this.optnMenu === 'esym') {
+      const tokens = ['*10^-3', '*10^-6', '*10^-9', '*10^3', '*10^6', '*10^9'];
+      if (tokens[fNum - 1]) this.appendInputToken(tokens[fNum - 1]);
+      return;
+    }
+  }
+
+  handleVarsSoftKey(fNum) {
+    if (this.varsMenu === 'root') {
+      if (fNum === 1) this.varsMenu = 'vwin';
+      else if (fNum === 2) this.varsMenu = 'stat';
+      else if (fNum === 3) this.varsMenu = 'grph';
+      else if (fNum === 4) this.varsMenu = 'dyna';
+      else if (fNum === 5) this.varsMenu = 'tabl';
+      else if (fNum === 6) this.appendInputToken('X');
+      this.renderOSDisplay();
+      return;
+    }
+
+    if (this.varsMenu === 'vwin') {
+      const vals = [this.vWin.xMin, this.vWin.xMax, this.vWin.xScale, this.vWin.yMin, this.vWin.yMax, this.vWin.yScale];
+      if (vals[fNum - 1] !== undefined) this.appendInputToken(String(vals[fNum - 1]));
+      return;
+    }
+
+    if (this.varsMenu === 'grph') {
+      const fnKeys = ['Y1', 'Y2', 'Y3', 'Y4'];
+      const fn = this.graphFuncs[fnKeys[fNum - 1]];
+      if (fn) this.appendInputToken(`(${fn})`);
+      return;
+    }
+
+    if (this.varsMenu === 'stat') {
+      const l1 = this.statLists[1] || [];
+      if (fNum === 1) {
+        const mean = l1.length ? l1.reduce((s, v) => s + v, 0) / l1.length : 0;
+        this.appendInputToken(String(Number(mean.toFixed(4))));
+      } else if (fNum === 2) {
+        const sum = l1.reduce((s, v) => s + v, 0);
+        this.appendInputToken(String(sum));
+      } else if (fNum === 3) {
+        const min = l1.length ? Math.min(...l1) : 0;
+        this.appendInputToken(String(min));
+      } else if (fNum === 4) {
+        const max = l1.length ? Math.max(...l1) : 0;
+        this.appendInputToken(String(max));
+      }
+      return;
+    }
+
+    if (this.varsMenu === 'dyna') {
+      const vals = [this.dynaState.start, this.dynaState.end, this.dynaState.step];
+      if (vals[fNum - 1] !== undefined) this.appendInputToken(String(vals[fNum - 1]));
+      return;
+    }
+
+    if (this.varsMenu === 'tabl') {
+      const vals = [this.tableConfig.start, this.tableConfig.end, this.tableConfig.step];
+      if (vals[fNum - 1] !== undefined) this.appendInputToken(String(vals[fNum - 1]));
+      return;
+    }
+  }
+
+  renderOptnSoftKeys() {
+    if (this.optnMenu === 'root') {
+      this.setSoftKeys([
+        { label: 'LIST' },
+        { label: 'MAT/VCT' },
+        { label: 'CPLX' },
+        { label: 'CALC' },
+        { label: 'STAT' },
+        { label: '▶' }
+      ]);
+    } else if (this.optnMenu === 'root-p2') {
+      this.setSoftKeys([
+        { label: 'HYPRBL' },
+        { label: 'PROB' },
+        { label: 'NUM' },
+        { label: 'ANGL' },
+        { label: 'ESYM' },
+        { label: '▶' }
+      ]);
+    } else if (this.optnMenu === 'hyprbl') {
+      this.setSoftKeys([
+        { label: 'sinh' },
+        { label: 'cosh' },
+        { label: 'tanh' },
+        { label: 'sinh⁻¹' },
+        { label: 'cosh⁻¹' },
+        { label: 'tanh⁻¹' }
+      ]);
+    } else if (this.optnMenu === 'prob') {
+      this.setSoftKeys([
+        { label: 'x!' },
+        { label: 'nPr' },
+        { label: 'nCr' },
+        { label: 'Ran#' },
+        null,
+        null
+      ]);
+    } else if (this.optnMenu === 'num') {
+      this.setSoftKeys([
+        { label: 'Abs' },
+        { label: 'Int' },
+        { label: 'Frac' },
+        { label: 'Rnd' },
+        { label: 'Intg' },
+        { label: '▶' }
+      ]);
+    } else if (this.optnMenu === 'num-p2') {
+      this.setSoftKeys([
+        { label: 'GCD' },
+        { label: 'LCM' },
+        { label: 'MOD' },
+        null,
+        null,
+        { label: '▶' }
+      ]);
+    } else if (this.optnMenu === 'cplx') {
+      this.setSoftKeys([
+        { label: 'i' },
+        { label: 'Abs' },
+        { label: 'Arg' },
+        { label: 'Conj' },
+        { label: 'ReP' },
+        { label: 'ImP' }
+      ]);
+    } else if (this.optnMenu === 'calc') {
+      this.setSoftKeys([
+        { label: 'Solve' },
+        { label: 'd/dx' },
+        { label: 'd²/dx²' },
+        { label: '∫dx' },
+        { label: 'Σ' },
+        { label: 'logab' }
+      ]);
+    } else if (this.optnMenu === 'matvct') {
+      this.setSoftKeys([
+        { label: 'Mat' },
+        { label: 'Vct' },
+        { label: 'Det' },
+        { label: 'Trn' },
+        { label: 'Ide' },
+        { label: 'Rref' }
+      ]);
+    } else if (this.optnMenu === 'list') {
+      this.setSoftKeys([
+        { label: 'List' },
+        { label: 'Dim' },
+        { label: 'Fill' },
+        { label: 'Seq' },
+        { label: 'Min' },
+        { label: 'Max' }
+      ]);
+    } else if (this.optnMenu === 'angl') {
+      this.setSoftKeys([
+        { label: '°' },
+        { label: 'r' },
+        { label: 'g' },
+        { label: '° \' "' },
+        { label: 'Pol(' },
+        { label: 'Rec(' }
+      ]);
+    } else if (this.optnMenu === 'esym') {
+      this.setSoftKeys([
+        { label: 'm' },
+        { label: 'μ' },
+        { label: 'n' },
+        { label: 'k' },
+        { label: 'M' },
+        { label: 'G' }
+      ]);
+    }
+  }
+
+  renderVarsSoftKeys() {
+    if (this.varsMenu === 'root') {
+      this.setSoftKeys([
+        { label: 'V-WIN' },
+        { label: 'STAT' },
+        { label: 'GRPH' },
+        { label: 'DYNA' },
+        { label: 'TABL' },
+        { label: 'X' }
+      ]);
+    } else if (this.varsMenu === 'vwin') {
+      this.setSoftKeys([
+        { label: 'Xmin' },
+        { label: 'Xmax' },
+        { label: 'Xscl' },
+        { label: 'Ymin' },
+        { label: 'Ymax' },
+        { label: 'Yscl' }
+      ]);
+    } else if (this.varsMenu === 'grph') {
+      this.setSoftKeys([
+        { label: 'Y1' },
+        { label: 'Y2' },
+        { label: 'Y3' },
+        { label: 'Y4' },
+        null,
+        null
+      ]);
+    } else if (this.varsMenu === 'stat') {
+      this.setSoftKeys([
+        { label: 'x̄' },
+        { label: 'Σx' },
+        { label: 'minX' },
+        { label: 'maxX' },
+        null,
+        null
+      ]);
+    } else if (this.varsMenu === 'dyna') {
+      this.setSoftKeys([
+        { label: 'Start' },
+        { label: 'End' },
+        { label: 'Step' },
+        null,
+        null,
+        null
+      ]);
+    } else if (this.varsMenu === 'tabl') {
+      this.setSoftKeys([
+        { label: 'Start' },
+        { label: 'End' },
+        { label: 'Pitch' },
+        null,
+        null,
+        null
+      ]);
+    }
+  }
+
+  getCatalogCommands() {
+    const all = [
+      { name: 'Abs', cat: 'Calc', insert: 'abs(', desc: 'Absolute Value' },
+      { name: 'Acos (cos⁻¹)', cat: 'Calc', insert: 'acos(', desc: 'Inverse Cosine' },
+      { name: 'Acosh', cat: 'Calc', insert: 'acosh(', desc: 'Inverse Hyperbolic Cosine' },
+      { name: 'Angle (∠)', cat: 'Cplx', insert: '∠', desc: 'Polar Angle' },
+      { name: 'Arg', cat: 'Cplx', insert: 'arg(', desc: 'Argument of Complex' },
+      { name: 'Asin (sin⁻¹)', cat: 'Calc', insert: 'asin(', desc: 'Inverse Sine' },
+      { name: 'Asinh', cat: 'Calc', insert: 'asinh(', desc: 'Inverse Hyperbolic Sine' },
+      { name: 'Atan (tan⁻¹)', cat: 'Calc', insert: 'atan(', desc: 'Inverse Tangent' },
+      { name: 'Atanh', cat: 'Calc', insert: 'atanh(', desc: 'Inverse Hyperbolic Tangent' },
+      { name: 'Cbrt (³√)', cat: 'Calc', insert: 'cbrt(', desc: 'Cube Root' },
+      { name: 'Conjugate (Conj)', cat: 'Cplx', insert: 'conj(', desc: 'Complex Conjugate' },
+      { name: 'Cos', cat: 'Calc', insert: 'cos(', desc: 'Cosine' },
+      { name: 'Cosh', cat: 'Calc', insert: 'cosh(', desc: 'Hyperbolic Cosine' },
+      { name: 'CrossP', cat: 'Matrix', insert: 'CrossP(Vct A, Vct B)', desc: 'Vector Cross Product' },
+      { name: 'd/dx (deriv)', cat: 'Calc', insert: 'deriv(', desc: 'First Derivative' },
+      { name: 'd²/dx² (deriv2)', cat: 'Calc', insert: 'deriv2(', desc: 'Second Derivative' },
+      { name: 'Det', cat: 'Matrix', insert: 'Det Mat ', desc: 'Matrix Determinant' },
+      { name: 'Dim', cat: 'Matrix', insert: 'Dim ', desc: 'Matrix / List Dimension' },
+      { name: 'DotP', cat: 'Matrix', insert: 'DotP(Vct A, Vct B)', desc: 'Vector Dot Product' },
+      { name: 'Exp (eˣ)', cat: 'Calc', insert: 'exp(', desc: 'Exponential Function' },
+      { name: 'Factorial (!)', cat: 'Calc', insert: '!', desc: 'Factorial n!' },
+      { name: 'Fill', cat: 'Matrix', insert: 'Fill(', desc: 'Fill Matrix / List' },
+      { name: 'Frac', cat: 'Calc', insert: 'frac(', desc: 'Fractional Part' },
+      { name: 'GCD', cat: 'Calc', insert: 'gcd(', desc: 'Greatest Common Divisor' },
+      { name: 'Identity', cat: 'Matrix', insert: 'Identity ', desc: 'Identity Matrix' },
+      { name: 'Int', cat: 'Calc', insert: 'int(', desc: 'Integer Truncation' },
+      { name: 'Integrate (∫dx)', cat: 'Calc', insert: 'integrate(', desc: 'Definite Integral' },
+      { name: 'Intg', cat: 'Calc', insert: 'intg(', desc: 'Largest Integer Floor' },
+      { name: 'LCM', cat: 'Calc', insert: 'lcm(', desc: 'Least Common Multiple' },
+      { name: 'Ln', cat: 'Calc', insert: 'ln(', desc: 'Natural Logarithm' },
+      { name: 'Log', cat: 'Calc', insert: 'log(', desc: 'Base Logarithm log(b, x)' },
+      { name: 'Log10', cat: 'Calc', insert: 'log10(', desc: 'Common Logarithm Base 10' },
+      { name: 'Mat', cat: 'Matrix', insert: 'Mat ', desc: 'Matrix Designator' },
+      { name: 'Mean', cat: 'Stat', insert: 'Mean(', desc: 'Arithmetic Mean' },
+      { name: 'Median', cat: 'Stat', insert: 'Median(', desc: 'Statistical Median' },
+      { name: 'Mod', cat: 'Calc', insert: 'mod(', desc: 'Modulo Remainder' },
+      { name: 'nCr', cat: 'Calc', insert: ' nCr ', desc: 'Combinations' },
+      { name: 'nPr', cat: 'Calc', insert: ' nPr ', desc: 'Permutations' },
+      { name: 'Pol(', cat: 'Calc', insert: 'pol(', desc: 'Rectangular to Polar' },
+      { name: 'Ran# (RanNum)', cat: 'Calc', insert: 'RanNum', desc: 'Random Number [0, 1)' },
+      { name: 'Rec(', cat: 'Calc', insert: 'rec(', desc: 'Polar to Rectangular' },
+      { name: 'Ref', cat: 'Matrix', insert: 'Ref Mat ', desc: 'Row Echelon Form' },
+      { name: 'Rnd', cat: 'Calc', insert: 'rnd(', desc: 'Round to Digits' },
+      { name: 'Rref', cat: 'Matrix', insert: 'Rref Mat ', desc: 'Reduced Row Echelon Form' },
+      { name: 'Sin', cat: 'Calc', insert: 'sin(', desc: 'Sine' },
+      { name: 'Sinh', cat: 'Calc', insert: 'sinh(', desc: 'Hyperbolic Sine' },
+      { name: 'Solve', cat: 'Calc', insert: 'solve(', desc: 'Equation Solver' },
+      { name: 'Sqrt (√)', cat: 'Calc', insert: 'sqrt(', desc: 'Square Root' },
+      { name: 'Sum (Σ)', cat: 'Calc', insert: 'sum(', desc: 'Series Summation Σ' },
+      { name: 'Tan', cat: 'Calc', insert: 'tan(', desc: 'Tangent' },
+      { name: 'Tanh', cat: 'Calc', insert: 'tanh(', desc: 'Hyperbolic Tangent' },
+      { name: 'Trn', cat: 'Matrix', insert: 'Trn Mat ', desc: 'Matrix Transpose' },
+      { name: 'UnitV', cat: 'Matrix', insert: 'UnitV(Vct A)', desc: 'Unit Vector Normalizer' },
+      { name: 'Vct', cat: 'Matrix', insert: 'Vct ', desc: 'Vector Designator' }
+    ];
+
+    if (this.catalogFilter === 'All') return all;
+    return all.filter((c) => c.cat === this.catalogFilter);
+  }
+
+  renderCatalogScreen() {
+    const vp = this.osViewportEl;
+    if (!vp) return;
+
+    const cmds = this.getCatalogCommands();
+    if (this.catalogCursorIdx >= cmds.length) this.catalogCursorIdx = cmds.length - 1;
+    if (this.catalogCursorIdx < 0) this.catalogCursorIdx = 0;
+
+    const rowsHtml = cmds
+      .map((c, idx) => {
+        const isSel = idx === this.catalogCursorIdx;
+        return `
+          <div class="cg-catalog-row ${isSel ? 'active' : ''}" data-cat-idx="${idx}">
+            <span class="cg-catalog-cmd">${c.name}</span>
+            <span class="cg-catalog-desc">${c.desc}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    vp.innerHTML = `
+      <div class="cg-catalog-container">
+        <div class="cg-catalog-header">
+          <span>Catalog [${this.catalogFilter}]</span>
+          <span style="font-size:9.5px;color:#94a3b8;">${cmds.length} items</span>
+        </div>
+        <div class="cg-catalog-list" id="cg-cat-scroll-list">
+          ${rowsHtml}
+        </div>
+      </div>
+    `;
+
+    requestAnimationFrame(() => {
+      const activeEl = vp.querySelector('.cg-catalog-row.active');
+      activeEl?.scrollIntoView({ block: 'nearest' });
+    });
+
+    vp.querySelectorAll('[data-cat-idx]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const idx = Number(el.getAttribute('data-cat-idx'));
+        if (this.catalogCursorIdx === idx) {
+          const c = cmds[idx];
+          if (c) this.appendInputToken(c.insert || c.name);
+          this.catalogOpen = false;
+          this.renderOSDisplay();
+          return;
+        }
+        this.catalogCursorIdx = idx;
+        this.renderOSDisplay();
+      });
+    });
+
+    this.setSoftKeys([
+      { label: 'INPUT' },
+      { label: `CAT:${this.catalogFilter}` },
+      null,
+      null,
+      null,
+      { label: 'EXE' }
+    ]);
   }
 
   renderMainMenuTiles() {
@@ -3823,7 +4966,55 @@ export class ScientificCalculatorFeature {
         return;
       }
 
+      // Check Complex Mode settings (Real vs a+bi / r∠θ)
+      const hasComplexToken = /\bi\b|∠|Pol\(|Rec\(|conj\(|arg\(/.test(expr);
+      if (this.setupSettings?.complexMode === 'Real' && hasComplexToken) {
+        this.historyEntries.push({
+          expr,
+          val: NaN,
+          errorText: 'Non-Real ERROR'
+        });
+        this.currentInput = '';
+        this.renderOSDisplay();
+        return;
+      }
+
+      if (this.setupSettings?.complexMode !== 'Real' && hasComplexToken) {
+        const cRes = evaluateComplexExpression(expr, this.setupSettings?.angle || this.angleUnit);
+        this.historyEntries.push({
+          expr,
+          val: NaN,
+          customHtml: `<span style="font-weight:900;">${cRes}</span>`
+        });
+        this.currentInput = '';
+        this.renderOSDisplay();
+        return;
+      }
+
       const val = this.evaluateMathString(expr);
+      if (Number.isNaN(val)) {
+        if (this.setupSettings?.complexMode === 'Real') {
+          this.historyEntries.push({
+            expr,
+            val: NaN,
+            errorText: 'Non-Real ERROR'
+          });
+          this.currentInput = '';
+          this.renderOSDisplay();
+          return;
+        } else if (/sqrt\s*\(\s*-\d/.test(expr)) {
+          const cRes = evaluateComplexExpression(expr, this.setupSettings?.angle || this.angleUnit);
+          this.historyEntries.push({
+            expr,
+            val: NaN,
+            customHtml: `<span style="font-weight:900;">${cRes}</span>`
+          });
+          this.currentInput = '';
+          this.renderOSDisplay();
+          return;
+        }
+      }
+
       if (typeof val === 'number' && Number.isFinite(val)) {
         const cleanVal = Math.abs(val) < 1e-14 ? 0 : Number(val.toPrecision(10));
         this.lastNumericResult = cleanVal;
@@ -3897,6 +5088,16 @@ export class ScientificCalculatorFeature {
   renderOSDisplay() {
     const vp = this.osViewportEl;
     if (!vp) return;
+
+    if (this.setupOpen) {
+      this.renderSetupScreen();
+      return;
+    }
+
+    if (this.catalogOpen) {
+      this.renderCatalogScreen();
+      return;
+    }
 
     // 1. Mode 1: Run-Matrix (Console + Interactive F3: MAT/VCT List & Cell Editor!)
     if (this.activeAppId === 'runmat') {
@@ -4041,15 +5242,17 @@ export class ScientificCalculatorFeature {
             resHtml = `<span style="color:#b91c1c;">${item.errorText}</span>`;
           } else if (item.matrixVal) {
             resHtml = formatMatrixToCasioHTML(item.matrixVal);
+          } else if (item.customHtml) {
+            resHtml = item.customHtml;
           } else if (item.displayMode === 'frac') {
             const sym = trySymbolicSurdOrFractionHTML(
               item.expr,
               item.val,
               this.fracDisplayMode === 'ab/c'
             );
-            resHtml = sym ? sym.html : String(Number(item.val.toPrecision(10)));
+            resHtml = sym ? sym.html : this.formatNumericResult(item.val);
           } else {
-            resHtml = String(Number(item.val.toPrecision(10)));
+            resHtml = this.formatNumericResult(item.val);
           }
           return `
             <div class="cg-hist-entry">
@@ -4072,7 +5275,11 @@ export class ScientificCalculatorFeature {
       const scrollEl = vp.querySelector('#cg-runmat-scroll');
       if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 
-      if (this.runMatSubbar === 'del') {
+      if (this.optnMenu) {
+        this.renderOptnSoftKeys();
+      } else if (this.varsMenu) {
+        this.renderVarsSoftKeys();
+      } else if (this.runMatSubbar === 'del') {
         this.setSoftKeys([
           { label: 'DEL-LINE' },
           { label: 'DEL-ALL' },
@@ -6992,9 +8199,16 @@ export class ScientificCalculatorFeature {
   }
 
   evaluateMathString(rawExpr) {
-    const isDeg = this.angleUnit === 'Deg';
-    const toRad = (v) => (isDeg ? (v * Math.PI) / 180 : v);
-    const fromRad = (v) => (isDeg ? (v * 180) / Math.PI : v);
+    const ang = this.setupSettings?.angle || this.angleUnit;
+    let toRad = (v) => v;
+    let fromRad = (v) => v;
+    if (ang === 'Deg') {
+      toRad = (v) => (v * Math.PI) / 180;
+      fromRad = (v) => (v * 180) / Math.PI;
+    } else if (ang === 'Gra') {
+      toRad = (v) => (v * Math.PI) / 200;
+      fromRad = (v) => (v * 200) / Math.PI;
+    }
 
     let expr = String(rawExpr)
       .replace(/×/g, '*')
@@ -7012,7 +8226,7 @@ export class ScientificCalculatorFeature {
       .replace(/\^/g, '**');
 
     expr = expr
-      .replace(/(\d|\))(?=\s*(sin|cos|tan|asin|acos|atan|sqrt|cbrt|log10|log|ln|exp|abs|nPr|nCr|pi|Ans|[A-Z]|\())/g, '$1*')
+      .replace(/(\d|\))(?=\s*(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|log10|log|ln|exp|abs|gcd|lcm|mod|int|intg|frac|rnd|ran|nPr|nCr|pi|Ans|[A-Z]|\())/g, '$1*')
       .replace(/(pi|Ans|[A-Z]|\))(?=\s*(\d|\(|pi|Ans|[A-Z]))/g, '$1*');
 
     const context = {
@@ -7022,6 +8236,21 @@ export class ScientificCalculatorFeature {
       asin: (v) => fromRad(Math.asin(v)),
       acos: (v) => fromRad(Math.acos(v)),
       atan: (v) => fromRad(Math.atan(v)),
+      sinh: Math.sinh,
+      cosh: Math.cosh,
+      tanh: Math.tanh,
+      asinh: Math.asinh,
+      acosh: Math.acosh,
+      atanh: Math.atanh,
+      gcd,
+      lcm: (a, b) => Math.abs(a * b) / (gcd(a, b) || 1),
+      mod: (a, b) => ((a % b) + b) % b,
+      int: Math.trunc,
+      intg: Math.floor,
+      frac: (v) => v - Math.trunc(v),
+      rnd: (v, d = 0) => Number(v.toFixed(d)),
+      ran: Math.random,
+      RanNum: Math.random,
       sqrt: Math.sqrt,
       cbrt: Math.cbrt,
       log10: Math.log10,
@@ -7059,10 +8288,9 @@ export class ScientificCalculatorFeature {
       const dataUrl = activeCanvas.toDataURL('image/png');
       window.fabric.Image.fromURL(dataUrl, (imgObj) => {
         if (!imgObj) return;
-        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-        const zoom = vpt[0] || 1;
-        const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - 160);
-        const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - 60);
+        const center = getViewportCenterWorld(this.canvas);
+        const cx = Math.round(center.x - 160);
+        const cy = Math.round(center.y - 60);
         imgObj.set({
           left: cx,
           top: cy,

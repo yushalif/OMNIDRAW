@@ -3183,13 +3183,9 @@ export class BoardManager {
   }
 
   scheduleThumbnailUpdate() {
-    const currentPage = store.getCurrentPage();
-    if (currentPage && this.canvas && !store.getState().isPageSwitching) {
-      currentPage.fabricJSON = historyManager.serializeCleanCanvas();
-    }
     store.setState({ autosaveStatus: 'Unsaved (5m)' }, 'autosave:status');
 
-    // Update the sidebar page thumbnail 350ms after any stroke or edit
+    // Debounce thumbnail capture & fabricJSON serialization to 350ms after stroke/edit completion
     if (this.fastThumbTimer) clearTimeout(this.fastThumbTimer);
     this.fastThumbTimer = window.setTimeout(() => {
       this.captureCurrentPageSnapshot(true);

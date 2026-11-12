@@ -25,6 +25,7 @@ import {
   NEUTRAL_DARK_INK
 } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { hexToRgba } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -65,23 +66,6 @@ function ensureMindmapPropsRegistered() {
 function isBoardDark() {
   const state = store.getState();
   return resolveAutoContrastColor(state.theme, state.customBgColor) !== NEUTRAL_DARK_INK;
-}
-
-function hexToRgba(hex, alpha = 0.14) {
-  if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) {
-    return `rgba(99, 102, 241, ${alpha})`;
-  }
-  const clean = hex.slice(1);
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean.padEnd(6, '0');
-  const num = parseInt(full.slice(0, 6), 16);
-  if (Number.isNaN(num)) return `rgba(99, 102, 241, ${alpha})`;
-  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
 }
 
 /**

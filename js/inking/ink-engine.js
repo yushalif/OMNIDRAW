@@ -17,6 +17,7 @@ import {
   buildCartesianGraphGroup,
   isBoardImageObject
 } from '../canvas/custom-objects.js';
+import { segmentsIntersect, isPointInPolygon, dist } from '../core/utils.js';
 
 const CALLIGRAPHY_NIB_ANGLE = Math.PI / 4; // 45 deg italic nib
 
@@ -1999,28 +2000,11 @@ export class InkEngine {
   }
 
   segmentsIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
-    const ccw = (ax, ay, bx, by, cx, cy) =>
-      (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
-    return (
-      ccw(x1, y1, x3, y3, x4, y4) !== ccw(x2, y2, x3, y3, x4, y4) &&
-      ccw(x1, y1, x2, y2, x3, y3) !== ccw(x1, y1, x2, y2, x4, y4)
-    );
+    return segmentsIntersect(x1, y1, x2, y2, x3, y3, x4, y4);
   }
 
   isPointInPolygon(pt, polygon) {
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const xi = polygon[i].x;
-      const yi = polygon[i].y;
-      const xj = polygon[j].x;
-      const yj = polygon[j].y;
-
-      const intersect =
-        yi > pt.y !== yj > pt.y &&
-        pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi;
-      if (intersect) inside = !inside;
-    }
-    return inside;
+    return isPointInPolygon(pt, polygon);
   }
 
   handlePolygonVertexClick(worldPt, now) {

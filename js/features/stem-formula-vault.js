@@ -20,6 +20,7 @@
 
 import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { getViewportCenterWorld } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -1317,10 +1318,9 @@ export class StemFormulaVaultFeature {
     const state = store.getState();
     const strokeColor = resolveAutoContrastColor(state.theme, state.customBgColor);
 
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const centerWorldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom);
-    const centerWorldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom);
+    const center = getViewportCenterWorld(this.canvas);
+    const centerWorldX = Math.round(center.x);
+    const centerWorldY = Math.round(center.y);
 
     const mathObj = await this.buildFabricMathObjectFromLatex(
       cleanLatex,

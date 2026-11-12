@@ -17,6 +17,7 @@
 
 import { store } from '../core/state.js';
 import { CUSTOM_FABRIC_PROPS, applyObjectInteractionState } from '../canvas/custom-objects.js';
+import { arrayBufferToBase64, base64ToArrayBuffer, loadScript } from '../core/utils.js';
 
 const P2P_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
 const PODCAST_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`;
@@ -26,20 +27,7 @@ const PEERJS_CDN_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 
 function ensurePeerJSLoaded() {
   if (window.Peer) return Promise.resolve(true);
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${PEERJS_CDN_URL}"]`);
-    if (existing) {
-      existing.addEventListener('load', () => resolve(true), { once: true });
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = PEERJS_CDN_URL;
-    s.async = true;
-    s.crossOrigin = 'anonymous';
-    s.onload = () => resolve(true);
-    s.onerror = () => reject(new Error('Failed to load PeerJS signaling library'));
-    document.head.appendChild(s);
-  });
+  return loadScript(PEERJS_CDN_URL);
 }
 
 function generateRoomCode() {
@@ -91,26 +79,6 @@ function decodeSignalToken(str) {
   } catch (_) {
     return null;
   }
-}
-
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-function base64ToArrayBuffer(base64) {
-  const binary = atob(base64);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes.buffer;
 }
 
 function formatDurationMMSS(totalSeconds) {

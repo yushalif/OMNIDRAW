@@ -16,6 +16,7 @@
 
 import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { getViewportCenterWorld, dist } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -291,11 +292,10 @@ export class GeometryToolsFeature {
   }
 
   centerWorldPos() {
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
+    const center = getViewportCenterWorld(this.canvas);
     return {
-      x: Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom),
-      y: Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom)
+      x: Math.round(center.x),
+      y: Math.round(center.y)
     };
   }
 

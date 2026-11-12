@@ -10,6 +10,12 @@
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import {
+  isPointInPolygon,
+  segmentsIntersect,
+  segmentIntersectsPolygon,
+  getViewportCenterWorld
+} from '../core/utils.js';
+import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
   applyObjectInteractionState,
@@ -122,37 +128,7 @@ export function normalizeEmbedUrl(rawInput) {
 }
 
 function pointInPolygon(x, y, polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i].x;
-    const yi = polygon[i].y;
-    const xj = polygon[j].x;
-    const yj = polygon[j].y;
-    const intersect =
-      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function segmentsIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
-  const ccw = (ax, ay, bx, by, cx, cy) =>
-    (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
-  return (
-    ccw(x1, y1, x3, y3, x4, y4) !== ccw(x2, y2, x3, y3, x4, y4) &&
-    ccw(x1, y1, x2, y2, x3, y3) !== ccw(x1, y1, x2, y2, x4, y4)
-  );
-}
-
-function segmentIntersectsPolygon(ax, ay, bx, by, polygon) {
-  for (let i = 0; i < polygon.length; i += 1) {
-    const c = polygon[i];
-    const d = polygon[(i + 1) % polygon.length];
-    if (segmentsIntersect(ax, ay, bx, by, c.x, c.y, d.x, d.y)) {
-      return true;
-    }
-  }
-  return false;
+  return isPointInPolygon({ x, y }, polygon);
 }
 
 function injectWebEmbedAndLassoStyles() {
@@ -683,18 +659,17 @@ export class WebYoutubeEmbedsFeature {
     }
 
     const { fabric } = window;
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
     const w = 640;
     const h = 360;
+    const center = getViewportCenterWorld(this.canvas);
     const cx =
       typeof worldX === 'number'
         ? Math.round(worldX)
-        : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - w / 2);
+        : Math.round(center.x - w / 2);
     const cy =
       typeof worldY === 'number'
         ? Math.round(worldY)
-        : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - h / 2);
+        : Math.round(center.y - h / 2);
 
     const omniId = generateOmniId('web-embed');
 

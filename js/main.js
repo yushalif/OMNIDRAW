@@ -4,6 +4,7 @@
  */
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
+import * as utils from './core/utils.js';
 import { BoardManager } from './canvas/board-manager.js';
 import { ToolbarController } from './ui/toolbar.js';
 import { ContextMenu } from './ui/context-menu.js';
@@ -492,6 +493,7 @@ async function bootstrapOmniBoard() {
   window.__OMNIBOARD__ = {
     store,
     historyManager,
+    utils,
     boardManager,
     toolbar,
     contextMenu,
@@ -523,8 +525,9 @@ async function bootstrapOmniBoard() {
     }
   };
 
-  // Sequential Plugin Registry:
-  // 1-4 load base tools, 5 builds the Vector UI & "+ More" tray, 6+ mount into the dock/tray automatically
+  // Two-Stage Optimized Plugin Loading:
+  // Stage 1 (Sequential): Foundational tools (1-4) and Vector UI (5) which initializes the dock & "+ More" tray.
+  // Stage 2 (Concurrent): Extended feature plugins (6-19) load and mount in parallel without waterfall delays.
   const pluginRegistry = [
     ['latex-math-and-fonts', './features/latex-math-and-fonts.js'],
     ['zoom-magnifier', './features/zoom-magnifier.js'],
@@ -545,11 +548,17 @@ async function bootstrapOmniBoard() {
     ['atomic-orbital-studio', './features/atomic-orbital-studio.js'],
     ['mobile-performance', './features/mobile-performance.js'],
     ['theme-and-layout-studio', './features/theme-and-layout-studio.js']
-];
+  ];
 
-  for (const [name, path] of pluginRegistry) {
+  // Stage 1: Load base plugins 1-5 sequentially
+  for (const [name, path] of pluginRegistry.slice(0, 5)) {
     await window.__OMNIBOARD__.loadFeaturePlugin(name, path);
   }
+
+  // Stage 2: Concurrently load plugins 6-19 in parallel
+  await Promise.all(
+    pluginRegistry.slice(5).map(([name, path]) => window.__OMNIBOARD__.loadFeaturePlugin(name, path))
+  );
 }
 
 if (document.readyState === 'loading') {

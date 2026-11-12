@@ -6,6 +6,7 @@
 
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { loadScriptsSequential, getViewportCenterWorld } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -31,23 +32,6 @@ function ensure3DPropsRegistered() {
   if (!CUSTOM_FABRIC_PROPS.includes('model3DMeta')) {
     CUSTOM_FABRIC_PROPS.push('model3DMeta');
   }
-}
-
-function loadScriptSequential(src) {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing) {
-      resolve(true);
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = src;
-    s.async = false;
-    s.crossOrigin = 'anonymous';
-    s.onload = () => resolve(true);
-    s.onerror = () => reject(new Error(`Failed to load ${src}`));
-    document.head.appendChild(s);
-  });
 }
 
 function dismissAnyStuckDropOverlays() {
@@ -835,9 +819,7 @@ export class Model3DViewerFeature {
       if (this.onToast) {
         this.onToast('🧊 Loading Three.js 3D Engine & GLB Exporter...');
       }
-      for (const url of THREE_SCRIPTS) {
-        await loadScriptSequential(url);
-      }
+      await loadScriptsSequential(THREE_SCRIPTS);
       this.threeLoaded = true;
       return true;
     })();
@@ -909,16 +891,15 @@ export class Model3DViewerFeature {
 
   createProxyGroupOnBoard(title, width = 920, height = 640, worldPos = null) {
     const { fabric } = window;
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
+    const center = getViewportCenterWorld(this.canvas);
     const cx =
       worldPos && typeof worldPos.x === 'number'
         ? Math.round(worldPos.x)
-        : Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - width / 2);
+        : Math.round(center.x - width / 2);
     const cy =
       worldPos && typeof worldPos.y === 'number'
         ? Math.round(worldPos.y)
-        : Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - height / 2);
+        : Math.round(center.y - height / 2);
 
     const frameRect = new fabric.Rect({
       width,

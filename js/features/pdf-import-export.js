@@ -8,6 +8,7 @@
  */
 import { store, resolveBoardTheme } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { arrayBufferToBase64, base64ToUint8Array, loadScript } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -32,26 +33,6 @@ function ensurePdfPropsRegistered() {
   if (!CUSTOM_FABRIC_PROPS.includes('pdfSlideMeta')) {
     CUSTOM_FABRIC_PROPS.push('pdfSlideMeta');
   }
-}
-
-function arrayBufferToBase64(buffer) {
-  let binary = '';
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-function base64ToUint8Array(base64) {
-  const binary = atob(base64);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
 }
 
 function parseCssColorToRgb(colorStr, fallback = { r: 0.97, g: 0.98, b: 0.99, alpha: 1 }) {
@@ -92,31 +73,7 @@ function parseCssColorToRgb(colorStr, fallback = { r: 0.97, g: 0.98, b: 0.99, al
 }
 
 function loadScriptOnce(id, src) {
-  return new Promise((resolve) => {
-    const existing = document.getElementById(id);
-    if (existing) {
-      if (existing.getAttribute('data-loaded') === 'true') {
-        resolve(true);
-      } else {
-        existing.addEventListener('load', () => resolve(true), { once: true });
-        existing.addEventListener('error', () => resolve(false), { once: true });
-      }
-      return;
-    }
-    const script = document.createElement('script');
-    script.id = id;
-    script.src = src;
-    script.crossOrigin = 'anonymous';
-    script.onload = () => {
-      script.setAttribute('data-loaded', 'true');
-      resolve(true);
-    };
-    script.onerror = () => {
-      console.warn(`[OmniBoard PDF] Failed to load CDN script: ${src}`);
-      resolve(false);
-    };
-    document.head.appendChild(script);
-  });
+  return loadScript(src, { id });
 }
 
 function injectPdfPluginStyles() {

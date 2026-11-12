@@ -13,6 +13,7 @@
 
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { loadScriptsSequential, getViewportCenterWorld } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -317,22 +318,6 @@ const THREE_CDN_BASE = 'https://cdn.jsdelivr.net/npm/three@0.128.0';
 const THREE_CORE_URL = `${THREE_CDN_BASE}/build/three.min.js`;
 const THREE_ORBIT_URL = `${THREE_CDN_BASE}/examples/js/controls/OrbitControls.js`;
 
-function loadScriptSequential(src) {
-  return new Promise((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) {
-      resolve(true);
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = src;
-    s.async = false;
-    s.crossOrigin = 'anonymous';
-    s.onload = () => resolve(true);
-    s.onerror = () => reject(new Error(`Failed to load ${src}`));
-    document.head.appendChild(s);
-  });
-}
-
 const INV_SQRT2 = 1 / Math.SQRT2;
 const INV_SQRT3 = 1 / Math.sqrt(3);
 
@@ -534,8 +519,7 @@ export class AtomicWebGL3DEngine {
     if (this.studio.app?.model3DViewer?.ensureThreeJSLoaded) {
       await this.studio.app.model3DViewer.ensureThreeJSLoaded();
     } else if (!window.THREE || !window.THREE.OrbitControls) {
-      await loadScriptSequential(THREE_CORE_URL);
-      await loadScriptSequential(THREE_ORBIT_URL);
+      await loadScriptsSequential([THREE_CORE_URL, THREE_ORBIT_URL]);
     }
 
     const { THREE } = window;
@@ -2219,10 +2203,9 @@ export class AtomicOrbitalStudioFeature {
 
     fabric.Image.fromURL(dataUrl, (imgObj) => {
       if (!imgObj) return;
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-      const zoom = vpt[0] || 1;
-      const centerWorldX = (this.canvas.getWidth() / 2 - vpt[4]) / zoom;
-      const centerWorldY = (this.canvas.getHeight() / 2 - vpt[5]) / zoom;
+      const center = getViewportCenterWorld(this.canvas);
+      const centerWorldX = center.x;
+      const centerWorldY = center.y;
 
       const scale = 0.85;
       const w = (imgObj.width || 580) * scale;
@@ -2279,10 +2262,9 @@ export class AtomicOrbitalStudioFeature {
 
     const width = 460;
     const height = 400;
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - width / 2);
-    const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - height / 2);
+    const center = getViewportCenterWorld(this.canvas);
+    const cx = Math.round(center.x - width / 2);
+    const cy = Math.round(center.y - height / 2);
 
     // Task 4: Completely invisible proxy rectangle so only the 3D Atom & Fabric selection boundary show!
     const frameRect = new fabric.Rect({
@@ -2561,6 +2543,19 @@ export class AtomicOrbitalStudioFeature {
     const screenTop = rect.top + (worldBr.top * zoom + vpt[5]);
     const screenW = Math.max(260, Math.round(worldBr.width * zoom));
     const screenH = Math.max(200, Math.round(worldBr.height * zoom));
+
+    const isSelectTool = store.getState().activeTool === 'select';
+    const isSelected = this.canvas.getActiveObject() === proxyObj;
+
+    // Show the floating control pill ONLY when selected with the Select tool
+    cardEl.classList.toggle('is-selected-on-board', Boolean(isSelectTool && isSelected));
+
+    // Only capture pointer inside the 3D stage when Select Tool is active AND user toggled '🔄 3D Orbiting'
+    const allowStageOrbit = Boolean(isSelectTool && isSelected && inst.interactMode === 'orbit');
+    cardEl.classList.toggle('pass-through-mode', !allowStageOrbit);
+    if (inst.engine?.controls) {
+      inst.engine.controls.enabled = allowStageOrbit;
+    }
 
     cardEl.style.left = `${Math.round(screenLeft)}px`;
     cardEl.style.top = `${Math.round(screenTop)}px`;

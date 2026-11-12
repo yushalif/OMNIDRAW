@@ -10,6 +10,7 @@ import {
   NEUTRAL_LIGHT_INK,
   resolveAutoContrastColor
 } from '../core/state.js';
+import { hexToRgba, dist } from '../core/utils.js';
 
 export const CUSTOM_FABRIC_PROPS = [
   'omniId',
@@ -975,23 +976,7 @@ export function buildMultiPointCurveSVG(allPts) {
 }
 
 export function hexToRgbaTint(hex, alpha = 0.24) {
-  if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) {
-    return `rgba(56, 189, 248, ${alpha})`;
-  }
-  const clean = hex.replace('#', '').trim();
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean.padEnd(6, '0');
-  const num = parseInt(full.slice(0, 6), 16);
-  if (Number.isNaN(num)) return `rgba(56, 189, 248, ${alpha})`;
-  const r = (num >> 16) & 255;
-  const g = (num >> 8) & 255;
-  const b = num & 255;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  return hexToRgba(hex, alpha, `rgba(56, 189, 248, ${alpha})`);
 }
 
 export function buildPhase3ShapeGroup(

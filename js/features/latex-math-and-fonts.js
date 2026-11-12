@@ -14,6 +14,7 @@
 
 import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { loadScript, getViewportCenterWorld, worldToClient } from '../core/utils.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -345,20 +346,7 @@ function injectStylesheetOnce(id, href) {
 }
 
 function loadScriptOnce(id, src) {
-  return new Promise((resolve) => {
-    if (document.getElementById(id)) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.id = id;
-    script.src = src;
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
+  return loadScript(src, { id });
 }
 
 function injectMSWordEquationStyles() {
@@ -1381,10 +1369,9 @@ export class LatexMathAndFontsFeature {
       this.openMathModal(active);
       return;
     }
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const worldX = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom) - 60;
-    const worldY = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom) - 24;
+    const center = getViewportCenterWorld(this.canvas);
+    const worldX = Math.round(center.x) - 60;
+    const worldY = Math.round(center.y) - 24;
     this.openMathModal(null, { x: worldX, y: worldY });
   }
 
@@ -1417,14 +1404,13 @@ export class LatexMathAndFontsFeature {
         y: Math.round(worldCoords.y)
       };
     } else {
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-      const zoom = vpt[0] || 1;
+      const center = getViewportCenterWorld(this.canvas);
       const cursor = this.boardManager.inkEngine?.cursorWorldPos;
       this.activeWorldPos = cursor
         ? { x: Math.round(cursor.x), y: Math.round(cursor.y - 18) }
         : {
-            x: Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom) - 60,
-            y: Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom) - 24
+            x: Math.round(center.x) - 60,
+            y: Math.round(center.y) - 24
           };
     }
 
