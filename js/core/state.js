@@ -153,36 +153,36 @@ export const GRID_MODES = ['none', 'square', 'dot', 'ruled', 'isometric', 'music
 export const PEN_BRUSH_TYPES = ['ballpoint', 'fountain', 'calligraphy'];
 
 export const ARROW_SUBTYPES = [
-  { id: 'arrow', label: '╱↗ Line' },
-  { id: 'curved-arrow', label: '↪️ Arc' },
-  { id: 'elbow-arrow', label: '⮑ Elbow' }
+  { id: 'arrow', label: 'Straight Line' },
+  { id: 'curved-arrow', label: 'Curved Arc' },
+  { id: 'elbow-arrow', label: 'Elbow Right-Angle' }
 ];
 
 export const ARROW_HEAD_STYLES = [
-  { id: 'none', label: '— None' },
-  { id: 'stealth', label: '➤ Stealth' },
-  { id: 'triangle', label: '▲ Solid' },
-  { id: 'open', label: '〉Open V' },
-  { id: 'circle', label: '● Circle' },
-  { id: 'diamond', label: '◆ Diamond' }
+  { id: 'none', label: 'None' },
+  { id: 'stealth', label: 'Stealth' },
+  { id: 'triangle', label: 'Solid' },
+  { id: 'open', label: 'Open V' },
+  { id: 'circle', label: 'Circle' },
+  { id: 'diamond', label: 'Diamond' }
 ];
 
 export const SHAPES_2D_LIST = [
-  { id: 'right-triangle', label: '📐 Rt. Triangle' },
-  { id: 'iso-triangle', label: '🔺 Iso. Triangle' },
-  { id: 'rectangle', label: '▭ Rectangle' },
-  { id: 'circle', label: '◯ Circle' },
-  { id: 'pentagon', label: '⬠ Pentagon' },
-  { id: 'hexagon', label: '⬢ Hexagon' },
-  { id: 'polygon', label: '⬡ Polygon / Zigzag' }
+  { id: 'right-triangle', label: 'Rt. Triangle' },
+  { id: 'iso-triangle', label: 'Iso. Triangle' },
+  { id: 'rectangle', label: 'Rectangle' },
+  { id: 'circle', label: 'Circle' },
+  { id: 'pentagon', label: 'Pentagon' },
+  { id: 'hexagon', label: 'Hexagon' },
+  { id: 'polygon', label: 'Polygon / Zigzag' }
 ];
 
 export const SHAPES_3D_LIST = [
-  { id: 'cube', label: '🧊 3D Cube' },
-  { id: 'cylinder', label: '🛢️ Cylinder' },
-  { id: 'cone', label: '📐 3D Cone' },
-  { id: 'pyramid', label: '🔺 Pyramid' },
-  { id: 'sphere', label: '🌐 Sphere' }
+  { id: 'cube', label: '3D Cube' },
+  { id: 'cylinder', label: 'Cylinder' },
+  { id: 'cone', label: '3D Cone' },
+  { id: 'pyramid', label: 'Pyramid' },
+  { id: 'sphere', label: 'Sphere' }
 ];
 
 export const PEN_SWATCHES = [

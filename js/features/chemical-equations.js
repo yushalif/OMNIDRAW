@@ -4,7 +4,7 @@
  *
  * Key Upgrades:
  *  1. Clean Tabbed Ribbon Interface modeled after MS Word / Smartboard Chemistry Ribbon:
- *     - Tabs: [H₂O Chemistry] [→⋅⋅ Arrows & Conditions] [aᵇ Scripts & Isotopes] [( ) Brackets & Bonds] [⛓ Skeletal & Rings] [⚗️ Presets]
+ *     - Tabs: [H₂O Chemistry] [→⋅⋅ Arrows & Conditions] [aᵇ Scripts & Isotopes] [( ) Brackets & Bonds] [Skeletal & Rings] [Presets]
  *     - Visual template buttons with green placeholder boxes (⬚) for conditions above/below arrows & isotope/ion scripts.
  *  2. True Mouse-Click Caret Placement:
  *     - Removed capture-phase `stopPropagation()` blocker so native mouse clicks & drag-selections work
@@ -31,6 +31,7 @@ import {
   applyObjectInteractionState,
   generateOmniId
 } from '../canvas/custom-objects.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 export const CHEM_FONTS = [
   {
@@ -2170,14 +2171,14 @@ export class ChemicalEquationsFeature {
     bar.id = 'omni-chem-floating-edit-bar';
     bar.className = 'omni-chem-floating-edit-bar hidden';
     bar.innerHTML = `
-      <button type="button" id="btn-canvas-edit-chem" class="top-pill-btn top-pill-blue" style="height:26px;padding:0 10px;font-size:11px;">
-        ✏️ Edit Formula / Reaction
+      <button type="button" id="btn-canvas-edit-chem" class="top-pill-btn top-pill-blue" style="height:26px;padding:0 10px;font-size:11px;display:inline-flex;align-items:center;gap:4px;">
+        ${VECTOR_ICONS.ballpoint}<span>Edit Formula / Reaction</span>
       </button>
       <button type="button" id="btn-canvas-toggle-ox" class="top-pill-btn" style="height:26px;padding:0 10px;font-size:11px;" title="Show/Hide Upper-Right Oxidation Numbers">
-        🔢 Ox. States: OFF
+        Ox. States: OFF
       </button>
-      <button type="button" id="btn-canvas-toggle-chem-color" class="top-pill-btn" style="height:26px;padding:0 10px;font-size:11px;" title="Toggle Element Colors">
-        🎨 Colors: OFF
+      <button type="button" id="btn-canvas-toggle-chem-color" class="top-pill-btn" style="height:26px;padding:0 10px;font-size:11px;display:inline-flex;align-items:center;gap:4px;" title="Toggle Element Colors">
+        ${VECTOR_ICONS.palette}<span>Colors: OFF</span>
       </button>
     `;
     document.body.appendChild(bar);
@@ -2234,14 +2235,14 @@ export class ChemicalEquationsFeature {
       this.floatingOxBtnEl.classList.toggle('hidden', !isFormula);
       this.floatingOxBtnEl.classList.toggle('active', Boolean(active.chemMeta?.showOxidationNumbers));
       this.floatingOxBtnEl.textContent = active.chemMeta?.showOxidationNumbers
-        ? '🔢 Ox. States: ON'
-        : '🔢 Ox. States: OFF';
+        ? 'Ox. States: ON'
+        : 'Ox. States: OFF';
     }
     if (this.floatingColorBtnEl) {
       this.floatingColorBtnEl.classList.toggle('hidden', !isFormula);
       const colOn = Boolean(active.chemMeta?.colorizeElements);
       this.floatingColorBtnEl.classList.toggle('active', colOn);
-      this.floatingColorBtnEl.textContent = colOn ? '🎨 Colors: ON' : '🎨 Colors: OFF';
+      this.floatingColorBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.palette}<span>Colors: ${colOn ? 'ON' : 'OFF'}</span></span>`;
     }
 
     const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
@@ -2337,10 +2338,10 @@ export class ChemicalEquationsFeature {
             <span>( )</span>
           </button>
           <button type="button" class="chem-ribbon-tab" data-chem-tab="skeletal" title="Interactive 2D Skeletal Hydrocarbon Chain &amp; Aromatic Ring Builder">
-            <span>⛓ Skeletal &amp; Rings</span>
+            <span>Skeletal &amp; Rings</span>
           </button>
           <button type="button" class="chem-ribbon-tab" data-chem-tab="presets" title="Quick Catalysts, Conditions &amp; Reaction Presets">
-            <span>⚗️ Presets</span>
+            <span>Presets</span>
           </button>
         </div>
         <button id="btn-close-chem-modal" type="button" class="chem-ribbon-close-btn" title="Close (Esc)">✕</button>
@@ -2449,8 +2450,8 @@ export class ChemicalEquationsFeature {
             <div class="chem-ribbon-grid cols-2">
               <button type="button" id="btn-chem-bold" class="chem-rbtn" title="Bold Font Weight"><b>B</b></button>
               <button type="button" id="btn-chem-italic" class="chem-rbtn" title="Italic Style"><i>I</i></button>
-              <button type="button" id="btn-chem-colorize-toggle" class="chem-rbtn" title="Toggle CPK Element Colors">🎨</button>
-              <button type="button" id="btn-chem-oxidation-toggle" class="chem-rbtn" title="Toggle Automatic Oxidation States on Upper-Right Corner">🔢</button>
+              <button type="button" id="btn-chem-colorize-toggle" class="chem-rbtn" title="Toggle CPK Element Colors">${VECTOR_ICONS.palette}</button>
+              <button type="button" id="btn-chem-oxidation-toggle" class="chem-rbtn" title="Toggle Automatic Oxidation States on Upper-Right Corner" style="font-size:11px;font-weight:800;">Ox</button>
             </div>
             <div style="display:flex;flex-direction:column;gap:4px;">
               <select id="select-chem-font" class="chem-font-select" title="Select Equation Font Family">
@@ -2461,7 +2462,7 @@ export class ChemicalEquationsFeature {
                   ${sizeOptionsHtml}
                 </select>
                 <button type="button" id="btn-chem-autobalance" class="chem-rbtn" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;font-family:var(--font-sans);font-size:11px;font-weight:800;padding:0 8px;" title="Auto-Balance Stoichiometric Coefficients!">
-                  ⚖️ Balance
+                  Balance
                 </button>
               </div>
             </div>
@@ -2700,8 +2701,8 @@ export class ChemicalEquationsFeature {
                   <input type="checkbox" id="chk-moldraw-include-iupac" checked />
                   <span>Include IUPAC Label</span>
                 </label>
-                <button type="button" id="btn-insert-skeletal-board" class="chem-footer-btn primary" style="height:30px;">
-                  ✓ Insert Structure on Board
+                <button type="button" id="btn-insert-skeletal-board" class="chem-footer-btn primary" style="height:30px;display:inline-flex;align-items:center;gap:4px;">
+                  ${VECTOR_ICONS.pin}<span>Insert Structure on Board</span>
                 </button>
               </div>
             </div>
@@ -2732,7 +2733,7 @@ export class ChemicalEquationsFeature {
           </div>
         </div>
 
-        <!-- TAB 6: ⚗️ Reaction & Formula Presets -->
+        <!-- TAB 6: Reaction & Formula Presets -->
         <div class="chem-ribbon-panel hidden" data-chem-panel="presets">
           <div id="chem-presets-row" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
         </div>
@@ -2747,8 +2748,8 @@ export class ChemicalEquationsFeature {
       <!-- 4. Bottom Action & Modular Insertion Footer -->
       <div class="chem-ribbon-footer">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <button id="btn-chem-autocontrast" type="button" class="chem-footer-btn active-toggle" title="Automatically invert black/white formula ink when switching board themes">
-            ⚡ Auto-Contrast: ON
+          <button id="btn-chem-autocontrast" type="button" class="chem-footer-btn active-toggle" title="Automatically invert black/white formula ink when switching board themes" style="display:inline-flex;align-items:center;gap:4px;">
+            ${VECTOR_ICONS.bolt}<span>Auto-Contrast: ON</span>
           </button>
           <input id="input-chem-base-color" type="color" value="#1e293b" title="Custom Formula Ink Color" style="width:28px;height:28px;border:1px solid #94a3b8;border-radius:6px;cursor:pointer;padding:0;" />
           <label style="font-size:11px;font-weight:700;color:#334155;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
@@ -2770,11 +2771,11 @@ export class ChemicalEquationsFeature {
           <button type="button" class="chem-footer-btn" data-insert-part="products" id="btn-insert-products-only" title="Insert ONLY the Products">
             + Products Only
           </button>
-          <button type="button" class="chem-footer-btn" data-insert-part="separate" id="btn-insert-separate-parts" title="Insert Reactants, Arrow, and Products as 3 separate movable vector objects!">
-            🧩 Separate Pieces
+          <button type="button" class="chem-footer-btn" data-insert-part="separate" id="btn-insert-separate-parts" title="Insert Reactants, Arrow, and Products as 3 separate movable vector objects!" style="display:inline-flex;align-items:center;gap:4px;">
+            ${VECTOR_ICONS.selectAfter}<span>Separate Pieces</span>
           </button>
-          <button id="btn-commit-chem-board" type="button" class="chem-footer-btn primary">
-            ✓ Insert on Board
+          <button id="btn-commit-chem-board" type="button" class="chem-footer-btn primary" style="display:inline-flex;align-items:center;gap:4px;">
+            ${VECTOR_ICONS.pin}<span>Insert on Board</span>
           </button>
         </div>
       </div>
@@ -2926,14 +2927,14 @@ export class ChemicalEquationsFeature {
     const parsed = parseUnifiedChemicalEquation(raw);
     if (!parsed.hasReactionArrow || !parsed.reactants || !parsed.products) {
       if (this.onToast) {
-        this.onToast('⚠️ Enter both Reactants and Products separated by a reaction arrow (→ or ⇌) to Auto-Balance');
+        this.onToast('Enter both Reactants and Products separated by a reaction arrow (→ or ⇌) to Auto-Balance');
       }
       return;
     }
     const result = autoBalanceChemicalReaction(parsed.reactants, parsed.products);
     if (!result) {
       if (this.onToast) {
-        this.onToast('⚠️ Could not auto-balance — verify the same chemical elements appear on both sides');
+        this.onToast('Could not auto-balance — verify the same chemical elements appear on both sides');
       }
       return;
     }
@@ -2941,7 +2942,7 @@ export class ChemicalEquationsFeature {
     parsed.products = result.balancedProducts;
     this.setUnifiedLatexValue(buildUnifiedLatexFromParsed(parsed));
     if (this.onToast) {
-      this.onToast(`⚖️ Balanced: ${result.balancedReactants} ⟶ ${result.balancedProducts}`);
+      this.onToast(`Balanced: ${result.balancedReactants} ⟶ ${result.balancedProducts}`);
     }
   }
 
@@ -2982,7 +2983,7 @@ export class ChemicalEquationsFeature {
 
     const chemMeta = this.buildCurrentChemMeta(partMode);
     if (!chemMeta.reactants && !chemMeta.products && partMode !== 'arrow') {
-      if (this.onToast) this.onToast('⚠️ Please type a chemical formula or reaction first');
+      if (this.onToast) this.onToast('Please type a chemical formula or reaction first');
       return null;
     }
 
@@ -3062,8 +3063,8 @@ export class ChemicalEquationsFeature {
     if (this.onToast) {
       this.onToast(
         targetToReplace
-          ? '⚗️ Updated Chemical Formula / Reaction on Board'
-          : '⚗️ Inserted Vector Chemistry (Latin Modern Math) — Double-click anytime to edit!'
+          ? 'Updated Chemical Formula / Reaction on Board'
+          : 'Inserted Vector Chemistry (Latin Modern Math) — Double-click anytime to edit!'
       );
     }
   }
@@ -3103,7 +3104,7 @@ export class ChemicalEquationsFeature {
     this.closeChemModal();
 
     if (this.onToast) {
-      this.onToast('🧩 Inserted Reactants, Arrow, and Products as 3 Separate Movable Vector Objects!');
+      this.onToast('Inserted Reactants, Arrow, and Products as 3 Separate Movable Vector Objects!');
     }
   }
 
@@ -3193,8 +3194,8 @@ export class ChemicalEquationsFeature {
       if (this.onToast) {
         this.onToast(
           this.colorizeElements
-            ? '🎨 Element Colorizing ON'
-            : '🎨 Element Colorizing OFF (Classic Monochrome Serif)'
+            ? 'Element Colorizing ON'
+            : 'Element Colorizing OFF (Classic Monochrome Serif)'
         );
       }
     });
@@ -3205,8 +3206,8 @@ export class ChemicalEquationsFeature {
       if (this.onToast) {
         this.onToast(
           this.showOxidationNumbers
-            ? '🔢 Automatic Oxidation States ON (Upper-Right Superscripts)'
-            : '🔢 Oxidation States OFF'
+            ? 'Automatic Oxidation States ON (Upper-Right Superscripts)'
+            : 'Oxidation States OFF'
         );
       }
     });
@@ -3218,16 +3219,16 @@ export class ChemicalEquationsFeature {
     this.autoContrastBtn?.addEventListener('click', () => {
       this.autoContrast = !this.autoContrast;
       this.autoContrastBtn.classList.toggle('active-toggle', this.autoContrast);
-      this.autoContrastBtn.textContent = this.autoContrast
-        ? '⚡ Auto-Contrast: ON'
-        : '🎨 Auto-Contrast: OFF';
+      this.autoContrastBtn.innerHTML = this.autoContrast
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.bolt}<span>Auto-Contrast: ON</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.palette}<span>Auto-Contrast: OFF</span></span>`;
     });
 
     this.baseColorInput?.addEventListener('input', (e) => {
       this.customBaseColor = e.target.value;
       this.autoContrast = false;
       this.autoContrastBtn?.classList.remove('active-toggle');
-      if (this.autoContrastBtn) this.autoContrastBtn.textContent = '🎨 Custom Ink Color';
+      if (this.autoContrastBtn) this.autoContrastBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.palette}<span>Custom Ink Color</span></span>`;
       if (this.unifiedMf) this.unifiedMf.style.color = this.customBaseColor;
     });
 
@@ -3414,7 +3415,7 @@ export class ChemicalEquationsFeature {
       let carbIdx = anchorIdx;
       if (bSum > 1) {
         if (!this.canNodeAcceptExtraBondOrder(anchorIdx, 1)) {
-          if (this.onToast) this.onToast('⚠️ Valence limit: Carbon already has 4 bonds');
+          if (this.onToast) this.onToast('Valence limit: Carbon already has 4 bonds');
           return false;
         }
         const ang = this.getPreferredSproutAngle(anchorIdx);
@@ -3484,7 +3485,7 @@ export class ChemicalEquationsFeature {
       let cIdx = anchorIdx;
       if (bSum > 1) {
         if (!this.canNodeAcceptExtraBondOrder(anchorIdx, 1)) {
-          if (this.onToast) this.onToast('⚠️ Valence limit: Carbon already has 4 bonds');
+          if (this.onToast) this.onToast('Valence limit: Carbon already has 4 bonds');
           return false;
         }
         const ang = this.getPreferredSproutAngle(anchorIdx);
@@ -3530,7 +3531,7 @@ export class ChemicalEquationsFeature {
     if (!this.canNodeAcceptExtraBondOrder(anchorIdx, 1)) {
       if (this.onToast) {
         this.onToast(
-          `⚠️ Invalid Bond: ${anchor.el} already has ${bSum} bond(s) (max valence ${this.getMaxValenceForElement(anchor.el)})`
+          `Invalid Bond: ${anchor.el} already has ${bSum} bond(s) (max valence ${this.getMaxValenceForElement(anchor.el)})`
         );
       }
       return false;
@@ -4642,7 +4643,7 @@ export class ChemicalEquationsFeature {
           !this.canNodeAcceptExtraBondOrder(bIdx, delta))
       ) {
         if (this.onToast) {
-          this.onToast('⚠️ Valence limit reached: Cannot increase bond order further');
+          this.onToast('Valence limit reached: Cannot increase bond order further');
         }
         return false;
       }
@@ -4656,7 +4657,7 @@ export class ChemicalEquationsFeature {
       !this.canNodeAcceptExtraBondOrder(bIdx, order)
     ) {
       if (this.onToast) {
-        this.onToast('⚠️ Invalid Bond: Atom valence limit exceeded');
+        this.onToast('Invalid Bond: Atom valence limit exceeded');
       }
       return false;
     }
@@ -5312,7 +5313,7 @@ export class ChemicalEquationsFeature {
         if (ds.moved) {
           if (!this.canNodeAcceptExtraBondOrder(ds.fromIdx, ds.order)) {
             if (this.onToast) {
-              this.onToast('⚠️ Valence limit reached on starting atom');
+              this.onToast('Valence limit reached on starting atom');
             }
           } else {
             let toIdx = ds.snapTargetIdx ?? -1;
@@ -6380,12 +6381,12 @@ export class ChemicalEquationsFeature {
       this.autoContrastBtn?.classList.toggle('active-toggle', this.autoContrast);
 
       if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = '✓ Update on Board';
+        this.commitBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.pin}<span>Update on Board</span></span>`;
       }
     } else {
       this.editingChemTarget = null;
       if (this.commitBtnEl) {
-        this.commitBtnEl.textContent = '✓ Insert on Board';
+        this.commitBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.pin}<span>Insert on Board</span></span>`;
       }
     }
 

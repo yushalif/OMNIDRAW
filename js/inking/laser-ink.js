@@ -150,7 +150,7 @@ export class LaserInk {
   init() {
     store.subscribe('tool:changed', (tool) => {
       if (tool === 'laser') {
-        store.emit('toast:show', '🔦 Laser Ink — draw, then lift: it blinks 3 times and fades away');
+        store.emit('toast:show', 'Laser Ink — draw, then lift: it blinks 3 times and fades away');
       }
     });
 

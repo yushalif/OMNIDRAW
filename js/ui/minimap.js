@@ -1,6 +1,6 @@
 /**
  * OmniBoard PWA — Bottom-Right Interactive Radar Minimap (js/ui/minimap.js)
- * Matches Screenshot 1: "🧭 Radar Minimap" with "Center" and "-" buttons and "Drag radar to pan viewport" footer.
+ * Matches Screenshot 1: "Radar Minimap" with "Center" and "-" buttons and "Drag radar to pan viewport" footer.
  * Allowed imports: state.js
  */
 

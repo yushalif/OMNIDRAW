@@ -5,6 +5,7 @@
  */
 
 import { store } from '../core/state.js';
+import { VECTOR_ICONS } from './vector-icons.js';
 
 export class ContextMenu {
   constructor(menuEl, boardManager) {
@@ -86,15 +87,17 @@ export class ContextMenu {
     }
 
     const badges = [];
-    if (omniLocked) badges.push('🔒');
-    if (infiniteCloner) badges.push('∞');
-    if (autoContrast) badges.push('◑');
+    if (omniLocked) badges.push(`<span title="Locked">${VECTOR_ICONS.lock}</span>`);
+    if (infiniteCloner) badges.push(`<span title="Cloner">${VECTOR_ICONS.link}</span>`);
+    if (autoContrast) badges.push(`<span title="Auto Contrast">${VECTOR_ICONS.palette}</span>`);
     if (this.badgesEl) {
-      this.badgesEl.textContent = badges.join(' ');
+      this.badgesEl.innerHTML = badges.join(' ');
     }
 
     if (this.lockBtn) {
       this.lockBtn.classList.toggle('active', omniLocked);
+      const iconEl = this.lockBtn.querySelector('.ctx-icon');
+      if (iconEl) iconEl.innerHTML = omniLocked ? VECTOR_ICONS.unlock : VECTOR_ICONS.lock;
       this.lockBtn.querySelector('.ctx-label').textContent = omniLocked ? 'Unlock' : 'Lock';
     }
 

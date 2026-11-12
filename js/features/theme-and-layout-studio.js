@@ -18,6 +18,7 @@
    */
 
   import { hexToRgba } from '../core/utils.js';
+  import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
   const THEME_STORAGE_KEY = 'omniboard_custom_ui_theme_v1';
 
@@ -1057,10 +1058,10 @@ applyThemeCssOverrides() {
         </div>
 
         <div class="omni-ts-tabs">
-          <button type="button" class="omni-m1-btn primary" data-ts-tab="palette">🎨 1. Colors &amp; Glass</button>
-          <button type="button" class="omni-m1-btn" data-ts-tab="layout">📐 2. Toolbar &amp; Group Layout</button>
-          <button type="button" class="omni-m1-btn" data-ts-tab="icons">✨ 3. Figma SVG Icon Swapper</button>
-          <button type="button" class="omni-m1-btn" data-ts-tab="figma">📦 4. Figma Tokens JSON Import/Export</button>
+          <button type="button" class="omni-m1-btn primary" data-ts-tab="palette" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.palette}<span>1. Colors &amp; Glass</span></button>
+          <button type="button" class="omni-m1-btn" data-ts-tab="layout" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.geometry}<span>2. Toolbar &amp; Group Layout</span></button>
+          <button type="button" class="omni-m1-btn" data-ts-tab="icons" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.spark}<span>3. Figma SVG Icon Swapper</span></button>
+          <button type="button" class="omni-m1-btn" data-ts-tab="figma" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.download}<span>4. Figma Tokens JSON</span></button>
         </div>
 
         <div class="omni-ts-body" id="omni-ts-body-container"></div>
@@ -1211,10 +1212,10 @@ applyThemeCssOverrides() {
             <div class="omni-ts-field">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>
               <select data-ts-slot-btn="${btn.id}" style="background:#090d16;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:3px 6px;font-size:11px;">
-                <option value="stem" ${currentGroup === 'stem' ? 'selected' : ''}>🧪 STEM Studio</option>
-                <option value="geometry" ${currentGroup === 'geometry' ? 'selected' : ''}>📐 Geometry</option>
-                <option value="media" ${currentGroup === 'media' ? 'selected' : ''}>🎬 Media</option>
-                <option value="features" ${currentGroup === 'features' ? 'selected' : ''}>⚙️ Features</option>
+                <option value="stem" ${currentGroup === 'stem' ? 'selected' : ''}>STEM Studio</option>
+                <option value="geometry" ${currentGroup === 'geometry' ? 'selected' : ''}>Geometry</option>
+                <option value="media" ${currentGroup === 'media' ? 'selected' : ''}>Media</option>
+                <option value="features" ${currentGroup === 'features' ? 'selected' : ''}>Features</option>
               </select>
             </div>
           `;
@@ -1225,10 +1226,10 @@ applyThemeCssOverrides() {
         <div>
           <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Main Dock Position &amp; Top Bar</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" class="omni-m1-btn ${l.dockPosition === 'bottom' ? 'primary' : ''}" data-ts-dock="bottom">⬇ Bottom Dock</button>
-            <button type="button" class="omni-m1-btn ${l.dockPosition === 'left' ? 'primary' : ''}" data-ts-dock="left">⬅ Left Vertical Dock</button>
-            <button type="button" class="omni-m1-btn ${l.dockPosition === 'right' ? 'primary' : ''}" data-ts-dock="right">➡ Right Vertical Dock</button>
-            <button type="button" class="omni-m1-btn ${l.dockPosition === 'top-float' ? 'primary' : ''}" data-ts-dock="top-float">⬆ Top Floating Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'bottom' ? 'primary' : ''}" data-ts-dock="bottom">Bottom Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'left' ? 'primary' : ''}" data-ts-dock="left">Left Vertical Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'right' ? 'primary' : ''}" data-ts-dock="right">Right Vertical Dock</button>
+            <button type="button" class="omni-m1-btn ${l.dockPosition === 'top-float' ? 'primary' : ''}" data-ts-dock="top-float">Top Floating Dock</button>
             <button type="button" class="omni-m1-btn ${l.topBarCompact ? 'primary' : ''}" id="btn-ts-compact-top">Compact Top Bar: ${l.topBarCompact ? 'ON' : 'OFF'}</button>
           </div>
         </div>
@@ -1293,7 +1294,7 @@ applyThemeCssOverrides() {
         </div>
         <textarea id="ts-svg-paste-box" class="omni-m1-textarea" style="min-height:110px;" placeholder="Paste <svg ...>...</svg> code copied from Figma here...">${existingSvg}</textarea>
         <div style="display:flex;gap:8px;">
-          <button type="button" class="omni-m1-btn success" id="btn-ts-apply-svg">✨ Apply Custom SVG Icon</button>
+          <button type="button" class="omni-m1-btn success" id="btn-ts-apply-svg" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.spark}<span>Apply Custom SVG Icon</span></button>
           <button type="button" class="omni-m1-btn" id="btn-ts-restore-svg">Restore Default Icon</button>
         </div>
       `;
@@ -1307,13 +1308,13 @@ applyThemeCssOverrides() {
         const raw = body.querySelector('#ts-svg-paste-box')?.value || '';
         const clean = sanitizeSvgMarkup(raw);
         if (!clean) {
-          this.onToast?.('⚠️ Please paste valid <svg>...</svg> markup copied from Figma.');
+          this.onToast?.('Please paste valid <svg>...</svg> markup copied from Figma.');
           return;
         }
         this.config.customIcons[this.selectedIconTargetKey] = clean;
         this.applyLayoutAndIconOverrides();
         this.saveConfigToStorage();
-        this.onToast?.('✨ Custom Figma SVG Icon applied!');
+        this.onToast?.('Custom Figma SVG Icon applied!');
       });
 
       body.querySelector('#btn-ts-restore-svg')?.addEventListener('click', () => {
@@ -1325,7 +1326,7 @@ applyThemeCssOverrides() {
         if (orig && svgNode) svgNode.outerHTML = orig;
         this.saveConfigToStorage();
         this.renderActiveTabContent();
-        this.onToast?.('↺ Restored original tool icon.');
+        this.onToast?.('Restored original tool icon.');
       });
       return;
     }
@@ -1336,9 +1337,9 @@ applyThemeCssOverrides() {
         Export your current UI as a <strong>W3C Design Tokens / Figma Variables (<code>.tokens.json</code>)</strong> file, edit colors/radii/icons in Figma (via <em>Tokens Studio</em> or native <em>Figma Variables</em>), and import or paste the JSON back here!
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="omni-m1-btn primary" id="btn-ts-export-figma">📤 Download Figma .tokens.json</button>
-        <button type="button" class="omni-m1-btn success" id="btn-ts-import-figma">📥 Upload Figma .tokens.json File</button>
-        <button type="button" class="omni-m1-btn" id="btn-ts-apply-json-box">⚡ Apply Edited JSON Below</button>
+        <button type="button" class="omni-m1-btn primary" id="btn-ts-export-figma" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.upload}<span>Download Figma .tokens.json</span></button>
+        <button type="button" class="omni-m1-btn success" id="btn-ts-import-figma" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.download}<span>Upload Figma .tokens.json File</span></button>
+        <button type="button" class="omni-m1-btn" id="btn-ts-apply-json-box" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.bolt}<span>Apply Edited JSON Below</span></button>
       </div>
       <textarea id="ts-figma-json-box" class="omni-m1-textarea" style="min-height:210px;font-size:11px;">${w3cTokensJson}</textarea>
     `;
@@ -1351,7 +1352,7 @@ applyThemeCssOverrides() {
       a.download = 'omniboard-figma-theme.tokens.json';
       a.click();
       URL.revokeObjectURL(url);
-      this.onToast?.('📤 Exported omniboard-figma-theme.tokens.json for Figma!');
+      this.onToast?.('Exported omniboard-figma-theme.tokens.json for Figma!');
     });
 
     body.querySelector('#btn-ts-apply-json-box')?.addEventListener('click', () => {
@@ -1434,9 +1435,9 @@ applyThemeCssOverrides() {
       this.applyAllCustomizations();
       this.saveConfigToStorage();
       this.renderActiveTabContent();
-      this.onToast?.('🎨 Imported & applied Figma Design Tokens JSON!');
+      this.onToast?.('Imported & applied Figma Design Tokens JSON!');
     } catch (_) {
-      this.onToast?.('⚠️ Invalid JSON format. Could not parse Figma Design Tokens.');
+      this.onToast?.('Invalid JSON format. Could not parse Figma Design Tokens.');
     }
   }
 
@@ -1451,7 +1452,7 @@ applyThemeCssOverrides() {
     this.syncAnimationToggleButtonUI();
     this.saveConfigToStorage();
     this.renderActiveTabContent();
-    this.onToast?.('↺ Restored OmniBoard Factory UI & Icons!');
+    this.onToast?.('Restored OmniBoard Factory UI & Icons!');
   }
 
   isAnimationsActive() {
@@ -1474,8 +1475,8 @@ applyThemeCssOverrides() {
     this.saveConfigToStorage();
     this.onToast?.(
       next
-        ? '✨ Fluid UI & Tool Animations: ON'
-        : '⚡ Fluid UI & Tool Animations: OFF (Instant Mode)'
+        ? 'Fluid UI & Tool Animations: ON'
+        : 'Fluid UI & Tool Animations: OFF (Instant Mode)'
     );
   }
 
@@ -1487,7 +1488,7 @@ applyThemeCssOverrides() {
       btn.classList.toggle('active', on);
       btn.innerHTML = `
         <span class="omni-more-item-left">
-          <span>✨</span>
+          <span>${VECTOR_ICONS.spark}</span>
           <span>UI Animations</span>
         </span>
         <span class="omni-more-shortcut" style="color:${on ? '#34d399' : '#94a3b8'};">${
@@ -2002,7 +2003,7 @@ applyThemeCssOverrides() {
           inst.apply3DVisualToggles = apply3DVisualToggles;
           apply3DVisualToggles();
 
-          // Inject '📐 Axes' and '⬛ Bg' toggle buttons into the 3D card's floating header pill
+          // Inject 'Axes' and 'Bg' toggle buttons into the 3D card's floating header pill
           const header =
             cardEl.querySelector('.omni-3d-card-header, .omni-3d-header') ||
             cardEl.firstElementChild;
@@ -2011,8 +2012,8 @@ applyThemeCssOverrides() {
             axesBtn.type = 'button';
             axesBtn.className = `omni-m1-btn ${inst.showAxes ? 'primary' : ''}`;
             axesBtn.setAttribute('data-3d-toggle-axes', 'true');
-            axesBtn.style.cssText = 'height:22px;padding:0 7px;font-size:10px;';
-            axesBtn.textContent = '📐 Axes';
+            axesBtn.style.cssText = 'height:22px;padding:0 7px;font-size:10px;display:inline-flex;align-items:center;gap:3px;';
+            axesBtn.innerHTML = `${VECTOR_ICONS.graph}<span>Axes</span>`;
             axesBtn.addEventListener('click', (e) => {
               e.stopPropagation();
               inst.showAxes = !inst.showAxes;
@@ -2169,7 +2170,7 @@ applyThemeCssOverrides() {
       const cx = ev?.clientX ?? window.innerWidth / 2;
       const cy = ev?.clientY ?? window.innerHeight / 2;
       showStretchHud(
-        `📈 Axes Range: X [-${newRangeX}, +${newRangeX}] • Y [-${newRangeY}, +${newRangeY}]`,
+        `Axes Range: X [-${newRangeX}, +${newRangeX}] • Y [-${newRangeY}, +${newRangeY}]`,
         cx,
         cy
       );
@@ -2397,7 +2398,7 @@ applyThemeCssOverrides() {
       rebuiltGroup.setCoords();
       canvas.requestRenderAll();
       this.app.historyManager?.saveState?.('graph:axes-stretched');
-      this.onToast?.(`📈 Stretched Graph Axes to X: [-${newRangeX}, ${newRangeX}], Y: [-${newRangeY}, ${newRangeY}]`);
+      this.onToast?.(`Stretched Graph Axes to X: [-${newRangeX}, ${newRangeX}], Y: [-${newRangeY}, ${newRangeY}]`);
     });
   }
 

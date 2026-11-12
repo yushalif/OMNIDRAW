@@ -20,6 +20,7 @@ import {
   applyObjectInteractionState,
   generateOmniId
 } from '../canvas/custom-objects.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const ATOM_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(30 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(90 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(150 12 12)"/></svg>`;
 
@@ -1586,7 +1587,7 @@ export class AtomicOrbitalStudioFeature {
     }
 
     // 2. Hook into the Periodic Table inside `chemical-equations.js` (#moldraw-ptable-popover)
-    //    Adds an "⚛️ Inspect Element Models (Rutherford / Bohr / Orbitals)" toggle in the Periodic Table header
+    //    Adds an "Inspect Element Models (Rutherford / Bohr / Orbitals)" toggle in the Periodic Table header
     //    so clicking any element in the Periodic Table can launch its 3-Model Atomic Dissection Studio!
     const ptablePopover = document.getElementById('moldraw-ptable-popover');
     const ptableGrid = document.getElementById('moldraw-ptable-grid');
@@ -1599,13 +1600,16 @@ export class AtomicOrbitalStudioFeature {
         inspectBtn.id = 'btn-ptable-inspect-mode';
         inspectBtn.className = 'omni-atom-btn active';
         inspectBtn.style.height = '24px';
+        inspectBtn.style.display = 'inline-flex';
+        inspectBtn.style.alignItems = 'center';
+        inspectBtn.style.gap = '4px';
         inspectBtn.title = 'When active, clicking any element opens its Rutherford / Bohr / Quantum Orbital Studio';
-        inspectBtn.innerHTML = `⚛️ Open Atom Studio on Click: ON`;
+        inspectBtn.innerHTML = `${VECTOR_ICONS.stem}<span>Open Atom Studio on Click: ON</span>`;
         inspectBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           this.ptableInspectMode = !this.ptableInspectMode;
           inspectBtn.classList.toggle('active', this.ptableInspectMode);
-          inspectBtn.innerHTML = `⚛️ Open Atom Studio on Click: ${this.ptableInspectMode ? 'ON' : 'OFF'}`;
+          inspectBtn.innerHTML = `${VECTOR_ICONS.stem}<span>Open Atom Studio on Click: ${this.ptableInspectMode ? 'ON' : 'OFF'}</span>`;
         });
         headerRow.insertBefore(inspectBtn, headerRow.lastElementChild);
       }
@@ -1650,17 +1654,17 @@ export class AtomicOrbitalStudioFeature {
 
           <!-- 3 Visual Representation Models -->
           <div style="display:inline-flex;gap:5px;background:#090d16;padding:4px;border-radius:10px;border:1px solid #334155;">
-            <button type="button" class="omni-atom-btn" data-atom-model="rutherford">🪐 Rutherford</button>
-            <button type="button" class="omni-atom-btn active" data-atom-model="bohr">⭕ Bohr (K–Q)</button>
-            <button type="button" class="omni-atom-btn" data-atom-model="quantum">☁️ Quantum &amp; Hybrid Orbitals</button>
+            <button type="button" class="omni-atom-btn" data-atom-model="rutherford">Rutherford</button>
+            <button type="button" class="omni-atom-btn active" data-atom-model="bohr">Bohr (K–Q)</button>
+            <button type="button" class="omni-atom-btn" data-atom-model="quantum">Quantum &amp; Hybrid Orbitals</button>
           </div>
 
           <div style="display:inline-flex;align-items:center;gap:6px;">
-            <button type="button" class="omni-atom-btn primary" id="btn-atom-live-board" title="Place this Moving 3D Atom / Orbital Model directly onto the Board as an interactive 3D viewport!">
-              🚀 Place Live 3D on Board
+            <button type="button" class="omni-atom-btn primary" id="btn-atom-live-board" title="Place this Moving 3D Atom / Orbital Model directly onto the Board as an interactive 3D viewport!" style="display:inline-flex;align-items:center;gap:4px;">
+              ${VECTOR_ICONS.pin}<span>Place Live 3D on Board</span>
             </button>
-            <button type="button" class="omni-atom-btn" id="btn-atom-stamp-board" title="Stamp a 2D Snapshot Image of this Atom onto the Board">
-              📸 2D Snapshot
+            <button type="button" class="omni-atom-btn" id="btn-atom-stamp-board" title="Stamp a 2D Snapshot Image of this Atom onto the Board" style="display:inline-flex;align-items:center;gap:4px;">
+              ${VECTOR_ICONS.camera}<span>2D Snapshot</span>
             </button>
             <button type="button" class="omni-atom-btn" id="btn-atom-close">✕</button>
           </div>
@@ -1705,15 +1709,15 @@ export class AtomicOrbitalStudioFeature {
               <div class="omni-atom-sec-title">
                 <span>Interactive Shell Dissection (K–Q)</span>
                 <div style="display:inline-flex;gap:4px;">
-                  <button type="button" class="omni-atom-btn" id="btn-peel-outer-shell" style="height:22px;font-size:10px;" title="Peel back the outermost visible shell">🔪 Peel Outer</button>
+                  <button type="button" class="omni-atom-btn" id="btn-peel-outer-shell" style="height:22px;font-size:10px;" title="Peel back the outermost visible shell">Peel Outer</button>
                   <button type="button" class="omni-atom-btn" id="btn-restore-all-shells" style="height:22px;font-size:10px;" title="Show all shells">Restore All</button>
                 </div>
               </div>
               <div id="atom-shell-chips" class="omni-chip-row"></div>
               <div id="atom-bohr-Only-controls" class="omni-chip-row" style="margin-top:3px;">
-                <button type="button" class="omni-atom-btn active" id="btn-bohr-valence">✨ Highlight Valence Shell</button>
-                <button type="button" class="omni-atom-btn" id="btn-bohr-excite">⚡ Excite e⁻ (Absorb hν)</button>
-                <button type="button" class="omni-atom-btn" id="btn-bohr-emit">💡 Emit Photon (Drop e⁻)</button>
+                <button type="button" class="omni-atom-btn active" id="btn-bohr-valence" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.spark}<span>Highlight Valence Shell</span></button>
+                <button type="button" class="omni-atom-btn" id="btn-bohr-excite" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.bolt}<span>Excite e⁻ (Absorb hν)</span></button>
+                <button type="button" class="omni-atom-btn" id="btn-bohr-emit">Emit Photon (Drop e⁻)</button>
               </div>
               <div id="atom-rutherford-controls" class="omni-chip-row hidden" style="margin-top:3px;">
                 <button type="button" class="omni-atom-btn active" id="btn-ruth-coulomb">↗ Show Coulomb Force Vectors (Fₑ)</button>
@@ -1771,7 +1775,7 @@ export class AtomicOrbitalStudioFeature {
                 <span style="font-size:10.5px;font-weight:700;color:#cbd5e1;">2. Isolate Individual Hybrid Lobes &amp; π-Orbitals:</span>
                 <div id="atom-hybrid-lobe-buttons" class="omni-chip-row"></div>
                 <div class="omni-chip-row">
-                  <button type="button" class="omni-atom-btn active" id="btn-toggle-unhyb-p">👻 Show Unhybridized pπ Orbitals</button>
+                  <button type="button" class="omni-atom-btn active" id="btn-toggle-unhyb-p">Show Unhybridized pπ Orbitals</button>
                 </div>
               </div>
 
@@ -1779,9 +1783,9 @@ export class AtomicOrbitalStudioFeature {
               <div style="display:flex;flex-direction:column;gap:4px;border-top:1px solid rgba(148,163,184,0.18);padding-top:6px;">
                 <span style="font-size:10.5px;font-weight:700;color:#cbd5e1;">3. Probability Density Visualization Style:</span>
                 <div class="omni-chip-row">
-                  <button type="button" class="omni-atom-btn active" data-qm-style="both">☁️ Cloud + Lobes</button>
-                  <button type="button" class="omni-atom-btn" data-qm-style="cloud">⠿ Electron Cloud Only</button>
-                  <button type="button" class="omni-atom-btn" data-qm-style="lobes">◯ Boundary Lobes Only</button>
+                  <button type="button" class="omni-atom-btn active" data-qm-style="both">Cloud + Lobes</button>
+                  <button type="button" class="omni-atom-btn" data-qm-style="cloud">Electron Cloud Only</button>
+                  <button type="button" class="omni-atom-btn" data-qm-style="lobes">Boundary Lobes Only</button>
                   <button type="button" class="omni-atom-btn active" id="btn-qm-phase-labels">± Phase Signs</button>
                 </div>
               </div>
@@ -2044,7 +2048,7 @@ export class AtomicOrbitalStudioFeature {
           const iso = this.state.bohrIsolatedShell === sh.n;
           return `
             <button type="button" class="omni-atom-btn ${vis ? 'active' : ''}" data-shell-toggle="${sh.n}" title="Click to toggle shell ${sh.letter} • Shift+Click to isolate only ${sh.letter}">
-              <span>${sh.letter} (n=${sh.n}): ${sh.electrons}e⁻${iso ? ' 🎯' : ''}</span>
+              <span>${sh.letter} (n=${sh.n}): ${sh.electrons}e⁻${iso ? ' (Isolated)' : ''}</span>
             </button>
           `;
         })
@@ -2254,7 +2258,7 @@ export class AtomicOrbitalStudioFeature {
 
       this.closeStudio();
       this.onToast?.(
-        `📌 Stamped ${this.profile.name} (${this.activeModel.toUpperCase()}) on Board — Double-click anytime to reopen in Atomic Studio!`
+        `Stamped ${this.profile.name} (${this.activeModel.toUpperCase()}) on Board — Double-click anytime to reopen in Atomic Studio!`
       );
     });
   }
@@ -2335,7 +2339,7 @@ export class AtomicOrbitalStudioFeature {
     await this.mountLiveAtomStageForProxy(proxyGroup);
 
     this.onToast?.(
-      `⚛️ Placed Borderless 3D ${this.profile.name} — Draw over it with Pen, or select it with Select Tool to Orbit/Move!`
+      `Placed Borderless 3D ${this.profile.name} — Draw over it with Pen, or select it with Select Tool to Orbit/Move!`
     );
   }
 
@@ -2382,15 +2386,15 @@ export class AtomicOrbitalStudioFeature {
         <span style="display:inline-flex;align-items:center;gap:4px;color:#38bdf8;font-weight:800;font-size:11px;padding:0 4px;">
           ${instHost.profile.symbol}
         </span>
-        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'rutherford' ? 'active' : ''}" data-live-model="rutherford" style="height:22px;padding:0 6px;font-size:10px;">🪐 Ruth</button>
-        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'bohr' ? 'active' : ''}" data-live-model="bohr" style="height:22px;padding:0 6px;font-size:10px;">⭕ Bohr</button>
-        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'quantum' ? 'active' : ''}" data-live-model="quantum" style="height:22px;padding:0 6px;font-size:10px;">☁️ QM</button>
-        <button type="button" class="omni-atom-btn" data-live-act="orbit-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Switch between Moving/Stretching on Board vs Rotating 3D Camera Angle">✥ Move / Orbit</button>
-        <button type="button" class="omni-atom-btn ${instHost.state.showAxes ? 'active' : ''}" data-live-act="axes-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide 3D X/Y/Z Axes">📐 Axes</button>
-        <button type="button" class="omni-atom-btn ${instHost.showBg ? 'active' : ''}" data-live-act="bg-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide Dark Background Box">⬛ Bg</button>
+        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'rutherford' ? 'active' : ''}" data-live-model="rutherford" style="height:22px;padding:0 6px;font-size:10px;">Ruth</button>
+        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'bohr' ? 'active' : ''}" data-live-model="bohr" style="height:22px;padding:0 6px;font-size:10px;">Bohr</button>
+        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'quantum' ? 'active' : ''}" data-live-model="quantum" style="height:22px;padding:0 6px;font-size:10px;">QM</button>
+        <button type="button" class="omni-atom-btn" data-live-act="orbit-toggle" style="height:22px;padding:0 6px;font-size:10px;display:inline-flex;align-items:center;gap:3px;" title="Switch between Moving/Stretching on Board vs Rotating 3D Camera Angle">${VECTOR_ICONS.move}<span>Move / Orbit</span></button>
+        <button type="button" class="omni-atom-btn ${instHost.state.showAxes ? 'active' : ''}" data-live-act="axes-toggle" style="height:22px;padding:0 6px;font-size:10px;display:inline-flex;align-items:center;gap:3px;" title="Show or Hide 3D X/Y/Z Axes">${VECTOR_ICONS.graph}<span>Axes</span></button>
+        <button type="button" class="omni-atom-btn ${instHost.showBg ? 'active' : ''}" data-live-act="bg-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide Dark Background Box">Bg</button>
         <button type="button" class="omni-atom-btn" data-live-act="play-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Pause / Resume Motion">${instHost.state.paused ? '▶' : '⏸'}</button>
-        <button type="button" class="omni-atom-btn" data-live-act="stamp-board" style="height:22px;padding:0 6px;font-size:10px;font-weight:700;color:#38bdf8;border-color:rgba(56,189,248,0.5);" title="Paste / Stamp Current 3D Atom Snapshot directly to Canvas">📸 Stamp</button>
-        <button type="button" class="omni-atom-btn" data-live-act="open-studio" style="height:22px;padding:0 6px;font-size:10px;" title="Open Full Orbital Studio">⚙️</button>
+        <button type="button" class="omni-atom-btn" data-live-act="stamp-board" style="height:22px;padding:0 6px;font-size:10px;font-weight:700;color:#38bdf8;border-color:rgba(56,189,248,0.5);display:inline-flex;align-items:center;gap:3px;" title="Paste / Stamp Current 3D Atom Snapshot directly to Canvas">${VECTOR_ICONS.camera}<span>Stamp</span></button>
+        <button type="button" class="omni-atom-btn" data-live-act="open-studio" style="height:22px;padding:0 6px;font-size:10px;display:inline-flex;align-items:center;gap:3px;" title="Open Full Orbital Studio">${VECTOR_ICONS.gear}</button>
         <button type="button" class="omni-atom-btn danger" data-live-act="delete" style="height:22px;padding:0 6px;font-size:10px;font-weight:700;color:#f87171;border-color:rgba(248,113,113,0.4);" title="Delete 3D Atom Model">✕</button>
       </div>
       <div class="omni-live-atom-stage omni-live-atom-viewport" style="width:100%;height:100%;background:transparent;">
@@ -2427,7 +2431,7 @@ export class AtomicOrbitalStudioFeature {
       cardEl,
       instHost,
       engine,
-      interactMode: 'move', // Default 'move' lets Fabric select & drag it; clicking '🔄 3D Orbit' orbits camera
+      interactMode: 'move', // Default 'move' lets Fabric select & drag it; clicking '3D Orbit' orbits camera
       rafId: null,
       startTime: performance.now(),
       frozenTime: 0
@@ -2493,7 +2497,9 @@ export class AtomicOrbitalStudioFeature {
       const isOrbit = inst.interactMode === 'orbit';
       if (engine.controls) engine.controls.enabled = isOrbit;
       btn.classList.toggle('active', isOrbit);
-      btn.textContent = isOrbit ? '🔄 3D Orbiting' : '✥ Move / Orbit';
+      btn.innerHTML = isOrbit
+        ? `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.refresh}<span>3D Orbiting</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.move}<span>Move / Orbit</span></span>`;
       cardEl.classList.toggle('omni-orbit-active', isOrbit);
       cardEl.classList.toggle('pass-through-mode', !isOrbit);
       if (!isOrbit && proxyObj) {
@@ -2590,7 +2596,7 @@ export class AtomicOrbitalStudioFeature {
       historyManager.saveState('atom:snapshot-stamped');
       this.boardManager.scheduleThumbnailUpdate();
       if (this.onToast) {
-        this.onToast(`📸 Pasted ${inst.instHost.profile.name || 'Atom'} 3D snapshot to Canvas!`);
+        this.onToast(`Pasted ${inst.instHost.profile.name || 'Atom'} 3D snapshot to Canvas!`);
       }
     });
   }
@@ -2628,7 +2634,7 @@ export class AtomicOrbitalStudioFeature {
     // Show the floating control pill when selected OR when in 3D orbit mode
     cardEl.classList.toggle('is-selected-on-board', Boolean(isSelectTool && isSelected));
 
-    // Only capture pointer inside the 3D stage when Select Tool is active AND user toggled '🔄 3D Orbiting'
+    // Only capture pointer inside the 3D stage when Select Tool is active AND user toggled '3D Orbiting'
     const allowStageOrbit = Boolean(isSelectTool && isOrbit);
     cardEl.classList.toggle('pass-through-mode', !allowStageOrbit);
     cardEl.classList.toggle('omni-orbit-active', allowStageOrbit);

@@ -1,7 +1,7 @@
 /**
  * OmniBoard PWA — Section L + Auto-Dismissing Surgical Vector Lasso Selection & Screen Upgrade:
- * 1. Borderless, Zero-Reload YouTube & Website Embeds with Draw-Over Mode & ★ Saved Bookmarks
- * 2. Auto-Dismissing Vector Freehand Lasso Selection Mode (⬚ Box vs ➰ Lasso)
+ * 1. Borderless, Zero-Reload YouTube & Website Embeds with Draw-Over Mode & Saved Bookmarks
+ * 2. Auto-Dismissing Vector Freehand Lasso Selection Mode (Box vs Lasso)
  *    - Opens ONLY when clicking the Select dock button (or pressing V) and immediately disappears
  *      as soon as you touch or click the board!
  * (`js/features/web-youtube-embeds.js`)
@@ -22,28 +22,29 @@ import {
   isBoardImageObject,
   generateOmniId
 } from '../canvas/custom-objects.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const BOOKMARKS_STORAGE_KEY = 'omniboard_saved_web_bookmarks_v1';
 
 const DEFAULT_BOOKMARKS = [
   {
     id: 'bm_3b1b_nn',
-    title: '🎬 3Blue1Brown: Neural Networks',
+    title: '3Blue1Brown: Neural Networks',
     url: 'https://www.youtube.com/watch?v=aircAruvnKk'
   },
   {
     id: 'bm_desmos',
-    title: '📈 Desmos Graphing Calculator',
+    title: 'Desmos Graphing Calculator',
     url: 'https://www.desmos.com/calculator'
   },
   {
     id: 'bm_phet',
-    title: '⚛️ PhET Circuit Construction',
+    title: 'PhET Circuit Construction',
     url: 'https://phet.colorado.edu/sims/html/circuit-construction-kit-dc/latest/circuit-construction-kit-dc_en.html'
   },
   {
     id: 'bm_wiki_chem',
-    title: '🧪 Wikipedia: Aromaticity & Benzene',
+    title: 'Wikipedia: Aromaticity & Benzene',
     url: 'https://en.m.wikipedia.org/wiki/Aromaticity'
   }
 ];
@@ -487,7 +488,7 @@ export class WebYoutubeEmbedsFeature {
       btn.setAttribute('data-tool', 'web-embed');
       btn.title = 'Embed Interactive YouTube Video or Website + Saved Bookmarks (Ctrl+V any link)';
       btn.innerHTML = `
-        <span class="tool-icon">🌐</span>
+        <span class="tool-icon">${VECTOR_ICONS.media}</span>
         <span class="tool-name">Web / YT</span>
       `;
       dockTools.appendChild(btn);
@@ -506,9 +507,9 @@ export class WebYoutubeEmbedsFeature {
     modal.innerHTML = `
       <div class="latex-modal-header">
         <div>
-          <h3 class="latex-modal-title">🌐 Embed YouTube Video or Live Website &amp; Bookmarks</h3>
+          <h3 class="latex-modal-title" style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.media}<span>Embed YouTube Video or Live Website &amp; Bookmarks</span></h3>
           <p class="latex-modal-subtitle">
-            Paste any YouTube URL or website link below (or press <b>Ctrl+V</b> anytime on the board). Videos never reset when toggling between <b>✏️ Draw Over</b> and <b>🖱 Browse</b>!
+            Paste any YouTube URL or website link below (or press <b>Ctrl+V</b> anytime on the board). Videos never reset when toggling between <b>Draw Over</b> and <b>Browse</b>!
           </p>
         </div>
         <button id="btn-close-web-modal" type="button" class="qa-btn qa-btn-dismiss">✕</button>
@@ -530,7 +531,7 @@ export class WebYoutubeEmbedsFeature {
 
       <div class="omni-bookmarks-section">
         <div class="omni-bookmarks-header">
-          <span>★ Saved Classroom Bookmarks (Click any bookmark to spawn on board)</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.spark}<span>Saved Classroom Bookmarks (Click any bookmark to spawn on board)</span></span>
           <span id="badge-bookmarks-count" style="color:var(--text-secondary);font-size:10px;"></span>
         </div>
         <div class="omni-bookmark-save-row">
@@ -541,8 +542,8 @@ export class WebYoutubeEmbedsFeature {
             style="padding:6px 10px;font-size:11.5px;"
             placeholder="Bookmark Name (e.g. Organic Chemistry Playlist, PhET Sim...)"
           />
-          <button id="btn-save-web-bookmark" type="button" class="top-pill-btn" style="height:32px;">
-            ★ Save Current Link
+          <button id="btn-save-web-bookmark" type="button" class="top-pill-btn" style="height:32px;display:inline-flex;align-items:center;gap:4px;">
+            ${VECTOR_ICONS.saved}<span>Save Current Link</span>
           </button>
         </div>
         <div id="omni-bookmarks-grid" class="omni-bookmarks-grid"></div>
@@ -587,20 +588,20 @@ export class WebYoutubeEmbedsFeature {
     const rawUrl = (this.urlInputEl?.value || '').trim();
     const info = normalizeEmbedUrl(rawUrl);
     if (!info) {
-      if (this.onToast) this.onToast('⚠️ Enter a valid URL above before saving a bookmark');
+      if (this.onToast) this.onToast('Enter a valid URL above before saving a bookmark');
       return;
     }
     const customTitle = (this.bmTitleInputEl?.value || '').trim() || info.title;
     const newBm = {
       id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      title: customTitle.startsWith('★') ? customTitle : `★ ${customTitle}`,
+      title: customTitle,
       url: info.originalUrl
     };
     this.bookmarks.unshift(newBm);
     this.saveBookmarksToStorage();
     if (this.bmTitleInputEl) this.bmTitleInputEl.value = '';
     this.renderBookmarksGrid();
-    if (this.onToast) this.onToast(`★ Saved Bookmark: ${customTitle}`);
+    if (this.onToast) this.onToast(`Saved Bookmark: ${customTitle}`);
   }
 
   renderBookmarksGrid() {
@@ -654,7 +655,7 @@ export class WebYoutubeEmbedsFeature {
   spawnWebEmbedFromUrl(rawUrl, worldX = null, worldY = null) {
     const info = normalizeEmbedUrl(rawUrl);
     if (!info) {
-      if (this.onToast) this.onToast('⚠️ Please enter a valid YouTube or https:// website URL');
+      if (this.onToast) this.onToast('Please enter a valid YouTube or https:// website URL');
       return false;
     }
 
@@ -726,7 +727,7 @@ export class WebYoutubeEmbedsFeature {
 
     if (this.onToast) {
       this.onToast(
-        `🎬 Embedded ${info.title} — Click Play, then click "✏️ Draw Over" to annotate without resetting!`
+        `Embedded ${info.title} — Click Play, then click Draw Over to annotate without resetting!`
       );
     }
     return true;
@@ -812,8 +813,8 @@ export class WebYoutubeEmbedsFeature {
             : ''
         }
         <button type="button" class="omni-web-pill-btn btn-toggle-mode"></button>
-        <button type="button" class="omni-web-pill-btn btn-select-frame" title="Select frame to move or resize corners">✥ Move</button>
-        <button type="button" class="omni-web-pill-btn btn-bookmark-this" title="Save this link to ★ Bookmarks">★</button>
+        <button type="button" class="omni-web-pill-btn btn-select-frame" title="Select frame to move or resize corners" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.move}<span>Move</span></button>
+        <button type="button" class="omni-web-pill-btn btn-bookmark-this" title="Save this link to Bookmarks" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.spark}<span>Bookmark</span></button>
         <button type="button" class="omni-web-pill-btn btn-open-ext" title="Open link in new browser tab">↗</button>
         <button type="button" class="omni-web-pill-btn danger btn-delete-embed" title="Remove Embed">✕</button>
       `;
@@ -912,7 +913,7 @@ export class WebYoutubeEmbedsFeature {
       modeBtnEl.addEventListener('click', (e) => {
         e.stopPropagation();
         if (document.body.classList.contains('omni-student-laser-locked')) {
-          if (this.onToast) this.onToast('🔒 Teacher locked video controls in Laser-Only Mode.');
+          if (this.onToast) this.onToast('Teacher locked video controls in Laser-Only Mode.');
           return;
         }
         this.setCardBrowseMode(omniId, !entry.browseMode);
@@ -936,12 +937,12 @@ export class WebYoutubeEmbedsFeature {
         if (!exists) {
           this.bookmarks.unshift({
             id: `bm_${Date.now()}`,
-            title: `★ ${meta.title}`,
+            title: meta.title,
             url: meta.originalUrl
           });
           this.saveBookmarksToStorage();
         }
-        if (this.onToast) this.onToast(`★ Bookmarked: ${meta.title}`);
+        if (this.onToast) this.onToast(`Bookmarked: ${meta.title}`);
       });
 
       hudBarEl.querySelector('.btn-open-ext').addEventListener('click', (e) => {
@@ -1039,12 +1040,12 @@ export class WebYoutubeEmbedsFeature {
 
     if (entry.browseMode) {
       entry.modeBtnEl.className = 'omni-web-pill-btn mode-browse';
-      entry.modeBtnEl.textContent = '🖱 Browsing Video (Click to Draw Over)';
+      entry.modeBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.cursor}<span>Browsing Video (Click to Draw Over)</span></span>`;
       this.canvas.discardActiveObject();
       this.canvas.requestRenderAll();
     } else {
       entry.modeBtnEl.className = 'omni-web-pill-btn mode-draw';
-      entry.modeBtnEl.textContent = '✏️ Draw Over (Click to Browse)';
+      entry.modeBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.ballpoint}<span>Draw Over (Click to Browse)</span></span>`;
     }
 
     const anyBrowsing = Array.from(this.embedDomMap.values()).some((item) => item.browseMode);
@@ -1053,8 +1054,8 @@ export class WebYoutubeEmbedsFeature {
     if (showNotification && this.onToast) {
       this.onToast(
         entry.browseMode
-          ? '🖱 Browse Mode — Click Play/Pause or scrub video (annotations stay visible!)'
-          : '✏️ Draw-Over Mode — Sketch with Pen, Marker, Laser, or Arrows right over the video!'
+          ? 'Browse Mode — Click Play/Pause or scrub video (annotations stay visible!)'
+          : 'Draw-Over Mode — Sketch with Pen, Marker, Laser, or Arrows right over the video!'
       );
     }
   }
@@ -1269,7 +1270,7 @@ export class WebYoutubeEmbedsFeature {
         .querySelectorAll('.omni-local-video-card, .omni-live-camera-card, .omni-video-transport-bar')
         .forEach((el) => el.remove());
       origClearPage();
-      if (this.onToast) this.onToast('🗑 Cleared Whole Screen (Press Ctrl+Z to Undo)');
+      if (this.onToast) this.onToast('Cleared Whole Screen (Press Ctrl+Z to Undo)');
     };
 
     const oldBar = document.getElementById('omni-select-mode-pillbar');
@@ -1280,23 +1281,23 @@ export class WebYoutubeEmbedsFeature {
     bar.className = 'omni-select-mode-pillbar hidden';
     bar.innerHTML = `
       <div class="segmented-pill-group">
-        <button type="button" class="seg-pill-btn active" data-sel-mode="box" title="Standard Rectangular Marquee Selection">
-          ⬚ Box Select
+        <button type="button" class="seg-pill-btn active" data-sel-mode="box" title="Standard Rectangular Marquee Selection" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.outline}<span>Box Select</span>
         </button>
-        <button type="button" class="seg-pill-btn" data-sel-mode="lasso" title="Draw a freehand loop to select objects">
-          ➰ Lasso Select
+        <button type="button" class="seg-pill-btn" data-sel-mode="lasso" title="Draw a freehand loop to select objects" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.lasso}<span>Lasso Select</span>
         </button>
       </div>
       <div id="lasso-rule-group" class="segmented-pill-group hidden" title="Lasso Precision Rule: Enclose (>=58% inside loop) vs Touch (any crossing)">
-        <button type="button" class="seg-pill-btn active" data-lasso-rule="enclose" title="Enclose Mode: Only selects objects predominantly inside your loop">
-          🎯 Enclose
+        <button type="button" class="seg-pill-btn active" data-lasso-rule="enclose" title="Enclose Mode: Only selects objects predominantly inside your loop" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.fit}<span>Enclose</span>
         </button>
-        <button type="button" class="seg-pill-btn" data-lasso-rule="touch" title="Touch Mode: Selects any object touched or crossed by your loop">
-          ⚡ Touch
+        <button type="button" class="seg-pill-btn" data-lasso-rule="touch" title="Touch Mode: Selects any object touched or crossed by your loop" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.bolt}<span>Touch</span>
         </button>
       </div>
-      <button type="button" id="btn-pill-select-all" class="eraser-mode-btn" title="Select all unlocked objects on screen (Ctrl+Shift+A)">
-        ☑️ Select All
+      <button type="button" id="btn-pill-select-all" class="eraser-mode-btn" title="Select all unlocked objects on screen (Ctrl+Shift+A)" style="display:inline-flex;align-items:center;gap:4px;">
+        ${VECTOR_ICONS.clipboard}<span>Select All</span>
       </button>
     `;
     document.body.appendChild(bar);
@@ -1347,8 +1348,8 @@ export class WebYoutubeEmbedsFeature {
         if (this.onToast) {
           this.onToast(
             this.lassoHitRule === 'enclose'
-              ? '🎯 Lasso Rule: Enclose (Only selects objects inside your loop)'
-              : '⚡ Lasso Rule: Touch (Selects any object crossed by your loop)'
+              ? 'Lasso Rule: Enclose (Only selects objects inside your loop)'
+              : 'Lasso Rule: Touch (Selects any object crossed by your loop)'
           );
         }
       });
@@ -1396,8 +1397,8 @@ export class WebYoutubeEmbedsFeature {
     if (this.onToast) {
       this.onToast(
         this.selectionSubMode === 'lasso'
-          ? '➰ Surgical Vector Lasso Active — Circle objects to select!'
-          : '⬚ Rectangular Box Selection Active'
+          ? 'Surgical Vector Lasso Active — Circle objects to select!'
+          : 'Rectangular Box Selection Active'
       );
     }
   }
@@ -1485,7 +1486,7 @@ export class WebYoutubeEmbedsFeature {
     this.canvas.requestRenderAll();
     this.boardManager.updateSelectionTelemetry();
     if (this.onToast) {
-      this.onToast(`☑️ Selected ${selectableObjs.length} Unlocked Object(s) on Screen (Ctrl+A)`);
+      this.onToast(`Selected ${selectableObjs.length} Unlocked Object(s) on Screen (Ctrl+A)`);
     }
   }
 
@@ -1764,7 +1765,7 @@ export class WebYoutubeEmbedsFeature {
         }
         this.boardManager.updateSelectionTelemetry();
         if (this.onToast) {
-          this.onToast(`➰ Lasso Selected ${matched.length} Object(s)`);
+          this.onToast(`Lasso Selected ${matched.length} Object(s)`);
         }
       } else if (singleTapScreenDist === 0 && e) {
         const target = this.canvas.findTarget(e, false);

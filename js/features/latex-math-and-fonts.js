@@ -282,7 +282,7 @@ export const MSWORD_STRUCTURES = {
 
 export const SSC_HSC_FORMULA_PRESETS = {
   physics: {
-    label: '⚡ SSC/HSC Physics',
+    label: 'SSC/HSC Physics',
     items: [
       { label: 's = ut + ½at²', desc: 'Kinematics Displacement', latex: 's = ut + \\frac{1}{2}at^2' },
       { label: 'v² = u² + 2as', desc: 'Kinematics Velocity-Displacement', latex: 'v^2 = u^2 + 2as' },
@@ -311,7 +311,7 @@ export const SSC_HSC_FORMULA_PRESETS = {
     ]
   },
   algebra: {
-    label: '📐 Algebra & Trig',
+    label: 'Algebra & Trig',
     items: [
       { label: 'Quadratic', desc: 'Quadratic Roots', latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' },
       { label: '(a+x)ⁿ', desc: 'Binomial Expansion', latex: '(a+x)^n = \\sum_{r=0}^{n} \\binom{n}{r} a^{n-r} x^r' },
@@ -929,7 +929,7 @@ export class LatexMathAndFontsFeature {
             <span class="msword-tab-badge">π EQUATION</span>
             <span>Editing Directly on Canvas — Type math or LaTeX (e.g. <code>\\frac</code> + Space, <code>\\sqrt</code> + Space, <code>^</code>, <code>_</code>) • Click outside or press Enter when done</span>
           </div>
-          <button type="button" id="btn-close-latex-modal" class="qa-btn qa-btn-dismiss" style="height:20px;padding:0 7px;font-size:11px;" title="Finish Editing (Enter / Esc)">✓ Done</button>
+          <button type="button" id="btn-close-latex-modal" class="qa-btn qa-btn-dismiss" style="height:20px;padding:0 7px;font-size:11px;" title="Finish Editing (Enter / Esc)">Done</button>
         </div>
 
         <div class="msword-ribbon-body">
@@ -993,9 +993,9 @@ export class LatexMathAndFontsFeature {
         <!-- SSC / HSC Physics, Calculus & Algebra Quick-Insert Preset Strip -->
         <div class="msword-preset-strip">
           <div class="msword-preset-cats">
-            <button type="button" class="msword-preset-cat-btn active" data-preset-cat="physics">⚡ SSC/HSC Physics</button>
+            <button type="button" class="msword-preset-cat-btn active" data-preset-cat="physics">SSC/HSC Physics</button>
             <button type="button" class="msword-preset-cat-btn" data-preset-cat="calculus">∫ HSC Calculus</button>
-            <button type="button" class="msword-preset-cat-btn" data-preset-cat="algebra">📐 Algebra &amp; Trig</button>
+            <button type="button" class="msword-preset-cat-btn" data-preset-cat="algebra">Algebra &amp; Trig</button>
           </div>
           <div id="msword-preset-chips-row" class="msword-preset-chips-row"></div>
         </div>

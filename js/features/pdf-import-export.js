@@ -9,6 +9,7 @@
 import { store, resolveBoardTheme } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import { arrayBufferToBase64, base64ToUint8Array, loadScript } from '../core/utils.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -197,7 +198,7 @@ export class PdfImportExportFeature {
       modal.setAttribute('aria-live', 'polite');
       modal.innerHTML = `
         <div class="pdf-progress-card">
-          <div id="pdf-progress-title" class="pdf-progress-title">📄 Processing Vector PDF...</div>
+          <div id="pdf-progress-title" class="pdf-progress-title">Processing Vector PDF...</div>
           <div id="pdf-progress-status" class="pdf-progress-status">Preparing...</div>
           <div class="pdf-progress-track">
             <div id="pdf-progress-fill" class="pdf-progress-fill"></div>
@@ -280,7 +281,7 @@ export class PdfImportExportFeature {
       libImportBtn.type = 'button';
       libImportBtn.className = 'top-pill-btn';
       libImportBtn.title = 'Import local .pdf document (preserving vector text & paths)';
-      libImportBtn.innerHTML = `<span>📄 Import Vector PDF</span>`;
+      libImportBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;">${VECTOR_ICONS.pdf}<span>Import Vector PDF</span></span>`;
       libImportBtn.addEventListener('click', () => {
         const libModal = document.getElementById('library-modal');
         if (libModal) libModal.classList.add('hidden');
@@ -294,7 +295,7 @@ export class PdfImportExportFeature {
       libExportBtn.type = 'button';
       libExportBtn.className = 'top-pill-btn top-pill-blue';
       libExportBtn.title = 'Download all board pages as a True-Vector 1920×1080 PDF file';
-      libExportBtn.innerHTML = `<span>📥 Export Vector PDF (1080p)</span>`;
+      libExportBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;">${VECTOR_ICONS.download}<span>Export Vector PDF (1080p)</span></span>`;
       libExportBtn.addEventListener('click', () => {
         const libModal = document.getElementById('library-modal');
         if (libModal) libModal.classList.add('hidden');
@@ -321,7 +322,7 @@ export class PdfImportExportFeature {
     this.isBusy = true;
 
     try {
-      this.showProgress('📄 Importing Vector PDF...', 'Loading PDF engine...', 5);
+      this.showProgress('Importing Vector PDF...', 'Loading PDF engine...', 5);
       const loaded = await this.ensurePdfJsLoaded();
       if (!loaded || !window.pdfjsLib) {
         throw new Error('Mozilla PDF.js library could not be loaded.');
@@ -362,7 +363,7 @@ export class PdfImportExportFeature {
       for (let pageNum = 1; pageNum <= numPages; pageNum += 1) {
         const pct = Math.round(((pageNum - 1) / numPages) * 88) + 8;
         this.showProgress(
-          `📄 Importing "${cleanDocName}" (Vector Preserved)`,
+          `Importing "${cleanDocName}" (Vector Preserved)`,
           `Extracting Vector Slide ${pageNum} of ${numPages}...`,
           pct
         );
@@ -436,7 +437,7 @@ export class PdfImportExportFeature {
         }
       }
 
-      this.showProgress('📄 Finalizing Vector Slides...', 'Mounting slides onto board...', 98);
+      this.showProgress('Finalizing Vector Slides...', 'Mounting slides onto board...', 98);
 
       store.setState({ pages: updatedPages }, 'pages:updated');
 
@@ -447,13 +448,13 @@ export class PdfImportExportFeature {
 
       if (this.onToast) {
         this.onToast(
-          `📄 Imported ${numPages} Vector PDF Slide(s) — Original vector text & paths preserved for PDF export!`
+          `Imported ${numPages} Vector PDF Slide(s) — Original vector text & paths preserved for PDF export!`
         );
       }
     } catch (err) {
       console.error('[OmniBoard PDF Import Error]:', err);
       if (this.onToast) {
-        this.onToast(`⚠ PDF Import failed: ${err.message || err}`);
+        this.onToast(`PDF Import failed: ${err.message || err}`);
       }
     } finally {
       this.hideProgress();
@@ -628,7 +629,7 @@ export class PdfImportExportFeature {
     const savedGridThickness = state.gridThickness;
 
     try {
-      this.showProgress('📥 Exporting True-Vector PDF...', 'Loading pdf-lib & vector engines...', 5);
+      this.showProgress('Exporting True-Vector PDF...', 'Loading pdf-lib & vector engines...', 5);
       await this.ensureVectorExportLibsLoaded();
 
       if (!window.PDFLib) {
@@ -652,7 +653,7 @@ export class PdfImportExportFeature {
         const p = pages[i];
         const pct = Math.round(((i + 0.2) / pages.length) * 88) + 8;
         this.showProgress(
-          '📥 Exporting True-Vector 1920×1080 PDF...',
+          'Exporting True-Vector 1920×1080 PDF...',
           `Writing Vector Streams for Page ${i + 1} of ${pages.length} (${p.name || `Page ${i + 1}`})...`,
           pct
         );
@@ -801,7 +802,7 @@ export class PdfImportExportFeature {
         }
       }
 
-      this.showProgress('📥 Saving Vector PDF File...', 'Serializing PDF byte stream...', 98);
+      this.showProgress('Saving Vector PDF File...', 'Serializing PDF byte stream...', 98);
 
       const pdfBytes = await outPdfDoc.save();
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
@@ -820,13 +821,13 @@ export class PdfImportExportFeature {
 
       if (this.onToast) {
         this.onToast(
-          `📥 Exported ${pages.length} Page(s) to True-Vector 1920×1080 PDF (Vector text & ink preserved)!`
+          `Exported ${pages.length} Page(s) to True-Vector 1920×1080 PDF (Vector text & ink preserved)!`
         );
       }
     } catch (err) {
       console.error('[OmniBoard Vector PDF Export Error]:', err);
       if (this.onToast) {
-        this.onToast(`⚠ PDF Export failed: ${err.message || err}`);
+        this.onToast(`PDF Export failed: ${err.message || err}`);
       }
     } finally {
       store.state.theme = savedTheme;

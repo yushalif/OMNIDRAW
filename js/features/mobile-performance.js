@@ -389,7 +389,7 @@ export class MobilePerformanceFeature {
           bm.syncViewportToStore();
 
           if (this.gestureIndicatorEl) {
-            this.gestureIndicatorEl.textContent = `🤏 ${Math.round(targetVpt[0] * 100)}%`;
+            this.gestureIndicatorEl.textContent = `${Math.round(targetVpt[0] * 100)}%`;
             this.gestureIndicatorEl.classList.remove('hidden');
           }
         });
@@ -431,8 +431,8 @@ export class MobilePerformanceFeature {
     if (showNotification && this.onToast) {
       this.onToast(
         this.perfBoostEnabled
-          ? '⚡ Mobile Performance Boost ON (Frustum Culling & DPR 1.25x Active)'
-          : '🖥 Desktop Mode ON'
+          ? 'Mobile Performance Boost ON (Frustum Culling & DPR 1.25x Active)'
+          : 'Desktop Mode ON'
       );
     }
   }

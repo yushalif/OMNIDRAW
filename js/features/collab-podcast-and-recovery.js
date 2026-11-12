@@ -3,7 +3,7 @@
  * (`js/features/collab-podcast-and-recovery.js`)
  *
  * Features:
- *  1. Teacher Restriction Toggle ("🔒 Lock Students to Laser-Only"):
+ *  1. Teacher Restriction Toggle ("Lock Students to Laser-Only"):
  *     - Host can toggle student permissions at any time during a live session.
  *     - When locked, students cannot write, erase, spawn shapes, or move objects — their toolbar is
  *       locked to the disappearing Laser Pointer (`L`) and Hand Pan (`H`), and their laser strokes
@@ -18,6 +18,7 @@
 import { store } from '../core/state.js';
 import { CUSTOM_FABRIC_PROPS, applyObjectInteractionState } from '../canvas/custom-objects.js';
 import { arrayBufferToBase64, base64ToArrayBuffer, loadScript } from '../core/utils.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const P2P_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
 const PODCAST_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`;
@@ -28,6 +29,41 @@ const PEERJS_CDN_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 function ensurePeerJSLoaded() {
   if (window.Peer) return Promise.resolve(true);
   return loadScript(PEERJS_CDN_URL);
+}
+
+export function getWebRTCConfiguration() {
+  return {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun3.l.google.com:19302' },
+      { urls: 'stun:stun4.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: 'stun:global.stun.twilio.com:3478' },
+      { urls: 'stun:turn.matrix.org:3478' },
+      // OpenRelay Public TURN / STUN Relay Pool (penetrates Symmetric NATs, CGNAT, 4G/5G mobile firewalls)
+      {
+        urls: [
+          'turn:openrelay.metered.ca:80',
+          'turn:openrelay.metered.ca:443',
+          'turn:openrelay.metered.ca:443?transport=tcp'
+        ],
+        username: 'openrelay',
+        credential: 'openrelay'
+      },
+      {
+        urls: [
+          'turns:openrelay.metered.ca:443?transport=tcp'
+        ],
+        username: 'openrelay',
+        credential: 'openrelay'
+      }
+    ],
+    iceCandidatePoolSize: 10,
+    iceTransportPolicy: 'all',
+    sdpSemantics: 'unified-plan'
+  };
 }
 
 function generateRoomCode() {
@@ -714,7 +750,7 @@ export class CollabPodcastAndRecoveryFeature {
     banner.id = 'omni-student-lock-banner';
     banner.className = 'omni-student-lock-banner hidden';
     banner.innerHTML = `
-      <span>🔒 View-Only Classroom Mode: Teacher restricted board to <strong>Laser Pointer (L)</strong> &amp; <strong>Pan (H)</strong></span>
+      <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.lock}<span>View-Only Classroom Mode: Teacher restricted board to <strong>Laser Pointer (L)</strong> &amp; <strong>Pan (H)</strong></span></span>
     `;
     document.body.appendChild(banner);
     this.studentLockBannerEl = banner;
@@ -744,9 +780,9 @@ export class CollabPodcastAndRecoveryFeature {
         webEmbeds.embedDomMap.forEach((_, id) => webEmbeds.setCardBrowseMode(id, false, false));
       }
       store.setState({ activeTool: 'laser' }, 'tool:changed');
-      this.onToast?.('🔒 Teacher enabled Laser-Only Mode — Host controls video playback; use Laser to point!');
+      this.onToast?.('Teacher enabled Laser-Only Mode — Host controls video playback; use Laser to point!');
     } else {
-      this.onToast?.('🔓 Teacher unlocked full board editing!');
+      this.onToast?.('Teacher unlocked full board editing!');
     }
   }
 
@@ -768,9 +804,9 @@ export class CollabPodcastAndRecoveryFeature {
           <span>Status: <strong id="omni-p2p-status-text" style="color:#38bdf8;">Disconnected</strong></span>
           <div style="display:inline-flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="omni-m1-btn" id="btn-p2p-toggle-student-lock" title="Prevent students from writing or moving objects; only allow them to point with the Laser tool!">
-              🔓 Students: Can Edit
+              <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.unlock}<span>Students: Can Edit</span></span>
             </button>
-            <button type="button" class="omni-m1-btn primary" id="btn-p2p-push-full">📤 Sync Board &amp; 3D Now</button>
+            <button type="button" class="omni-m1-btn primary" id="btn-p2p-push-full"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.upload}<span>Sync Board &amp; 3D Now</span></span></button>
             <button type="button" class="omni-m1-btn danger hidden" id="btn-p2p-end-session" title="Permanently close the live session (wipes temporary slides on Student devices)">
               ⏹ End Session
             </button>
@@ -779,7 +815,7 @@ export class CollabPodcastAndRecoveryFeature {
 
         <!-- Participant Display Name Bar -->
         <div style="display:flex;align-items:center;gap:8px;background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:8px 12px;">
-          <label for="p2p-user-display-name" style="font-size:12px;font-weight:800;color:#e2e8f0;white-space:nowrap;">👤 Your Display Name:</label>
+          <label for="p2p-user-display-name" style="font-size:12px;font-weight:800;color:#e2e8f0;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.user}<span>Your Display Name:</span></label>
           <input
             type="text"
             id="p2p-user-display-name"
@@ -807,7 +843,7 @@ export class CollabPodcastAndRecoveryFeature {
               style="min-height:34px;height:34px;flex:1;color:#f8fafc;"
               placeholder="Optional Room Password (leave blank for open link)"
             />
-            <button type="button" class="omni-m1-btn primary" id="btn-p2p-create-host">⚡ Create Room &amp; Link</button>
+            <button type="button" class="omni-m1-btn primary" id="btn-p2p-create-host"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.bolt}<span>Create Room &amp; Link</span></span></button>
           </div>
           <div id="p2p-host-code-display-row" class="hidden" style="display:flex;align-items:center;justify-content:space-between;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.3);border-radius:10px;padding:8px 12px;">
             <div style="display:flex;flex-direction:column;gap:2px;">
@@ -815,7 +851,7 @@ export class CollabPodcastAndRecoveryFeature {
               <code id="p2p-host-code-badge" style="font-size:16px;font-weight:900;letter-spacing:1px;color:#fbbf24;font-family:monospace;user-select:all;">omni-xxxx-xxxx</code>
             </div>
             <button type="button" class="omni-m1-btn" id="btn-p2p-copy-code" style="background:#d97706;color:#ffffff;border-color:#f59e0b;font-weight:700;" title="Copy only the 8-character Room Code">
-              📋 Copy Code
+              <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.clipboard}<span>Copy Code</span></span>
             </button>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
@@ -827,7 +863,7 @@ export class CollabPodcastAndRecoveryFeature {
               readonly
               placeholder="Click 'Create Room & Link' to generate a shareable Watch2Gether link..."
             />
-            <button type="button" class="omni-m1-btn success" id="btn-p2p-copy-host">🔗 Copy Link</button>
+            <button type="button" class="omni-m1-btn success" id="btn-p2p-copy-host"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.link}<span>Copy Link</span></span></button>
           </div>
         </div>
 
@@ -843,7 +879,7 @@ export class CollabPodcastAndRecoveryFeature {
               placeholder="Paste Room Code (e.g. omni-xxxx-xxxx) or Link..."
             />
             <button type="button" class="omni-m1-btn" id="btn-p2p-paste-guest" style="background:#0284c7;color:#ffffff;border-color:#38bdf8;white-space:nowrap;padding:0 12px;height:36px;font-weight:700;" title="Paste Code from Clipboard">
-              📋 Paste
+              <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.clipboard}<span>Paste</span></span>
             </button>
             <button type="button" class="omni-m1-btn" id="btn-p2p-clear-guest" style="min-width:32px;padding:0 8px;height:36px;" title="Clear input">
               ✕
@@ -857,7 +893,7 @@ export class CollabPodcastAndRecoveryFeature {
               style="min-height:34px;height:34px;flex:1;color:#f8fafc;"
               placeholder="Enter Room Password (if required by Teacher)..."
             />
-            <button type="button" class="omni-m1-btn success" id="btn-p2p-join-room">🚀 Join Room</button>
+            <button type="button" class="omni-m1-btn success" id="btn-p2p-join-room"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.rocket}<span>Join Room</span></span></button>
           </div>
         </div>
       </div>
@@ -897,9 +933,9 @@ export class CollabPodcastAndRecoveryFeature {
       }
       this.restrictStudentsToLaser = !this.restrictStudentsToLaser;
       lockBtn.classList.toggle('warning-lock', this.restrictStudentsToLaser);
-      lockBtn.textContent = this.restrictStudentsToLaser
-        ? '🔒 Students: Laser-Only'
-        : '🔓 Students: Can Edit';
+      lockBtn.innerHTML = this.restrictStudentsToLaser
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.lock}<span>Students: Laser-Only</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.unlock}<span>Students: Can Edit</span></span>`;
 
       this.sendPeerPayload({
         type: 'collab:permissions',
@@ -909,8 +945,8 @@ export class CollabPodcastAndRecoveryFeature {
 
       this.onToast?.(
         this.restrictStudentsToLaser
-          ? '🔒 Students restricted to Laser Pointer & Pan only!'
-          : '🔓 Students allowed to write and edit on the board.'
+          ? 'Students restricted to Laser Pointer & Pan only!'
+          : 'Students allowed to write and edit on the board.'
       );
     });
 
@@ -922,12 +958,12 @@ export class CollabPodcastAndRecoveryFeature {
       const code = this.roomId || modal.querySelector('#p2p-host-code-badge')?.textContent;
       if (code && code !== 'omni-xxxx-xxxx') {
         navigator.clipboard?.writeText(code).then(() => {
-          this.onToast?.(`📋 Copied Room Code (${code}) to Clipboard!`);
+          this.onToast?.(`Copied Room Code (${code}) to Clipboard!`);
         }).catch(() => {
           this.onToast?.(`Room Code: ${code}`);
         });
       } else {
-        this.onToast?.('⚠️ Create a Room first to generate a code.');
+        this.onToast?.('Create a Room first to generate a code.');
       }
     });
 
@@ -935,7 +971,7 @@ export class CollabPodcastAndRecoveryFeature {
       const val = modal.querySelector('#p2p-invite-link-out')?.value;
       if (val) {
         navigator.clipboard?.writeText(val);
-        this.onToast?.('📋 Copied Room Invite Link to Clipboard!');
+        this.onToast?.('Copied Room Invite Link to Clipboard!');
       }
     });
 
@@ -951,13 +987,13 @@ export class CollabPodcastAndRecoveryFeature {
               roomInp.value = finalVal;
               roomInp.focus();
             }
-            this.onToast?.(`📋 Pasted Code: ${finalVal}`);
+            this.onToast?.(`Pasted Code: ${finalVal}`);
             return;
           }
         }
       } catch (_) {}
       roomInp?.focus();
-      this.onToast?.('📋 Tap & hold the text box to paste your code!');
+      this.onToast?.('Tap & hold the text box to paste your code!');
     });
 
     modal.querySelector('#btn-p2p-clear-guest')?.addEventListener('click', () => {
@@ -995,7 +1031,7 @@ export class CollabPodcastAndRecoveryFeature {
 
     modal.querySelector('#btn-p2p-push-full')?.addEventListener('click', () => {
       this.broadcastFullBoardState();
-      this.onToast?.('📤 Synced full board & 3D viewports to peers!');
+      this.onToast?.('Synced full board & 3D viewports to peers!');
     });
 
     modal.querySelector('#btn-p2p-end-session')?.addEventListener('click', () => {
@@ -1056,7 +1092,7 @@ export class CollabPodcastAndRecoveryFeature {
         nameInp?.focus();
         nameInp?.select();
       }, 60);
-      this.onToast?.(`🔗 Invite Code detected (${invitedRoom}) — Enter your Display Name to join!`);
+      this.onToast?.(`Invite Code detected (${invitedRoom}) — Enter your Display Name to join!`);
     } catch (_) {}
   }
 
@@ -1110,11 +1146,11 @@ export class CollabPodcastAndRecoveryFeature {
         const isHost = p.role === 'host';
         const badgeBg = isHost ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)';
         const badgeBorder = isHost ? '#f59e0b' : '#10b981';
-        const icon = isHost ? '👑' : '🎓';
+        const icon = isHost ? VECTOR_ICONS.crown : VECTOR_ICONS.student;
         const pingTxt = typeof p.pingMs === 'number' ? ` • ${p.pingMs}ms` : '';
         return `
           <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:${badgeBg};border:1px solid ${badgeBorder};font-size:11px;font-weight:700;color:#f8fafc;">
-            <span>${icon}</span>
+            <span style="display:inline-flex;align-items:center;">${icon}</span>
             <span>${p.name}${pingTxt}</span>
           </span>
         `;
@@ -1296,9 +1332,8 @@ export class CollabPodcastAndRecoveryFeature {
       this.roomId = roomCode;
 
       const peer = new window.Peer(roomCode, {
-        config: {
-          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-        }
+        debug: 1,
+        config: getWebRTCConfiguration()
       });
       this.peerInstance = peer;
 
@@ -1312,10 +1347,10 @@ export class CollabPodcastAndRecoveryFeature {
         if (codeBadge) codeBadge.textContent = id;
         navigator.clipboard?.writeText(inviteUrl).catch(() => {});
         this.updateP2PStatusUI(
-          `🟢 Room Live (${id})${this.roomPassword ? ' 🔒 Password Set' : ''}`,
+          `Room Live (${id})${this.roomPassword ? ' (Password Set)' : ''}`,
           true
         );
-        this.onToast?.(`🔗 Room Live! Share Code (${id}) or link with students.`);
+        this.onToast?.(`Room Live! Share Code (${id}) or link with students.`);
       });
 
       this.bindPeerVoiceCallHandler(peer);
@@ -1326,10 +1361,10 @@ export class CollabPodcastAndRecoveryFeature {
       });
 
       peer.on('error', (err) => {
-        this.onToast?.(`⚠️ Room Error: ${err.type || err.message}`);
+        this.onToast?.(`Room Error: ${err.type || err.message}`);
       });
     } catch (err) {
-      this.onToast?.(`⚠️ Could not create room: ${err.message}`);
+      this.onToast?.(`Could not create room: ${err.message}`);
     }
   }
 
@@ -1359,7 +1394,7 @@ export class CollabPodcastAndRecoveryFeature {
             conn.send(
               JSON.stringify({
                 type: 'room:join-rejected',
-                reason: '🔒 Incorrect Room Password!'
+                reason: 'Incorrect Room Password!'
               })
             );
             setTimeout(() => {
@@ -1391,10 +1426,10 @@ export class CollabPodcastAndRecoveryFeature {
           });
 
           this.updateP2PStatusUI(
-            `🟢 Room Live (${this.peerConnections.size} Student${this.peerConnections.size === 1 ? '' : 's'})`,
+            `Room Live (${this.peerConnections.size} Student${this.peerConnections.size === 1 ? '' : 's'})`,
             true
           );
-          this.onToast?.(`🎓 ${entry.name} joined the room!`);
+          this.onToast?.(`${entry.name} joined the room!`);
           this.broadcastFullBoardState();
           return;
         }
@@ -1488,14 +1523,14 @@ export class CollabPodcastAndRecoveryFeature {
       const entry = this.peerConnections.get(peerId);
       this.peerConnections.delete(peerId);
       if (entry?.authenticated) {
-        this.onToast?.(`👋 ${entry.name} left the room.`);
+        this.onToast?.(`${entry.name} left the room.`);
         this.sendPeerPayload({
           type: 'room:roster',
           participants: this.getParticipantsList()
         });
       }
       this.updateP2PStatusUI(
-        `🟢 Room Live (${this.peerConnections.size} Student${this.peerConnections.size === 1 ? '' : 's'})`,
+        `Room Live (${this.peerConnections.size} Student${this.peerConnections.size === 1 ? '' : 's'})`,
         true
       );
     };
@@ -1507,7 +1542,7 @@ export class CollabPodcastAndRecoveryFeature {
   async joinWatch2GetherRoom(rawRoomInput, enteredPassword = '') {
     const targetRoomId = extractRoomIdFromInput(rawRoomInput);
     if (!targetRoomId) {
-      this.onToast?.('⚠️ Paste a valid Invite Link or Room Code first.');
+      this.onToast?.('Paste a valid Invite Link or Room Code first.');
       return;
     }
 
@@ -1525,9 +1560,8 @@ export class CollabPodcastAndRecoveryFeature {
       await ensurePeerJSLoaded();
 
       const peer = new window.Peer({
-        config: {
-          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-        }
+        debug: 1,
+        config: getWebRTCConfiguration()
       });
       this.peerInstance = peer;
       this.bindPeerVoiceCallHandler(peer);
@@ -1550,7 +1584,7 @@ export class CollabPodcastAndRecoveryFeature {
           try {
             const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (msg.type === 'room:join-rejected') {
-              this.onToast?.(msg.reason || '🔒 Join rejected by Host.');
+              this.onToast?.(msg.reason || 'Join rejected by Host.');
               this.endSessionPermanently(false, msg.reason || 'Join rejected');
               return;
             }
@@ -1564,12 +1598,12 @@ export class CollabPodcastAndRecoveryFeature {
                 authenticated: true
               });
               this.applyStudentLaserLockState(Boolean(msg.laserOnly));
-              this.updateP2PStatusUI(`🟢 Connected to ${msg.hostName || 'Teacher'}`, true);
+              this.updateP2PStatusUI(`Connected to ${msg.hostName || 'Teacher'}`, true);
               this.renderParticipantsStrip(msg.participants);
               this.showCommsDockWhenActive();
               this.p2pModalEl?.classList.add('hidden');
               this.onToast?.(
-                `🟢 Joined ${msg.hostName || 'Teacher'}'s Room as "${this.localUserName}"! (Slides are temporary unless exported to PDF)`
+                `Joined ${msg.hostName || 'Teacher'}'s Room as "${this.localUserName}"! (Slides are temporary unless exported to PDF)`
               );
               return;
             }
@@ -1589,11 +1623,11 @@ export class CollabPodcastAndRecoveryFeature {
       });
 
       peer.on('error', (err) => {
-        this.onToast?.(`⚠️ Could not join room "${targetRoomId}": ${err.type || err.message}`);
+        this.onToast?.(`Could not join room "${targetRoomId}": ${err.type || err.message}`);
         this.endSessionPermanently(false, 'Room unavailable');
       });
     } catch (err) {
-      this.onToast?.(`⚠️ Join Error: ${err.message}`);
+      this.onToast?.(`Join Error: ${err.message}`);
     }
   }
 
@@ -2037,10 +2071,10 @@ export class CollabPodcastAndRecoveryFeature {
     dock.innerHTML = `
       <div class="omni-comms-top-tabs" id="omni-comms-drag-handle">
         <button type="button" class="omni-comms-tab-btn active" data-comms-tab="voice">
-          <span>🔊 Voice Chat</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.volume}<span>Voice Chat</span></span>
         </button>
         <button type="button" class="omni-comms-tab-btn" data-comms-tab="chat">
-          <span>💬 Text Chat</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.message}<span>Text Chat</span></span>
           <span id="omni-chat-tab-badge" class="omni-unread-badge hidden">0</span>
         </button>
         <button type="button" class="omni-comms-min-btn" id="btn-comms-minimize" title="Hide Voice &amp; Chat Window">−</button>
@@ -2055,24 +2089,24 @@ export class CollabPodcastAndRecoveryFeature {
         <div id="omni-voice-roster" class="omni-voice-roster"></div>
         <div class="omni-voice-controls-bar">
           <button type="button" class="omni-m1-btn success" id="btn-voice-join" style="flex:1;justify-content:center;">
-            🎙️ Join Voice
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.mic}<span>Join Voice</span></span>
           </button>
           <button type="button" class="omni-m1-btn hidden" id="btn-voice-mute" title="Mute / Unmute Microphone">
-            🎤 Mic ON
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.mic}<span>Mic ON</span></span>
           </button>
           <button type="button" class="omni-m1-btn hidden" id="btn-voice-deafen" title="Deafen / Undeafen Incoming Audio">
-            🎧
+            <span style="display:inline-flex;align-items:center;">${VECTOR_ICONS.headphones}</span>
           </button>
           <button type="button" class="omni-m1-btn hidden" id="btn-voice-speaker" title="Toggle Loudspeaker / Phone Earpiece">
-            🔊 Speaker
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.volume}<span>Speaker</span></span>
           </button>
         </div>
       </div>
 
       <!-- TAB 2: Ephemeral Session Text Chat (Auto-Deletes on Session End) -->
       <div class="omni-comms-panel hidden" data-comms-panel="chat">
-        <div style="font-size:10px;color:#94a3b8;text-align:center;border-bottom:1px solid rgba(148,163,184,0.15);padding-bottom:4px;">
-          🔒 Ephemeral Room Chat — Messages disappear when session ends
+        <div style="font-size:10px;color:#94a3b8;text-align:center;border-bottom:1px solid rgba(148,163,184,0.15);padding-bottom:4px;display:flex;align-items:center;justify-content:center;gap:4px;">
+          ${VECTOR_ICONS.lock}<span>Ephemeral Room Chat — Messages disappear when session ends</span>
         </div>
         <div id="omni-chat-messages" class="omni-chat-messages"></div>
         <div class="omni-chat-input-row">
@@ -2095,7 +2129,7 @@ export class CollabPodcastAndRecoveryFeature {
     pill.id = 'omni-comms-restore-pill';
     pill.className = 'omni-comms-restore-pill hidden';
     pill.innerHTML = `
-      <span>🔊 Voice &amp; Chat</span>
+      <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.volume}<span>Voice &amp; Chat</span></span>
       <span id="omni-pill-unread-badge" class="omni-unread-badge hidden">0</span>
     `;
     document.body.appendChild(pill);
@@ -2215,9 +2249,12 @@ export class CollabPodcastAndRecoveryFeature {
 
     const meta = document.createElement('div');
     meta.className = 'omni-chat-meta';
-    const roleIcon = msgObj.role === 'host' ? '👑' : '🎓';
+    const roleIcon = msgObj.role === 'host' ? VECTOR_ICONS.crown : VECTOR_ICONS.student;
     const nameSpan = document.createElement('span');
-    nameSpan.textContent = `${roleIcon} ${msgObj.sender}`;
+    nameSpan.style.display = 'inline-flex';
+    nameSpan.style.alignItems = 'center';
+    nameSpan.style.gap = '4px';
+    nameSpan.innerHTML = `${roleIcon}<span>${escapePeerHtml(msgObj.sender)}</span>`;
     const timeSpan = document.createElement('span');
     timeSpan.style.color = '#94a3b8';
     timeSpan.textContent = msgObj.time || '';
@@ -2273,20 +2310,21 @@ export class CollabPodcastAndRecoveryFeature {
             : 'omni-ping-high';
         const pingText = pingVal !== null ? `${pingVal} ms` : 'LIVE';
         const micStatus = !p.inVoice
-          ? '🔇 Not in voice'
+          ? 'Not in voice'
           : p.voiceMuted
-          ? '🔴 Muted'
+          ? 'Muted'
           : isSpeaking
-          ? '🟢 Speaking'
-          : '🎙️ Connected';
+          ? 'Speaking'
+          : 'Connected';
+        const roleIcon = p.role === 'host' ? VECTOR_ICONS.crown : VECTOR_ICONS.student;
 
         return `
           <div class="omni-voice-user-row ${isSpeaking ? 'speaking-active' : ''}">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
               <span class="omni-voice-avatar">${initials}</span>
               <div style="display:flex;flex-direction:column;min-width:0;">
-                <span style="font-size:11.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                  ${p.role === 'host' ? '👑' : '🎓'} ${p.name}
+                <span style="font-size:11.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:4px;">
+                  ${roleIcon}<span>${p.name}</span>
                 </span>
                 <span style="font-size:9.5px;font-weight:700;color:${isSpeaking ? '#4ade80' : '#94a3b8'};">
                   ${micStatus}
@@ -2451,7 +2489,9 @@ export class CollabPodcastAndRecoveryFeature {
 
     const spkBtn = this.commsDockEl?.querySelector('#btn-voice-speaker');
     if (spkBtn) {
-      spkBtn.textContent = isSpk ? '🔊 Speaker' : '📞 Earpiece';
+      spkBtn.innerHTML = isSpk
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.volume}<span>Speaker</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.phone}<span>Earpiece</span></span>`;
       spkBtn.className = `omni-m1-btn ${isSpk ? 'primary' : ''}`;
     }
 
@@ -2459,7 +2499,7 @@ export class CollabPodcastAndRecoveryFeature {
       this.playRemoteVoiceStream(peerId, stream);
     });
 
-    this.onToast?.(isSpk ? '🔊 Output routed to Main Loudspeaker' : '📞 Output routed to Earpiece');
+    this.onToast?.(isSpk ? 'Output routed to Main Loudspeaker' : 'Output routed to Earpiece');
   }
 
   async toggleJoinVoiceChannel() {
@@ -2507,9 +2547,9 @@ export class CollabPodcastAndRecoveryFeature {
       this.startLocalVoiceActivityDetector(stream);
       this.syncVoiceButtonsUI();
       this.broadcastVoiceState();
-      this.onToast?.('🎙️ Joined Serverless Voice Chat!');
+      this.onToast?.('Joined Serverless Voice Chat!');
     } catch (err) {
-      this.onToast?.(`⚠️ Microphone access required for Voice Chat: ${err.message}`);
+      this.onToast?.(`Microphone access required for Voice Chat: ${err.message}`);
     }
   }
 
@@ -2569,24 +2609,30 @@ export class CollabPodcastAndRecoveryFeature {
 
     if (joinBtn) {
       joinBtn.className = `omni-m1-btn ${this.inVoiceChannel ? 'danger' : 'success'}`;
-      joinBtn.textContent = this.inVoiceChannel ? '📴 Leave Voice' : '🎙️ Join Voice';
+      joinBtn.innerHTML = this.inVoiceChannel
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.phone}<span>Leave Voice</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.mic}<span>Join Voice</span></span>`;
     }
     if (muteBtn) {
       muteBtn.classList.toggle('hidden', !this.inVoiceChannel);
       muteBtn.className = `omni-m1-btn ${this.voiceMuted ? 'danger' : 'primary'}`;
-      muteBtn.textContent = this.voiceMuted ? '🔇 Muted' : '🎤 Mic ON';
+      muteBtn.innerHTML = this.voiceMuted
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.micOff}<span>Muted</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.mic}<span>Mic ON</span></span>`;
     }
     if (deafBtn) {
       deafBtn.classList.toggle('hidden', !this.inVoiceChannel);
       deafBtn.className = `omni-m1-btn ${this.voiceDeafened ? 'danger' : ''}`;
-      deafBtn.textContent = this.voiceDeafened ? '🙉' : '🎧';
+      deafBtn.innerHTML = `<span style="display:inline-flex;align-items:center;">${VECTOR_ICONS.headphones}</span>`;
     }
     const spkBtn = this.commsDockEl?.querySelector('#btn-voice-speaker');
     if (spkBtn) {
       spkBtn.classList.toggle('hidden', !this.inVoiceChannel && this.mediaCalls.size === 0);
       const isSpk = this.audioOutputMode === 'speaker';
       spkBtn.className = `omni-m1-btn ${isSpk ? 'primary' : ''}`;
-      spkBtn.textContent = isSpk ? '🔊 Speaker' : '📞 Earpiece';
+      spkBtn.innerHTML = isSpk
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.volume}<span>Speaker</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.phone}<span>Earpiece</span></span>`;
     }
   }
 
@@ -2756,14 +2802,14 @@ export class CollabPodcastAndRecoveryFeature {
     if (state.activeTab === 'skeletal' && isSafePngDataUrl) {
       badge.innerHTML = `
         <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:800;color:#34d399;margin-bottom:4px;">
-          ⛓ ${safeSender} is building 2D Structure (${safeIupac})...
+          ${safeSender} is building 2D Structure (${safeIupac})...
         </div>
         <img src="${state.skeletalSnapshot}" style="max-width:280px;border-radius:6px;border:1px solid #334155;display:block;" />
       `;
     } else {
       badge.innerHTML = `
         <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:800;color:#34d399;margin-bottom:2px;">
-          ⚗️ ${safeSender} is typing chemical formula...
+          ${safeSender} is typing chemical formula...
         </div>
         <div style="font-size:20px;color:#38bdf8;">${safeLatex}</div>
       `;
@@ -2960,10 +3006,10 @@ export class CollabPodcastAndRecoveryFeature {
       <div class="omni-mic-meter" title="Microphone Input Level">
         <div class="omni-mic-meter-fill" id="podcast-mic-fill"></div>
       </div>
-      <button type="button" class="omni-m1-btn primary" id="btn-podcast-start">⏺ Start Rec</button>
-      <button type="button" class="omni-m1-btn hidden" id="btn-podcast-pause">⏸ Pause</button>
-      <button type="button" class="omni-m1-btn" id="btn-podcast-mute" title="Mute / Unmute Microphone">🎤 Mic: ON</button>
-      <button type="button" class="omni-m1-btn danger hidden" id="btn-podcast-stop">⏹ Stop &amp; Save</button>
+      <button type="button" class="omni-m1-btn primary" id="btn-podcast-start">Start Rec</button>
+      <button type="button" class="omni-m1-btn hidden" id="btn-podcast-pause">Pause</button>
+      <button type="button" class="omni-m1-btn" id="btn-podcast-mute" title="Mute / Unmute Microphone"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.mic}<span>Mic: ON</span></span></button>
+      <button type="button" class="omni-m1-btn danger hidden" id="btn-podcast-stop">Stop &amp; Save</button>
       <button type="button" class="omni-m1-btn" id="btn-podcast-close" title="Hide Podcast Bar">✕</button>
     `;
 
@@ -3109,9 +3155,9 @@ export class CollabPodcastAndRecoveryFeature {
       }, 1000);
 
       this.syncPodcastButtonsUI();
-      this.onToast?.('🔴 Podcast Recording Started (60 FPS Canvas + Audio)!');
+      this.onToast?.('Podcast Recording Started (60 FPS Canvas + Audio)!');
     } catch (err) {
-      this.onToast?.(`⚠️ Recording Error: ${err.message}`);
+      this.onToast?.(`Recording Error: ${err.message}`);
     }
   }
 
@@ -3120,11 +3166,11 @@ export class CollabPodcastAndRecoveryFeature {
     if (this.mediaRecorder.state === 'recording') {
       this.mediaRecorder.pause();
       this.isPaused = true;
-      this.onToast?.('⏸ Podcast Recording Paused');
+      this.onToast?.('Podcast Recording Paused');
     } else if (this.mediaRecorder.state === 'paused') {
       this.mediaRecorder.resume();
       this.isPaused = false;
-      this.onToast?.('▶️ Podcast Recording Resumed');
+      this.onToast?.('Podcast Recording Resumed');
     }
     this.syncPodcastButtonsUI();
   }
@@ -3136,7 +3182,9 @@ export class CollabPodcastAndRecoveryFeature {
     }
     const muteBtn = this.podcastBarEl?.querySelector('#btn-podcast-mute');
     if (muteBtn) {
-      muteBtn.textContent = this.micMuted ? '🔇 Mic: Muted' : '🎤 Mic: ON';
+      muteBtn.innerHTML = this.micMuted
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.micOff}<span>Mic: Muted</span></span>`
+        : `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.mic}<span>Mic: ON</span></span>`;
     }
   }
 
@@ -3217,8 +3265,8 @@ export class CollabPodcastAndRecoveryFeature {
         <pre id="omni-recov-error-detail" style="margin:0;padding:10px;background:#090d16;color:#fca5a5;border:1px solid #7f1d1d;border-radius:8px;font-family:var(--font-mono);font-size:11px;overflow-x:auto;max-height:110px;"></pre>
 
         <div class="omni-m1-btn-row">
-          <button type="button" class="omni-m1-btn success" id="btn-recov-download">⬇️ Download Emergency .omniboard.json Backup</button>
-          <button type="button" class="omni-m1-btn primary" id="btn-recov-purge-cache">🧹 Purge Old Cache &amp; Retry Save</button>
+          <button type="button" class="omni-m1-btn success" id="btn-recov-download"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.download}<span>Download Emergency .omniboard.json Backup</span></span></button>
+          <button type="button" class="omni-m1-btn primary" id="btn-recov-purge-cache">Purge Old Cache &amp; Retry Save</button>
           <button type="button" class="omni-m1-btn" data-recov-close>Continue Working</button>
         </div>
       </div>
@@ -3279,7 +3327,7 @@ export class CollabPodcastAndRecoveryFeature {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.onToast?.('🛡️ Downloaded Emergency .omniboard.json Backup!');
+    this.onToast?.('Downloaded Emergency .omniboard.json Backup!');
   }
 
   triggerRecoveryModal(errorTitle, errorDetail) {
@@ -3304,9 +3352,9 @@ export class CollabPodcastAndRecoveryFeature {
       await this.boardManager.persistFileDelta?.();
       this.errorRecoveryOpen = false;
       this.recoveryModalEl?.classList.add('hidden');
-      this.onToast?.('🧹 Reclaimed storage quota and saved current board safely!');
+      this.onToast?.('Reclaimed storage quota and saved current board safely!');
     } catch (_) {
-      this.onToast?.('⚠️ Storage still full — please click "Download Emergency .omniboard.json Backup".');
+      this.onToast?.('Storage still full — please click "Download Emergency .omniboard.json Backup".');
     }
   }
 

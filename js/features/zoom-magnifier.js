@@ -10,6 +10,7 @@
  */
 import { store } from '../core/state.js';
 import { MIN_ZOOM, MAX_ZOOM } from '../canvas/board-manager.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const ZOOM_STEP_FACTOR = 1.35;
 const MARQUEE_MIN_DRAG_PX = 12;
@@ -143,7 +144,7 @@ export class ZoomMagnifierFeature {
       zoomBtn.addEventListener('click', () => {
         store.setState({ activeTool: 'zoom' }, 'tool:changed');
         if (this.onToast) {
-          this.onToast('🔍 Zoom Tool (Z) — Click to Zoom In, Alt+Click to Zoom Out, or Drag Box');
+          this.onToast('Zoom Tool (Z) — Click to Zoom In, Alt+Click to Zoom Out, or Drag Box');
         }
       });
       this.dockZoomBtn = zoomBtn;
@@ -156,12 +157,12 @@ export class ZoomMagnifierFeature {
       bar.className = 'zoom-options-floating-bar hidden';
       bar.innerHTML = `
         <div class="options-mode-badge">
-          <span>🔍</span>
+          <span>${VECTOR_ICONS.cursor}</span>
           <span>Magnifier</span>
         </div>
         <div class="segmented-pill-group" title="Zoom Click Direction">
-          <button type="button" class="seg-pill-btn active" data-zoom-dir="in">➕ Zoom In</button>
-          <button type="button" class="seg-pill-btn" data-zoom-dir="out">➖ Zoom Out</button>
+          <button type="button" class="seg-pill-btn active" data-zoom-dir="in" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.zoomIn}<span>Zoom In</span></button>
+          <button type="button" class="seg-pill-btn" data-zoom-dir="out" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.zoomOut}<span>Zoom Out</span></button>
         </div>
         <div class="options-divider"></div>
         <div class="segmented-pill-group" title="Quick Zoom Presets">
@@ -171,11 +172,11 @@ export class ZoomMagnifierFeature {
           <button type="button" class="seg-pill-btn" data-zoom-preset="2">200%</button>
           <button type="button" class="seg-pill-btn" data-zoom-preset="3">300%</button>
         </div>
-        <button type="button" id="btn-zoom-to-selection" class="eraser-mode-btn" title="Zoom to Fit Selected Object(s) or All Board Objects">
-          🎯 Fit Content
+        <button type="button" id="btn-zoom-to-selection" class="eraser-mode-btn" title="Zoom to Fit Selected Object(s) or All Board Objects" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.fit}<span>Fit Content</span>
         </button>
-        <button type="button" id="btn-zoom-bar-fit-page" class="eraser-mode-btn" title="Fit 1920×1080 Standard Frame">
-          ⛶ Fit 1080p
+        <button type="button" id="btn-zoom-bar-fit-page" class="eraser-mode-btn" title="Fit 1920×1080 Standard Frame" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.expand}<span>Fit 1080p</span>
         </button>
         <span class="zoom-hint-chip">Tip: Drag box to zoom region • Alt+Click to invert</span>
       `;
@@ -196,7 +197,7 @@ export class ZoomMagnifierFeature {
           const targetZoom = Number(btn.getAttribute('data-zoom-preset')) || 1;
           this.boardManager.setZoomLevel(targetZoom);
           if (this.onToast) {
-            this.onToast(`🔍 Zoom set to ${Math.round(targetZoom * 100)}%`);
+            this.onToast(`Zoom set to ${Math.round(targetZoom * 100)}%`);
           }
         });
       });
@@ -333,7 +334,7 @@ export class ZoomMagnifierFeature {
     this.boardManager.syncViewportToStore();
 
     if (this.onToast) {
-      this.onToast(`🎯 Fitted All Board Content (${Math.round(targetZoom * 100)}%)`);
+      this.onToast(`Fitted All Board Content (${Math.round(targetZoom * 100)}%)`);
     }
   }
 
@@ -357,7 +358,7 @@ export class ZoomMagnifierFeature {
       const state = store.getState();
       if (state.activeTool !== 'zoom' || state.isSpacePanning) return;
       if (state.viewportLocked) {
-        if (this.onToast) this.onToast('🔒 Canvas View is locked — unlock in Top Bar to zoom');
+        if (this.onToast) this.onToast('Canvas View is locked — unlock in Top Bar to zoom');
         return;
       }
       if (e.button !== 0 && e.button !== 2) return;
@@ -452,7 +453,7 @@ export class ZoomMagnifierFeature {
         this.canvas.setViewportTransform([targetZoom, 0, 0, targetZoom, nextPanX, nextPanY]);
         this.boardManager.syncViewportToStore();
         if (this.onToast) {
-          this.onToast(`🔍 Zoomed to Region (${Math.round(targetZoom * 100)}%)`);
+          this.onToast(`Zoomed to Region (${Math.round(targetZoom * 100)}%)`);
         }
         return;
       }

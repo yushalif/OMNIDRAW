@@ -16,6 +16,7 @@
  */
 
 import { gcd, getViewportCenterWorld } from '../core/utils.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const CALC_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>`;
 
@@ -143,43 +144,108 @@ export function decimalToFractionInfo(val, maxDenom = 100000) {
   }
   let h1 = 1, h2 = 0, k1 = 0, k2 = 1;
   let b = absVal;
-  do {
+  let candidate = null;
+
+  for (let iter = 0; iter < 32; iter += 1) {
     const a = Math.floor(b);
-    let aux = h1; h1 = a * h1 + h2; h2 = aux;
-    aux = k1; k1 = a * k1 + k2; k2 = aux;
-    if (Math.abs(b - a) < 1e-12) break;
-    b = 1 / (b - a);
-  } while (k1 <= maxDenom && Math.abs(absVal - h1 / k1) > 1e-10);
+    const auxH = h1; h1 = a * h1 + h2; h2 = auxH;
+    const auxK = k1; k1 = a * k1 + k2; k2 = auxK;
 
-  if (k1 > maxDenom) return null;
-  const div = gcd(h1, k1);
-  return {
-    num: sign * Math.round(h1 / div),
-    den: Math.round(k1 / div),
-    exact: Math.abs(absVal - h1 / k1) < 1e-9
-  };
-}
+    if (k1 > maxDenom) break;
 
-function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
-  const clean = String(rawExpr || '').replace(/\s+/g, '');
-  const fracInfo = decimalToFractionInfo(numericVal, 10000);
-  if (fracInfo && fracInfo.exact && fracInfo.den > 1 && !/sqrt|sin|cos|tan|ln|log/.test(clean)) {
-    if (mixedMode && Math.abs(fracInfo.num) > fracInfo.den) {
-      const sign = fracInfo.num < 0 ? '−' : '';
-      const absN = Math.abs(fracInfo.num);
-      const whole = Math.floor(absN / fracInfo.den);
-      const rem = absN % fracInfo.den;
+    const diff = Math.abs(absVal - h1 / k1);
+    if (diff < 1e-10) {
+      const div = gcd(h1, k1);
       return {
-        html: `${sign}${whole}<span class="cg-frac"><span class="cg-num">${rem}</span><span class="cg-den">${fracInfo.den}</span></span>`,
-        latex: `${sign}${whole}\\frac{${rem}}{${fracInfo.den}}`
+        num: sign * Math.round(h1 / div),
+        den: Math.round(k1 / div),
+        exact: true
       };
     }
+
+    // Candidate match for truncated/repeating decimals (e.g. 0.333333 -> 1/3, 0.666667 -> 2/3)
+    if (k1 <= 200 && diff < 1e-5) {
+      candidate = { h: h1, k: k1, diff };
+    }
+
+    if (Math.abs(b - a) < 1e-12) break;
+    b = 1 / (b - a);
+  }
+
+  if (candidate) {
+    const div = gcd(candidate.h, candidate.k);
     return {
-      html: `<span class="cg-frac"><span class="cg-num">${fracInfo.num}</span><span class="cg-den">${fracInfo.den}</span></span>`,
-      latex: `\\frac{${fracInfo.num}}{${fracInfo.den}}`
+      num: sign * Math.round(candidate.h / div),
+      den: Math.round(candidate.k / div),
+      exact: true
     };
   }
 
+  if (k1 > 0 && k1 <= maxDenom) {
+    const div = gcd(h1, k1);
+    const diff = Math.abs(absVal - h1 / k1);
+    return {
+      num: sign * Math.round(h1 / div),
+      den: Math.round(k1 / div),
+      exact: diff < 1e-8
+    };
+  }
+
+  return null;
+}
+
+function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
+  if (typeof numericVal !== 'number' || !Number.isFinite(numericVal)) return null;
+  if (Math.abs(numericVal) < 1e-12) return null;
+
+  const absVal = Math.abs(numericVal);
+  const sign = numericVal < 0 ? '−' : '';
+  const texSign = numericVal < 0 ? '-' : '';
+
+  // 1. Exact unit-surds and trigonometric constants:
+  // e.g. sin(45°) = 1/√2, tan(30°) = 1/√3, sin(60°) = √3/2
+  if (Math.abs(absVal - 1 / Math.SQRT2) < 1e-6 || Math.abs(absVal - Math.SQRT2 / 2) < 1e-6) {
+    return {
+      html: `${sign}<span class="cg-frac"><span class="cg-num">1</span><span class="cg-den">√2</span></span>`,
+      latex: `${texSign}\\frac{1}{\\sqrt{2}}`
+    };
+  }
+  if (Math.abs(absVal - 1 / Math.sqrt(3)) < 1e-6 || Math.abs(absVal - Math.sqrt(3) / 3) < 1e-6) {
+    return {
+      html: `${sign}<span class="cg-frac"><span class="cg-num">1</span><span class="cg-den">√3</span></span>`,
+      latex: `${texSign}\\frac{1}{\\sqrt{3}}`
+    };
+  }
+  if (Math.abs(absVal - Math.sqrt(3) / 2) < 1e-6) {
+    return {
+      html: `${sign}<span class="cg-frac"><span class="cg-num">√3</span><span class="cg-den">2</span></span>`,
+      latex: `${texSign}\\frac{\\sqrt{3}}{2}`
+    };
+  }
+
+  // 2. Rational fraction conversion (including repeating decimals like 0.333333 -> 1/3)
+  const fracInfo = decimalToFractionInfo(numericVal, 10000);
+  if (fracInfo && fracInfo.exact && fracInfo.den > 1) {
+    if (mixedMode && Math.abs(fracInfo.num) > fracInfo.den) {
+      const absN = Math.abs(fracInfo.num);
+      const whole = Math.floor(absN / fracInfo.den);
+      const rem = absN % fracInfo.den;
+      if (rem === 0) {
+        return { html: `${sign}${whole}`, latex: `${texSign}${whole}` };
+      }
+      return {
+        html: `${sign}${whole}<span class="cg-frac"><span class="cg-num">${rem}</span><span class="cg-den">${fracInfo.den}</span></span>`,
+        latex: `${texSign}${whole}\\frac{${rem}}{${fracInfo.den}}`
+      };
+    }
+    const absN = Math.abs(fracInfo.num);
+    return {
+      html: `${sign}<span class="cg-frac"><span class="cg-num">${absN}</span><span class="cg-den">${fracInfo.den}</span></span>`,
+      latex: `${texSign}\\frac{${absN}}{${fracInfo.den}}`
+    };
+  }
+
+  // 3. Multiples of radicals: √2, √3, √5, √6, π
   const radicals = [
     { r: 2, sym: '√2', tex: '\\sqrt{2}', val: Math.sqrt(2) },
     { r: 3, sym: '√3', tex: '\\sqrt{3}', val: Math.sqrt(3) },
@@ -191,18 +257,20 @@ function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
   for (const rad of radicals) {
     const ratio = numericVal / rad.val;
     const f = decimalToFractionInfo(ratio, 500);
-    if (f && f.exact && f.num !== 0 && Math.abs(numericVal - (f.num / f.den) * rad.val) < 1e-9) {
+    if (f && f.exact && f.num !== 0 && Math.abs(numericVal - (f.num / f.den) * rad.val) < 1e-7) {
       const coeff = f.num === 1 ? '' : f.num === -1 ? '−' : String(f.num);
+      const texCoeff = f.num === 1 ? '' : f.num === -1 ? '-' : String(f.num);
       if (f.den === 1) {
-        return { html: `${coeff}${rad.sym}`, latex: `${coeff}${rad.tex}` };
+        return { html: `${coeff}${rad.sym}`, latex: `${texCoeff}${rad.tex}` };
       }
       return {
         html: `<span class="cg-frac"><span class="cg-num">${coeff}${rad.sym}</span><span class="cg-den">${f.den}</span></span>`,
-        latex: `\\frac{${coeff}${rad.tex}}{${f.den}}`
+        latex: `\\frac{${texCoeff}${rad.tex}}{${f.den}}`
       };
     }
   }
 
+  // 4. Linear combinations of pairs: a√p + b√q
   const pairs = [[3, 2], [2, 5], [3, 5]];
   for (const [p, q] of pairs) {
     const rp = Math.sqrt(p), rq = Math.sqrt(q);
@@ -255,9 +323,9 @@ function formatCasioTextbookHTML(rawExpr) {
     '$1<span class="cg-frac"><span class="cg-num">$2</span><span class="cg-den">$3</span></span>'
   );
 
-  // Standard stacked fraction: `A/B`
+  // Standard stacked fraction: `A/B` (supports sqrt radicals in numerator/denominator)
   html = html.replace(
-    /(\d*(?:<span class="cg-sqrt">.*?<\/span>)+|\d+)\s*\/\s*(\d+)/g,
+    /((?:<span class="cg-sqrt">.*?<\/span>|\d+)+)\s*\/\s*((?:<span class="cg-sqrt">.*?<\/span>|\d+)+)/g,
     '<span class="cg-frac"><span class="cg-num">$1</span><span class="cg-den">$2</span></span>'
   );
   return html;
@@ -910,7 +978,7 @@ function computeCashFlowMetrics(ratePct, flows) {
 /**
  * Section 5 (Task 39): Complex Number (a+bi) Evaluator & 32-Bit Base-N Bitwise Logic Engine
  */
-function evaluateComplexExpression(rawStr, angleUnit = 'Rad') {
+function evaluateComplexExpression(rawStr, angleUnit = 'Deg') {
   const s = String(rawStr || '').trim().replace(/\s+/g, '');
   if (!s) return '0';
 
@@ -1201,6 +1269,16 @@ function injectCalculatorStyles() {
       display: flex;
       align-items: center;
       justify-content: flex-end;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      border-radius: 3px;
+      padding: 1px 4px;
+    }
+
+    .cg-hist-res:hover {
+      background: rgba(30, 58, 138, 0.08);
+      color: #1e3a8a;
     }
 
     .cg-active-input-line {
@@ -1821,7 +1899,7 @@ export class ScientificCalculatorFeature {
     this.shiftActive = false;
     this.alphaActive = false;
     this.stoPending = false;
-    this.angleUnit = 'Rad'; // 'Rad' | 'Deg' | 'Gra'
+    this.angleUnit = 'Deg'; // 'Deg' | 'Rad' | 'Gra'
     this.fracDisplayMode = 'd/c'; // 'd/c' (improper) | 'ab/c' (mixed) | 'dec'
 
     this.activeAppId = 'runmat';
@@ -1838,7 +1916,7 @@ export class ScientificCalculatorFeature {
       funcType: 'Y=', // 'Y=' | 'r=' | 'Parm' | 'X='
       drawType: 'Connect', // 'Connect' | 'Plot'
       derivative: 'Off', // 'On' | 'Off'
-      angle: 'Rad', // 'Deg' | 'Rad' | 'Gra'
+      angle: 'Deg', // 'Deg' | 'Rad' | 'Gra'
       complexMode: 'Real', // 'Real' | 'a+bi' | 'r∠θ'
       coord: 'On', // 'On' | 'Off'
       grid: 'Off', // 'On' | 'Line' | 'Off'
@@ -2386,8 +2464,9 @@ export class ScientificCalculatorFeature {
           <span class="cg-brand-sub">fx-CG50 PRIZM</span>
         </div>
         <div style="display:inline-flex;align-items:center;gap:4px;">
-          <button type="button" class="omni-3d-btn" data-top-act="deg-rad" title="Toggle Rad / Deg">Rad</button>
-          <button type="button" class="omni-3d-btn" data-top-act="stamp" title="Stamp Calculation onto Board">📌 Stamp</button>
+          <button type="button" class="omni-3d-btn" data-top-act="deg-rad" title="Toggle Deg / Rad / Gra">Deg</button>
+          <button type="button" class="omni-3d-btn" data-top-act="toggle-sd" title="Toggle Fraction / Decimal (F↔D / S↔D)">F↔D</button>
+          <button type="button" class="omni-3d-btn" data-top-act="stamp" title="Stamp Calculation onto Board" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.pin}<span>Stamp</span></button>
           <button type="button" class="omni-3d-btn danger" data-top-act="close" title="Close Calculator (Alt+K)">✕</button>
         </div>
       </div>
@@ -2402,9 +2481,9 @@ export class ScientificCalculatorFeature {
               <span id="cg-stat-shift" class="cg-stat-box hidden active-shift">S</span>
               <span id="cg-stat-alpha" class="cg-stat-box hidden active-alpha">A</span>
               <span id="cg-stat-io" class="cg-stat-box">Math</span>
-              <span id="cg-stat-angle" class="cg-stat-box">Rad</span>
+              <span id="cg-stat-angle" class="cg-stat-box">Deg</span>
               <span id="cg-stat-disp" class="cg-stat-box">Norm1</span>
-              <span id="cg-stat-frac" class="cg-stat-box">d/c</span>
+              <span id="cg-stat-frac" class="cg-stat-box" style="cursor:pointer;" title="Click to toggle Fraction / Decimal (F↔D)">d/c</span>
               <span id="cg-stat-cplx" class="cg-stat-box">Real</span>
             </div>
             <span id="cg-stat-appname" style="font-size:8.5px;">Run-Matrix</span>
@@ -2538,8 +2617,29 @@ export class ScientificCalculatorFeature {
       this.toggleAngleUnit();
     });
 
+    this.winEl.querySelector('[data-top-act="toggle-sd"]')?.addEventListener('click', () => {
+      this.dispatchCalculatorAction('toggle-sd');
+    });
+
+    this.winEl.querySelector('#cg-stat-frac')?.addEventListener('click', () => {
+      this.dispatchCalculatorAction('toggle-sd');
+    });
+
     this.winEl.querySelector('[data-top-act="stamp"]')?.addEventListener('click', () => {
       this.stampToBoard();
+    });
+
+    // Tap/click any calculation result line on LCD screen to toggle fraction / decimal!
+    this.osViewportEl?.addEventListener('click', (e) => {
+      const resEl = e.target.closest('.cg-hist-res');
+      if (resEl && resEl.hasAttribute('data-hist-idx')) {
+        const idx = parseInt(resEl.getAttribute('data-hist-idx'), 10);
+        if (!isNaN(idx) && this.historyEntries[idx]) {
+          const item = this.historyEntries[idx];
+          item.displayMode = item.displayMode === 'dec' ? 'frac' : 'dec';
+          this.renderOSDisplay();
+        }
+      }
     });
   }
 
@@ -2665,7 +2765,7 @@ export class ScientificCalculatorFeature {
   }
 
   toggleAngleUnit() {
-    const next = this.angleUnit === 'Rad' ? 'Deg' : this.angleUnit === 'Deg' ? 'Gra' : 'Rad';
+    const next = this.angleUnit === 'Deg' ? 'Rad' : this.angleUnit === 'Rad' ? 'Gra' : 'Deg';
     this.angleUnit = next;
     if (this.setupSettings) this.setupSettings.angle = next;
     const topBtn = this.winEl?.querySelector('[data-top-act="deg-rad"]');
@@ -3915,6 +4015,9 @@ export class ScientificCalculatorFeature {
         this.renderOSDisplay();
         break;
       case 'toggle-sd':
+        if (this.currentInput.trim() && this.historyEntries.length === 0) {
+          this.dispatchCalculatorAction('exe');
+        }
         if (this.historyEntries.length > 0) {
           const last = this.historyEntries[this.historyEntries.length - 1];
           last.displayMode = last.displayMode === 'dec' ? 'frac' : 'dec';
@@ -4940,8 +5043,15 @@ export class ScientificCalculatorFeature {
       return;
     }
 
-    const expr = (this.currentInput || '').trim();
+    let expr = (this.currentInput || '').trim();
     if (!expr) return;
+
+    // Auto-balance unclosed parentheses, e.g. sin(45 -> sin(45)
+    const openP = (expr.match(/\(/g) || []).length;
+    const closeP = (expr.match(/\)/g) || []).length;
+    if (openP > closeP) {
+      expr = expr + ')'.repeat(openP - closeP);
+    }
 
     try {
       const matCmd = this.evaluateMatrixOrVectorCommand(expr);
@@ -5019,10 +5129,13 @@ export class ScientificCalculatorFeature {
         const cleanVal = Math.abs(val) < 1e-14 ? 0 : Number(val.toPrecision(10));
         this.lastNumericResult = cleanVal;
         this.ansValue = cleanVal;
+        // Literal decimal inputs (e.g. "0.333333") start in 'dec' so user sees the decimal first
+        // and can toggle to fraction ("1/3") via S↔D / F↔D / screen-click!
+        const isLiteralDecimal = /^[+-]?(?:\d+\.\d*|\.\d+)$/.test(expr.replace(/\s+/g, ''));
         this.historyEntries.push({
           expr,
           val: cleanVal,
-          displayMode: 'frac'
+          displayMode: isLiteralDecimal ? 'dec' : 'frac'
         });
         this.currentInput = '';
         this.renderOSDisplay();
@@ -5235,7 +5348,10 @@ export class ScientificCalculatorFeature {
 
       const historyHtml = this.historyEntries
         .slice(-4)
-        .map((item) => {
+        .map((item, localIdx) => {
+          const globalIdx = this.historyEntries.length <= 4
+            ? localIdx
+            : this.historyEntries.length - 4 + localIdx;
           const exprHtml = formatCasioTextbookHTML(item.expr);
           let resHtml = '';
           if (item.errorText) {
@@ -5257,7 +5373,7 @@ export class ScientificCalculatorFeature {
           return `
             <div class="cg-hist-entry">
               <div class="cg-hist-expr">${exprHtml}</div>
-              <div class="cg-hist-res">${resHtml}</div>
+              <div class="cg-hist-res" data-hist-idx="${globalIdx}" title="Click to toggle Fraction / Decimal (F↔D)">${resHtml}</div>
             </div>
           `;
         })
@@ -6377,7 +6493,7 @@ export class ScientificCalculatorFeature {
           if (st.type === 'jump') {
             return `
               <div style="display:flex;justify-content:space-between;align-items:center;background:#cbd5e1;border-left:3px solid #0284c7;padding:2px 5px;font-size:10.5px;font-weight:900;">
-                <span>🔗 ${st.label}</span>
+                <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.link}<span>${st.label}</span></span>
                 <button type="button" data-ea-jump="${st.targetApp}" class="cw-mode-btn" style="padding:1px 6px;">JUMP</button>
               </div>
             `;
@@ -8182,7 +8298,7 @@ export class ScientificCalculatorFeature {
       this.boardManager.openTableCellEditor(tableObj, 0, 0);
       this.boardManager.closeTableCellEditor(true);
       if (this.onToast) {
-        this.onToast('📊 Stamped Stat List 1 & List 2 onto Board as an Interactive Table!');
+        this.onToast('Stamped Stat List 1 & List 2 onto Board as an Interactive Table!');
       }
     }
   }
@@ -8210,6 +8326,47 @@ export class ScientificCalculatorFeature {
       fromRad = (v) => (v * 200) / Math.PI;
     }
 
+    const sinDeg = (deg) => {
+      const d = ((deg % 360) + 360) % 360;
+      if (d === 0 || d === 180) return 0;
+      if (d === 90) return 1;
+      if (d === 270) return -1;
+      if (d === 30 || d === 150) return 0.5;
+      if (d === 210 || d === 330) return -0.5;
+      if (d === 45 || d === 135) return 1 / Math.SQRT2;
+      if (d === 225 || d === 315) return -1 / Math.SQRT2;
+      if (d === 60 || d === 120) return Math.sqrt(3) / 2;
+      if (d === 240 || d === 300) return -Math.sqrt(3) / 2;
+      return Math.sin((deg * Math.PI) / 180);
+    };
+
+    const cosDeg = (deg) => {
+      const d = ((deg % 360) + 360) % 360;
+      if (d === 90 || d === 270) return 0;
+      if (d === 0) return 1;
+      if (d === 180) return -1;
+      if (d === 60 || d === 300) return 0.5;
+      if (d === 120 || d === 240) return -0.5;
+      if (d === 45 || d === 315) return 1 / Math.SQRT2;
+      if (d === 135 || d === 225) return -1 / Math.SQRT2;
+      if (d === 30 || d === 330) return Math.sqrt(3) / 2;
+      if (d === 150 || d === 210) return -Math.sqrt(3) / 2;
+      return Math.cos((deg * Math.PI) / 180);
+    };
+
+    const tanDeg = (deg) => {
+      const d = ((deg % 180) + 180) % 180;
+      if (d === 0) return 0;
+      if (d === 90) return Infinity;
+      if (d === 45) return 1;
+      if (d === 135) return -1;
+      if (d === 30) return 1 / Math.sqrt(3);
+      if (d === 150) return -1 / Math.sqrt(3);
+      if (d === 60) return Math.sqrt(3);
+      if (d === 120) return -Math.sqrt(3);
+      return Math.tan((deg * Math.PI) / 180);
+    };
+
     let expr = String(rawExpr)
       .replace(/×/g, '*')
       .replace(/÷/g, '/')
@@ -8225,17 +8382,61 @@ export class ScientificCalculatorFeature {
       .replace(/\bsum\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__sum((X)=>$1, $2, $3)')
       .replace(/\^/g, '**');
 
+    // Auto-wrap bare function calls like sin45 -> sin(45), sqrt2 -> sqrt(2), ln10 -> ln(10)
+    expr = expr.replace(
+      /\b(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|ln|log10|log)\s*(\d+(?:\.\d+)?)/gi,
+      '$1($2)'
+    );
+
+    // Auto-balance open parentheses e.g. sin(45 -> sin(45)
+    const openP = (expr.match(/\(/g) || []).length;
+    const closeP = (expr.match(/\)/g) || []).length;
+    if (openP > closeP) {
+      expr = expr + ')'.repeat(openP - closeP);
+    }
+
     expr = expr
       .replace(/(\d|\))(?=\s*(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|log10|log|ln|exp|abs|gcd|lcm|mod|int|intg|frac|rnd|ran|nPr|nCr|pi|Ans|[A-Z]|\())/g, '$1*')
       .replace(/(pi|Ans|[A-Z]|\))(?=\s*(\d|\(|pi|Ans|[A-Z]))/g, '$1*');
 
     const context = {
-      sin: (v) => Math.sin(toRad(v)),
-      cos: (v) => Math.cos(toRad(v)),
-      tan: (v) => Math.tan(toRad(v)),
-      asin: (v) => fromRad(Math.asin(v)),
-      acos: (v) => fromRad(Math.acos(v)),
-      atan: (v) => fromRad(Math.atan(v)),
+      sin: (v) => (ang === 'Deg' ? sinDeg(v) : Math.sin(toRad(v))),
+      cos: (v) => (ang === 'Deg' ? cosDeg(v) : Math.cos(toRad(v))),
+      tan: (v) => (ang === 'Deg' ? tanDeg(v) : Math.tan(toRad(v))),
+      asin: (v) => {
+        if (ang === 'Deg') {
+          if (Math.abs(v - 0.5) < 1e-9) return 30;
+          if (Math.abs(v + 0.5) < 1e-9) return -30;
+          if (Math.abs(Math.abs(v) - 1 / Math.SQRT2) < 1e-6) return v > 0 ? 45 : -45;
+          if (Math.abs(Math.abs(v) - Math.sqrt(3) / 2) < 1e-6) return v > 0 ? 60 : -60;
+          if (Math.abs(v - 1) < 1e-9) return 90;
+          if (Math.abs(v + 1) < 1e-9) return -90;
+          if (Math.abs(v) < 1e-9) return 0;
+        }
+        return fromRad(Math.asin(v));
+      },
+      acos: (v) => {
+        if (ang === 'Deg') {
+          if (Math.abs(v - 0.5) < 1e-9) return 60;
+          if (Math.abs(v + 0.5) < 1e-9) return 120;
+          if (Math.abs(Math.abs(v) - 1 / Math.SQRT2) < 1e-6) return v > 0 ? 45 : 135;
+          if (Math.abs(Math.abs(v) - Math.sqrt(3) / 2) < 1e-6) return v > 0 ? 30 : 150;
+          if (Math.abs(v - 1) < 1e-9) return 0;
+          if (Math.abs(v + 1) < 1e-9) return 180;
+          if (Math.abs(v) < 1e-9) return 90;
+        }
+        return fromRad(Math.acos(v));
+      },
+      atan: (v) => {
+        if (ang === 'Deg') {
+          if (Math.abs(v - 1) < 1e-9) return 45;
+          if (Math.abs(v + 1) < 1e-9) return -45;
+          if (Math.abs(Math.abs(v) - 1 / Math.sqrt(3)) < 1e-6) return v > 0 ? 30 : -30;
+          if (Math.abs(Math.abs(v) - Math.sqrt(3)) < 1e-6) return v > 0 ? 60 : -60;
+          if (Math.abs(v) < 1e-9) return 0;
+        }
+        return fromRad(Math.atan(v));
+      },
       sinh: Math.sinh,
       cosh: Math.cosh,
       tanh: Math.tanh,
@@ -8302,7 +8503,7 @@ export class ScientificCalculatorFeature {
         this.canvas.setActiveObject(imgObj);
         this.canvas.requestRenderAll();
         if (this.onToast) {
-          this.onToast('📌 Stamped fx-CG50 LCD Graph Plot onto Board!');
+          this.onToast('Stamped fx-CG50 LCD Graph Plot onto Board!');
         }
       });
       return;
@@ -8329,7 +8530,7 @@ export class ScientificCalculatorFeature {
       mathPlugin.setEditorLatexValue(fullLatex);
       await mathPlugin.commitMathToBoard();
       if (this.onToast) {
-        this.onToast('📌 Stamped fx-CG50 Calculation onto Board!');
+        this.onToast('Stamped fx-CG50 Calculation onto Board!');
       }
     }
   }

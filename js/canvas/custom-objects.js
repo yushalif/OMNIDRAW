@@ -727,7 +727,7 @@ export function seedDemoObjects(canvas) {
     originX: 'center',
     originY: 'center'
   });
-  const lockedText = new fabric.Text('🔒 LOCKED SHAPE\nHold 400ms to Unlock', {
+  const lockedText = new fabric.Text('LOCKED SHAPE\nHold 400ms to Unlock', {
     fontFamily: 'Inter, sans-serif',
     fontSize: 12.5,
     fontWeight: '700',

@@ -137,8 +137,8 @@ export class PalmAndStylusGuardFeature {
         if (this.onToast) {
           this.onToast(
             this.palmGuardEnabled
-              ? '✒️ True Palm Rejection & Auto-Stylus Pressure: ON'
-              : '🖐️ Palm Rejection: OFF'
+              ? 'True Palm Rejection & Auto-Stylus Pressure: ON'
+              : 'Palm Rejection: OFF'
           );
         }
       });
@@ -255,7 +255,7 @@ export class PalmAndStylusGuardFeature {
           }
 
           this.updateStylusHUD(
-            `✒️ Stylus Active • Pressure ${(this.currentStylusPressure * 100).toFixed(0)}%`,
+            `Stylus Active • Pressure ${(this.currentStylusPressure * 100).toFixed(0)}%`,
             false,
             0
           );
@@ -270,7 +270,7 @@ export class PalmAndStylusGuardFeature {
             e.preventDefault();
             e.stopPropagation();
             this.updateStylusHUD(
-              `🛡️ Palm Rejected (${this.rejectedPalmCount}) • Stylus Priority`,
+              `Palm Rejected (${this.rejectedPalmCount}) • Stylus Priority`,
               true,
               1400
             );
@@ -308,7 +308,7 @@ export class PalmAndStylusGuardFeature {
               y: (pts[0].y + pts[1].y) * 0.5
             };
 
-            this.updateStylusHUD('🖐️ 2-Finger Pinch-Zoom & Pan', false, 0);
+            this.updateStylusHUD('2-Finger Pinch-Zoom & Pan', false, 0);
           }
         }
       },
@@ -325,7 +325,7 @@ export class PalmAndStylusGuardFeature {
           this.currentStylusPressure = e.pressure > 0 ? e.pressure : 0.55;
           this.currentStylusTilt = { x: e.tiltX || 0, y: e.tiltY || 0 };
           this.updateStylusHUD(
-            `✒️ Stylus Active • Pressure ${(this.currentStylusPressure * 100).toFixed(0)}%`,
+            `Stylus Active • Pressure ${(this.currentStylusPressure * 100).toFixed(0)}%`,
             false,
             0
           );
@@ -401,7 +401,7 @@ export class PalmAndStylusGuardFeature {
           store.setState({ activeTool: this.toolBeforeStylus }, 'tool:changed');
           this.toolBeforeStylus = null;
         }
-        this.updateStylusHUD('✒️ Stylus Lifted • Palm Guard Active', false, 1200);
+        this.updateStylusHUD('Stylus Lifted • Palm Guard Active', false, 1200);
         return;
       }
 
@@ -418,7 +418,7 @@ export class PalmAndStylusGuardFeature {
           this.isPinchPanGesture = false;
           this.pinchBaselineDist = null;
           this.lastPinchCentroid = null;
-          this.updateStylusHUD('🖐️ Zoom: ' + Math.round((this.canvas.getZoom() || 1) * 100) + '%', false, 900);
+          this.updateStylusHUD('Zoom: ' + Math.round((this.canvas.getZoom() || 1) * 100) + '%', false, 900);
         }
       }
     };

@@ -317,7 +317,7 @@ export class BoardManager {
 
     this.switchToPage(targetPageIdx, true);
     if (showToast && this.onToast) {
-      this.onToast(`📂 Opened File: ${store.getState().currentFileTitle}`);
+      this.onToast(`Opened File: ${store.getState().currentFileTitle}`);
     }
   }
 
@@ -353,7 +353,7 @@ export class BoardManager {
     this.switchToPage(0, true);
     await this.persistFileDelta();
     if (this.onToast) {
-      this.onToast(`✨ Created New File: ${cleanTitle}`);
+      this.onToast(`Created New File: ${cleanTitle}`);
     }
   }
 
@@ -544,10 +544,10 @@ export class BoardManager {
         await this.applyLoadedFileRecord(record, false);
         await this.persistFileDelta();
         if (this.onToast) {
-          this.onToast(`⬆ Imported File: ${record.title} (${pagesToLoad.length} page(s))`);
+          this.onToast(`Imported File: ${record.title} (${pagesToLoad.length} page(s))`);
         }
       } catch (err) {
-        if (this.onToast) this.onToast(`⚠ Import failed: ${err.message}`);
+        if (this.onToast) this.onToast(`Import failed: ${err.message}`);
       }
     };
     reader.readAsText(file);
@@ -986,7 +986,7 @@ export class BoardManager {
     this.scheduleThumbnailUpdate();
 
     if (this.onToast) {
-      this.onToast('📈 Spawned Cartesian Axes — Click or drag +X, −X, +Y, −Y arrows to extend!');
+      this.onToast('Spawned Cartesian Axes — Click or drag +X, −X, +Y, −Y arrows to extend!');
     }
     return graphObj;
   }
@@ -1302,7 +1302,7 @@ export class BoardManager {
           this.canvas.selection = false;
           this.canvas.requestRenderAll();
           if (this.onToast) {
-            this.onToast('➕ Curvature Point Added — Drag to bend line (Shift+Click node to remove)');
+            this.onToast('Curvature Point Added — Drag to bend line (Shift+Click node to remove)');
           }
           return;
         }
@@ -2179,9 +2179,9 @@ export class BoardManager {
       const badgeY = br.top - 6;
 
       if (obj.omniLocked) {
-        this.drawScreenBadge(ctx, badgeX, badgeY, '🔒', '#f59e0b', '#ffffff');
+        this.drawScreenBadge(ctx, badgeX, badgeY, 'lock', '#f59e0b', '#ffffff');
       } else if (obj.infiniteCloner) {
-        this.drawScreenBadge(ctx, badgeX, badgeY, '♾', '#10b981', '#ffffff');
+        this.drawScreenBadge(ctx, badgeX, badgeY, 'infinity', '#10b981', '#ffffff');
       }
     }
 
@@ -2320,7 +2320,7 @@ export class BoardManager {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (symbol === '🔒') {
+    if (symbol === 'lock') {
       // Crisp vector padlock
       ctx.strokeRect(x - 3.5, y - 0.5, 7, 5);
       ctx.beginPath();
@@ -2759,7 +2759,7 @@ export class BoardManager {
 
   setZoomLevel(targetZoom) {
     if (store.getState().viewportLocked) {
-      if (this.onToast) this.onToast('🔒 Canvas View is locked — unlock in Top Bar to zoom');
+      if (this.onToast) this.onToast('Canvas View is locked — unlock in Top Bar to zoom');
       return;
     }
     const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
@@ -2771,7 +2771,7 @@ export class BoardManager {
   fitReferenceFrame(animate = false) {
     if (store.getState().viewportLocked) {
       if (animate && this.onToast) {
-        this.onToast('🔒 Canvas View is locked — unlock in Top Bar to move/zoom');
+        this.onToast('Canvas View is locked — unlock in Top Bar to move/zoom');
       }
       return;
     }
@@ -2838,10 +2838,10 @@ export class BoardManager {
         : items[0].omniType || items[0].type || 'object';
 
     const flagTokens = [];
-    flagTokens.push(omniLocked ? '🔒LOCKED' : '🔓open');
-    if (infiniteCloner) flagTokens.push('♾CLONER');
-    if (autoContrast) flagTokens.push('◐AUTO');
-    flagTokens.push(fixedStrokeWidth ? '📏FixedW' : '📐ScaleW');
+    flagTokens.push(omniLocked ? 'LOCKED' : 'open');
+    if (infiniteCloner) flagTokens.push('CLONER');
+    if (autoContrast) flagTokens.push('AUTO');
+    flagTokens.push(fixedStrokeWidth ? 'FixedW' : 'ScaleW');
 
     store.setState(
       {
@@ -2867,7 +2867,7 @@ export class BoardManager {
     const unlockedTargets = targets.filter((obj) => !obj.omniLocked);
 
     if (unlockedTargets.length === 0) {
-      if (this.onToast) this.onToast('Object is locked (🔒). Hold 400ms to unlock first.');
+      if (this.onToast) this.onToast('Object is locked. Hold 400ms to unlock first.');
       return false;
     }
 
@@ -2972,8 +2972,8 @@ export class BoardManager {
     if (this.onToast) {
       this.onToast(
         nextFixed
-          ? '📏 Fixed Width ON (Arrow/Shape thickness stays fixed when extended)'
-          : '📐 Scale Width ON (Arrow/Shape thickness scales proportionally when extended)'
+          ? 'Fixed Width ON (Arrow/Shape thickness stays fixed when extended)'
+          : 'Scale Width ON (Arrow/Shape thickness scales proportionally when extended)'
       );
     }
   }
@@ -3019,7 +3019,7 @@ export class BoardManager {
     historyManager.saveState('seed:test-shapes');
     this.scheduleThumbnailUpdate();
     if (this.onToast) {
-      this.onToast('✨ Spawned 5 Interactive QA Test Shapes');
+      this.onToast('Spawned 5 Interactive QA Test Shapes');
     }
   }
 
@@ -3061,7 +3061,7 @@ export class BoardManager {
       navigator.clipboard.writeText('__OMNIBOARD_CLIPBOARD__').catch(() => {});
     }
     if (this.onToast) {
-      this.onToast(`📋 Copied ${items.length} item(s) to clipboard (Ctrl+C)`);
+      this.onToast(`Copied ${items.length} item(s) to clipboard (Ctrl+C)`);
     }
     return true;
   }
@@ -3134,7 +3134,7 @@ export class BoardManager {
       historyManager.saveState('object:pasted');
       this.scheduleThumbnailUpdate();
       if (this.onToast) {
-        this.onToast(`📋 Pasted ${pastedObjs.length} item(s) beside original (Ctrl+V)`);
+        this.onToast(`Pasted ${pastedObjs.length} item(s) beside original (Ctrl+V)`);
       }
     });
     return true;
@@ -3176,7 +3176,7 @@ export class BoardManager {
     historyManager.saveState('object:grouped');
     this.scheduleThumbnailUpdate();
     if (this.onToast) {
-      this.onToast(`🔗 Grouped ${count} objects into 1 unit (Ctrl+Shift+G to Ungroup)`);
+      this.onToast(`Grouped ${count} objects into 1 unit (Ctrl+Shift+G to Ungroup)`);
     }
     return group;
   }
@@ -3192,7 +3192,7 @@ export class BoardManager {
       active.chemMeta ||
       (active.omniType && active.omniType !== 'user-group' && active.omniType !== 'group')
     ) {
-      if (this.onToast) this.onToast('⚠️ Only user-created groups can be ungrouped');
+      if (this.onToast) this.onToast('Only user-created groups can be ungrouped');
       return false;
     }
     const items = active.getObjects();
@@ -3206,7 +3206,7 @@ export class BoardManager {
     historyManager.saveState('object:ungrouped');
     this.scheduleThumbnailUpdate();
     if (this.onToast) {
-      this.onToast(`🔓 Ungrouped into ${items.length} individual objects`);
+      this.onToast(`Ungrouped into ${items.length} individual objects`);
     }
     return activeSel;
   }
@@ -3259,7 +3259,7 @@ export class BoardManager {
     this.captureCurrentPageSnapshot(true);
     await this.persistFileDelta();
     if (this.onToast) {
-      this.onToast('💾 Saved File & Thumbnails (Ctrl+Shift+S)');
+      this.onToast('Saved File & Thumbnails (Ctrl+Shift+S)');
     }
   }
 
@@ -3277,7 +3277,7 @@ export class BoardManager {
 
     if (imageTargets.length === 0) {
       if (this.onToast) {
-        this.onToast('ℹ️ Select or import a PDF Slide / Book Page / Image to invert its colors');
+        this.onToast('Select or import a PDF Slide / Book Page / Image to invert its colors');
       }
       return;
     }
@@ -3295,8 +3295,8 @@ export class BoardManager {
     if (this.onToast) {
       this.onToast(
         nextInverted
-          ? '◐ Inverted Book / Slide Colors for Dark Mode (Ctrl+Shift+I)'
-          : '☀ Restored Original Book / Slide Colors'
+          ? 'Inverted Book / Slide Colors for Dark Mode (Ctrl+Shift+I)'
+          : 'Restored Original Book / Slide Colors'
       );
     }
   }

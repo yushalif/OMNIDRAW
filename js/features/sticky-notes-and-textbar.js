@@ -13,6 +13,7 @@
 
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -388,10 +389,10 @@ export class StickyNotesAndTextBarFeature {
 
     bar.innerHTML = `
       <div class="segmented-pill-group">
-        <button type="button" class="seg-pill-btn active" data-sticky-shape="note">📄 Note</button>
-        <button type="button" class="seg-pill-btn" data-sticky-shape="card">🪪 Card</button>
-        <button type="button" class="seg-pill-btn" data-sticky-shape="round">▢ Round</button>
-        <button type="button" class="seg-pill-btn" data-sticky-shape="sharp">▭ Sharp</button>
+        <button type="button" class="seg-pill-btn active" data-sticky-shape="note" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.note}<span>Note</span></button>
+        <button type="button" class="seg-pill-btn" data-sticky-shape="card" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.card}<span>Card</span></button>
+        <button type="button" class="seg-pill-btn" data-sticky-shape="round">Round</button>
+        <button type="button" class="seg-pill-btn" data-sticky-shape="sharp">Sharp</button>
       </div>
       <div style="display:inline-flex;align-items:center;gap:4px;">${swatchesHtml}</div>
       <div class="segmented-pill-group">

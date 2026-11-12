@@ -60,7 +60,7 @@ function installVisualQAErrorTrap() {
 
   triggerSyntheticErrorTrap = () => {
     displayErrorTrap(
-      'QA Test Error Trap Verification (Triggered via 🧪 Test Error Trap button)',
+      'QA Test Error Trap Verification (Triggered via Test Error Trap button)',
       new Error('Simulated QA Diagnostic Exception — Visual Error Catcher is active and operational.'),
       { source: 'js/ui/debug-hud.js', testVerification: true }
     );
@@ -107,9 +107,9 @@ function installVisualQAErrorTrap() {
         }
         document.body.removeChild(ta);
       }
-      copyBtn.textContent = '✅ Error Report Copied!';
+      copyBtn.textContent = 'Error Report Copied!';
       setTimeout(() => {
-        copyBtn.textContent = '📋 Copy Error Report for AI';
+        copyBtn.textContent = 'Copy Error Report for AI';
       }, 2000);
     });
   }
@@ -173,7 +173,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     if ((e.altKey || (e.shiftKey && !e.ctrlKey && !e.metaKey)) && e.key.toLowerCase() === 'n') {
       e.preventDefault();
       boardManager.addNewPage();
-      showStatusToast('📄 Created New Page');
+      showStatusToast('Created New Page');
       return;
     }
 
@@ -238,7 +238,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       if (key === 'n') {
         e.preventDefault();
         boardManager.addNewPage();
-        showStatusToast('📄 Created New Page (Ctrl+N)');
+        showStatusToast('Created New Page (Ctrl+N)');
         return;
       }
       if (key === 'd') {
@@ -280,12 +280,12 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         if (e.shiftKey) {
           if (!boardManager.isShiftZHeld) {
             boardManager.isShiftZHeld = true;
-            showStatusToast('🔍 Shift+Z Active: Click & drag DOWN on blank canvas to Zoom In, UP to Zoom Out');
+            showStatusToast('Shift+Z Active: Click & drag DOWN on blank canvas to Zoom In, UP to Zoom Out');
           }
           break;
         }
         store.setState({ activeTool: 'zoom' }, 'tool:changed');
-        showStatusToast('🔍 Switched to Zoom / Magnifier Tool (Z — Click, Alt+Click, or Drag Box)');
+        showStatusToast('Switched to Zoom / Magnifier Tool (Z — Click, Alt+Click, or Drag Box)');
         break;
       case 'p':
         e.preventDefault();
@@ -298,7 +298,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'l':
         e.preventDefault();
         store.setState({ activeTool: 'laser' }, 'tool:changed');
-        showStatusToast('🔦 Switched to Disappearing Blinking Laser Ink (L)');
+        showStatusToast('Switched to Disappearing Blinking Laser Ink (L)');
         break;
       case 'e':
         e.preventDefault();
@@ -307,27 +307,27 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'a':
         e.preventDefault();
         store.setState({ activeTool: 'arrows' }, 'tool:changed');
-        showStatusToast('↗ Switched to Lines & Arrows Tool (A)');
+        showStatusToast('Switched to Lines & Arrows Tool (A)');
         break;
       case 's':
         e.preventDefault();
         store.setState({ activeTool: 'shapes' }, 'tool:changed');
-        showStatusToast('📐 Switched to 2D & 3D Shapes (S)');
+        showStatusToast('Switched to 2D & 3D Shapes (S)');
         break;
       case 'g':
         e.preventDefault();
         store.setState({ activeTool: 'graph' }, 'tool:changed');
-        showStatusToast('📈 Switched to Cartesian Graph & Equation Tool (G)');
+        showStatusToast('Switched to Cartesian Graph & Equation Tool (G)');
         break;
       case 't':
         e.preventDefault();
         store.setState({ activeTool: 'text' }, 'tool:changed');
-        showStatusToast('T Switched to Rich Text Tool (T)');
+        showStatusToast('Switched to Rich Text Tool (T)');
         break;
       case 'b':
         e.preventDefault();
         store.setState({ activeTool: 'table' }, 'tool:changed');
-        showStatusToast('⊞ Switched to Interactive Table Tool (B)');
+        showStatusToast('Switched to Interactive Table Tool (B)');
         break;
       case 'o':
         e.preventDefault();
@@ -345,7 +345,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         e.preventDefault();
         const nextMinimap = !store.getState().minimapVisible;
         store.setState({ minimapVisible: nextMinimap }, 'minimap:visibility');
-        showStatusToast(nextMinimap ? '🧭 Radar Minimap ON (R)' : '🧭 Radar Minimap OFF (R)');
+        showStatusToast(nextMinimap ? 'Radar Minimap ON (R)' : 'Radar Minimap OFF (R)');
         break;
       case 'enter':
         if (boardManager.inkEngine && boardManager.inkEngine.polygonVertices.length >= 2) {

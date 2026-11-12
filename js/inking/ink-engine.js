@@ -256,6 +256,16 @@ export class InkEngine {
     this.lastBakedRadius = null;
   }
 
+  clearWetInk() {
+    if (this.wetInkCtx && this.wetInkCanvas) {
+      const dpr = window.__OMNIBOARD__?.boardManager?.overlayDpr || Math.min(window.devicePixelRatio || 1, 2);
+      this.wetInkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.wetInkCtx.clearRect(0, 0, this.wetInkCanvas.width / dpr, this.wetInkCanvas.height / dpr);
+    }
+    this.wetBakedIndex = 0;
+    this.lastBakedRadius = null;
+  }
+
   attachPointerListeners() {
     this.upperCanvasEl = this.canvas ? this.canvas.upperCanvasEl : null;
     if (!this.upperCanvasEl) return;
@@ -459,15 +469,18 @@ export class InkEngine {
     const zoom = this.canvas.getZoom() || 1;
     const effectivePenWidth = state.penZoomScaling ? rawPenWidth : Math.max(1, rawPenWidth / zoom);
 
+    const isSmartInkingActive = Boolean(state.smartAwarenessInking) && autoContrast;
+
     return {
       tool: 'pen',
       brushType: state.penBrushType || 'fountain',
-      color,
-      baseStrokeColor,
+      color: isSmartInkingActive ? '#ffffff' : color,
+      baseStrokeColor: isSmartInkingActive ? '#ffffff' : baseStrokeColor,
       autoContrast,
       width: effectivePenWidth,
       opacity: 1.0,
-      composite: 'source-over'
+      composite: isSmartInkingActive ? 'difference' : 'source-over',
+      smartAwarenessInking: isSmartInkingActive
     };
   }
 
@@ -1170,7 +1183,7 @@ export class InkEngine {
 
     this.rawInputPoints = [];
     this.points = [];
-    this.wetBakedIndex = 0;
+    this.clearWetInk();
     this.canvas.requestRenderAll();
   }
 
@@ -1184,7 +1197,7 @@ export class InkEngine {
     this.predictedTip = null;
     this.rawInputPoints = [];
     this.points = [];
-    this.wetBakedIndex = 0;
+    this.clearWetInk();
     this.emitLightweightPressure(0, 'mouse', true);
     this.scheduleLiveOverlayRepaint();
   }
@@ -1691,34 +1704,47 @@ export class InkEngine {
 
   getObjectWorldBBox(obj) {
     if (!obj) return { left: 0, top: 0, width: 0, height: 0 };
-    obj.setCoords();
-    if (obj.aCoords && obj.aCoords.tl && obj.aCoords.br) {
-      const xs = [obj.aCoords.tl.x, obj.aCoords.tr.x, obj.aCoords.br.x, obj.aCoords.bl.x];
-      const ys = [obj.aCoords.tl.y, obj.aCoords.tr.y, obj.aCoords.br.y, obj.aCoords.bl.y];
-      const minX = Math.min(...xs);
-      const maxX = Math.max(...xs);
-      const minY = Math.min(...ys);
-      const maxY = Math.max(...ys);
-      return { left: minX, top: minY, width: maxX - minX, height: maxY - minY };
-    }
-    return obj.getBoundingRect(true, true);
+    try {
+      obj.setCoords();
+      if (typeof obj.getBoundingRect === 'function') {
+        const r = obj.getBoundingRect(true, true);
+        if (r && !isNaN(r.left) && !isNaN(r.top) && !isNaN(r.width) && !isNaN(r.height)) {
+          return r;
+        }
+      }
+      if (obj.aCoords && obj.aCoords.tl && obj.aCoords.br) {
+        const xs = [obj.aCoords.tl.x, obj.aCoords.tr.x, obj.aCoords.br.x, obj.aCoords.bl.x].filter((v) => !isNaN(v));
+        const ys = [obj.aCoords.tl.y, obj.aCoords.tr.y, obj.aCoords.br.y, obj.aCoords.bl.y].filter((v) => !isNaN(v));
+        if (xs.length === 4 && ys.length === 4) {
+          const minX = Math.min(...xs);
+          const maxX = Math.max(...xs);
+          const minY = Math.min(...ys);
+          const maxY = Math.max(...ys);
+          return { left: minX, top: minY, width: maxX - minX, height: maxY - minY };
+        }
+      }
+    } catch (_) {}
+    return {
+      left: obj.left || 0,
+      top: obj.top || 0,
+      width: (obj.width || 0) * (obj.scaleX || 1),
+      height: (obj.height || 0) * (obj.scaleY || 1)
+    };
   }
 
   /**
    * Extracts dense world-space geometry points for any object (including recursive child paths inside Groups!)
    * Used by both the 4-Mode Vector Eraser and the High-Precision Vector Lasso Selector.
    */
-  getWorldCenterlineForStroke(obj, parentMatrix = null) {
+  getWorldCenterlineForStroke(obj) {
     const { fabric } = window;
     if (!obj || !fabric) return null;
 
-    const localMatrix = obj.calcTransformMatrix();
-    const matrix = parentMatrix
-      ? fabric.util.multiplyTransformMatrices(parentMatrix, localMatrix)
-      : localMatrix;
+    const matrix = obj.calcTransformMatrix();
     const pathOffset = obj.pathOffset || { x: 0, y: 0 };
 
-    if (Array.isArray(obj.centerlinePoints) && obj.centerlinePoints.length > 0 && !parentMatrix) {
+    // 1. Centerline points stamped on object (single path or group)
+    if (Array.isArray(obj.centerlinePoints) && obj.centerlinePoints.length > 0) {
       return obj.centerlinePoints.map((pt) => {
         const localPt = new fabric.Point(pt.x - pathOffset.x, pt.y - pathOffset.y);
         const worldPt = fabric.util.transformPoint(localPt, matrix);
@@ -1731,7 +1757,21 @@ export class InkEngine {
       });
     }
 
-    if (obj.shapeMeta && typeof obj.shapeMeta.x1 === 'number' && !parentMatrix) {
+    // 2. Groups without their own centerlinePoints: recurse into child strokes
+    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+      const groupPts = [];
+      const children = obj.getObjects();
+      for (let i = 0; i < children.length; i += 1) {
+        const childPts = this.getWorldCenterlineForStroke(children[i]);
+        if (childPts && childPts.length > 0) {
+          groupPts.push(...childPts);
+        }
+      }
+      if (groupPts.length > 0) return groupPts;
+    }
+
+    // 3. Shape metadata (for lines, arrows, curves)
+    if (obj.shapeMeta && typeof obj.shapeMeta.x1 === 'number') {
       const m = obj.shapeMeta;
       const chain = [
         { x: m.x1, y: m.y1 },
@@ -1756,19 +1796,6 @@ export class InkEngine {
         }
       }
       return dense;
-    }
-
-    // Recursively extract actual child vector paths inside fabric.Group objects!
-    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
-      const groupPts = [];
-      const children = obj.getObjects();
-      for (let i = 0; i < children.length; i += 1) {
-        const childPts = this.getWorldCenterlineForStroke(children[i], matrix);
-        if (childPts && childPts.length > 0) {
-          groupPts.push(...childPts);
-        }
-      }
-      if (groupPts.length > 0) return groupPts;
     }
 
     if (Array.isArray(obj.path) && obj.path.length > 0) {
@@ -1947,15 +1974,21 @@ export class InkEngine {
       }
     }
 
+    const midX = (x1 + x2) / 2;
+    const midY = (y1 + y2) / 2;
+    if (
+      this.isWorldPointInsideObject(obj, { x: x2, y: y2 }) ||
+      this.isWorldPointInsideObject(obj, { x: midX, y: midY }) ||
+      this.isWorldPointInsideObject(obj, { x: x1, y: y1 })
+    ) {
+      return true;
+    }
+
     const { fabric } = window;
     if (typeof obj.containsPoint === 'function') {
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
-      const sPt2 = fabric.util.transformPoint(new fabric.Point(x2, y2), vpt);
-      const sMid = fabric.util.transformPoint(
-        new fabric.Point((x1 + x2) / 2, (y1 + y2) / 2),
-        vpt
-      );
-      if (obj.containsPoint(sPt2, null, true) || obj.containsPoint(sMid, null, true)) {
+      const p2 = new fabric.Point(x2, y2);
+      const pMid = new fabric.Point(midX, midY);
+      if (obj.containsPoint(p2, null, true) || obj.containsPoint(pMid, null, true)) {
         return true;
       }
     }
@@ -2043,6 +2076,8 @@ export class InkEngine {
       const isInkOrMarker =
         obj.omniType === 'ink' ||
         obj.omniType === 'highlighter' ||
+        obj.type === 'path' ||
+        obj.type === 'group' ||
         Array.isArray(obj.centerlinePoints);
       if (!isInkOrMarker) continue;
 
@@ -2111,15 +2146,26 @@ export class InkEngine {
       this.canvas.remove(obj);
       this.eraserMutatedDuringDrag = true;
 
+      const firstChild = obj.getObjects ? obj.getObjects()[0] : null;
+      const isSmart = Boolean(obj.smartAwarenessInking || firstChild?.smartAwarenessInking);
+      const strokeColor = isSmart
+        ? '#ffffff'
+        : (obj.stroke ||
+          obj.fill ||
+          firstChild?.stroke ||
+          firstChild?.fill ||
+          (store.getState().theme === 'blackboard' ? '#ffffff' : '#1e293b'));
+
       const subStyle = {
         tool: obj.omniType === 'highlighter' ? 'highlighter' : 'pen',
-        brushType: obj.brushType || 'fountain',
-        color: obj.stroke || obj.fill || '#1e293b',
-        baseStrokeColor: obj.baseStrokeColor || obj.stroke || obj.fill || '#1e293b',
-        autoContrast: Boolean(obj.autoContrast),
+        brushType: obj.brushType || firstChild?.brushType || 'ballpoint',
+        color: strokeColor,
+        baseStrokeColor: isSmart ? '#ffffff' : (obj.baseStrokeColor || firstChild?.baseStrokeColor || strokeColor),
+        autoContrast: Boolean(obj.autoContrast ?? firstChild?.autoContrast ?? true),
         width: effectiveStrokeWidth,
-        opacity: obj.opacity ?? 1,
-        composite: obj.globalCompositeOperation || 'source-over'
+        opacity: obj.opacity ?? firstChild?.opacity ?? 1,
+        composite: isSmart ? 'difference' : (obj.globalCompositeOperation || firstChild?.globalCompositeOperation || 'source-over'),
+        smartAwarenessInking: isSmart
       };
       const objUsePressure =
         typeof obj.usePressure === 'boolean'
@@ -3056,6 +3102,7 @@ export class InkEngine {
         strokeLineCap: 'round',
         strokeLineJoin: 'round',
         opacity: style.opacity,
+        globalCompositeOperation: style.composite || 'source-over',
         objectCaching: true,
         noScaleCache: false,
         perPixelTargetFind: true
@@ -3100,7 +3147,8 @@ export class InkEngine {
       centerlinePoints: cleanCenterline,
       disappearingInk: false,
       createdAt: Date.now(),
-      perPixelTargetFind: true
+      perPixelTargetFind: true,
+      smartAwarenessInking: Boolean(style.smartAwarenessInking)
     });
 
     // Enforce GPU bitmap caching so 50+ strokes render at 60 FPS on mobile
@@ -3117,104 +3165,14 @@ export class InkEngine {
     const style = this.resolveActiveInkStyle();
     const usePressure = Boolean(store.getState().usePressure);
 
-    // Check if points contain multiple distinct colors from Smart Awareness inking
-    const colors = new Set(this.points.map((p) => p.smartColor || style.color));
-    if (colors.size <= 1) {
-      const singleColor = this.points[0]?.smartColor || style.color;
-      const effectiveStyle = { ...style, color: singleColor, baseStrokeColor: singleColor };
-      const fabricObj = this.createFabricStrokeFromPoints(this.points, effectiveStyle, usePressure);
-      if (!fabricObj) return;
+    const fabricObj = this.createFabricStrokeFromPoints(this.points, style, usePressure);
+    if (!fabricObj) return;
 
-      this.canvas.add(fabricObj);
-      this.canvas.requestRenderAll();
-
-      if (typeof this.onMutationCommitted === 'function') {
-        this.onMutationCommitted(fabricObj, 'ink:stroke');
-      }
-      return;
-    }
-
-    // Multi-color stroke: partition into contiguous single-color runs with 1-point overlap
-    const runs = [];
-    let currentRun = [this.points[0]];
-    let currentColor = this.points[0].smartColor || style.color;
-
-    for (let i = 1; i < this.points.length; i += 1) {
-      const pt = this.points[i];
-      const col = pt.smartColor || style.color;
-      if (col === currentColor) {
-        currentRun.push(pt);
-      } else {
-        currentRun.push(pt); // Overlap by 1 point to ensure seamless stroke visual continuity
-        runs.push({ color: currentColor, points: currentRun });
-        currentRun = [pt];
-        currentColor = col;
-      }
-    }
-    if (currentRun.length >= 1) {
-      runs.push({ color: currentColor, points: currentRun });
-    }
-
-    const { fabric } = window;
-    const subPaths = [];
-    runs.forEach((r, rIdx) => {
-      let pts = r.points;
-      if (pts.length < 2) {
-        if (rIdx > 0 && runs[rIdx - 1].points.length > 0) {
-          const prevRunPts = runs[rIdx - 1].points;
-          pts = [prevRunPts[prevRunPts.length - 1], pts[0]];
-        } else if (rIdx + 1 < runs.length && runs[rIdx + 1].points.length > 0) {
-          pts = [pts[0], runs[rIdx + 1].points[0]];
-        } else {
-          return;
-        }
-      }
-      const subStyle = { ...style, color: r.color, baseStrokeColor: r.color };
-      const p = this.createFabricStrokeFromPoints(pts, subStyle, usePressure);
-      if (p) subPaths.push(p);
-    });
-
-    if (subPaths.length === 0) return;
-
-    if (subPaths.length === 1) {
-      this.canvas.add(subPaths[0]);
-      this.canvas.requestRenderAll();
-      if (typeof this.onMutationCommitted === 'function') {
-        this.onMutationCommitted(subPaths[0], 'ink:stroke');
-      }
-      return;
-    }
-
-    const group = new fabric.Group(subPaths, {
-      objectCaching: true,
-      noScaleCache: false,
-      perPixelTargetFind: true
-    });
-    group.setCoords();
-
-    const cleanCenterline = this.points.map((p) => ({
-      x: Number(p.x.toFixed(2)),
-      y: Number(p.y.toFixed(2)),
-      pressure: Number((p.pressure ?? 0.5).toFixed(3))
-    }));
-
-    stampOmniMetadata(group, {
-      omniId: generateOmniId('smart-ink'),
-      omniType: 'ink',
-      brushType: style.brushType,
-      usePressure: Boolean(usePressure),
-      omniLocked: false,
-      infiniteCloner: false,
-      autoContrast: true,
-      centerlinePoints: cleanCenterline,
-      smartAwarenessInking: true
-    });
-
-    this.canvas.add(group);
+    this.canvas.add(fabricObj);
     this.canvas.requestRenderAll();
 
     if (typeof this.onMutationCommitted === 'function') {
-      this.onMutationCommitted(group, 'ink:stroke');
+      this.onMutationCommitted(fabricObj, 'ink:stroke');
     }
   }
 }

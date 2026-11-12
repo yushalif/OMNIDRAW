@@ -14,6 +14,7 @@
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import { MIN_ZOOM, MAX_ZOOM } from '../canvas/board-manager.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const SHORTCUTS_STORAGE_KEY = 'omniboard_custom_shortcuts_v1';
 
@@ -468,7 +469,7 @@ export class ShortcutsAndTouchUXFeature {
     bm.persistFileDelta();
 
     if (this.onToast) {
-      this.onToast(`📑 Moved "${movedPage.name}" to Page slot ${toIndex + 1}`);
+      this.onToast(`Moved "${movedPage.name}" to Page slot ${toIndex + 1}`);
     }
   }
 
@@ -544,7 +545,7 @@ export class ShortcutsAndTouchUXFeature {
       <div class="omni-shortcuts-card" role="dialog" aria-labelledby="omni-shortcuts-title">
         <div class="omni-shortcuts-header">
           <div>
-            <h3 id="omni-shortcuts-title" style="margin:0;font-size:15px;font-weight:800;">⌨️ OmniBoard Keyboard Shortcuts Manager</h3>
+            <h3 id="omni-shortcuts-title" style="margin:0;font-size:15px;font-weight:800;display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.keyboard}<span>OmniBoard Keyboard Shortcuts Manager</span></h3>
             <p style="margin:2px 0 0;font-size:11.5px;color:var(--text-secondary);">Click any shortcut badge and press your desired key combination. Duplicate shortcuts are automatically blocked.</p>
           </div>
           <div style="display:inline-flex;align-items:center;gap:8px;">
@@ -694,7 +695,7 @@ export class ShortcutsAndTouchUXFeature {
         if (!bm.isShiftZHeld) {
           bm.isShiftZHeld = true;
           if (this.onToast) {
-            this.onToast('🔍 Drag DOWN on blank canvas to Zoom In, UP to Zoom Out');
+            this.onToast('Drag DOWN on blank canvas to Zoom In, UP to Zoom Out');
           }
         }
         return true;
@@ -857,7 +858,7 @@ export class ShortcutsAndTouchUXFeature {
             }
             if (this.onToast) {
               this.onToast(
-                `⚠️ Blocked: "${newCombo}" is already assigned to "${conflictingDef.label}"!`
+                `Blocked: "${newCombo}" is already assigned to "${conflictingDef.label}"!`
               );
             }
             this.listeningActionId = null;
@@ -873,7 +874,7 @@ export class ShortcutsAndTouchUXFeature {
           this.listeningActionId = null;
           this.renderShortcutCategories();
           if (this.onToast && savedDef) {
-            this.onToast(`✅ Bound "${savedDef.label}" to [${newCombo}]`);
+            this.onToast(`Bound "${savedDef.label}" to [${newCombo}]`);
           }
           return;
         }

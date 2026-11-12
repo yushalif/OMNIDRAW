@@ -13,6 +13,7 @@ import {
   applyObjectInteractionState,
   generateOmniId
 } from '../canvas/custom-objects.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 const THREE_CDN_BASE = 'https://cdn.jsdelivr.net/npm/three@0.128.0';
 const THREE_SCRIPTS = [
@@ -817,7 +818,7 @@ export class Model3DViewerFeature {
 
     this.loadingPromise = (async () => {
       if (this.onToast) {
-        this.onToast('🧊 Loading Three.js 3D Engine & GLB Exporter...');
+        this.onToast('Loading Three.js 3D Engine & GLB Exporter...');
       }
       await loadScriptsSequential(THREE_SCRIPTS);
       this.threeLoaded = true;
@@ -914,7 +915,7 @@ export class Model3DViewerFeature {
       originY: 'center'
     });
 
-    const label = new fabric.Text(`🧊 3D Viewport: ${title}\n(Drag in Move Mode to reposition)`, {
+    const label = new fabric.Text(`3D Viewport: ${title}\n(Drag in Move Mode to reposition)`, {
       fontFamily: 'Inter, sans-serif',
       fontSize: 15,
       fontWeight: '700',
@@ -961,7 +962,7 @@ export class Model3DViewerFeature {
       autoOpenShapeDrawer: true
     });
     if (this.onToast) {
-      this.onToast('🧊 Spawned 3D Studio — Adjust Shape Knobs, Plot 3D Equations, Label Sides, or Export .GLB!');
+      this.onToast('Spawned 3D Studio — Adjust Shape Knobs, Plot 3D Equations, Label Sides, or Export .GLB!');
     }
   }
 
@@ -980,11 +981,11 @@ export class Model3DViewerFeature {
       });
 
       if (this.onToast) {
-        this.onToast(`🧊 Loaded 3D Model: ${file.name}`);
+        this.onToast(`Loaded 3D Model: ${file.name}`);
       }
     } catch (err) {
       if (this.onToast) {
-        this.onToast(`⚠️ 3D Model Import Error: ${err.message}`);
+        this.onToast(`3D Model Import Error: ${err.message}`);
       }
     }
   }
@@ -1347,12 +1348,12 @@ export class Model3DViewerFeature {
     const { THREE } = window;
     if (!inst.modelRoot) {
       if (this.onToast) {
-        this.onToast('ℹ️ Open "🧊 Shapes & Eq" to generate a 3D shape or import a model first!');
+        this.onToast('Open "Shapes & Eq" to generate a 3D shape or import a model first!');
       }
       return;
     }
     if (!THREE.GLTFExporter) {
-      if (this.onToast) this.onToast('⚠️ GLTFExporter is still loading...');
+      if (this.onToast) this.onToast('GLTFExporter is still loading...');
       return;
     }
 
@@ -1823,22 +1824,22 @@ export class Model3DViewerFeature {
         </span>
         <div class="omni-3d-controls">
           <button type="button" class="omni-3d-btn active" data-3d-act="mode-toggle" title="Switch between 3D Orbit Camera vs. Moving/Resizing Card on Board">
-            🔄 3D Orbit
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.orbit}<span>3D Orbit</span></span>
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="label-mode" title="Click directly on any 3D Face or Edge to type its label inline (or Double-Click any face/edge in Orbit mode!)">
-            🏷️ Label 3D
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.tag}<span>Label 3D</span></span>
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="shape-drawer" title="Spawn Parametric 3D Shapes with Knobs, Plot z = f(x,y) Equations &amp; Label Sides/Edges">
-            🧊 Shapes &amp; Eq
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.cube}<span>Shapes &amp; Eq</span></span>
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="vector-drawer" title="Tasks 33 &amp; 34: 3D Vector Plotter, Cross Product &amp; Axis/Plane Angles">
             ↗ Vectors
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="slice-drawer" title="Task 32: Interactive 3D Cross-Section Clipping Plane Slider">
-            ✂️ Slice
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.scissors}<span>Slice</span></span>
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="wireframe" title="Toggle Wireframe Overlay">
-            🕸 Wire
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.wireframe}<span>Wire</span></span>
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="autorotate" title="Toggle Auto-Turntable Rotation">
             ⟳ Spin
@@ -1847,10 +1848,10 @@ export class Model3DViewerFeature {
             ◑ BG
           </button>
           <button type="button" class="omni-3d-btn" data-3d-act="export-glb" title="Export Generated / Labelled 3D Model as a Binary .GLB File for reuse on any slide!">
-            ⬇️ .GLB
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.download}<span>.GLB</span></span>
           </button>
           <button type="button" class="omni-3d-btn active" data-3d-act="stamp" style="font-weight:700;background:rgba(2,132,199,0.22);border-color:#38bdf8;color:#38bdf8;" title="Paste / Stamp Current 3D Viewport Angle onto Canvas as an Editable Image">
-            📋 Paste to Canvas
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.clipboard}<span>Paste to Canvas</span></span>
           </button>
           <button type="button" class="omni-3d-btn danger" data-3d-act="delete" title="Remove 3D Viewer">
             ✕
@@ -1870,7 +1871,7 @@ export class Model3DViewerFeature {
 
         <!-- Task 32: Interactive 3D Cross-Section Clipping Plane Slider Bar -->
         <div class="omni-3d-clip-bar hidden" data-clip-bar>
-          <button type="button" class="omni-3d-btn" data-clip-toggle title="Enable / Disable Live Mesh Cross-Section Slicing">✂️ Slice: OFF</button>
+          <button type="button" class="omni-3d-btn" data-clip-toggle title="Enable / Disable Live Mesh Cross-Section Slicing">Slice: OFF</button>
           <button type="button" class="omni-3d-btn active" data-clip-axis="x" title="Slice along X-Axis">X</button>
           <button type="button" class="omni-3d-btn" data-clip-axis="y" title="Slice along Y-Axis">Y</button>
           <button type="button" class="omni-3d-btn" data-clip-axis="z" title="Slice along Z-Axis">Z</button>
@@ -1882,25 +1883,25 @@ export class Model3DViewerFeature {
         <!-- NEW: 3D Parametric Shape Knobs, 3D Surface Equation z=f(x,y) & Side/Edge Text Studio -->
         <div class="omni-3d-shape-drawer hidden" data-shape-drawer>
           <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:4px;">
-            <span style="font-weight:800;color:#38bdf8;">🧊 3D Shape Knobs, Surface Eq &amp; Labels</span>
+            <span style="font-weight:800;color:#38bdf8;display:inline-flex;align-items:center;gap:5px;">${VECTOR_ICONS.cube}<span>3D Shape Knobs, Surface Eq &amp; Labels</span></span>
             <input type="color" data-shape-color value="#38bdf8" style="width:22px;height:18px;border:none;background:transparent;cursor:pointer;" title="3D Shape Color" />
           </div>
 
           <!-- Mode Switcher: Parametric Primitive vs. 3D Equation Surface z = f(x,y) -->
           <div class="omni-vec-row">
-            <button type="button" class="omni-3d-btn active" data-shape-mode="primitive" style="flex:1;">📐 Parametric Solid</button>
+            <button type="button" class="omni-3d-btn active" data-shape-mode="primitive" style="flex:1;">Parametric Solid</button>
             <button type="button" class="omni-3d-btn" data-shape-mode="equation" style="flex:1;">ƒ(x,y) 3D Equation</button>
           </div>
 
           <!-- Parametric Primitive Controls -->
           <div data-primitive-panel style="display:flex;flex-direction:column;gap:6px;">
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px;">
-              <button type="button" class="omni-3d-btn active" data-prim-type="box">🧊 Box / Cube</button>
-              <button type="button" class="omni-3d-btn" data-prim-type="cylinder">🛢️ Cylinder</button>
-              <button type="button" class="omni-3d-btn" data-prim-type="cone">📐 Cone</button>
-              <button type="button" class="omni-3d-btn" data-prim-type="sphere">🌐 Sphere</button>
+              <button type="button" class="omni-3d-btn active" data-prim-type="box"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.cube}<span>Box / Cube</span></span></button>
+              <button type="button" class="omni-3d-btn" data-prim-type="cylinder"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.cylinder}<span>Cylinder</span></span></button>
+              <button type="button" class="omni-3d-btn" data-prim-type="cone"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.cone}<span>Cone</span></span></button>
+              <button type="button" class="omni-3d-btn" data-prim-type="sphere"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.sphere}<span>Sphere</span></span></button>
               <button type="button" class="omni-3d-btn" data-prim-type="prism">⬡ n-Prism</button>
-              <button type="button" class="omni-3d-btn" data-prim-type="torus">🍩 Torus</button>
+              <button type="button" class="omni-3d-btn" data-prim-type="torus"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.torus}<span>Torus</span></span></button>
             </div>
 
             <div class="omni-knob-grid">
@@ -1982,8 +1983,8 @@ export class Model3DViewerFeature {
           </div>
 
           <div class="omni-vec-row" style="justify-content:space-between;">
-            <button type="button" class="omni-3d-btn" data-vec-toggle="sum" style="flex:1;">➕ A⃗ + B⃗ (Sum)</button>
-            <button type="button" class="omni-3d-btn active" data-vec-toggle="cross" style="flex:1;">✖️ A⃗ × B⃗ (Cross)</button>
+            <button type="button" class="omni-3d-btn" data-vec-toggle="sum" style="flex:1;"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.plus}<span>A⃗ + B⃗ (Sum)</span></span></button>
+            <button type="button" class="omni-3d-btn active" data-vec-toggle="cross" style="flex:1;"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.cross}<span>A⃗ × B⃗ (Cross)</span></span></button>
           </div>
 
           <div class="omni-vec-row" style="justify-content:space-between;border-top:1px solid rgba(148,163,184,0.18);padding-top:5px;">
@@ -1998,7 +1999,7 @@ export class Model3DViewerFeature {
 
           <div class="omni-vec-row" style="justify-content:space-between;">
             <button type="button" class="omni-3d-btn" data-vec-toggle="axisAngles">∠ α, β, γ Axes</button>
-            <button type="button" class="omni-3d-btn" data-vec-toggle="planeAngles">📐 Plane Proj</button>
+            <button type="button" class="omni-3d-btn" data-vec-toggle="planeAngles">Plane Proj</button>
             <div style="display:inline-flex;gap:2px;">
               <button type="button" class="omni-3d-btn active" data-proj-plane="xz">XZ</button>
               <button type="button" class="omni-3d-btn" data-proj-plane="xy">XY</button>
@@ -2008,7 +2009,7 @@ export class Model3DViewerFeature {
 
           <div class="omni-vec-readout" data-vec-readout></div>
           <button type="button" class="omni-3d-btn active" data-vec-act="paste-to-canvas" style="background:#0284c7;color:#fff;font-weight:700;margin-top:6px;width:100%;justify-content:center;height:24px;" title="Paste Current 3D Vector Plot Snapshot to Board Canvas">
-            📋 Paste Vectors to Canvas
+            <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.clipboard}<span>Paste Vectors to Canvas</span></span>
           </button>
         </div>
 
@@ -2379,7 +2380,7 @@ export class Model3DViewerFeature {
       if (!inst.labelModeActive) {
         inlineLabelerEl?.classList.add('hidden');
       } else if (this.onToast) {
-        this.onToast('🏷️ Click any 3D Face or Edge to type its label inline!');
+        this.onToast('Click any 3D Face or Edge to type its label inline!');
       }
     });
 
@@ -2543,7 +2544,7 @@ export class Model3DViewerFeature {
       }
     });
 
-    // Double-click any 3D face or edge in Orbit mode (or single-click when 🏷️ Label 3D is active)
+    // Double-click any 3D face or edge in Orbit mode (or single-click when Label 3D is active)
     inst.renderer.domElement.addEventListener('dblclick', (e) => {
       if (inst.interactMode !== 'orbit') return;
       e.preventDefault();
@@ -2699,7 +2700,7 @@ export class Model3DViewerFeature {
           const toggleBtn = cardEl.querySelector('[data-clip-toggle]');
           if (toggleBtn) {
             toggleBtn.classList.add('active');
-            toggleBtn.textContent = '✂️ Slice: ON';
+            toggleBtn.textContent = 'Slice: ON';
           }
           this.applyCrossSectionClipping(inst);
         }
@@ -2710,7 +2711,7 @@ export class Model3DViewerFeature {
     clipToggleBtn?.addEventListener('click', () => {
       inst.clipState.enabled = !inst.clipState.enabled;
       clipToggleBtn.classList.toggle('active', inst.clipState.enabled);
-      clipToggleBtn.textContent = inst.clipState.enabled ? '✂️ Slice: ON' : '✂️ Slice: OFF';
+      clipToggleBtn.textContent = inst.clipState.enabled ? 'Slice: ON' : 'Slice: OFF';
       this.applyCrossSectionClipping(inst);
     });
 
@@ -2743,7 +2744,7 @@ export class Model3DViewerFeature {
         inst.clipState.enabled = true;
         if (clipToggleBtn) {
           clipToggleBtn.classList.add('active');
-          clipToggleBtn.textContent = '✂️ Slice: ON';
+          clipToggleBtn.textContent = 'Slice: ON';
         }
       }
       this.applyCrossSectionClipping(inst);
@@ -2884,7 +2885,7 @@ export class Model3DViewerFeature {
         controls.enabled = true;
         cardEl.classList.remove('pass-through-mode');
         btn.classList.add('active');
-        btn.textContent = '🔄 3D Orbit';
+        btn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.orbit}<span>3D Orbit</span></span>`;
       }
     });
 
@@ -2956,7 +2957,7 @@ export class Model3DViewerFeature {
         historyManager.saveState('model3d:stamped');
         this.boardManager.scheduleThumbnailUpdate();
         if (this.onToast) {
-          this.onToast('📋 Pasted 3D Model snapshot to Canvas!');
+          this.onToast('Pasted 3D Model snapshot to Canvas!');
         }
       });
     };

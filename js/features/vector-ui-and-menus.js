@@ -8,6 +8,7 @@
  *    (Moves Graph, Table, Math, Web/YT, and Test Shapes into a clean Miro-style "+" tray)
  */
 import { store } from '../core/state.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 
 export const SVG_ICONS = {
   select: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="m13 13 6 6"/></svg>`,
@@ -906,7 +907,7 @@ export class VectorUIAndMenusFeature {
   }
 
   /**
-   * Section D: Builds the Top-Bar Hamburger Dropdown Menu (☰) containing:
+   * Section D: Builds the Top-Bar Hamburger Dropdown Menu containing:
    *  - Board & Grid Settings
    *  - Import PDF
    *  - Export PDF (1080p)
@@ -1049,7 +1050,7 @@ export class VectorUIAndMenusFeature {
       <!-- 4 Collapsible Pop-Out Group Containers -->
       <div class="omni-tray-group open" data-tray-group="stem">
         <button type="button" class="omni-tray-group-header">
-          <span>🧪 STEM, 3D &amp; Collab Studio</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.stem}<span>STEM, 3D &amp; Collab Studio</span></span>
           <span class="omni-tray-group-chevron">▸</span>
         </button>
         <div class="omni-tray-group-body" id="omni-tray-body-stem"></div>
@@ -1057,7 +1058,7 @@ export class VectorUIAndMenusFeature {
 
       <div class="omni-tray-group" data-tray-group="geometry">
         <button type="button" class="omni-tray-group-header">
-          <span>📐 Geometry Tools (Ruler, Protractor, Compass)</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.geometry}<span>Geometry Tools (Ruler, Protractor, Compass)</span></span>
           <span class="omni-tray-group-chevron">▸</span>
         </button>
         <div class="omni-tray-group-body" id="omni-tray-body-geometry"></div>
@@ -1065,7 +1066,7 @@ export class VectorUIAndMenusFeature {
 
       <div class="omni-tray-group" data-tray-group="media">
         <button type="button" class="omni-tray-group-header">
-          <span>🎬 Media, Camera &amp; 3D Imports</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.media}<span>Media, Camera &amp; 3D Imports</span></span>
           <span class="omni-tray-group-chevron">▸</span>
         </button>
         <div class="omni-tray-group-body" id="omni-tray-body-media"></div>
@@ -1073,7 +1074,7 @@ export class VectorUIAndMenusFeature {
 
       <div class="omni-tray-group" data-tray-group="features">
         <button type="button" class="omni-tray-group-header">
-          <span>⚙️ Features &amp; System</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.gear}<span>Features &amp; System</span></span>
           <span class="omni-tray-group-chevron">▸</span>
         </button>
         <div class="omni-tray-group-body" id="omni-tray-body-features"></div>

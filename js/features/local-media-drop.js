@@ -7,8 +7,8 @@
  *     - Renders 100% borderless (zero border, zero shadow, zero chrome) in the under-canvas stage (z-index: 1)
  *       so Pen, Highlighter, Laser, Arrows, and Shapes draw directly on top of your live camera feed!
  *     - Floating HUD bar (auto-hides during Presentation Mode) with Live Source Switcher dropdown,
- *       Mirror Flip (⇄), Circle/Rect PIP toggle (◯), Freeze/Resume (❄️), Snap Frame to Board (📸),
- *       and Move/Resize (✥).
+ *       Mirror Flip, Circle/Rect PIP toggle, Freeze/Resume, Snap Frame to Board,
+ *       and Move/Resize.
  *  2. Local Drag-and-Drop Video (.mp4, .webm, .ogg, .mov) & Image (.png, .jpg, .webp, .svg, .gif) Player:
  *     - Drag & drop files or paste clipboard images (Ctrl+V) onto the board.
  *     - Simultaneous Draw-Over mode for local videos with transport controls.
@@ -17,6 +17,7 @@
 import { store } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import { getViewportCenterWorld } from '../core/utils.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -402,7 +403,7 @@ export class LocalMediaDropFeature {
     modal.innerHTML = `
       <div class="latex-modal-header">
         <div>
-          <h3 class="latex-modal-title">📹 Borderless Live Camera &amp; Source Picker</h3>
+          <h3 class="latex-modal-title" style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.camera}<span>Borderless Live Camera &amp; Source Picker</span></h3>
           <p class="latex-modal-subtitle">
             Pick any connected webcam, USB/tethered phone camera, or document camera. Spawns with zero borders so you can draw directly over the live feed!
           </p>
@@ -418,8 +419,8 @@ export class LocalMediaDropFeature {
           <select id="select-camera-modal-source" class="omni-web-url-input" style="flex:1;cursor:pointer;">
             <option value="">Default Camera</option>
           </select>
-          <button id="btn-refresh-camera-sources" type="button" class="top-pill-btn" title="Refresh Connected Cameras">
-            🔄 Refresh
+          <button id="btn-refresh-camera-sources" type="button" class="top-pill-btn" title="Refresh Connected Cameras" style="display:inline-flex;align-items:center;gap:4px;">
+            ${VECTOR_ICONS.refresh}<span>Refresh</span>
           </button>
         </div>
       </div>
@@ -427,18 +428,18 @@ export class LocalMediaDropFeature {
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <label style="font-size:12px;font-weight:700;color:#e2e8f0;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="chk-camera-modal-mirror" checked />
-          <span>Mirror Horizontally (⇄)</span>
+          <span>Mirror Horizontally</span>
         </label>
         <div class="segmented-pill-group">
-          <button type="button" class="seg-pill-btn active" data-cam-shape="rect">▭ Rectangular</button>
-          <button type="button" class="seg-pill-btn" data-cam-shape="circle">◯ Circle PIP</button>
+          <button type="button" class="seg-pill-btn active" data-cam-shape="rect">Rectangular</button>
+          <button type="button" class="seg-pill-btn" data-cam-shape="circle">Circle PIP</button>
         </div>
       </div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
         <button id="btn-cancel-camera-modal" type="button" class="top-pill-btn">Cancel</button>
-        <button id="btn-start-live-camera" type="button" class="top-pill-btn top-pill-blue">
-          📹 Start Borderless Camera
+        <button id="btn-start-live-camera" type="button" class="top-pill-btn top-pill-blue" style="display:inline-flex;align-items:center;gap:4px;">
+          ${VECTOR_ICONS.camera}<span>Start Borderless Camera</span>
         </button>
       </div>
     `;
@@ -488,7 +489,7 @@ export class LocalMediaDropFeature {
 
   async refreshVideoInputDevices(requestPermissionIfBlank = false) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
-      if (this.onToast) this.onToast('⚠️ Camera API unavailable in this browser context');
+      if (this.onToast) this.onToast('Camera API unavailable in this browser context');
       return [];
     }
 
@@ -555,14 +556,14 @@ export class LocalMediaDropFeature {
     if (this.availableVideoDevices.length === 0) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = '📹 Default Camera';
+      opt.textContent = 'Default Camera';
       selectEl.appendChild(opt);
       return;
     }
     this.availableVideoDevices.forEach((dev, idx) => {
       const opt = document.createElement('option');
       opt.value = dev.deviceId;
-      opt.textContent = `📹 ${dev.label || `Camera ${idx + 1}`}`;
+      opt.textContent = dev.label || `Camera ${idx + 1}`;
       selectEl.appendChild(opt);
     });
     if (activeDeviceId && this.availableVideoDevices.some((d) => d.deviceId === activeDeviceId)) {
@@ -597,7 +598,7 @@ export class LocalMediaDropFeature {
 
   async spawnLiveCameraOnBoard({ deviceId = '', mirrored = true, shape = 'rect' } = {}) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (this.onToast) this.onToast('⚠️ WebRTC getUserMedia is not supported in this browser');
+      if (this.onToast) this.onToast('WebRTC getUserMedia is not supported in this browser');
       return null;
     }
 
@@ -678,13 +679,13 @@ export class LocalMediaDropFeature {
 
       if (this.onToast) {
         this.onToast(
-          '📹 Borderless Live Camera Active — Switch sources anytime & draw directly over the video!'
+          'Borderless Live Camera Active — Switch sources anytime & draw directly over the video!'
         );
       }
       return proxyRect;
     } catch (err) {
       if (this.onToast) {
-        this.onToast(`⚠️ Could not start camera: ${err.message || 'Permission denied'}`);
+        this.onToast(`Could not start camera: ${err.message || 'Permission denied'}`);
       }
       return null;
     }
@@ -726,11 +727,11 @@ export class LocalMediaDropFeature {
       hudBarEl.className = 'omni-video-transport-bar';
       hudBarEl.innerHTML = `
         <select class="omni-camera-source-select" title="Switch Live Camera Input Source"></select>
-        <button type="button" class="omni-vctrl-btn btn-cam-mirror ${meta.mirrored !== false ? 'active' : ''}" title="Mirror Camera Horizontally">⇄ Mirror</button>
-        <button type="button" class="omni-vctrl-btn btn-cam-shape" title="Toggle Rectangular vs. Circle PIP Mask">${meta.shape === 'circle' ? '◯ Circle' : '▭ Rect'}</button>
-        <button type="button" class="omni-vctrl-btn btn-cam-freeze" title="Freeze / Resume Live Camera Frame">❄️ Freeze</button>
-        <button type="button" class="omni-vctrl-btn btn-cam-snap" title="Capture Current Camera Frame as a Board Image">📸 Snap</button>
-        <button type="button" class="omni-vctrl-btn btn-cam-move" title="Select Camera Area to Move or Resize Corners">✥ Move</button>
+        <button type="button" class="omni-vctrl-btn btn-cam-mirror ${meta.mirrored !== false ? 'active' : ''}" title="Mirror Camera Horizontally"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.flipH}<span>Mirror</span></span></button>
+        <button type="button" class="omni-vctrl-btn btn-cam-shape" title="Toggle Rectangular vs. Circle PIP Mask">${meta.shape === 'circle' ? `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.circle}<span>Circle</span></span>` : `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.rectangle}<span>Rect</span></span>`}</button>
+        <button type="button" class="omni-vctrl-btn btn-cam-freeze" title="Freeze / Resume Live Camera Frame"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.freeze}<span>Freeze</span></span></button>
+        <button type="button" class="omni-vctrl-btn btn-cam-snap" title="Capture Current Camera Frame as a Board Image"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.camera}<span>Snap</span></span></button>
+        <button type="button" class="omni-vctrl-btn btn-cam-move" title="Select Camera Area to Move or Resize Corners"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.move}<span>Move</span></span></button>
         <button type="button" class="omni-vctrl-btn danger btn-cam-close" title="Turn Off &amp; Remove Camera">✕</button>
       `;
       this.videoHudEl.appendChild(hudBarEl);
@@ -784,7 +785,7 @@ export class LocalMediaDropFeature {
         e.stopPropagation();
         entry.shape = entry.shape === 'circle' ? 'rect' : 'circle';
         cardEl.classList.toggle('shape-circle', entry.shape === 'circle');
-        shapeBtn.textContent = entry.shape === 'circle' ? '◯ Circle' : '▭ Rect';
+        shapeBtn.innerHTML = entry.shape === 'circle' ? `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.circle}<span>Circle</span></span>` : `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.rectangle}<span>Rect</span></span>`;
         if (proxyObj.mediaMeta) proxyObj.mediaMeta.shape = entry.shape;
       });
 
@@ -798,7 +799,7 @@ export class LocalMediaDropFeature {
         } else {
           videoEl.play().catch(() => {});
           freezeBtn.classList.remove('active');
-          freezeBtn.textContent = '❄️ Freeze';
+          freezeBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.freeze}<span>Freeze</span></span>`;
         }
       });
 
@@ -815,7 +816,7 @@ export class LocalMediaDropFeature {
           this.canvas.setActiveObject(target);
           this.canvas.requestRenderAll();
           if (this.onToast) {
-            this.onToast('✥ Drag camera feed to move or pull corner handles to resize');
+            this.onToast('Drag camera feed to move or pull corner handles to resize');
           }
         }
       });
@@ -852,11 +853,11 @@ export class LocalMediaDropFeature {
       if (showToast && this.onToast) {
         const selectedOpt =
           entry.sourceSelectEl?.options[entry.sourceSelectEl.selectedIndex];
-        this.onToast(`📹 Switched to ${selectedOpt?.textContent || 'Camera Source'}`);
+        this.onToast(`Switched to ${selectedOpt?.textContent || 'Camera Source'}`);
       }
     } catch (err) {
       if (showToast && this.onToast) {
-        this.onToast(`⚠️ Could not switch camera source: ${err.message || err}`);
+        this.onToast(`Could not switch camera source: ${err.message || err}`);
       }
     }
   }
@@ -905,7 +906,7 @@ export class LocalMediaDropFeature {
       this.boardManager.scheduleThumbnailUpdate();
 
       if (this.onToast) {
-        this.onToast('📸 Captured High-Res Camera Frame to Board!');
+        this.onToast('Captured High-Res Camera Frame to Board!');
       }
     });
   }
@@ -974,7 +975,7 @@ export class LocalMediaDropFeature {
       banner.id = 'omni-drop-overlay-banner';
       banner.className = 'omni-drop-overlay-banner hidden';
       banner.innerHTML = `
-        <span>🎬 Drop Local Video or Image Files Onto OmniBoard</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;">${VECTOR_ICONS.media}<span>Drop Local Video or Image Files Onto OmniBoard</span></span>
         <span style="font-size:13.5px;font-weight:600;color:#93c5fd;">
           Videos play inline with borderless Draw-Over inking • Images spawn as movable layers
         </span>
@@ -1129,7 +1130,7 @@ export class LocalMediaDropFeature {
         const { fabric } = window;
         fabric.Image.fromURL(dataUrl, (imgObj) => {
           if (!imgObj || !imgObj.width) {
-            if (this.onToast) this.onToast(`⚠️ Could not decode image: ${file.name}`);
+            if (this.onToast) this.onToast(`Could not decode image: ${file.name}`);
             resolve(null);
             return;
           }
@@ -1177,7 +1178,7 @@ export class LocalMediaDropFeature {
           this.boardManager.scheduleThumbnailUpdate();
 
           if (this.onToast) {
-            this.onToast(`🖼 Inserted Image: ${file.name}`);
+            this.onToast(`Inserted Image: ${file.name}`);
           }
           resolve(imgObj);
         });
@@ -1254,7 +1255,7 @@ export class LocalMediaDropFeature {
     this.boardManager.scheduleThumbnailUpdate();
 
     if (this.onToast) {
-      this.onToast(`🎬 Loaded Borderless Video "${file.name}"`);
+      this.onToast(`Loaded Borderless Video "${file.name}"`);
     }
     return proxyRect;
   }
@@ -1324,8 +1325,8 @@ export class LocalMediaDropFeature {
         <input type="range" class="omni-video-scrubber" min="0" max="100" step="0.1" value="0" title="Scrub Video Timeline" />
         <span class="omni-video-time">0:00 / 0:00</span>
         <button type="button" class="omni-vctrl-btn btn-v-speed" title="Cycle Playback Speed">1x</button>
-        <button type="button" class="omni-vctrl-btn btn-v-mute" title="Mute / Unmute Audio">🔊</button>
-        <button type="button" class="omni-vctrl-btn btn-v-move" title="Select Video Area to Move or Resize Corners">✥ Move</button>
+        <button type="button" class="omni-vctrl-btn btn-v-mute" title="Mute / Unmute Audio">${VECTOR_ICONS.volume}</button>
+        <button type="button" class="omni-vctrl-btn btn-v-move" title="Select Video Area to Move or Resize Corners"><span style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.move}<span>Move</span></span></button>
         <button type="button" class="omni-vctrl-btn danger btn-v-del" title="Remove Video">✕</button>
       `;
       this.videoHudEl.appendChild(hudBarEl);
@@ -1424,7 +1425,7 @@ export class LocalMediaDropFeature {
       muteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         videoEl.muted = !videoEl.muted;
-        muteBtn.textContent = videoEl.muted ? '🔇' : '🔊';
+        muteBtn.innerHTML = videoEl.muted ? VECTOR_ICONS.volumeX : VECTOR_ICONS.volume;
       });
 
       moveBtn.addEventListener('click', (e) => {

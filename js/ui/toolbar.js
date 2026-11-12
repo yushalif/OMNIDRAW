@@ -23,8 +23,10 @@ import {
   rebuildArrowFromAnchors,
   buildInteractiveTableGroup
 } from '../canvas/custom-objects.js';
+import { VECTOR_ICONS } from './vector-icons.js';
 
 const TOOLBAR_SVGS = {
+  ...VECTOR_ICONS,
   ballpoint: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
   fountain: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/></svg>`,
   calligraphy: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>`,
@@ -382,7 +384,7 @@ export class ToolbarController {
 
     this.clearPageBtn.addEventListener('click', () => {
       this.boardManager.clearCurrentPage();
-      if (this.onToast) this.onToast('🗑️ Cleared current page');
+      if (this.onToast) this.onToast('Cleared current page');
     });
 
     this.toggleHudBtn.addEventListener('click', () => {
@@ -393,7 +395,7 @@ export class ToolbarController {
 
     this.drawerAddPageBtn.addEventListener('click', () => {
       this.boardManager.addNewPage();
-      if (this.onToast) this.onToast('📄 Added new page');
+      if (this.onToast) this.onToast('Added new page');
     });
 
     if (this.sidebarSideBtn) {
@@ -436,8 +438,8 @@ export class ToolbarController {
       const activeTool = store.getState().activeTool;
       this.onToast(
         next
-          ? `📺 Presentation Mode ON (Active tool: ${activeTool} — Press F9 or Esc to exit)`
-          : '📺 Exited Presentation Mode'
+          ? `Presentation Mode ON (Active tool: ${activeTool} — Press F9 or Esc to exit)`
+          : 'Exited Presentation Mode'
       );
     }
   }
@@ -799,7 +801,7 @@ export class ToolbarController {
           this.boardManager.canvas.requestRenderAll();
           historyManager.saveState('graph:equations-cleared');
           this.renderActiveEquationsList();
-          if (this.onToast) this.onToast('🧹 Cleared plotted curves from graph');
+          if (this.onToast) this.onToast('Cleared plotted curves from graph');
         }
       });
     }
@@ -830,7 +832,7 @@ export class ToolbarController {
     const compiled = compileMathEquation(rawExpr);
     if (!compiled) {
       if (this.onToast) {
-        this.onToast(`⚠️ Invalid equation "${rawExpr}". Try e.g. x^2 - 4, 2x + 1, sin(x)`);
+        this.onToast(`Invalid equation "${rawExpr}". Try e.g. x^2 - 4, 2x + 1, sin(x)`);
       }
       return;
     }
@@ -866,7 +868,7 @@ export class ToolbarController {
     this.renderActiveEquationsList();
 
     if (this.onToast) {
-      this.onToast(`📈 Plotted y = ${rawExpr} on Cartesian Graph`);
+      this.onToast(`Plotted y = ${rawExpr} on Cartesian Graph`);
     }
   }
 
@@ -1025,8 +1027,8 @@ export class ToolbarController {
         if (this.onToast) {
           this.onToast(
             nextMode
-              ? '➕ Add Curvature Point ON: Hover over any drawn line & click to insert draggable curve nodes!'
-              : '➕ Add Curvature Point OFF: Draw new lines'
+              ? 'Add Curvature Point ON: Hover over any drawn line & click to insert draggable curve nodes!'
+              : 'Add Curvature Point OFF: Draw new lines'
           );
         }
         this.syncToolbarUI();
@@ -1370,8 +1372,8 @@ export class ToolbarController {
         } else if (this.onToast) {
           this.onToast(
             nextFixed
-              ? '🔒 Fixed Width ON: Arrow & shape stroke width stays constant when extended'
-              : '📐 Scale Width ON: Arrow & shape stroke width scales thicker/thinner when extended'
+              ? 'Fixed Width ON: Arrow & shape stroke width stays constant when extended'
+              : 'Scale Width ON: Arrow & shape stroke width scales thicker/thinner when extended'
           );
         }
         this.syncToolbarUI();
@@ -1418,7 +1420,7 @@ export class ToolbarController {
       const next = !store.getState().usePressure;
       store.setState({ usePressure: next }, 'ink:config');
       if (this.onToast) {
-        this.onToast(`⚡ Hardware Stylus Pressure: ${next ? 'ON' : 'OFF'}`);
+        this.onToast(`Hardware Stylus Pressure: ${next ? 'ON' : 'OFF'}`);
       }
     });
 
@@ -1427,12 +1429,12 @@ export class ToolbarController {
         const next = !store.getState().penZoomScaling;
         store.setState({ penZoomScaling: next }, 'ink:config');
         this.penZoomScaleBtn.classList.toggle('active', next);
-        this.penZoomScaleBtn.innerHTML = `<span>${next ? '📐 Scale with Zoom' : '📏 Constant Size'}</span>`;
+        this.penZoomScaleBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${next ? TOOLBAR_SVGS.expand : TOOLBAR_SVGS.ruler}<span>${next ? 'Scale with Zoom' : 'Constant Size'}</span></span>`;
         if (this.onToast) {
           this.onToast(
             next
-              ? '📐 Pen width scales proportionally with zoom'
-              : '📏 Pen width stays constant on screen regardless of zoom'
+              ? 'Pen width scales proportionally with zoom'
+              : 'Pen width stays constant on screen regardless of zoom'
           );
         }
       });
@@ -1444,13 +1446,13 @@ export class ToolbarController {
         store.setState({ smartAwarenessInking: next }, 'ink:config');
         this.smartInkingBtn.classList.toggle('active', next);
         if (this.smartInkingLabel) {
-          this.smartInkingLabel.textContent = `🧠 Smart Inking: ${next ? 'ON' : 'OFF'}`;
+          this.smartInkingLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.brain}<span>Smart Inking: ${next ? 'ON' : 'OFF'}</span></span>`;
         }
         if (this.onToast) {
           this.onToast(
             next
-              ? '🧠 Smart Inking ON: Ink auto-contrasts on images & board'
-              : '🧠 Smart Inking OFF: Constant ink color everywhere'
+              ? 'Smart Inking ON: Ink auto-contrasts on images & board'
+              : 'Smart Inking OFF: Constant ink color everywhere'
           );
         }
       });
@@ -1501,8 +1503,8 @@ export class ToolbarController {
       if (this.onToast) {
         this.onToast(
           nextLocked
-            ? '🔒 Toolbar Locked'
-            : '🔓 Toolbar Unlocked — Drag via ⠿ handle (Double-click 🔒 to reset)'
+            ? 'Toolbar Locked'
+            : 'Toolbar Unlocked — Drag via handle (Double-click lock to reset)'
         );
       }
     });
@@ -1540,8 +1542,8 @@ export class ToolbarController {
     if (this.onToast) {
       this.onToast(
         nextOrient === 'vertical'
-          ? '↕ Switched Toolbar to Longitudinal (Portrait) Mode'
-          : '↔ Switched Toolbar to Horizontal Mode'
+          ? 'Switched Toolbar to Longitudinal (Portrait) Mode'
+          : 'Switched Toolbar to Horizontal Mode'
       );
     }
   }
@@ -1550,7 +1552,7 @@ export class ToolbarController {
     this.dockDragBtn.addEventListener('pointerdown', (e) => {
       if (store.getState().dockLocked) {
         if (this.onToast) {
-          this.onToast('🔒 Toolbar is locked. Click 🔒 to unlock dragging.');
+          this.onToast('Toolbar is locked. Click lock icon to unlock dragging.');
         }
         return;
       }
@@ -2095,13 +2097,13 @@ export class ToolbarController {
       }
       if (this.penZoomScaleBtn) {
         this.penZoomScaleBtn.classList.toggle('active', state.penZoomScaling);
-        this.penZoomScaleBtn.innerHTML = `<span>${state.penZoomScaling ? '📐 Scale with Zoom' : '📏 Constant Size'}</span>`;
+        this.penZoomScaleBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${state.penZoomScaling ? TOOLBAR_SVGS.expand : TOOLBAR_SVGS.ruler}<span>${state.penZoomScaling ? 'Scale with Zoom' : 'Constant Size'}</span></span>`;
       }
       if (this.smartInkingBtn) {
         const isSmart = Boolean(state.smartAwarenessInking);
         this.smartInkingBtn.classList.toggle('active', isSmart);
         if (this.smartInkingLabel) {
-          this.smartInkingLabel.textContent = `🧠 Smart Inking: ${isSmart ? 'ON' : 'OFF'}`;
+          this.smartInkingLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.brain}<span>Smart Inking: ${isSmart ? 'ON' : 'OFF'}</span></span>`;
         }
       }
 

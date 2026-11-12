@@ -13,7 +13,7 @@
  *       vector SVG object without failing on "LaTeX Math module required".
  *     - Clicking (without dragging) or double-clicking any placed formula on the board immediately opens
  *       the on-canvas LaTeX Math Editor Ribbon so you can modify the formula in place.
- *  3. Inline Card Edit (✏️), Delete (🗑️) & IndexedDB (Dexie.js) + LocalStorage Persistence:
+ *  3. Inline Card Edit, Delete & IndexedDB (Dexie.js) + LocalStorage Persistence:
  *     - Edit or delete any formula card directly inside the Vault modal.
  *     - Stores custom, edited, and imported formula packs in IndexedDB (`OmniBoardFormulaVaultDB`) with localStorage mirror.
  */
@@ -21,6 +21,7 @@
 import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import { getViewportCenterWorld } from '../core/utils.js';
+import { VECTOR_ICONS } from '../ui/vector-icons.js';
 import {
   CUSTOM_FABRIC_PROPS,
   stampOmniMetadata,
@@ -897,8 +898,8 @@ export class StemFormulaVaultFeature {
           </div>
           <div style="display:inline-flex;align-items:center;gap:8px;">
             <button type="button" class="omni-vault-btn primary" id="btn-vault-new">+ Custom Formula</button>
-            <button type="button" class="omni-vault-btn" id="btn-vault-export">📤 Export .json</button>
-            <button type="button" class="omni-vault-btn" id="btn-vault-import">📥 Import .json</button>
+            <button type="button" class="omni-vault-btn" id="btn-vault-export" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.upload}<span>Export .json</span></button>
+            <button type="button" class="omni-vault-btn" id="btn-vault-import" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.download}<span>Import .json</span></button>
             <button type="button" class="omni-vault-btn" data-vault-close>✕</button>
           </div>
         </div>
@@ -946,7 +947,7 @@ export class StemFormulaVaultFeature {
           </div>
           <input type="text" id="cf-vars" class="omni-vault-search-input" placeholder="Variables Definition (e.g. \vec{F}:Force, q:Charge, \vec{E}:Electric Field)" />
           <div style="display:flex;align-items:center;gap:8px;">
-            <button type="button" class="omni-vault-btn success" id="btn-cf-save">💾 Save to Vault</button>
+            <button type="button" class="omni-vault-btn success" id="btn-cf-save" style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.saved}<span>Save to Vault</span></button>
             <button type="button" class="omni-vault-btn" id="btn-cf-cancel">Cancel</button>
           </div>
         </div>
@@ -1037,7 +1038,7 @@ export class StemFormulaVaultFeature {
     if (entry) {
       this.editingFormulaId = entry.id;
       if (titleEl) titleEl.textContent = `Edit Formula: ${entry.name}`;
-      if (saveBtn) saveBtn.textContent = '💾 Update Formula';
+      if (saveBtn) saveBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.saved}<span>Update Formula</span></span>`;
       if (nameInp) nameInp.value = entry.name || '';
       if (topicInp) topicInp.value = entry.topic || 'General';
       if (subjSel) subjSel.value = entry.subject || 'Physics';
@@ -1054,7 +1055,7 @@ export class StemFormulaVaultFeature {
     } else {
       this.editingFormulaId = null;
       if (titleEl) titleEl.textContent = 'Create Custom Formula';
-      if (saveBtn) saveBtn.textContent = '💾 Save to Vault';
+      if (saveBtn) saveBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.saved}<span>Save to Vault</span></span>`;
       if (nameInp) nameInp.value = '';
       if (topicInp) topicInp.value = 'Electromagnetism';
       if (latexInp) {
@@ -1084,7 +1085,7 @@ export class StemFormulaVaultFeature {
 
     await this.persistCustomFormulas();
     this.renderFormulaGrid();
-    this.onToast?.(`🗑️ Deleted "${removed.name}" from Formula Vault`);
+    this.onToast?.(`Deleted "${removed.name}" from Formula Vault`);
   }
 
   async compileLatexToSvgMarkup(rawLatex, colorHex = '#38bdf8') {
@@ -1182,14 +1183,14 @@ export class StemFormulaVaultFeature {
             </div>
             ${varsFormatted ? `<div class="omni-formula-vars">${varsFormatted}</div>` : ''}
             <div class="omni-formula-actions-row">
-              <button type="button" class="omni-vault-btn primary" data-place-formula="${f.id}" style="flex:1;">
-                📌 Place on Board
+              <button type="button" class="omni-vault-btn primary" data-place-formula="${f.id}" style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;">
+                ${VECTOR_ICONS.pin}<span>Place on Board</span>
               </button>
               <button type="button" class="omni-vault-btn omni-vault-icon-btn" data-edit-formula="${f.id}" title="Edit Formula">
-                ✏️
+                ${VECTOR_ICONS.ballpoint}
               </button>
               <button type="button" class="omni-vault-btn omni-vault-icon-btn danger" data-delete-formula="${f.id}" title="Delete Formula">
-                🗑️
+                ${VECTOR_ICONS.trash}
               </button>
             </div>
           </div>
@@ -1368,7 +1369,7 @@ export class StemFormulaVaultFeature {
     historyManager.saveState('vault:formula-placed');
     this.boardManager.scheduleThumbnailUpdate();
 
-    this.onToast?.(`📌 Placed "${entry.name}" on Board — Click it anytime to edit in LaTeX Math!`);
+    this.onToast?.(`Placed "${entry.name}" on Board — Click it anytime to edit in LaTeX Math!`);
   }
 
   bindBoardFormulaClickToEdit() {
@@ -1444,7 +1445,7 @@ export class StemFormulaVaultFeature {
     const varsRaw = modal.querySelector('#cf-vars')?.value.trim();
 
     if (!name || !latexString) {
-      this.onToast?.('⚠️ Please enter both a Formula Name and a LaTeX string.');
+      this.onToast?.('Please enter both a Formula Name and a LaTeX string.');
       return;
     }
 
@@ -1481,7 +1482,7 @@ export class StemFormulaVaultFeature {
         };
       }
       this.editingFormulaId = null;
-      this.onToast?.(`✏️ Updated "${name}" in STEM Formula Vault!`);
+      this.onToast?.(`Updated "${name}" in STEM Formula Vault!`);
     } else {
       const newEntry = {
         id: `custom-${Date.now()}`,
@@ -1494,7 +1495,7 @@ export class StemFormulaVaultFeature {
         tags: ['custom', subject.toLowerCase(), topic.toLowerCase()]
       };
       this.formulas.push(newEntry);
-      this.onToast?.(`💾 Saved "${name}" to STEM Formula Vault (IndexedDB)!`);
+      this.onToast?.(`Saved "${name}" to STEM Formula Vault (IndexedDB)!`);
     }
 
     this.persistCustomFormulas();
@@ -1514,7 +1515,7 @@ export class StemFormulaVaultFeature {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.onToast?.(`📤 Exported ${payload.length} formula(s) (.formulas.json)`);
+    this.onToast?.(`Exported ${payload.length} formula(s) (.formulas.json)`);
   }
 
   importFormulasJSON() {
@@ -1535,15 +1536,15 @@ export class StemFormulaVaultFeature {
             : null;
 
           if (!list) {
-            this.onToast?.('⚠️ JSON must be an array of formula objects or { "formulas": [...] }.');
+            this.onToast?.('JSON must be an array of formula objects or { "formulas": [...] }.');
             return;
           }
 
           const count = this.mergeImportedFormulas(list, true);
           this.renderFormulaGrid();
-          this.onToast?.(`📥 Imported ${count} STEM formula(s) into IndexedDB Vault!`);
+          this.onToast?.(`Imported ${count} STEM formula(s) into IndexedDB Vault!`);
         } catch (_) {
-          this.onToast?.('⚠️ Failed to parse formula JSON file.');
+          this.onToast?.('Failed to parse formula JSON file.');
         }
       };
       reader.readAsText(file);

@@ -208,7 +208,7 @@ export class DebugHud {
     }
 
     if (this.onToast) {
-      this.onToast('📋 QA State / Error JSON copied to clipboard!');
+      this.onToast('QA State / Error JSON copied to clipboard!');
     }
   }
 }

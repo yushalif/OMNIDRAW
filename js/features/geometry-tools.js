@@ -307,7 +307,7 @@ export class GeometryToolsFeature {
         this.ruler.x = c.x;
         this.ruler.y = c.y + 60;
         if (this.onToast) {
-          this.onToast('📏 Ruler Active — Draw near its top/bottom edge with the Pen tool to snap straight lines!');
+          this.onToast('Ruler Active — Draw near its top/bottom edge with the Pen tool to snap straight lines!');
         }
       }
     } else if (which === 'protractor') {
@@ -316,7 +316,7 @@ export class GeometryToolsFeature {
         this.protractor.x = c.x;
         this.protractor.y = c.y + 40;
         if (this.onToast) {
-          this.onToast('📐 Protractor Active — Toggle Angle Snap on its body, then draw with Pen to lock angles!');
+          this.onToast('Protractor Active — Toggle Angle Snap on its body, then draw with Pen to lock angles!');
         }
       }
     } else if (which === 'compass') {
@@ -327,7 +327,7 @@ export class GeometryToolsFeature {
         this.refreshBoardIntersectionsCache();
         if (this.onToast) {
           this.onToast(
-            '🧭 Compass Active — Drag Needle to move (snaps to intersections!), drag Pencil to set radius, drag Top Head to draw arcs!'
+            'Compass Active — Drag Needle to move (snaps to intersections!), drag Pencil to set radius, drag Top Head to draw arcs!'
           );
         }
       }
@@ -963,8 +963,8 @@ export class GeometryToolsFeature {
             if (this.onToast) {
               this.onToast(
                 this.protractor.snapToAngle
-                  ? `📐 Protractor Angle Snap: ON (${this.protractor.snapStepDeg}°)`
-                  : '📐 Protractor Angle Snap: OFF (Freehand)'
+                  ? `Protractor Angle Snap: ON (${this.protractor.snapStepDeg}°)`
+                  : 'Protractor Angle Snap: OFF (Freehand)'
               );
             }
             this.emitGeometryLiveState(true);
@@ -977,7 +977,7 @@ export class GeometryToolsFeature {
             this.protractor.snapStepDeg = steps[nextIdx];
             this.protractor.snapToAngle = true;
             if (this.onToast) {
-              this.onToast(`📐 Protractor Snap Increment: ${this.protractor.snapStepDeg}°`);
+              this.onToast(`Protractor Snap Increment: ${this.protractor.snapStepDeg}°`);
             }
             this.emitGeometryLiveState(true);
             this.canvas.requestRenderAll();
@@ -1458,7 +1458,7 @@ export class GeometryToolsFeature {
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 9.5px Inter, sans-serif';
-    ctx.fillText(snapToAngle ? `🧲 Snap: ON` : '🧲 Snap: OFF', 0, -36);
+    ctx.fillText(snapToAngle ? `Snap: ON` : 'Snap: OFF', 0, -36);
 
     // Step Increment Pill (1° / 5° / 15°)
     ctx.fillStyle = '#0f172a';
@@ -1603,7 +1603,7 @@ export class GeometryToolsFeature {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(
-        `🧲 ${snappedPoint.kind}`,
+        `${snappedPoint.kind}`,
         snappedPoint.x + 16 / zoom,
         snappedPoint.y - 13 / zoom
       );
