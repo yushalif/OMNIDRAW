@@ -2277,40 +2277,27 @@ export class AtomicOrbitalStudioFeature {
       this.liveInstances = this.boardInstances || new Map();
     }
 
-    const width = 520;
+    const width = 460;
     const height = 400;
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
     const zoom = vpt[0] || 1;
     const cx = Math.round((this.canvas.getWidth() / 2 - vpt[4]) / zoom - width / 2);
     const cy = Math.round((this.canvas.getHeight() / 2 - vpt[5]) / zoom - height / 2);
 
+    // Task 4: Completely invisible proxy rectangle so only the 3D Atom & Fabric selection boundary show!
     const frameRect = new fabric.Rect({
       width,
       height,
       rx: 12,
       ry: 12,
-      fill: 'rgba(15, 23, 42, 0.08)',
-      stroke: '#38bdf8',
-      strokeWidth: 2,
-      strokeDashArray: [6, 4],
+      fill: 'rgba(0, 0, 0, 0.001)',
+      stroke: 'transparent',
+      strokeWidth: 0,
       originX: 'center',
       originY: 'center'
     });
 
-    const label = new fabric.Text(
-      `⚛️ Live 3D Atom: ${this.profile.name} (${this.profile.symbol})\n(Drag in Move Mode to reposition)`,
-      {
-        fontFamily: 'Inter, sans-serif',
-        fontSize: 14,
-        fontWeight: '700',
-        fill: '#38bdf8',
-        textAlign: 'center',
-        originX: 'center',
-        originY: 'center'
-      }
-    );
-
-    const proxyGroup = new fabric.Group([frameRect, label], {
+    const proxyGroup = new fabric.Group([frameRect], {
       left: cx,
       top: cy,
       hasControls: true,
@@ -2334,7 +2321,12 @@ export class AtomicOrbitalStudioFeature {
       Z: this.currentZ,
       symbol: this.profile.symbol,
       activeModel: this.activeModel,
-      state: JSON.parse(JSON.stringify(this.state))
+      showBg: false,
+      showAxes: false,
+      state: {
+        ...JSON.parse(JSON.stringify(this.state)),
+        showAxes: false
+      }
     };
     proxyGroup.set('atomicStudioMeta', savedMeta);
     applyObjectInteractionState(proxyGroup);
@@ -2351,7 +2343,7 @@ export class AtomicOrbitalStudioFeature {
     await this.mountLiveAtomStageForProxy(proxyGroup);
 
     this.onToast?.(
-      `🚀 Placed Live Moving 3D ${this.profile.name} (${this.activeModel.toUpperCase()}) on Board — Orbit in 3D or click "✥ Move" to reposition!`
+      `⚛️ Placed Borderless 3D ${this.profile.name} — Draw over it with Pen, or select it with Select Tool to Orbit/Move!`
     );
   }
 
@@ -2363,53 +2355,64 @@ export class AtomicOrbitalStudioFeature {
     const omniId = proxyObj.omniId;
     const meta = proxyObj.atomicStudioMeta || {};
 
+    // Ensure proxy children have no visible box/text if restored from an older save
+    if (typeof proxyObj.getObjects === 'function') {
+      proxyObj.getObjects().forEach((ch, idx) => {
+        if (idx === 0) {
+          ch.set({ fill: 'rgba(0,0,0,0.001)', stroke: 'transparent', strokeWidth: 0 });
+        } else {
+          ch.set({ visible: false, opacity: 0 });
+        }
+      });
+    }
+
     const instHost = {
       app: this.app,
       profile: computeElementQuantumProfile(meta.Z || meta.symbol || 6),
       activeModel: meta.activeModel || 'bohr',
+      showBg: Boolean(meta.showBg),
       state: meta.state
         ? JSON.parse(JSON.stringify(meta.state))
-        : JSON.parse(JSON.stringify(this.state))
+        : { ...JSON.parse(JSON.stringify(this.state)), showAxes: false }
     };
+    if (meta.showAxes !== undefined) {
+      instHost.state.showAxes = Boolean(meta.showAxes);
+    }
 
     const cardEl = document.createElement('div');
-    cardEl.className = 'omni-live-atom-card';
+    cardEl.className = `omni-live-atom-card omni-borderless-3d ${
+      instHost.showBg ? 'show-bg-box' : 'transparent-cutout'
+    }`;
     cardEl.dataset.omniId = omniId;
 
     cardEl.innerHTML = `
-      <div class="omni-live-atom-header">
-        <span style="display:inline-flex;align-items:center;gap:5px;color:#38bdf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-          ${ATOM_SVG}
-          <span data-live-title>${instHost.profile.Z}. ${instHost.profile.symbol} (${instHost.profile.name})</span>
+      <div class="omni-live-atom-header omni-floating-3d-pill">
+        <span style="display:inline-flex;align-items:center;gap:4px;color:#38bdf8;font-weight:800;font-size:11px;padding:0 4px;">
+          ${instHost.profile.symbol}
         </span>
-        <div style="display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;">
-          <button type="button" class="omni-atom-btn ${instHost.activeModel === 'rutherford' ? 'active' : ''}" data-live-model="rutherford" style="height:22px;padding:0 6px;font-size:10px;">🪐 Ruth</button>
-          <button type="button" class="omni-atom-btn ${instHost.activeModel === 'bohr' ? 'active' : ''}" data-live-model="bohr" style="height:22px;padding:0 6px;font-size:10px;">⭕ Bohr</button>
-          <button type="button" class="omni-atom-btn ${instHost.activeModel === 'quantum' ? 'active' : ''}" data-live-model="quantum" style="height:22px;padding:0 6px;font-size:10px;">☁️ QM</button>
-          <button type="button" class="omni-atom-btn active" data-live-act="orbit-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Toggle 3D Orbit vs Move/Resize on Board">🔄 3D Orbit</button>
-          <button type="button" class="omni-atom-btn" data-live-act="play-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Pause / Resume Motion">${instHost.state.paused ? '▶' : '⏸'}</button>
-          <button type="button" class="omni-atom-btn" data-live-act="open-studio" style="height:22px;padding:0 6px;font-size:10px;" title="Open Full Orbital Dissection Studio for this Atom">⚙️ Dissect</button>
-          <button type="button" class="omni-atom-btn" data-live-act="delete" style="height:22px;padding:0 6px;font-size:10px;color:#fca5a5;" title="Remove 3D Atom Viewport">✕</button>
-        </div>
+        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'rutherford' ? 'active' : ''}" data-live-model="rutherford" style="height:22px;padding:0 6px;font-size:10px;">🪐 Ruth</button>
+        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'bohr' ? 'active' : ''}" data-live-model="bohr" style="height:22px;padding:0 6px;font-size:10px;">⭕ Bohr</button>
+        <button type="button" class="omni-atom-btn ${instHost.activeModel === 'quantum' ? 'active' : ''}" data-live-model="quantum" style="height:22px;padding:0 6px;font-size:10px;">☁️ QM</button>
+        <button type="button" class="omni-atom-btn" data-live-act="orbit-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Switch between Moving/Stretching on Board vs Rotating 3D Camera Angle">✥ Move / Orbit</button>
+        <button type="button" class="omni-atom-btn ${instHost.state.showAxes ? 'active' : ''}" data-live-act="axes-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide 3D X/Y/Z Axes">📐 Axes</button>
+        <button type="button" class="omni-atom-btn ${instHost.showBg ? 'active' : ''}" data-live-act="bg-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide Dark Background Box">⬛ Bg</button>
+        <button type="button" class="omni-atom-btn" data-live-act="play-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Pause / Resume Motion">${instHost.state.paused ? '▶' : '⏸'}</button>
+        <button type="button" class="omni-atom-btn" data-live-act="open-studio" style="height:22px;padding:0 6px;font-size:10px;" title="Open Full Orbital Studio">⚙️</button>
       </div>
-      <div class="omni-live-atom-stage omni-live-atom-viewport">
-        <canvas width="520" height="366"></canvas>
-        <div data-live-telemetry style="position:absolute;left:8px;bottom:8px;right:8px;background:rgba(9,13,22,0.82);border:1px solid rgba(56,189,248,0.3);border-radius:7px;padding:4px 8px;pointer-events:none;display:flex;flex-direction:column;gap:1px;"></div>
+      <div class="omni-live-atom-stage omni-live-atom-viewport" style="width:100%;height:100%;background:transparent;">
+        <canvas width="460" height="400" style="width:100%;height:100%;display:block;background:transparent;"></canvas>
+        <div data-live-telemetry style="display:none;"></div>
       </div>
     `;
 
-    document.body.appendChild(cardEl);
+    // Mount inside canvas container (underneath upper-canvas/overlay-canvas) so Pen strokes draw right over the 3D Atom!
+    const canvasWrap =
+      this.boardManager?.boardCanvasEl?.closest('.canvas-container') || document.body;
+    canvasWrap.appendChild(cardEl);
+
     const canvasEl = cardEl.querySelector('canvas');
     const telemetryEl = cardEl.querySelector('[data-live-telemetry]');
     const stageEl = cardEl.querySelector('.omni-live-atom-stage');
-
-    ['wheel', 'contextmenu', 'pointerdown'].forEach((evName) => {
-      stageEl.addEventListener(evName, (e) => {
-        if (!cardEl.classList.contains('pass-through-mode')) {
-          e.stopPropagation();
-        }
-      });
-    });
 
     const engine = new AtomicWebGL3DEngine(instHost, canvasEl, telemetryEl);
     const inst = {
@@ -2418,7 +2421,7 @@ export class AtomicOrbitalStudioFeature {
       cardEl,
       instHost,
       engine,
-      interactMode: 'orbit',
+      interactMode: 'move', // Default 'move' lets Fabric select & drag it; clicking '🔄 3D Orbit' orbits camera
       rafId: null,
       startTime: performance.now(),
       frozenTime: 0
@@ -2426,7 +2429,30 @@ export class AtomicOrbitalStudioFeature {
     this.liveInstances.set(omniId, inst);
 
     await engine.init();
-    this.syncSingleLiveAtomTransform(inst);
+
+    const applyBgTransparency = () => {
+      if (instHost.showBg) {
+        engine.renderer?.setClearColor(0x060a12, 0.92);
+        cardEl.classList.add('show-bg-box');
+        cardEl.classList.remove('transparent-cutout');
+      } else {
+        engine.renderer?.setClearColor(0x000000, 0);
+        cardEl.classList.add('transparent-cutout');
+        cardEl.classList.remove('show-bg-box');
+      }
+      if (engine.axesGroup) {
+        engine.axesGroup.visible = Boolean(instHost.state.showAxes);
+      }
+    };
+    applyBgTransparency();
+
+    ['wheel', 'contextmenu', 'pointerdown'].forEach((evName) => {
+      stageEl.addEventListener(evName, (e) => {
+        if (inst.interactMode === 'orbit' && store.getState().activeTool === 'select') {
+          e.stopPropagation();
+        }
+      });
+    });
 
     const syncMetaToProxy = () => {
       proxyObj.set('atomicStudioMeta', {
@@ -2434,6 +2460,8 @@ export class AtomicOrbitalStudioFeature {
         Z: instHost.profile.Z,
         symbol: instHost.profile.symbol,
         activeModel: instHost.activeModel,
+        showBg: instHost.showBg,
+        showAxes: instHost.state.showAxes,
         state: JSON.parse(JSON.stringify(instHost.state))
       });
     };
@@ -2446,6 +2474,7 @@ export class AtomicOrbitalStudioFeature {
           b.classList.toggle('active', b === btn);
         });
         engine.rebuildScene();
+        applyBgTransparency();
         syncMetaToProxy();
       });
     });
@@ -2453,21 +2482,34 @@ export class AtomicOrbitalStudioFeature {
     cardEl.querySelector('[data-live-act="orbit-toggle"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const btn = e.currentTarget;
-      inst.interactMode = inst.interactMode === 'orbit' ? 'board' : 'orbit';
-      if (inst.interactMode === 'board') {
-        engine.controls.enabled = false;
-        cardEl.classList.add('pass-through-mode');
-        btn.classList.remove('active');
-        btn.textContent = '✥ Move Card';
-        store.setState({ activeTool: 'select' }, 'tool:changed');
-        this.canvas.setActiveObject(proxyObj);
-        this.canvas.requestRenderAll();
-      } else {
+      inst.interactMode = inst.interactMode === 'orbit' ? 'move' : 'orbit';
+      if (inst.interactMode === 'orbit') {
         engine.controls.enabled = true;
-        cardEl.classList.remove('pass-through-mode');
         btn.classList.add('active');
-        btn.textContent = '🔄 3D Orbit';
+        btn.textContent = '🔄 3D Orbiting';
+      } else {
+        engine.controls.enabled = false;
+        btn.classList.remove('active');
+        btn.textContent = '✥ Move / Orbit';
       }
+      this.syncSingleLiveAtomTransform(inst);
+    });
+
+    cardEl.querySelector('[data-live-act="axes-toggle"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      instHost.state.showAxes = !instHost.state.showAxes;
+      e.currentTarget.classList.toggle('active', instHost.state.showAxes);
+      engine.rebuildScene();
+      applyBgTransparency();
+      syncMetaToProxy();
+    });
+
+    cardEl.querySelector('[data-live-act="bg-toggle"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      instHost.showBg = !instHost.showBg;
+      e.currentTarget.classList.toggle('active', instHost.showBg);
+      applyBgTransparency();
+      syncMetaToProxy();
     });
 
     cardEl.querySelector('[data-live-act="play-toggle"]')?.addEventListener('click', (e) => {
@@ -2483,10 +2525,7 @@ export class AtomicOrbitalStudioFeature {
       this.openStudioForElement(instHost.profile.Z, instHost.activeModel);
     });
 
-    cardEl.querySelector('[data-live-act="delete"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.destroyLiveAtomInstance(omniId, true);
-    });
+    this.syncSingleLiveAtomTransform(inst);
 
     const animateCard = (now) => {
       if (!this.liveInstances.has(omniId)) return;

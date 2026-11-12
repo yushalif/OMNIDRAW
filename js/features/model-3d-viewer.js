@@ -2086,6 +2086,7 @@ export class Model3DViewerFeature {
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance'
     });
+    renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(920, 606);
     renderer.outputEncoding = THREE.sRGBEncoding;

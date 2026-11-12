@@ -1683,13 +1683,24 @@ applyThemeCssOverrides() {
     hookGeometryToolsAnimation();
     setTimeout(hookGeometryToolsAnimation, 350);
 
+    // Task 1: Strictly animate ONLY stamped cards (Math, Chem, Sticky Notes, Static Atom Diagrams).
+    // Shapes, Lines, Arrows, Freehand Strokes, and Cartesian Graphs spawn with ZERO animation!
+    const STAMP_ANIM_WHITELIST = new Set([
+      'latex-math',
+      'chem-equation',
+      'atomic-model-diagram',
+      'sticky-note'
+    ]);
+
     const canvas = this.app?.boardManager?.canvas;
     if (canvas) {
       canvas.on('object:added', (opt) => {
         const obj = opt.target;
         if (!obj || obj.__popAnimated || !this.isAnimationsActive()) return;
 
-        if (obj.type === 'path' && !obj.compassArcMeta) return;
+        // Explicitly skip shapes, lines, arrows, paths, and cartesian graphs
+        if (!STAMP_ANIM_WHITELIST.has(obj.omniType)) return;
+
         const st = this.app.store?.getState?.();
         if (st?.isPageSwitching) return;
         const collab = this.app.features?.get('collab-podcast-and-recovery');
@@ -1728,7 +1739,667 @@ applyThemeCssOverrides() {
       });
     }
 
+    this.bindCartesianGraphStretchResize();
     this.bindPageFlipTransition();
+    this.bindPagesSidebarSlideAnimation();
+    this.bindBorderless3DModelsAndDrawOver();
+  }
+
+  /**
+   * Smoothly slides the Pages Thumbnail Sidebar (#pages-sidebar / #pages-drawer)
+   * in and out when clicking the Top-Bar "Pages" button.
+   */
+  bindPagesSidebarSlideAnimation() {
+    if (this.__pagesSlideHooked) return;
+    this.__pagesSlideHooked = true;
+
+    let styleEl = document.getElementById('omni-pages-and-3d-cutout-styles');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'omni-pages-and-3d-cutout-styles';
+      document.head.appendChild(styleEl);
+    }
+
+    styleEl.textContent = `
+      /* Universal Smooth Slide-In & Slide-Out for the Pages Section Sidebar */
+      [data-omni-pages-panel="true"] {
+        display: flex !important;
+        transition:
+          transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+          margin-left 260ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 220ms ease,
+          visibility 260ms !important;
+        will-change: transform, margin-left, opacity;
+        transform: translateX(0) !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+      }
+
+      /* Override .hidden on the Pages drawer so it slides out instead of snapping via display:none */
+      [data-omni-pages-panel="true"].hidden,
+      [data-omni-pages-panel="true"].collapsed,
+      [data-omni-pages-panel="true"].closed,
+      [data-omni-pages-panel="true"].omni-pages-closed {
+        display: flex !important;
+        transform: translateX(-105%) !important;
+        margin-left: calc(-1 * var(--omni-pages-width, 220px)) !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+
+      /* Task 3 & 4: Borderless Transparent 3D Viewports + Pen Draw-Over Layering */
+      body.omni-has-live-3d .canvas-container {
+        background: transparent !important;
+      }
+      body.omni-has-live-3d .canvas-container .lower-canvas {
+        background: transparent !important;
+        z-index: 2 !important;
+        pointer-events: none !important;
+      }
+      body.omni-has-live-3d .canvas-container #overlay-canvas {
+        z-index: 3 !important;
+      }
+      body.omni-has-live-3d .canvas-container .upper-canvas {
+        z-index: 4 !important;
+      }
+
+      .omni-live-atom-card,
+      .omni-3d-card {
+        position: fixed !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        overflow: visible !important;
+        z-index: 1 !important;
+        pointer-events: none !important;
+      }
+
+      .omni-live-atom-card.show-bg-box,
+      .omni-3d-card.show-bg-box {
+        background: rgba(9, 13, 22, 0.9) !important;
+        border: 1.5px solid rgba(56, 189, 248, 0.45) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55) !important;
+      }
+
+      .omni-live-atom-card:not(.pass-through-mode),
+      .omni-3d-card.omni-orbit-active {
+        z-index: 5 !important;
+        pointer-events: auto !important;
+      }
+      .omni-live-atom-card:not(.pass-through-mode) .omni-live-atom-stage,
+      .omni-3d-card.omni-orbit-active canvas {
+        pointer-events: auto !important;
+      }
+
+      .omni-live-atom-header,
+      .omni-3d-card-header,
+      .omni-3d-header {
+        position: absolute !important;
+        top: -38px !important;
+        left: 50% !important;
+        transform: translateX(-50%) scale(0.92) !important;
+        width: max-content !important;
+        max-width: 92vw !important;
+        background: rgba(15, 23, 42, 0.95) !important;
+        border: 1px solid rgba(56, 189, 248, 0.55) !important;
+        border-radius: 999px !important;
+        padding: 4px 10px !important;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55) !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        z-index: 610 !important;
+        transition: opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+
+      .omni-live-atom-card.is-selected-on-board .omni-live-atom-header,
+      .omni-3d-card.is-selected-on-board .omni-3d-card-header,
+      .omni-3d-card.is-selected-on-board .omni-3d-header {
+        opacity: 1 !important;
+        transform: translateX(-50%) scale(1) !important;
+        pointer-events: auto !important;
+      }
+    `;
+
+    const tagPagesPanel = () => {
+      const candidates = [
+        document.getElementById('pages-sidebar'),
+        document.getElementById('pages-drawer'),
+        document.getElementById('page-sidebar'),
+        document.getElementById('page-drawer'),
+        document.getElementById('slides-sidebar'),
+        document.getElementById('thumbnails-sidebar'),
+        document.querySelector('[id*="page"][id*="sidebar"], [id*="page"][id*="drawer"], [id*="page"][id*="panel"]'),
+        document.querySelector('[class*="page"][class*="sidebar"], [class*="page"][class*="drawer"], [class*="slide"][class*="sidebar"]'),
+        document.getElementById('pages-list')?.parentElement,
+        document.getElementById('page-thumbnails')?.parentElement
+      ].filter(Boolean);
+
+      const panel = candidates[0];
+      if (!panel) return;
+
+      if (panel.getAttribute('data-omni-pages-panel') !== 'true') {
+        panel.setAttribute('data-omni-pages-panel', 'true');
+        const measuredW = panel.getBoundingClientRect().width || panel.offsetWidth || 220;
+        if (measuredW > 40) {
+          panel.style.setProperty('--omni-pages-width', `${Math.round(measuredW)}px`);
+        }
+      }
+
+      const pagesBtn =
+        document.getElementById('btn-toggle-pages') ||
+        document.getElementById('btn-pages') ||
+        document.querySelector('#top-bar button:first-child');
+
+      if (pagesBtn && !pagesBtn.__omniPagesWidthSync) {
+        pagesBtn.__omniPagesWidthSync = true;
+        pagesBtn.addEventListener('click', () => {
+          requestAnimationFrame(() => {
+            const w = panel.offsetWidth;
+            if (w > 40) {
+              panel.style.setProperty('--omni-pages-width', `${w}px`);
+            }
+            setTimeout(() => {
+              this.app?.boardManager?.handleWindowResize?.();
+            }, 270);
+          });
+        });
+      }
+    };
+
+    tagPagesPanel();
+    setTimeout(tagPagesPanel, 300);
+    setTimeout(tagPagesPanel, 900);
+  }
+  bindBorderless3DModelsAndDrawOver() {
+    const bm = this.app?.boardManager;
+    const canvas = bm?.canvas;
+    if (!canvas || this.__borderless3DBound) return;
+    this.__borderless3DBound = true;
+
+    const syncBoardBgForLive3D = () => {
+      const has3D =
+        document.querySelectorAll('.omni-live-atom-card, .omni-3d-card').length > 0;
+      document.body.classList.toggle('omni-has-live-3d', has3D);
+
+      const container = bm.boardCanvasEl?.closest('.canvas-container');
+      if (container && has3D) {
+        const surf = this.app.store?.getState?.()?.boardSurface || 'slate';
+        const bgMap = {
+          slate: '#0b0f19',
+          black: '#030508',
+          green: '#0b291e',
+          white: '#f8fafc'
+        };
+        container.style.backgroundColor = bgMap[surf] || '#0b0f19';
+        if (canvas.backgroundColor && canvas.backgroundColor !== 'transparent') {
+          this._savedCanvasBg = canvas.backgroundColor;
+          canvas.setBackgroundColor('rgba(0,0,0,0)', () => canvas.requestRenderAll());
+        }
+      } else if (!has3D && this._savedCanvasBg) {
+        canvas.setBackgroundColor(this._savedCanvasBg, () => canvas.requestRenderAll());
+        this._savedCanvasBg = null;
+      }
+    };
+
+    // Upgrade any model-3d-viewer.js instance into a borderless transparent cutout with Axes & Bg toggles
+    const upgradeModel3DViewerInstances = () => {
+      const viewer3D =
+        this.app.model3DViewer || this.app.features?.get('model-3d-viewer');
+      const instances = viewer3D?.instances || viewer3D?.boardInstances;
+      if (!instances || typeof instances.forEach !== 'function') return;
+
+      const isSelectTool = this.app.store?.getState?.()?.activeTool === 'select';
+      const activeObj = canvas.getActiveObject();
+
+      instances.forEach((inst) => {
+        const { proxyObj, cardEl, renderer, scene } = inst;
+        if (!proxyObj || !cardEl) return;
+
+        // 1. Make proxy Group rectangle & label invisible so only the 3D shape + selection border show
+        if (!proxyObj.__omniBorderlessCleaned && typeof proxyObj.getObjects === 'function') {
+          proxyObj.__omniBorderlessCleaned = true;
+          proxyObj.getObjects().forEach((ch, idx) => {
+            if (idx === 0) {
+              ch.set({ fill: 'rgba(0,0,0,0.001)', stroke: 'transparent', strokeWidth: 0 });
+            } else {
+              ch.set({ visible: false, opacity: 0 });
+            }
+          });
+          canvas.requestRenderAll();
+        }
+
+        // 2. Apply transparent WebGL clear color unless user enabled Background Box
+        if (!inst.__omniCutoutInit && renderer) {
+          inst.__omniCutoutInit = true;
+          inst.showBg = Boolean(inst.meta?.showBg);
+          inst.showAxes = inst.meta?.showAxes !== undefined ? Boolean(inst.meta.showAxes) : false;
+
+          const apply3DVisualToggles = () => {
+            if (inst.showBg) {
+              if (scene) scene.background = new window.THREE.Color(0x090d16);
+              renderer.setClearColor?.(0x090d16, 0.92);
+              cardEl.classList.add('show-bg-box');
+            } else {
+              if (scene) scene.background = null;
+              renderer.setClearColor?.(0x000000, 0);
+              cardEl.classList.remove('show-bg-box');
+            }
+            if (scene) {
+              scene.traverse((node) => {
+                if (
+                  node.type === 'GridHelper' ||
+                  node.type === 'AxesHelper' ||
+                  node.name === 'axes-helper' ||
+                  node.userData?.isAxesOrGrid
+                ) {
+                  node.visible = Boolean(inst.showAxes);
+                }
+              });
+            }
+            inst.renderFrame?.();
+          };
+          inst.apply3DVisualToggles = apply3DVisualToggles;
+          apply3DVisualToggles();
+
+          // Inject '📐 Axes' and '⬛ Bg' toggle buttons into the 3D card's floating header pill
+          const header =
+            cardEl.querySelector('.omni-3d-card-header, .omni-3d-header') ||
+            cardEl.firstElementChild;
+          if (header && !header.querySelector('[data-3d-toggle-axes]')) {
+            const axesBtn = document.createElement('button');
+            axesBtn.type = 'button';
+            axesBtn.className = `omni-m1-btn ${inst.showAxes ? 'primary' : ''}`;
+            axesBtn.setAttribute('data-3d-toggle-axes', 'true');
+            axesBtn.style.cssText = 'height:22px;padding:0 7px;font-size:10px;';
+            axesBtn.textContent = '📐 Axes';
+            axesBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              inst.showAxes = !inst.showAxes;
+              axesBtn.classList.toggle('primary', inst.showAxes);
+              apply3DVisualToggles();
+            });
+
+            const bgBtn = document.createElement('button');
+            bgBtn.type = 'button';
+            bgBtn.className = `omni-m1-btn ${inst.showBg ? 'primary' : ''}`;
+            bgBtn.style.cssText = 'height:22px;padding:0 7px;font-size:10px;';
+            bgBtn.textContent = '⬛ Bg';
+            bgBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              inst.showBg = !inst.showBg;
+              bgBtn.classList.toggle('primary', inst.showBg);
+              apply3DVisualToggles();
+            });
+
+            header.append(axesBtn, bgBtn);
+          }
+        }
+
+        // 3. Sync Selection & Tool State (Pen draws over; Select Tool shows pill & allows Orbit/Move)
+        const isSelected = Boolean(isSelectTool && activeObj === proxyObj);
+        cardEl.classList.toggle('is-selected-on-board', isSelected);
+
+        const isOrbitMode =
+          isSelected && (inst.interactMode === 'orbit' || !cardEl.classList.contains('pass-through-mode'));
+        cardEl.classList.toggle('omni-orbit-active', Boolean(isOrbitMode));
+      });
+    };
+
+    const refreshAll3DStates = () => {
+      syncBoardBgForLive3D();
+      upgradeModel3DViewerInstances();
+      const atomStudio =
+        this.app.atomicStudio || this.app.features?.get('atomic-orbital-studio');
+      atomStudio?.liveInstances?.forEach((inst) => {
+        atomStudio.syncSingleLiveAtomTransform(inst);
+      });
+    };
+
+    canvas.on('after:render', refreshAll3DStates);
+    canvas.on('selection:created', refreshAll3DStates);
+    canvas.on('selection:updated', refreshAll3DStates);
+    canvas.on('selection:cleared', refreshAll3DStates);
+    this.app.store?.subscribe?.(() => refreshAll3DStates());
+  }
+
+  /**
+   * Task 2: Allows Cartesian Graph axes lines & unit ranges to extend or shorten
+   * dynamically by grabbing and stretching the selection boundary handles.
+   */
+  bindCartesianGraphStretchResize() {
+    const bm = this.app?.boardManager;
+    const canvas = bm?.canvas;
+    if (!canvas || canvas.__omniGraphStretchBound) return;
+    canvas.__omniGraphStretchBound = true;
+
+    const isCartesianGraphObj = (obj) => {
+      if (!obj) return false;
+      return (
+        obj.omniType === 'cartesian-graph' ||
+        obj.omniType === 'graph' ||
+        Boolean(obj.graphMeta) ||
+        Boolean(obj.cartesianMeta)
+      );
+    };
+
+    // Unlock middle side handles (ml, mr, mt, mb) on Cartesian Graphs so X and Y axes can be stretched independently!
+    const unlockGraphStretchHandles = (obj) => {
+      if (!isCartesianGraphObj(obj)) return;
+      obj.set({
+        lockScalingX: false,
+        lockScalingY: false,
+        lockUniScaling: false
+      });
+      if (typeof obj.setControlsVisibility === 'function') {
+        obj.setControlsVisibility({
+          ml: true,
+          mr: true,
+          mt: true,
+          mb: true,
+          tl: true,
+          tr: true,
+          bl: true,
+          br: true
+        });
+      }
+    };
+
+    canvas.on('selection:created', (e) => unlockGraphStretchHandles(e.selected?.[0]));
+    canvas.on('selection:updated', (e) => unlockGraphStretchHandles(e.selected?.[0]));
+    canvas.on('object:added', (e) => unlockGraphStretchHandles(e.target));
+
+    // Live floating badge while stretching a Cartesian Graph boundary
+    let hudEl = document.getElementById('omni-graph-stretch-hud');
+    const showStretchHud = (text, clientX, clientY) => {
+      if (!hudEl) {
+        hudEl = document.createElement('div');
+        hudEl.id = 'omni-graph-stretch-hud';
+        Object.assign(hudEl.style, {
+          position: 'fixed',
+          zIndex: '9200',
+          background: 'rgba(15, 23, 42, 0.94)',
+          border: '1.5px solid #38bdf8',
+          color: '#f8fafc',
+          padding: '5px 10px',
+          borderRadius: '8px',
+          fontFamily: 'JetBrains Mono, monospace',
+          fontSize: '11.5px',
+          fontWeight: '800',
+          pointerEvents: 'none',
+          boxShadow: '0 8px 22px rgba(0, 0, 0, 0.45)'
+        });
+        document.body.appendChild(hudEl);
+      }
+      hudEl.textContent = text;
+      hudEl.style.left = `${Math.round(clientX + 14)}px`;
+      hudEl.style.top = `${Math.round(clientY - 34)}px`;
+      hudEl.classList.remove('hidden');
+    };
+
+    const hideStretchHud = () => {
+      hudEl?.classList.add('hidden');
+    };
+
+    const computeStretchedGraphMetrics = (obj) => {
+      const meta = obj.graphMeta || obj.cartesianMeta || {};
+      const oldRangeX = Number(meta.maxRangeX ?? meta.rangeX ?? meta.xMax ?? meta.maxVal ?? 5) || 5;
+      const oldRangeY = Number(meta.maxRangeY ?? meta.rangeY ?? meta.yMax ?? meta.maxVal ?? 5) || 5;
+      const baseW = Math.max(120, obj.width || 320);
+      const baseH = Math.max(120, obj.height || 320);
+
+      // Estimate pixels per unit from the current graph geometry
+      const unitStepPxX = Math.max(18, Number(meta.unitStepPx || meta.stepPx) || baseW / ((oldRangeX + 1) * 2));
+      const unitStepPxY = Math.max(18, Number(meta.unitStepPx || meta.stepPx) || baseH / ((oldRangeY + 1) * 2));
+
+      const newHalfW = (baseW * (obj.scaleX || 1)) / 2;
+      const newHalfH = (baseH * (obj.scaleY || 1)) / 2;
+
+      const newRangeX = Math.max(2, Math.min(25, Math.round(newHalfW / unitStepPxX) - 1));
+      const newRangeY = Math.max(2, Math.min(25, Math.round(newHalfH / unitStepPxY) - 1));
+
+      return { meta, oldRangeX, oldRangeY, newRangeX, newRangeY, unitStepPxX, unitStepPxY };
+    };
+
+    canvas.on('object:scaling', (opt) => {
+      const obj = opt.target;
+      if (!isCartesianGraphObj(obj)) return;
+      const { newRangeX, newRangeY } = computeStretchedGraphMetrics(obj);
+      const ev = opt.e;
+      const cx = ev?.clientX ?? window.innerWidth / 2;
+      const cy = ev?.clientY ?? window.innerHeight / 2;
+      showStretchHud(
+        `📈 Axes Range: X [-${newRangeX}, +${newRangeX}] • Y [-${newRangeY}, +${newRangeY}]`,
+        cx,
+        cy
+      );
+    });
+
+    canvas.on('object:modified', (opt) => {
+      hideStretchHud();
+      const obj = opt.target;
+      if (!isCartesianGraphObj(obj)) return;
+      if (Math.abs((obj.scaleX || 1) - 1) < 0.03 && Math.abs((obj.scaleY || 1) - 1) < 0.03) {
+        return;
+      }
+
+      const { meta, newRangeX, newRangeY, unitStepPxX, unitStepPxY } =
+        computeStretchedGraphMetrics(obj);
+
+      // 1. Check if boardManager or custom-objects provides a native graph builder/regenerator
+      const updatedMeta = {
+        ...meta,
+        rangeX: newRangeX,
+        rangeY: newRangeY,
+        maxRangeX: newRangeX,
+        maxRangeY: newRangeY,
+        xMin: -newRangeX,
+        xMax: newRangeX,
+        yMin: -newRangeY,
+        yMax: newRangeY,
+        maxVal: Math.max(newRangeX, newRangeY)
+      };
+
+      if (typeof bm.rebuildCartesianGraphObject === 'function') {
+        bm.rebuildCartesianGraphObject(obj, updatedMeta);
+        return;
+      }
+
+      // 2. Otherwise, rebuild the crisp vector Cartesian Graph Group in-place with independent X & Y axis lengths!
+      const { fabric } = window;
+      if (!fabric) return;
+
+      const stepPx = Math.round((unitStepPxX + unitStepPxY) / 2);
+      const halfSpanX = (newRangeX + 0.85) * stepPx;
+      const halfSpanY = (newRangeY + 0.85) * stepPx;
+      const totalW = Math.round(halfSpanX * 2);
+      const totalH = Math.round(halfSpanY * 2);
+
+      const isLight = this.app.store?.getState?.()?.boardSurface === 'white';
+      const axisColor = meta.axisColor || (isLight ? '#0f172a' : '#f8fafc');
+      const gridColor =
+        meta.gridColor || (isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(148, 163, 184, 0.18)');
+      const labelColor = meta.labelColor || (isLight ? '#334155' : '#cbd5e1');
+
+      const children = [];
+
+      // Transparent hit-area background rect so the graph can be grabbed anywhere inside
+      children.push(
+        new fabric.Rect({
+          left: -halfSpanX,
+          top: -halfSpanY,
+          width: totalW,
+          height: totalH,
+          fill: 'rgba(0,0,0,0.001)',
+          stroke: 'transparent',
+           selectable: false
+        })
+      );
+
+      // Minor & Major Vertical Grid Lines + X-Axis Ticks & Numbers
+      for (let x = -newRangeX; x <= newRangeX; x += 1) {
+        const px = x * stepPx;
+        children.push(
+          new fabric.Line([px, -halfSpanY, px, halfSpanY], {
+            stroke: gridColor,
+            strokeWidth: 1,
+            selectable: false
+          })
+        );
+        if (x !== 0) {
+          children.push(
+            new fabric.Line([px, -4, px, 4], {
+              stroke: axisColor,
+              strokeWidth: 1.8,
+              selectable: false
+            })
+          );
+          children.push(
+            new fabric.Text(String(x), {
+              left: px,
+              top: 12,
+              fontFamily: 'Inter, sans-serif',
+              fontSize: 11,
+              fontWeight: '700',
+              fill: labelColor,
+              originX: 'center',
+              originY: 'top',
+              selectable: false
+            })
+          );
+        }
+      }
+
+      // Horizontal Grid Lines + Y-Axis Ticks & Numbers
+      for (let y = -newRangeY; y <= newRangeY; y += 1) {
+        const py = -y * stepPx;
+        children.push(
+          new fabric.Line([-halfSpanX, py, halfSpanX, py], {
+            stroke: gridColor,
+            strokeWidth: 1,
+            selectable: false
+          })
+        );
+        if (y !== 0) {
+          children.push(
+            new fabric.Line([-4, py, 4, py], {
+              stroke: axisColor,
+              strokeWidth: 1.8,
+              selectable: false
+            })
+          );
+          children.push(
+            new fabric.Text(String(y), {
+              left: -10,
+              top: py,
+              fontFamily: 'Inter, sans-serif',
+              fontSize: 11,
+              fontWeight: '700',
+              fill: labelColor,
+              originX: 'right',
+              originY: 'center',
+              selectable: false
+            })
+          );
+        }
+      }
+
+      // Main X and Y Axes with Arrowheads
+      children.push(
+        new fabric.Line([-halfSpanX, 0, halfSpanX, 0], {
+          stroke: axisColor,
+          strokeWidth: 2.2,
+          selectable: false
+        }),
+        new fabric.Line([0, -halfSpanY, 0, halfSpanY], {
+          stroke: axisColor,
+          strokeWidth: 2.2,
+          selectable: false
+        }),
+        // +X Arrowhead & Label
+        new fabric.Triangle({
+          left: halfSpanX,
+          top: 0,
+          width: 9,
+          height: 11,
+          angle: 90,
+          fill: axisColor,
+          originX: 'center',
+          originY: 'center',
+          selectable: false
+        }),
+        new fabric.Text('x', {
+          left: halfSpanX - 6,
+          top: -16,
+          fontFamily: 'STIX Two Text, Georgia, serif',
+          fontStyle: 'italic',
+          fontWeight: '700',
+          fontSize: 15,
+          fill: axisColor,
+          originX: 'center',
+          originY: 'center',
+          selectable: false
+        }),
+        // +Y Arrowhead & Label
+        new fabric.Triangle({
+          left: 0,
+          top: -halfSpanY,
+          width: 9,
+          height: 11,
+          angle: 0,
+          fill: axisColor,
+          originX: 'center',
+          originY: 'center',
+          selectable: false
+        }),
+        new fabric.Text('y', {
+          left: 14,
+          top: -halfSpanY + 6,
+          fontFamily: 'STIX Two Text, Georgia, serif',
+          fontStyle: 'italic',
+          fontWeight: '700',
+          fontSize: 15,
+          fill: axisColor,
+          originX: 'center',
+          originY: 'center',
+          selectable: false
+        })
+      );
+
+      const centerPt = obj.getCenterPoint();
+      const angle = obj.angle || 0;
+
+      const rebuiltGroup = new fabric.Group(children, {
+        left: centerPt.x,
+        top: centerPt.y,
+        originX: 'center',
+        originY: 'center',
+        angle,
+        subTargetCheck: false
+      });
+
+      rebuiltGroup.set({
+        omniId: obj.omniId,
+        omniType: obj.omniType || 'cartesian-graph',
+        graphMeta: { ...updatedMeta, unitStepPx: stepPx },
+        cartesianMeta: { ...updatedMeta, unitStepPx: stepPx }
+      });
+      unlockGraphStretchHandles(rebuiltGroup);
+
+      const idx = canvas.getObjects().indexOf(obj);
+      canvas.remove(obj);
+      if (idx >= 0) {
+        canvas.insertAt(rebuiltGroup, idx, false);
+      } else {
+        canvas.add(rebuiltGroup);
+      }
+      canvas.setActiveObject(rebuiltGroup);
+      rebuiltGroup.setCoords();
+      canvas.requestRenderAll();
+      this.app.historyManager?.saveState?.('graph:axes-stretched');
+      this.onToast?.(`📈 Stretched Graph Axes to X: [-${newRangeX}, ${newRangeX}], Y: [-${newRangeY}, ${newRangeY}]`);
+    });
   }
 
   bindPageFlipTransition() {
