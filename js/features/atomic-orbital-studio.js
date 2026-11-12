@@ -542,6 +542,7 @@ export class AtomicWebGL3DEngine {
     this.controls = new THREE.OrbitControls(this.camera, this.canvasEl);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
+    this.canvasEl.style.touchAction = 'none';
 
     // 3-Point Studio Lighting for 3D volumetric shading
     const hemi = new THREE.HemisphereLight(0xffffff, 0x1e293b, 0.95);
@@ -1126,20 +1127,28 @@ export class AtomicWebGL3DEngine {
       .join('');
   }
 
+  setDimensions(w, h) {
+    if (!w || !h) return;
+    if (this.lastW === w && this.lastH === h) return;
+    this.lastW = w;
+    this.lastH = h;
+    if (this.renderer && this.camera) {
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / Math.max(1, h);
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   renderFrame(timeSec) {
     if (!this.ready || !this.renderer) return;
     const { THREE } = window;
     const state = this.studio.state;
 
-    // Resize check
-    const w = this.canvasEl.clientWidth || 580;
-    const h = this.canvasEl.clientHeight || 430;
-    if (this.lastW !== w || this.lastH !== h) {
-      this.lastW = w;
-      this.lastH = h;
-      this.renderer.setSize(w, h, false);
-      this.camera.aspect = w / Math.max(1, h);
-      this.camera.updateProjectionMatrix();
+    // Fast check without forcing synchronous DOM layout reflows
+    if (!this.lastW) {
+      const w = this.canvasEl.clientWidth || 460;
+      const h = this.canvasEl.clientHeight || 400;
+      this.setDimensions(w, h);
     }
 
     // Animate 3D Orbiting Electrons (Rutherford & Bohr)
@@ -1419,10 +1428,9 @@ function injectAtomicStudioStyles() {
     .omni-live-atom-card {
       position: fixed;
       z-index: 542;
-      background: radial-gradient(circle at center, #111827 0%, #090d16 100%);
-      border: 2px solid #38bdf8;
-      border-radius: 12px;
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+      background: transparent;
+      border: none;
+      box-shadow: none;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -1546,6 +1554,8 @@ export class AtomicOrbitalStudioFeature {
     this.rafId = null;
     this.startTime = performance.now();
     this.boardInstances = new Map(); // omniId -> live 3D board viewport instance
+    this.liveInstances = this.boardInstances;
+    this.app.atomicStudio = this;
 
     ensureAtomicPropsRegistered();
     injectAtomicStudioStyles();
@@ -2379,7 +2389,9 @@ export class AtomicOrbitalStudioFeature {
         <button type="button" class="omni-atom-btn ${instHost.state.showAxes ? 'active' : ''}" data-live-act="axes-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide 3D X/Y/Z Axes">📐 Axes</button>
         <button type="button" class="omni-atom-btn ${instHost.showBg ? 'active' : ''}" data-live-act="bg-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Show or Hide Dark Background Box">⬛ Bg</button>
         <button type="button" class="omni-atom-btn" data-live-act="play-toggle" style="height:22px;padding:0 6px;font-size:10px;" title="Pause / Resume Motion">${instHost.state.paused ? '▶' : '⏸'}</button>
+        <button type="button" class="omni-atom-btn" data-live-act="stamp-board" style="height:22px;padding:0 6px;font-size:10px;font-weight:700;color:#38bdf8;border-color:rgba(56,189,248,0.5);" title="Paste / Stamp Current 3D Atom Snapshot directly to Canvas">📸 Stamp</button>
         <button type="button" class="omni-atom-btn" data-live-act="open-studio" style="height:22px;padding:0 6px;font-size:10px;" title="Open Full Orbital Studio">⚙️</button>
+        <button type="button" class="omni-atom-btn danger" data-live-act="delete" style="height:22px;padding:0 6px;font-size:10px;font-weight:700;color:#f87171;border-color:rgba(248,113,113,0.4);" title="Delete 3D Atom Model">✕</button>
       </div>
       <div class="omni-live-atom-stage omni-live-atom-viewport" style="width:100%;height:100%;background:transparent;">
         <canvas width="460" height="400" style="width:100%;height:100%;display:block;background:transparent;"></canvas>
@@ -2387,10 +2399,22 @@ export class AtomicOrbitalStudioFeature {
       </div>
     `;
 
-    // Mount inside canvas container (underneath upper-canvas/overlay-canvas) so Pen strokes draw right over the 3D Atom!
-    const canvasWrap =
-      this.boardManager?.boardCanvasEl?.closest('.canvas-container') || document.body;
-    canvasWrap.appendChild(cardEl);
+    // Mount to document.body (like model-3d-viewer.js) so canvas container styling & grid remain pristine!
+    document.body.appendChild(cardEl);
+
+    // Header event isolation: Prevent clicks/taps on toolbar buttons from deselecting proxyObj or leaking to board canvas
+    const headerEl = cardEl.querySelector('.omni-live-atom-header');
+    if (headerEl) {
+      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'dblclick'].forEach((evName) => {
+        headerEl.addEventListener(evName, (e) => {
+          e.stopPropagation();
+          if (this.canvas && proxyObj && this.canvas.getActiveObject() !== proxyObj && inst?.interactMode !== 'orbit') {
+            this.canvas.setActiveObject(proxyObj);
+            this.canvas.requestRenderAll();
+          }
+        });
+      });
+    }
 
     const canvasEl = cardEl.querySelector('canvas');
     const telemetryEl = cardEl.querySelector('[data-live-telemetry]');
@@ -2463,18 +2487,25 @@ export class AtomicOrbitalStudioFeature {
 
     cardEl.querySelector('[data-live-act="orbit-toggle"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
+      e.preventDefault();
       const btn = e.currentTarget;
       inst.interactMode = inst.interactMode === 'orbit' ? 'move' : 'orbit';
-      if (inst.interactMode === 'orbit') {
-        engine.controls.enabled = true;
-        btn.classList.add('active');
-        btn.textContent = '🔄 3D Orbiting';
-      } else {
-        engine.controls.enabled = false;
-        btn.classList.remove('active');
-        btn.textContent = '✥ Move / Orbit';
+      const isOrbit = inst.interactMode === 'orbit';
+      if (engine.controls) engine.controls.enabled = isOrbit;
+      btn.classList.toggle('active', isOrbit);
+      btn.textContent = isOrbit ? '🔄 3D Orbiting' : '✥ Move / Orbit';
+      cardEl.classList.toggle('omni-orbit-active', isOrbit);
+      cardEl.classList.toggle('pass-through-mode', !isOrbit);
+      if (!isOrbit && proxyObj) {
+        this.canvas.setActiveObject(proxyObj);
+        this.canvas.requestRenderAll();
       }
       this.syncSingleLiveAtomTransform(inst);
+    });
+
+    cardEl.querySelector('[data-live-act="stamp-board"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.stampCurrentAtomToBoard(inst);
     });
 
     cardEl.querySelector('[data-live-act="axes-toggle"]')?.addEventListener('click', (e) => {
@@ -2507,17 +2538,61 @@ export class AtomicOrbitalStudioFeature {
       this.openStudioForElement(instHost.profile.Z, instHost.activeModel);
     });
 
+    cardEl.querySelector('[data-live-act="delete"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.destroyLiveAtomInstance(inst.omniId, true);
+    });
+
     this.syncSingleLiveAtomTransform(inst);
+
+    let lastTick = 0;
+    const isTouchDevice = Boolean(navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches);
+    const minFrameIntervalMs = isTouchDevice ? 32 : 16; // 30fps throttle on mobile for cool battery & zero lag!
 
     const animateCard = (now) => {
       if (!this.liveInstances.has(omniId)) return;
       inst.rafId = requestAnimationFrame(animateCard);
+      if (now - lastTick < minFrameIntervalMs) return;
+      lastTick = now;
       if (!instHost.state.paused) {
         inst.frozenTime = (now - inst.startTime) / 1000;
       }
       engine.renderFrame(inst.frozenTime);
     };
     inst.rafId = requestAnimationFrame(animateCard);
+  }
+
+  stampCurrentAtomToBoard(inst) {
+    if (!inst?.engine?.renderer) return;
+    inst.engine.renderFrame(inst.frozenTime);
+    const dataUrl = inst.engine.renderer.domElement.toDataURL('image/png');
+    const { fabric } = window;
+    if (!fabric) return;
+    fabric.Image.fromURL(dataUrl, (imgObj) => {
+      if (!imgObj) return;
+      const pBr = inst.proxyObj.getBoundingRect(true, true);
+      imgObj.set({
+        left: Math.round(pBr.left + pBr.width + 28),
+        top: Math.round(pBr.top),
+        scaleX: (pBr.width / Math.max(1, imgObj.width)) * 0.95,
+        scaleY: (pBr.width / Math.max(1, imgObj.width)) * 0.95
+      });
+      imgObj.__omniAllowSelect = true;
+      stampOmniMetadata(imgObj, {
+        omniId: generateOmniId('atom-snapshot'),
+        omniType: 'local-image',
+        autoContrast: false
+      });
+      applyObjectInteractionState(imgObj);
+      this.canvas.add(imgObj);
+      this.canvas.setActiveObject(imgObj);
+      this.canvas.requestRenderAll();
+      historyManager.saveState('atom:snapshot-stamped');
+      this.boardManager.scheduleThumbnailUpdate();
+      if (this.onToast) {
+        this.onToast(`📸 Pasted ${inst.instHost.profile.name || 'Atom'} 3D snapshot to Canvas!`);
+      }
+    });
   }
 
   syncSingleLiveAtomTransform(inst) {
@@ -2544,15 +2619,19 @@ export class AtomicOrbitalStudioFeature {
     const screenW = Math.max(260, Math.round(worldBr.width * zoom));
     const screenH = Math.max(200, Math.round(worldBr.height * zoom));
 
-    const isSelectTool = store.getState().activeTool === 'select';
-    const isSelected = this.canvas.getActiveObject() === proxyObj;
+    inst.engine?.setDimensions(screenW, screenH);
 
-    // Show the floating control pill ONLY when selected with the Select tool
+    const isSelectTool = store.getState().activeTool === 'select';
+    const isOrbit = inst.interactMode === 'orbit';
+    const isSelected = isOrbit || (this.canvas.getActiveObject() === proxyObj);
+
+    // Show the floating control pill when selected OR when in 3D orbit mode
     cardEl.classList.toggle('is-selected-on-board', Boolean(isSelectTool && isSelected));
 
     // Only capture pointer inside the 3D stage when Select Tool is active AND user toggled '🔄 3D Orbiting'
-    const allowStageOrbit = Boolean(isSelectTool && isSelected && inst.interactMode === 'orbit');
+    const allowStageOrbit = Boolean(isSelectTool && isOrbit);
     cardEl.classList.toggle('pass-through-mode', !allowStageOrbit);
+    cardEl.classList.toggle('omni-orbit-active', allowStageOrbit);
     if (inst.engine?.controls) {
       inst.engine.controls.enabled = allowStageOrbit;
     }
@@ -2573,6 +2652,7 @@ export class AtomicOrbitalStudioFeature {
       inst.engine?.renderer?.dispose();
     } catch (_) {}
     inst.cardEl?.remove();
+    document.querySelectorAll(`.omni-live-atom-card[data-omni-id="${omniId}"]`).forEach((el) => el.remove());
     this.liveInstances.delete(omniId);
 
     if (removeFromCanvas && inst.proxyObj && this.canvas.getObjects().includes(inst.proxyObj)) {
@@ -2581,6 +2661,49 @@ export class AtomicOrbitalStudioFeature {
       historyManager.saveState('atom:live3d-deleted');
       this.boardManager.scheduleThumbnailUpdate();
     }
+
+    const remaining3D = document.querySelectorAll('.omni-live-atom-card, .omni-3d-card').length;
+    document.body.classList.toggle('omni-has-live-3d', remaining3D > 0);
+    const container = this.boardManager?.boardCanvasEl?.closest('.canvas-container');
+    if (container) {
+      container.style.backgroundColor = 'transparent';
+      container.style.background = 'transparent';
+    }
+    this.boardManager?.gridRenderer?.render?.();
+  }
+
+  destroyAllLiveAtomInstances() {
+    if (this.liveInstances) {
+      this.liveInstances.forEach((inst) => {
+        if (inst.rafId) cancelAnimationFrame(inst.rafId);
+        try {
+          inst.engine?.controls?.dispose();
+          inst.engine?.renderer?.dispose();
+        } catch (_) {}
+        inst.cardEl?.remove();
+      });
+      this.liveInstances.clear();
+    }
+    document.querySelectorAll('.omni-live-atom-card').forEach((el) => el.remove());
+    const remaining3D = document.querySelectorAll('.omni-3d-card').length;
+    document.body.classList.toggle('omni-has-live-3d', remaining3D > 0);
+    const container = this.boardManager?.boardCanvasEl?.closest('.canvas-container');
+    if (container) {
+      container.style.backgroundColor = 'transparent';
+      container.style.background = 'transparent';
+    }
+    this.boardManager?.gridRenderer?.render?.();
+  }
+
+  syncAllBoardInstances() {
+    if (!this.canvas) return;
+    const objs = this.canvas.getObjects();
+    objs.forEach((obj) => {
+      if (obj && obj.omniType === 'atomic-live-3d' && obj.atomicStudioMeta?.isLive3D) {
+        this.mountLiveAtomStageForProxy(obj);
+      }
+    });
+    this.canvas.requestRenderAll();
   }
 
   bindBoardInstancesSync() {
@@ -2607,6 +2730,9 @@ export class AtomicOrbitalStudioFeature {
         this.destroyLiveAtomInstance(obj.omniId, false);
       }
     });
+
+    store.on('page:switching', () => this.destroyAllLiveAtomInstances());
+    store.on('page:switched', () => this.syncAllBoardInstances());
   }
 
   bindCanvasDoubleClickRestore() {

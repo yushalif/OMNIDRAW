@@ -270,6 +270,7 @@ class Store {
       penBrushType: 'ballpoint', // 'ballpoint' | 'fountain' | 'calligraphy'
       penColor: 'AUTO',
       penAutoContrast: true,
+      smartAwarenessInking: true,
       penWidth: 6,
       highlighterColor: '#facc15',
       highlighterWidth: 26,

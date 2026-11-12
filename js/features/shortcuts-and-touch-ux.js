@@ -56,7 +56,20 @@ export const DEFAULT_SHORTCUT_DEFINITIONS = [
   { id: 'action:save-now', category: 'File, Pages & Presentation', label: 'Manual Save File & Thumbnails Now', combo: 'Ctrl+Shift+S' },
   { id: 'action:presentation', category: 'File, Pages & Presentation', label: 'Toggle Full-Screen Presentation Mode', combo: 'F9' },
   { id: 'action:prev-page', category: 'File, Pages & Presentation', label: 'Go to Previous Document Page', combo: 'PageUp' },
-  { id: 'action:next-page', category: 'File, Pages & Presentation', label: 'Go to Next Document Page', combo: 'PageDown' }
+  { id: 'action:next-page', category: 'File, Pages & Presentation', label: 'Go to Next Document Page', combo: 'PageDown' },
+
+  // Category 5: STEM & Interactive 3D Labs
+  { id: 'action:calculator', category: 'STEM & Interactive 3D Labs', label: 'Scientific FX-991EX Calculator', combo: 'Alt+C' },
+  { id: 'action:atomic-studio', category: 'STEM & Interactive 3D Labs', label: '3D Atomic & Orbital Studio', combo: 'Alt+A' },
+  { id: 'action:chem-equations', category: 'STEM & Interactive 3D Labs', label: 'Chemical Equations & MolDraw Studio', combo: 'Alt+K' },
+  { id: 'action:model-3d', category: 'STEM & Interactive 3D Labs', label: '3D Vector & Spatial Model Lab', combo: 'Alt+3' },
+  { id: 'action:stem-vault', category: 'STEM & Interactive 3D Labs', label: 'STEM Formula Vault & Dissection Tool', combo: 'Alt+F' },
+  { id: 'action:mindmap', category: 'STEM & Interactive 3D Labs', label: 'Concept Mindmap & Tree Diagram Studio', combo: 'Alt+M' },
+  { id: 'action:geometry-tools', category: 'STEM & Interactive 3D Labs', label: 'Geometry Measurement & Compass Tools', combo: 'Alt+G' },
+  { id: 'action:mobile-boost', category: 'STEM & Interactive 3D Labs', label: 'Toggle Mobile Performance Boost', combo: 'Alt+B' },
+  { id: 'action:theme-studio', category: 'STEM & Interactive 3D Labs', label: 'Theme Studio & Canvas Backgrounds', combo: 'Alt+T' },
+  { id: 'action:p2p-collab', category: 'STEM & Interactive 3D Labs', label: 'P2P Real-Time Collaboration & Voice Call', combo: 'Alt+P' },
+  { id: 'action:open-library', category: 'STEM & Interactive 3D Labs', label: 'Open Course & File Library', combo: 'Ctrl+O' }
 ];
 
 function formatKeyEventToCombo(e) {
@@ -709,6 +722,96 @@ export class ShortcutsAndTouchUXFeature {
       case 'action:next-page':
         document.getElementById('btn-next-page')?.click();
         return true;
+      case 'action:calculator': {
+        const calcPlugin = this.app.features?.get('scientific-calculator');
+        if (calcPlugin && typeof calcPlugin.toggleCalculator === 'function') {
+          calcPlugin.toggleCalculator();
+        } else {
+          document.getElementById('btn-more-calculator')?.click();
+        }
+        return true;
+      }
+      case 'action:atomic-studio': {
+        const atomPlugin = this.app.features?.get('atomic-orbital-studio');
+        if (atomPlugin && typeof atomPlugin.openStudioForElement === 'function') {
+          atomPlugin.openStudioForElement(6, 'bohr');
+        } else {
+          document.getElementById('btn-more-atomic-studio')?.click();
+        }
+        return true;
+      }
+      case 'action:chem-equations': {
+        const chemPlugin = this.app.features?.get('chemical-equations');
+        if (chemPlugin && typeof chemPlugin.openChemModal === 'function') {
+          chemPlugin.openChemModal();
+        } else {
+          document.getElementById('btn-more-chem-eq')?.click();
+        }
+        return true;
+      }
+      case 'action:model-3d': {
+        const m3d = this.app.features?.get('model-3d-viewer');
+        if (m3d && typeof m3d.spawnEmpty3DCoordinateSpace === 'function') {
+          m3d.spawnEmpty3DCoordinateSpace();
+        } else {
+          document.getElementById('btn-more-3d-space')?.click();
+        }
+        return true;
+      }
+      case 'action:stem-vault': {
+        const vault = this.app.features?.get('stem-formula-vault');
+        if (vault && typeof vault.openFormulaVaultModal === 'function') {
+          vault.openFormulaVaultModal();
+        } else {
+          document.getElementById('btn-more-formula-vault')?.click();
+        }
+        return true;
+      }
+      case 'action:mindmap': {
+        document.getElementById('btn-more-mindmap')?.click();
+        return true;
+      }
+      case 'action:geometry-tools': {
+        const geom = this.app.features?.get('geometry-tools');
+        if (geom && typeof geom.toggleInstrument === 'function') {
+          geom.toggleInstrument('protractor');
+        } else {
+          document.getElementById('btn-more-geom-kit')?.click();
+        }
+        return true;
+      }
+      case 'action:mobile-boost': {
+        const mob = this.app.features?.get('mobile-performance');
+        if (mob && typeof mob.toggleBoost === 'function') {
+          mob.toggleBoost();
+        } else {
+          const btn = document.getElementById('btn-toggle-mobile-boost') || document.getElementById('btn-more-mobile-boost');
+          btn?.click();
+        }
+        return true;
+      }
+      case 'action:theme-studio': {
+        const theme = this.app.features?.get('theme-and-layout-studio');
+        if (theme && typeof theme.openStudioModal === 'function') {
+          theme.openStudioModal();
+        } else {
+          document.getElementById('btn-more-theme-studio')?.click();
+        }
+        return true;
+      }
+      case 'action:p2p-collab': {
+        const collab = this.app.features?.get('collab-podcast-and-recovery');
+        if (collab && typeof collab.openP2PModal === 'function') {
+          collab.openP2PModal();
+        } else {
+          document.getElementById('btn-more-p2p-collab')?.click();
+        }
+        return true;
+      }
+      case 'action:open-library': {
+        document.getElementById('btn-open-library')?.click();
+        return true;
+      }
       default:
         return false;
     }
@@ -818,9 +921,6 @@ export class ShortcutsAndTouchUXFeature {
     const upperEl = this.canvas.upperCanvasEl;
     if (!upperEl) return;
 
-    let pinchStartDist = null;
-    let pinchStartZoom = 1;
-    let lastPinchMid = null;
     let touchHoldTimer = null;
     let touchStartInfo = null;
 
@@ -832,86 +932,21 @@ export class ShortcutsAndTouchUXFeature {
       touchStartInfo = null;
     };
 
-    // 1. Native Multi-Touch (`touchstart` / `touchmove` / `touchend`) for rock-solid 2-Finger Pinch Zoom on Phones
+    // 1. Multi-Touch Guard: Cancel accidental 1-finger drawing strokes & hold timers when a 2nd finger lands
+    // (Unified 2-finger pinch-to-zoom & two-finger pan is handled by mobile-performance.js)
     upperEl.addEventListener(
       'touchstart',
       (e) => {
-        if (e.touches.length >= 2) {
-          // Immediately cancel any accidental 1-finger drawing stroke or hold timer when a 2nd finger lands!
+        if (e.touches && e.touches.length >= 2) {
           clearTouchHold();
           if (this.inkEngine.isDrawing) {
             this.inkEngine.handlePointerCancel();
           }
           this.boardManager.clearHoldTimer();
-
-          if (store.getState().viewportLocked) return;
-          e.preventDefault();
-
-          const t0 = e.touches[0];
-          const t1 = e.touches[1];
-          pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          pinchStartZoom = this.canvas.getZoom() || 1;
-          lastPinchMid = {
-            x: (t0.clientX + t1.clientX) * 0.5,
-            y: (t0.clientY + t1.clientY) * 0.5
-          };
         }
       },
-      { passive: false, capture: true }
+      { passive: true, capture: true }
     );
-
-    upperEl.addEventListener(
-      'touchmove',
-      (e) => {
-        if (e.touches.length >= 2 && pinchStartDist && pinchStartDist > 12) {
-          if (store.getState().viewportLocked) return;
-          e.preventDefault();
-          e.stopPropagation();
-
-          const t0 = e.touches[0];
-          const t1 = e.touches[1];
-          const curDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          const curMid = {
-            x: (t0.clientX + t1.clientX) * 0.5,
-            y: (t0.clientY + t1.clientY) * 0.5
-          };
-
-          const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
-          const scale = curDist / pinchStartDist;
-          const nextZoom = Math.max(
-            MIN_ZOOM,
-            Math.min(MAX_ZOOM, pinchStartZoom * scale)
-          );
-
-          const zoomPoint = new window.fabric.Point(
-            curMid.x - rect.left,
-            curMid.y - rect.top
-          );
-          this.canvas.zoomToPoint(zoomPoint, nextZoom);
-
-          if (lastPinchMid) {
-            const dx = curMid.x - lastPinchMid.x;
-            const dy = curMid.y - lastPinchMid.y;
-            const vpt = this.canvas.viewportTransform;
-            vpt[4] += dx;
-            vpt[5] += dy;
-            this.canvas.setViewportTransform(vpt);
-          }
-          lastPinchMid = curMid;
-          this.boardManager.syncViewportToStore();
-        }
-      },
-      { passive: false, capture: true }
-    );
-
-    const endTouchPinch = (e) => {
-      if (!e.touches || e.touches.length < 2) {
-        pinchStartDist = null;
-        lastPinchMid = null;
-      }
-    };
-    upperEl.addEventListener('touchend', endTouchPinch, { passive: true, capture: true });
-    upperEl.addEventListener('touchcancel', endTouchPinch, { passive: true, capture: true });
 
     // 2. Touch Pressure & Hold-Time Disambiguation (Drawing vs. Right-Click Object Dropdown Menu across ALL tools)
     upperEl.addEventListener(

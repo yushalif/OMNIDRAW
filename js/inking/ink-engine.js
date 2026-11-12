@@ -23,16 +23,27 @@ const CALLIGRAPHY_NIB_ANGLE = Math.PI / 4; // 45 deg italic nib
 
 function isNeutralAutoColor(color) {
   if (!color || color === 'AUTO') return true;
-  const norm = String(color).trim().toLowerCase();
-  const neutralNorm = String(NEUTRAL_DARK_INK || '#1e293b').trim().toLowerCase();
-  return (
-    norm === neutralNorm ||
+  const norm = String(color).trim().toLowerCase().replace(/\s+/g, '');
+  if (
+    norm === '#fff' ||
+    norm === '#ffffff' ||
+    norm === '#000' ||
+    norm === '#000000' ||
+    norm === '#0a0f1d' ||
     norm === '#0f172a' ||
     norm === '#1e293b' ||
     norm === '#f8fafc' ||
-    norm === '#ffffff' ||
-    norm === '#000000'
-  );
+    norm === 'rgb(255,255,255)' ||
+    norm === 'rgb(0,0,0)' ||
+    norm === 'rgb(10,15,29)' ||
+    norm.startsWith('rgba(255,255,255') ||
+    norm.startsWith('rgba(0,0,0') ||
+    norm.startsWith('rgba(10,15,29')
+  ) {
+    return true;
+  }
+  const neutralNorm = String(NEUTRAL_DARK_INK || '#1e293b').trim().toLowerCase().replace(/\s+/g, '');
+  return norm === neutralNorm;
 }
 
 function evalQuadBezier(p0x, p0y, cx, cy, p1x, p1y, t) {
@@ -460,6 +471,199 @@ export class InkEngine {
     };
   }
 
+  parseHexOrRgbLuminance(colorStr) {
+    if (!colorStr || typeof colorStr !== 'string') return 128;
+    const s = colorStr.trim();
+    if (s.startsWith('#')) {
+      const hex = s.slice(1);
+      if (hex.length === 3) {
+        const r = parseInt(hex[0] + hex[0], 16);
+        const g = parseInt(hex[1] + hex[1], 16);
+        const b = parseInt(hex[2] + hex[2], 16);
+        return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      }
+      if (hex.length >= 6) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      }
+    }
+    const match = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    if (match) {
+      const r = parseInt(match[1], 10);
+      const g = parseInt(match[2], 10);
+      const b = parseInt(match[3], 10);
+      return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
+    return 128;
+  }
+
+  getImageLuminanceGrid(imgObj) {
+    if (imgObj.__omniLuminanceGrid) return imgObj.__omniLuminanceGrid;
+    const elem =
+      imgObj._element ||
+      (typeof imgObj.getElement === 'function' ? imgObj.getElement() : null);
+    if (!elem) return null;
+    const GRID_SIZE = 64;
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = GRID_SIZE;
+    offCanvas.height = GRID_SIZE;
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+    try {
+      offCtx.drawImage(elem, 0, 0, GRID_SIZE, GRID_SIZE);
+      const imgData = offCtx.getImageData(0, 0, GRID_SIZE, GRID_SIZE).data;
+      const totalPixels = GRID_SIZE * GRID_SIZE;
+      const grid = new Uint8Array(totalPixels);
+      let sumLum = 0;
+      for (let i = 0; i < totalPixels; i += 1) {
+        const r = imgData[i * 4];
+        const g = imgData[i * 4 + 1];
+        const b = imgData[i * 4 + 2];
+        const a = imgData[i * 4 + 3];
+        const lum = a < 25 ? 128 : Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+        grid[i] = lum;
+        sumLum += lum;
+      }
+      grid.__avgLum = Math.round(sumLum / totalPixels);
+      imgObj.__omniLuminanceGrid = grid;
+      return grid;
+    } catch (_) {
+      const totalPixels = GRID_SIZE * GRID_SIZE;
+      const fallback = new Uint8Array(totalPixels);
+      fallback.fill(240);
+      fallback.__avgLum = 240;
+      fallback.__isFallback = true;
+      imgObj.__omniLuminanceGrid = fallback;
+      return fallback;
+    }
+  }
+
+  isWorldPointInsideObject(obj, pt) {
+    if (!obj || !obj.visible || obj.opacity === 0) return null;
+    const { fabric } = window;
+    if (!fabric) return null;
+
+    try {
+      // In Fabric.js 5.x, calcTransformMatrix() transforms from the object's
+      // center-origin space (where (0,0) is center, (-w/2, -h/2) is top-left, (+w/2, +h/2) is bottom-right)
+      // to canvas world space, factoring in scale, rotation, skew, and parent groups.
+      const matrix = obj.calcTransformMatrix();
+      const inv = fabric.util.invertTransform(matrix);
+      const centerPt = fabric.util.transformPoint(new fabric.Point(pt.x, pt.y), inv);
+
+      const w = obj.width || 1;
+      const h = obj.height || 1;
+      const halfW = w / 2;
+      const halfH = h / 2;
+      const pad = (obj.strokeWidth || 0) / 2;
+
+      // Center-relative bounding box check covers all 4 quadrants evenly
+      if (
+        centerPt.x >= -halfW - pad &&
+        centerPt.x <= halfW + pad &&
+        centerPt.y >= -halfH - pad &&
+        centerPt.y <= halfH + pad
+      ) {
+        return {
+          isInside: true,
+          u: Math.max(0, Math.min(1, (centerPt.x + halfW) / w)),
+          v: Math.max(0, Math.min(1, (centerPt.y + halfH) / h))
+        };
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  getImageLuminanceAtWorldPoint(imgObj, pt, surfaceHit = null) {
+    const grid = this.getImageLuminanceGrid(imgObj);
+    if (!grid) return 240;
+
+    let u = surfaceHit?.u;
+    let v = surfaceHit?.v;
+
+    if (u === undefined || v === undefined) {
+      const hit = this.isWorldPointInsideObject(imgObj, pt);
+      if (!hit || !hit.isInside) return grid.__avgLum !== undefined ? grid.__avgLum : 240;
+      u = hit.u;
+      v = hit.v;
+    }
+
+    const GRID_SIZE = 64;
+    const gx = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(u * GRID_SIZE)));
+    const gy = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v * GRID_SIZE)));
+    return grid[gy * GRID_SIZE + gx];
+  }
+
+  findSurfaceUnderWorldPoint(pt) {
+    const objects = this.canvas.getObjects();
+    for (let i = objects.length - 1; i >= 0; i -= 1) {
+      const obj = objects[i];
+      if (!obj || !obj.visible || obj.opacity === 0 || obj.disappearingInk) continue;
+      if (obj.omniType === 'ink' || obj.omniType === 'highlighter' || obj.omniType === 'laser') continue;
+
+      const hit = this.isWorldPointInsideObject(obj, pt);
+      if (!hit || !hit.isInside) continue;
+
+      if (
+        isBoardImageObject(obj) ||
+        (obj._element && (obj.type === 'image' || obj.omniType === 'local-image')) ||
+        (typeof obj.getElement === 'function' && obj.getElement())
+      ) {
+        return { type: 'image', obj, u: hit.u, v: hit.v };
+      }
+
+      if (obj.stickyMeta || obj.omniType === 'sticky-note') {
+        const color = obj.stickyMeta?.color || obj.fill || '#fef08a';
+        return {
+          type: 'shape',
+          obj,
+          fillLum: this.parseHexOrRgbLuminance(color),
+          u: hit.u,
+          v: hit.v
+        };
+      }
+
+      if (obj.fill && typeof obj.fill === 'string' && obj.fill !== 'transparent' && obj.fill !== '') {
+        return {
+          type: 'shape',
+          obj,
+          fillLum: this.parseHexOrRgbLuminance(obj.fill),
+          u: hit.u,
+          v: hit.v
+        };
+      }
+    }
+    return null;
+  }
+
+  resolveSmartInkColorForPoint(pt, baseStyle = null) {
+    const state = store.getState();
+    if (!state.smartAwarenessInking) {
+      return baseStyle?.color || resolveAutoContrastColor(state.theme, state.customBgColor);
+    }
+    if (baseStyle && (baseStyle.tool === 'highlighter' || baseStyle.tool === 'laser')) {
+      return baseStyle.color;
+    }
+    if (baseStyle && !baseStyle.autoContrast && !isNeutralAutoColor(baseStyle.color)) {
+      return baseStyle.color;
+    }
+
+    const surface = this.findSurfaceUnderWorldPoint(pt);
+    if (surface) {
+      if (surface.type === 'image') {
+        const lum = this.getImageLuminanceAtWorldPoint(surface.obj, pt, surface);
+        return lum > 128 ? '#0a0f1d' : '#ffffff';
+      }
+      if (surface.type === 'shape' && surface.fillLum !== null && surface.fillLum !== undefined) {
+        return surface.fillLum > 128 ? '#0a0f1d' : '#ffffff';
+      }
+    }
+
+    return resolveAutoContrastColor(state.theme, state.customBgColor);
+  }
+
   clearShapeHoldTimer() {
     if (this.shapeHoldTimer) {
       clearTimeout(this.shapeHoldTimer);
@@ -624,13 +828,17 @@ export class InkEngine {
     this.eraserMutatedDuringDrag = false;
     this.lastEraseWorldPos = worldPt;
 
+    const activeInkStyle = this.resolveActiveInkStyle();
+    const smartColor = this.resolveSmartInkColorForPoint(worldPt, activeInkStyle);
+
     const firstPt = {
       x: worldPt.x,
       y: worldPt.y,
       pressure,
       isHardwarePen: e.pointerType === 'pen',
       time: now,
-      shiftKey: Boolean(e.shiftKey)
+      shiftKey: Boolean(e.shiftKey),
+      smartColor
     };
     this.rawInputPoints = [firstPt];
     this.points = [firstPt];
@@ -660,10 +868,18 @@ export class InkEngine {
    * so fast curves are 100% round and never polygonal.
    */
   appendRawSampleWithSplineSubdivision(rawPt, pressure, isHardwarePen, now, zoom) {
+    const activeInkStyle = this.resolveActiveInkStyle();
     const rawList = this.rawInputPoints;
     const prevRaw = rawList[rawList.length - 1];
     if (!prevRaw) {
-      const pt = { x: rawPt.x, y: rawPt.y, pressure, isHardwarePen, time: now };
+      const pt = {
+        x: rawPt.x,
+        y: rawPt.y,
+        pressure,
+        isHardwarePen,
+        time: now,
+        smartColor: this.resolveSmartInkColorForPoint(rawPt, activeInkStyle)
+      };
       rawList.push(pt);
       this.points.push(pt);
       return;
@@ -687,7 +903,11 @@ export class InkEngine {
       y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha,
       pressure: prevRaw.pressure * 0.66 + pressure * 0.34,
       isHardwarePen,
-      time: now
+      time: now,
+      smartColor: this.resolveSmartInkColorForPoint(
+        { x: prevRaw.x + (rawPt.x - prevRaw.x) * alpha, y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha },
+        activeInkStyle
+      )
     };
 
     rawList.push(filteredPt);
@@ -713,8 +933,10 @@ export class InkEngine {
     this.points.pop();
     const interpPts = interpolateCatmullRomSegment(p0, p1, p2, p3, subSteps);
     for (let k = 0; k < interpPts.length; k += 1) {
+      interpPts[k].smartColor = this.resolveSmartInkColorForPoint(interpPts[k], activeInkStyle);
       this.points.push(interpPts[k]);
     }
+    p3.smartColor = this.resolveSmartInkColorForPoint(p3, activeInkStyle);
     this.points.push(p3);
   }
 
@@ -903,12 +1125,14 @@ export class InkEngine {
       const endWorld = this.clientToWorld(e.clientX, e.clientY);
       const last = this.points[this.points.length - 1];
       if (Math.hypot(endWorld.x - last.x, endWorld.y - last.y) > 0.4) {
+        const style = this.resolveActiveInkStyle();
         this.points.push({
           x: endWorld.x,
           y: endWorld.y,
           pressure: last.pressure,
           isHardwarePen: last.isHardwarePen,
-          time: performance.now()
+          time: performance.now(),
+          smartColor: this.resolveSmartInkColorForPoint(endWorld, style)
         });
       }
     }
@@ -1290,41 +1514,62 @@ export class InkEngine {
       style.tool === 'pen' &&
       (style.brushType === 'calligraphy' || style.brushType === 'fountain')
     ) {
-      const geom = this.computeVariableWidthRibbonRing(chunk, style, usePressure, {
-        skipRDP: true,
-        disableTaper: sliceStart > 0
-      });
-      if (geom && geom.ring && geom.ring.length >= 3) {
-        const { ring } = geom;
-        wCtx.fillStyle = style.color;
-        wCtx.beginPath();
-        wCtx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
-        for (let i = 1; i < ring.length; i += 1) {
-          const curr = ring[i];
-          const next = ring[(i + 1) % ring.length];
-          wCtx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+      let subRuns = [];
+      let curRun = [chunk[0]];
+      let curCol = chunk[0].smartColor || style.color;
+      for (let j = 1; j < chunk.length; j += 1) {
+        const p = chunk[j];
+        const c = p.smartColor || style.color;
+        if (c === curCol) {
+          curRun.push(p);
+        } else {
+          curRun.push(p);
+          subRuns.push({ color: curCol, points: curRun });
+          curRun = [p];
+          curCol = c;
         }
-        wCtx.closePath();
-        wCtx.fill();
       }
+      if (curRun.length >= 1) subRuns.push({ color: curCol, points: curRun });
+
+      subRuns.forEach((sr, idx) => {
+        if (sr.points.length < 2) return;
+        const geom = this.computeVariableWidthRibbonRing(sr.points, { ...style, color: sr.color }, usePressure, {
+          skipRDP: true,
+          disableTaper: sliceStart > 0 || idx > 0
+        });
+        if (geom && geom.ring && geom.ring.length >= 3) {
+          const { ring } = geom;
+          wCtx.fillStyle = sr.color;
+          wCtx.beginPath();
+          wCtx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
+          for (let i = 1; i < ring.length; i += 1) {
+            const curr = ring[i];
+            const next = ring[(i + 1) % ring.length];
+            wCtx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+          }
+          wCtx.closePath();
+          wCtx.fill();
+        }
+      });
     } else {
-      wCtx.strokeStyle = style.color;
       wCtx.lineWidth = style.width;
       wCtx.lineCap = style.tool === 'highlighter' ? 'square' : 'round';
       wCtx.lineJoin = style.tool === 'highlighter' ? 'bevel' : 'round';
-      wCtx.beginPath();
       for (let i = this.wetBakedIndex; i < safeBakeEnd; i += 1) {
         const p0 = i > 0 ? this.points[i - 1] : this.points[0];
         const p1 = this.points[i];
         const p2 = this.points[i + 1];
+        const segColor = p1.smartColor || style.color;
+        wCtx.strokeStyle = segColor;
+        wCtx.beginPath();
         const startMidX = i === 0 ? p0.x : (p0.x + p1.x) * 0.5;
         const startMidY = i === 0 ? p0.y : (p0.y + p1.y) * 0.5;
         const endMidX = (p1.x + p2.x) * 0.5;
         const endMidY = (p1.y + p2.y) * 0.5;
         wCtx.moveTo(startMidX, startMidY);
         wCtx.quadraticCurveTo(p1.x, p1.y, endMidX, endMidY);
+        wCtx.stroke();
       }
-      wCtx.stroke();
     }
 
     wCtx.restore();
@@ -2714,39 +2959,70 @@ export class InkEngine {
       ctx.stroke();
     } else if (style.brushType === 'ballpoint') {
       // Ballpoint is always a crisp, uniform technical pen
-      ctx.strokeStyle = style.color;
       ctx.lineWidth = style.width;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      this.traceSmoothCenterlineOnCtx(ctx, activeTail);
-      ctx.stroke();
-    } else {
-      const geom = this.computeVariableWidthRibbonRing(activeTail, style, usePressure, {
-        skipRDP: true,
-        disableTaper: tailStart > 0
-      });
-      if (geom) {
-        ctx.fillStyle = style.color;
-        ctx.beginPath();
-        if (geom.singleDot) {
-          ctx.arc(geom.singleDot.x, geom.singleDot.y, geom.singleDot.r, 0, Math.PI * 2);
-        } else if (geom.ring && geom.ring.length >= 3) {
-          const { ring } = geom;
-          ctx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
-          for (let i = 1; i < ring.length; i += 1) {
-            const curr = ring[i];
-            const next = ring[(i + 1) % ring.length];
-            ctx.quadraticCurveTo(
-              curr.x,
-              curr.y,
-              (curr.x + next.x) * 0.5,
-              (curr.y + next.y) * 0.5
-            );
-          }
-          ctx.closePath();
+      if (activeTail.length >= 2) {
+        for (let i = 0; i < activeTail.length - 1; i += 1) {
+          const pt = activeTail[i];
+          const nextPt = activeTail[i + 1];
+          ctx.strokeStyle = pt.smartColor || style.color;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(nextPt.x, nextPt.y);
+          ctx.stroke();
         }
-        ctx.fill();
+      } else {
+        ctx.strokeStyle = activeTail[0]?.smartColor || style.color;
+        this.traceSmoothCenterlineOnCtx(ctx, activeTail);
+        ctx.stroke();
       }
+    } else {
+      let subRuns = [];
+      let curRun = [activeTail[0]];
+      let curCol = activeTail[0]?.smartColor || style.color;
+      for (let j = 1; j < activeTail.length; j += 1) {
+        const p = activeTail[j];
+        const c = p.smartColor || style.color;
+        if (c === curCol) {
+          curRun.push(p);
+        } else {
+          curRun.push(p);
+          subRuns.push({ color: curCol, points: curRun });
+          curRun = [p];
+          curCol = c;
+        }
+      }
+      if (curRun.length >= 1) subRuns.push({ color: curCol, points: curRun });
+
+      subRuns.forEach((sr, idx) => {
+        const geom = this.computeVariableWidthRibbonRing(sr.points, { ...style, color: sr.color }, usePressure, {
+          skipRDP: true,
+          disableTaper: tailStart > 0 || idx > 0
+        });
+        if (geom) {
+          ctx.fillStyle = sr.color;
+          ctx.beginPath();
+          if (geom.singleDot) {
+            ctx.arc(geom.singleDot.x, geom.singleDot.y, geom.singleDot.r, 0, Math.PI * 2);
+          } else if (geom.ring && geom.ring.length >= 3) {
+            const { ring } = geom;
+            ctx.moveTo((ring[0].x + ring[1].x) * 0.5, (ring[0].y + ring[1].y) * 0.5);
+            for (let i = 1; i < ring.length; i += 1) {
+              const curr = ring[i];
+              const next = ring[(i + 1) % ring.length];
+              ctx.quadraticCurveTo(
+                curr.x,
+                curr.y,
+                (curr.x + next.x) * 0.5,
+                (curr.y + next.y) * 0.5
+              );
+            }
+            ctx.closePath();
+          }
+          ctx.fill();
+        }
+      });
     }
 
     ctx.restore();
@@ -2841,14 +3117,104 @@ export class InkEngine {
     const style = this.resolveActiveInkStyle();
     const usePressure = Boolean(store.getState().usePressure);
 
-    const fabricObj = this.createFabricStrokeFromPoints(this.points, style, usePressure);
-    if (!fabricObj) return;
+    // Check if points contain multiple distinct colors from Smart Awareness inking
+    const colors = new Set(this.points.map((p) => p.smartColor || style.color));
+    if (colors.size <= 1) {
+      const singleColor = this.points[0]?.smartColor || style.color;
+      const effectiveStyle = { ...style, color: singleColor, baseStrokeColor: singleColor };
+      const fabricObj = this.createFabricStrokeFromPoints(this.points, effectiveStyle, usePressure);
+      if (!fabricObj) return;
 
-    this.canvas.add(fabricObj);
+      this.canvas.add(fabricObj);
+      this.canvas.requestRenderAll();
+
+      if (typeof this.onMutationCommitted === 'function') {
+        this.onMutationCommitted(fabricObj, 'ink:stroke');
+      }
+      return;
+    }
+
+    // Multi-color stroke: partition into contiguous single-color runs with 1-point overlap
+    const runs = [];
+    let currentRun = [this.points[0]];
+    let currentColor = this.points[0].smartColor || style.color;
+
+    for (let i = 1; i < this.points.length; i += 1) {
+      const pt = this.points[i];
+      const col = pt.smartColor || style.color;
+      if (col === currentColor) {
+        currentRun.push(pt);
+      } else {
+        currentRun.push(pt); // Overlap by 1 point to ensure seamless stroke visual continuity
+        runs.push({ color: currentColor, points: currentRun });
+        currentRun = [pt];
+        currentColor = col;
+      }
+    }
+    if (currentRun.length >= 1) {
+      runs.push({ color: currentColor, points: currentRun });
+    }
+
+    const { fabric } = window;
+    const subPaths = [];
+    runs.forEach((r, rIdx) => {
+      let pts = r.points;
+      if (pts.length < 2) {
+        if (rIdx > 0 && runs[rIdx - 1].points.length > 0) {
+          const prevRunPts = runs[rIdx - 1].points;
+          pts = [prevRunPts[prevRunPts.length - 1], pts[0]];
+        } else if (rIdx + 1 < runs.length && runs[rIdx + 1].points.length > 0) {
+          pts = [pts[0], runs[rIdx + 1].points[0]];
+        } else {
+          return;
+        }
+      }
+      const subStyle = { ...style, color: r.color, baseStrokeColor: r.color };
+      const p = this.createFabricStrokeFromPoints(pts, subStyle, usePressure);
+      if (p) subPaths.push(p);
+    });
+
+    if (subPaths.length === 0) return;
+
+    if (subPaths.length === 1) {
+      this.canvas.add(subPaths[0]);
+      this.canvas.requestRenderAll();
+      if (typeof this.onMutationCommitted === 'function') {
+        this.onMutationCommitted(subPaths[0], 'ink:stroke');
+      }
+      return;
+    }
+
+    const group = new fabric.Group(subPaths, {
+      objectCaching: true,
+      noScaleCache: false,
+      perPixelTargetFind: true
+    });
+    group.setCoords();
+
+    const cleanCenterline = this.points.map((p) => ({
+      x: Number(p.x.toFixed(2)),
+      y: Number(p.y.toFixed(2)),
+      pressure: Number((p.pressure ?? 0.5).toFixed(3))
+    }));
+
+    stampOmniMetadata(group, {
+      omniId: generateOmniId('smart-ink'),
+      omniType: 'ink',
+      brushType: style.brushType,
+      usePressure: Boolean(usePressure),
+      omniLocked: false,
+      infiniteCloner: false,
+      autoContrast: true,
+      centerlinePoints: cleanCenterline,
+      smartAwarenessInking: true
+    });
+
+    this.canvas.add(group);
     this.canvas.requestRenderAll();
 
     if (typeof this.onMutationCommitted === 'function') {
-      this.onMutationCommitted(fabricObj, 'ink:stroke');
+      this.onMutationCommitted(group, 'ink:stroke');
     }
   }
 }

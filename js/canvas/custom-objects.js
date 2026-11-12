@@ -36,7 +36,15 @@ export const CUSTOM_FABRIC_PROPS = [
   'shapeMeta',
   'graphMeta',
   'tableMeta',
-  'omniInverted'
+  'omniInverted',
+  'model3DMeta',
+  'atomicStudioMeta',
+  'webEmbedMeta',
+  'chemFormulaMeta',
+  'latexMathMeta',
+  'calcMeta',
+  'stemVaultMeta',
+  'mindmapMeta'
 ];
 
 export function generateOmniId(prefix = 'omni') {
@@ -423,6 +431,7 @@ export function applyThemeContrastToCanvas(canvas, themeId) {
 
   const inspectAndInvert = (obj, forceParentAutoContrast = false) => {
     if (!obj) return;
+    if (obj.smartAwarenessInking) return;
     const effectiveAuto = Boolean(obj.autoContrast || forceParentAutoContrast);
 
     if (obj.type === 'group' && typeof obj.getObjects === 'function') {

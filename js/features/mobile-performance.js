@@ -134,7 +134,7 @@ export class MobilePerformanceFeature {
 
   getEffectiveDpr() {
     const rawDpr = window.devicePixelRatio || 1;
-    if (!this.perfBoostEnabled) return Math.min(rawDpr, 2.0);
+    if (!this.perfBoostEnabled) return Math.min(rawDpr, 1.5);
     return Math.min(rawDpr, 1.25);
   }
 
@@ -265,16 +265,26 @@ export class MobilePerformanceFeature {
       const objects = this.canvas.getObjects();
 
       objects.forEach((obj) => {
-        if (obj === activeObj || obj.disappearingInk || obj.omniType === 'web-embed' || obj.omniType === 'local-video') {
+        if (
+          obj === activeObj ||
+          obj.disappearingInk ||
+          obj.omniType === 'web-embed' ||
+          obj.omniType === 'local-video' ||
+          obj.omniType === 'atomic-live-3d' ||
+          obj.omniType === 'model-3d'
+        ) {
           return;
         }
-        obj.setCoords();
-        const br = obj.getBoundingRect(false, true);
+        // Ultra-fast AABB bounding check without triggering expensive synchronous setCoords() recalculations
+        const objLeft = obj.left ?? 0;
+        const objTop = obj.top ?? 0;
+        const objW = (obj.width ?? 0) * (obj.scaleX ?? 1);
+        const objH = (obj.height ?? 0) * (obj.scaleY ?? 1);
         const inView =
-          br.left + br.width >= minX &&
-          br.left <= maxX &&
-          br.top + br.height >= minY &&
-          br.top <= maxY;
+          objLeft + objW >= minX &&
+          objLeft <= maxX &&
+          objTop + objH >= minY &&
+          objTop <= maxY;
 
         if (obj.visible !== inView) {
           obj.visible = inView;

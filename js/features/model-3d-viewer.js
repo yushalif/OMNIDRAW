@@ -1849,8 +1849,8 @@ export class Model3DViewerFeature {
           <button type="button" class="omni-3d-btn" data-3d-act="export-glb" title="Export Generated / Labelled 3D Model as a Binary .GLB File for reuse on any slide!">
             ⬇️ .GLB
           </button>
-          <button type="button" class="omni-3d-btn" data-3d-act="stamp" title="Stamp Current 3D Angle onto Board as an Image so you can draw &amp; write over it!">
-            📸 Stamp
+          <button type="button" class="omni-3d-btn active" data-3d-act="stamp" style="font-weight:700;background:rgba(2,132,199,0.22);border-color:#38bdf8;color:#38bdf8;" title="Paste / Stamp Current 3D Viewport Angle onto Canvas as an Editable Image">
+            📋 Paste to Canvas
           </button>
           <button type="button" class="omni-3d-btn danger" data-3d-act="delete" title="Remove 3D Viewer">
             ✕
@@ -2007,6 +2007,9 @@ export class Model3DViewerFeature {
           </div>
 
           <div class="omni-vec-readout" data-vec-readout></div>
+          <button type="button" class="omni-3d-btn active" data-vec-act="paste-to-canvas" style="background:#0284c7;color:#fff;font-weight:700;margin-top:6px;width:100%;justify-content:center;height:24px;" title="Paste Current 3D Vector Plot Snapshot to Board Canvas">
+            📋 Paste Vectors to Canvas
+          </button>
         </div>
 
         <!-- Task 31: Interactive Blender-Style Top-Right Orientation Gizmo -->
@@ -2044,13 +2047,14 @@ export class Model3DViewerFeature {
       });
     });
 
+    const headerEl = cardEl.querySelector('.omni-3d-header');
     const clipBarEl = cardEl.querySelector('[data-clip-bar]');
     const vectorDrawerEl = cardEl.querySelector('[data-vector-drawer]');
     const shapeDrawerEl = cardEl.querySelector('[data-shape-drawer]');
     const inlineLabelerEl = cardEl.querySelector('[data-inline-labeler]');
-    [clipBarEl, vectorDrawerEl, shapeDrawerEl, inlineLabelerEl].forEach((panel) => {
+    [headerEl, clipBarEl, vectorDrawerEl, shapeDrawerEl, inlineLabelerEl].forEach((panel) => {
       if (!panel) return;
-      ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'keyup', 'wheel'].forEach(
+      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'dblclick', 'keydown', 'keyup', 'wheel'].forEach(
         (evName) => {
           panel.addEventListener(evName, (e) => e.stopPropagation());
         }
@@ -2924,10 +2928,12 @@ export class Model3DViewerFeature {
       inst.needsRender = true;
     });
 
-    cardEl.querySelector('[data-3d-act="stamp"]')?.addEventListener('click', () => {
+    const doPaste3DToCanvas = (e) => {
+      if (e) e.stopPropagation();
       inst.renderer.render(inst.scene, inst.camera);
       const dataUrl = inst.renderer.domElement.toDataURL('image/png');
       const { fabric } = window;
+      if (!fabric) return;
       fabric.Image.fromURL(dataUrl, (imgObj) => {
         if (!imgObj) return;
         const pBr = proxyObj.getBoundingRect(true, true);
@@ -2950,10 +2956,13 @@ export class Model3DViewerFeature {
         historyManager.saveState('model3d:stamped');
         this.boardManager.scheduleThumbnailUpdate();
         if (this.onToast) {
-          this.onToast('📸 Stamped 3D View to Board — You can now draw or label directly over it!');
+          this.onToast('📋 Pasted 3D Model snapshot to Canvas!');
         }
       });
-    });
+    };
+
+    cardEl.querySelector('[data-3d-act="stamp"]')?.addEventListener('click', doPaste3DToCanvas);
+    cardEl.querySelector('[data-vec-act="paste-to-canvas"]')?.addEventListener('click', doPaste3DToCanvas);
 
     cardEl.querySelector('[data-3d-act="delete"]')?.addEventListener('click', () => {
       this.destroyInstance(inst.omniId, true);
@@ -2986,6 +2995,41 @@ export class Model3DViewerFeature {
       historyManager.saveState('model3d:deleted');
       this.boardManager.scheduleThumbnailUpdate();
     }
+
+    const remaining3D = document.querySelectorAll('.omni-live-atom-card, .omni-3d-card').length;
+    document.body.classList.toggle('omni-has-live-3d', remaining3D > 0);
+    const container = this.boardManager?.boardCanvasEl?.closest('.canvas-container');
+    if (container) {
+      container.style.backgroundColor = 'transparent';
+      container.style.background = 'transparent';
+    }
+    this.boardManager?.gridRenderer?.render?.();
+  }
+
+  destroyAllInstances() {
+    if (this.instances) {
+      this.instances.forEach((inst) => {
+        if (inst.rafId) cancelAnimationFrame(inst.rafId);
+        if (inst.ensureOrbitReleased) {
+          window.removeEventListener('pointermove', inst.ensureOrbitReleased);
+        }
+        try {
+          inst.controls?.dispose();
+          inst.renderer?.dispose();
+        } catch (_) {}
+        inst.cardEl?.remove();
+      });
+      this.instances.clear();
+    }
+    document.querySelectorAll('.omni-3d-card').forEach((el) => el.remove());
+    const remaining3D = document.querySelectorAll('.omni-live-atom-card').length;
+    document.body.classList.toggle('omni-has-live-3d', remaining3D > 0);
+    const container = this.boardManager?.boardCanvasEl?.closest('.canvas-container');
+    if (container) {
+      container.style.backgroundColor = 'transparent';
+      container.style.background = 'transparent';
+    }
+    this.boardManager?.gridRenderer?.render?.();
   }
 
   syncSingleInstanceTransform(inst) {
@@ -3215,6 +3259,16 @@ export class Model3DViewerFeature {
       if (obj && obj.omniId && this.instances.has(obj.omniId)) {
         this.destroyInstance(obj.omniId, false);
       }
+    });
+
+    store.on('page:switching', () => this.destroyAllInstances());
+    store.on('page:switched', () => {
+      const objs = this.canvas.getObjects();
+      objs.forEach((obj) => {
+        if (obj && (obj.omniType === 'model-3d' || obj.omniType === '3d-model') && obj.model3DMeta) {
+          this.mountStageForProxy(obj);
+        }
+      });
     });
 
     this.workspaceEl.addEventListener('drop', async (e) => {

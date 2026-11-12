@@ -54,14 +54,17 @@ function extractRoomIdFromInput(raw) {
   const str = String(raw || '').trim();
   if (!str) return '';
   try {
-    if (str.includes('omniroom=')) {
+    if (str.includes('omniroom=') || str.includes('room=')) {
       const url = new URL(str, window.location.origin);
-      return (url.searchParams.get('omniroom') || '').trim();
+      const q = url.searchParams.get('omniroom') || url.searchParams.get('room');
+      if (q) return q.trim();
     }
   } catch (_) {
-    const match = str.match(/[?&]omniroom=([a-zA-Z0-9_-]+)/);
+    const match = str.match(/[?&#](?:omniroom|room)=([a-zA-Z0-9_-]+)/);
     if (match) return match[1];
   }
+  const codeMatch = str.match(/omni-[a-zA-Z0-9]+-[a-zA-Z0-9]+/i);
+  if (codeMatch) return codeMatch[0];
   return str.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
@@ -309,16 +312,19 @@ function injectCollabPodcastRecoveryStyles() {
       transition: width 0.06s linear;
     }
 
-    /* Remote Peer Cursor Indicator */
+    /* Remote Peer Cursor Indicator (Hardware-Accelerated on GPU) */
     .omni-remote-peer-cursor {
       position: fixed;
+      left: 0;
+      top: 0;
       z-index: 840;
       pointer-events: none;
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      transform: translate(-4px, -4px);
-      transition: left 0.04s linear, top 0.04s linear;
+      will-change: transform;
+      transform: translate3d(-9999px, -9999px, 0);
+      transition: transform 0.04s linear;
     }
     .omni-remote-peer-cursor.hidden {
       display: none !important;
@@ -634,7 +640,9 @@ export class CollabPodcastAndRecoveryFeature {
     this.voiceAudioCtx = null;
     this.voiceAnalyserRaf = null;
     this.mediaCalls = new Map(); // peerId -> PeerJS MediaConnection
-    this.remoteAudioEls = new Map(); // peerId -> HTMLAudioElement
+    this.remoteAudioEls = new Map(); // peerId -> HTMLMediaElement (<video> for speaker, <audio> for earpiece)
+    this.remoteStreams = new Map(); // peerId -> MediaStream
+    this.audioOutputMode = 'speaker'; // 'speaker' (loudspeaker) or 'earpiece'
     this.chatMessages = []; // Ephemeral array wiped on session end
     this.unreadChatCount = 0;
     this.pingIntervalId = null;
@@ -801,6 +809,15 @@ export class CollabPodcastAndRecoveryFeature {
             />
             <button type="button" class="omni-m1-btn primary" id="btn-p2p-create-host">⚡ Create Room &amp; Link</button>
           </div>
+          <div id="p2p-host-code-display-row" class="hidden" style="display:flex;align-items:center;justify-content:space-between;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.3);border-radius:10px;padding:8px 12px;">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <span style="font-size:10px;color:#fde68a;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;">Room Code (for phone/tablet app)</span>
+              <code id="p2p-host-code-badge" style="font-size:16px;font-weight:900;letter-spacing:1px;color:#fbbf24;font-family:monospace;user-select:all;">omni-xxxx-xxxx</code>
+            </div>
+            <button type="button" class="omni-m1-btn" id="btn-p2p-copy-code" style="background:#d97706;color:#ffffff;border-color:#f59e0b;font-weight:700;" title="Copy only the 8-character Room Code">
+              📋 Copy Code
+            </button>
+          </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <input
               type="text"
@@ -810,20 +827,28 @@ export class CollabPodcastAndRecoveryFeature {
               readonly
               placeholder="Click 'Create Room & Link' to generate a shareable Watch2Gether link..."
             />
-            <button type="button" class="omni-m1-btn success" id="btn-p2p-copy-host">📋 Copy Invite Link</button>
+            <button type="button" class="omni-m1-btn success" id="btn-p2p-copy-host">🔗 Copy Link</button>
           </div>
         </div>
 
         <!-- 2. Join Room via Invite Link & Password (Student / Guest Lobby) -->
         <div id="p2p-guest-section" style="border:1px solid rgba(52,211,153,0.3);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
           <div style="font-size:12px;font-weight:800;color:#34d399;">2. Join a Room (Student / Guest Lobby)</div>
-          <input
-            type="text"
-            id="p2p-guest-room-in"
-            class="omni-m1-textarea"
-            style="min-height:34px;height:34px;color:#38bdf8;"
-            placeholder="Paste Teacher's Invite Link or Room Code (e.g. omni-xxxx-xxxx)..."
-          />
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input
+              type="text"
+              id="p2p-guest-room-in"
+              class="omni-m1-textarea"
+              style="min-height:36px;height:36px;flex:1;color:#38bdf8;font-family:monospace;font-weight:600;"
+              placeholder="Paste Room Code (e.g. omni-xxxx-xxxx) or Link..."
+            />
+            <button type="button" class="omni-m1-btn" id="btn-p2p-paste-guest" style="background:#0284c7;color:#ffffff;border-color:#38bdf8;white-space:nowrap;padding:0 12px;height:36px;font-weight:700;" title="Paste Code from Clipboard">
+              📋 Paste
+            </button>
+            <button type="button" class="omni-m1-btn" id="btn-p2p-clear-guest" style="min-width:32px;padding:0 8px;height:36px;" title="Clear input">
+              ✕
+            </button>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <input
               type="password"
@@ -893,11 +918,65 @@ export class CollabPodcastAndRecoveryFeature {
       this.createWatch2GetherRoom();
     });
 
+    modal.querySelector('#btn-p2p-copy-code')?.addEventListener('click', () => {
+      const code = this.roomId || modal.querySelector('#p2p-host-code-badge')?.textContent;
+      if (code && code !== 'omni-xxxx-xxxx') {
+        navigator.clipboard?.writeText(code).then(() => {
+          this.onToast?.(`📋 Copied Room Code (${code}) to Clipboard!`);
+        }).catch(() => {
+          this.onToast?.(`Room Code: ${code}`);
+        });
+      } else {
+        this.onToast?.('⚠️ Create a Room first to generate a code.');
+      }
+    });
+
     modal.querySelector('#btn-p2p-copy-host')?.addEventListener('click', () => {
       const val = modal.querySelector('#p2p-invite-link-out')?.value;
       if (val) {
         navigator.clipboard?.writeText(val);
         this.onToast?.('📋 Copied Room Invite Link to Clipboard!');
+      }
+    });
+
+    modal.querySelector('#btn-p2p-paste-guest')?.addEventListener('click', async () => {
+      const roomInp = modal.querySelector('#p2p-guest-room-in');
+      try {
+        if (navigator.clipboard?.readText) {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            const parsed = extractRoomIdFromInput(text);
+            const finalVal = parsed || text.trim();
+            if (roomInp) {
+              roomInp.value = finalVal;
+              roomInp.focus();
+            }
+            this.onToast?.(`📋 Pasted Code: ${finalVal}`);
+            return;
+          }
+        }
+      } catch (_) {}
+      roomInp?.focus();
+      this.onToast?.('📋 Tap & hold the text box to paste your code!');
+    });
+
+    modal.querySelector('#btn-p2p-clear-guest')?.addEventListener('click', () => {
+      const roomInp = modal.querySelector('#p2p-guest-room-in');
+      if (roomInp) {
+        roomInp.value = '';
+        roomInp.focus();
+      }
+    });
+
+    modal.querySelector('#p2p-guest-room-in')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const pwdInp = modal.querySelector('#p2p-guest-password-in');
+        if (pwdInp && !pwdInp.value) {
+          pwdInp.focus();
+        } else {
+          modal.querySelector('#btn-p2p-join-room')?.click();
+        }
       }
     });
 
@@ -944,12 +1023,24 @@ export class CollabPodcastAndRecoveryFeature {
 
   openP2PModal() {
     this.p2pModalEl?.classList.remove('hidden');
+    if (this.roomId) {
+      const codeRow = this.p2pModalEl?.querySelector('#p2p-host-code-display-row');
+      const codeBadge = this.p2pModalEl?.querySelector('#p2p-host-code-badge');
+      if (codeRow && (this.peerRole === 'host' || this.sessionActive)) {
+        codeRow.classList.remove('hidden');
+      }
+      if (codeBadge) codeBadge.textContent = this.roomId;
+    }
   }
 
   checkUrlForInviteLinkOnBoot() {
     try {
       const params = new URLSearchParams(window.location.search);
-      const invitedRoom = params.get('omniroom');
+      let invitedRoom = params.get('omniroom') || params.get('room');
+      if (!invitedRoom && window.location.hash) {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#\/?/, ''));
+        invitedRoom = hashParams.get('omniroom') || hashParams.get('room');
+      }
       if (!invitedRoom) return;
 
       // Immediately strip ?omniroom=... from the browser URL bar so reloading the tab later will NEVER auto-rejoin!
@@ -965,7 +1056,7 @@ export class CollabPodcastAndRecoveryFeature {
         nameInp?.focus();
         nameInp?.select();
       }, 60);
-      this.onToast?.(`🔗 Invite Link detected (${invitedRoom}) — Enter your Display Name & Password to join!`);
+      this.onToast?.(`🔗 Invite Code detected (${invitedRoom}) — Enter your Display Name to join!`);
     } catch (_) {}
   }
 
@@ -1157,9 +1248,13 @@ export class CollabPodcastAndRecoveryFeature {
 
     const linkOut = this.p2pModalEl?.querySelector('#p2p-invite-link-out');
     if (linkOut) linkOut.value = '';
+    const codeRow = this.p2pModalEl?.querySelector('#p2p-host-code-display-row');
+    const codeBadge = this.p2pModalEl?.querySelector('#p2p-host-code-badge');
+    if (codeRow) codeRow.classList.add('hidden');
+    if (codeBadge) codeBadge.textContent = 'omni-xxxx-xxxx';
 
-    // Ensure URL bar has no leftover ?omniroom= parameter
-    if (window.location.search.includes('omniroom=')) {
+    // Ensure URL bar has no leftover ?omniroom= or ?room= parameter
+    if (window.location.search.includes('omniroom=') || window.location.search.includes('room=')) {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
@@ -1211,12 +1306,16 @@ export class CollabPodcastAndRecoveryFeature {
         const inviteUrl = `${window.location.origin}${window.location.pathname}?omniroom=${encodeURIComponent(id)}`;
         const outEl = this.p2pModalEl?.querySelector('#p2p-invite-link-out');
         if (outEl) outEl.value = inviteUrl;
+        const codeRow = this.p2pModalEl?.querySelector('#p2p-host-code-display-row');
+        const codeBadge = this.p2pModalEl?.querySelector('#p2p-host-code-badge');
+        if (codeRow) codeRow.classList.remove('hidden');
+        if (codeBadge) codeBadge.textContent = id;
         navigator.clipboard?.writeText(inviteUrl).catch(() => {});
         this.updateP2PStatusUI(
           `🟢 Room Live (${id})${this.roomPassword ? ' 🔒 Password Set' : ''}`,
           true
         );
-        this.onToast?.('🔗 Room Created & Invite Link Copied! Send it to your students.');
+        this.onToast?.(`🔗 Room Live! Share Code (${id}) or link with students.`);
       });
 
       this.bindPeerVoiceCallHandler(peer);
@@ -1676,17 +1775,16 @@ export class CollabPodcastAndRecoveryFeature {
       return;
     }
 
-    // 2. Remote Peer Cursor
+    // 2. Remote Peer Cursor (Hardware-Accelerated via translate3d)
     if (msg.type === 'peer:cursor') {
       const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
       const zoom = vpt[0] || 1;
       const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
-      const sx = rect.left + (msg.wx * zoom + vpt[4]);
-      const sy = rect.top + (msg.wy * zoom + vpt[5]);
+      const sx = Math.round(rect.left + (msg.wx * zoom + vpt[4]));
+      const sy = Math.round(rect.top + (msg.wy * zoom + vpt[5]));
       if (this.remoteCursorEl) {
         this.remoteCursorEl.classList.remove('hidden');
-        this.remoteCursorEl.style.left = `${Math.round(sx)}px`;
-        this.remoteCursorEl.style.top = `${Math.round(sy)}px`;
+        this.remoteCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
         const lbl = this.remoteCursorEl.querySelector('#omni-remote-peer-label');
         if (lbl) {
           lbl.textContent =
@@ -1707,31 +1805,6 @@ export class CollabPodcastAndRecoveryFeature {
         return;
       }
       this.inkEngine?.applyRemoteLiveInkFrame(msg);
-      return;
-    }
-
-    // 2B. Real-Time Wet-Ink, Shape, Arrow & Eraser Live Frame (Draws BEFORE pen is lifted!)
-    if (msg.type === 'ink:live-frame') {
-      if (
-        this.peerRole === 'host' &&
-        this.restrictStudentsToLaser &&
-        msg.fromRole === 'guest' &&
-        msg.tool !== 'laser'
-      ) {
-        return;
-      }
-      this.inkEngine?.applyRemoteLiveInkFrame(msg);
-      return;
-    }
-
-    // 2C. Live Geometry Instruments Mirroring (Ruler, Protractor & Compass)
-    if (msg.type === 'geom:live-state' && msg.state) {
-      if (this.peerRole === 'host' && this.restrictStudentsToLaser && msg.fromRole === 'guest') {
-        return;
-      }
-      const geomTools =
-        this.app.geometryTools || this.app.features?.get('geometry-tools');
-      geomTools?.applyRemoteGeometryLiveState(msg.state);
       return;
     }
 
@@ -1953,7 +2026,8 @@ export class CollabPodcastAndRecoveryFeature {
 
     const audioBucket = document.createElement('div');
     audioBucket.id = 'omni-voice-audio-container';
-    audioBucket.className = 'hidden';
+    audioBucket.style.cssText =
+      'position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;left:-9999px;top:-9999px;overflow:hidden;';
     document.body.appendChild(audioBucket);
     this.audioBucketEl = audioBucket;
 
@@ -1988,6 +2062,9 @@ export class CollabPodcastAndRecoveryFeature {
           </button>
           <button type="button" class="omni-m1-btn hidden" id="btn-voice-deafen" title="Deafen / Undeafen Incoming Audio">
             🎧
+          </button>
+          <button type="button" class="omni-m1-btn hidden" id="btn-voice-speaker" title="Toggle Loudspeaker / Phone Earpiece">
+            🔊 Speaker
           </button>
         </div>
       </div>
@@ -2057,6 +2134,9 @@ export class CollabPodcastAndRecoveryFeature {
     });
     dock.querySelector('#btn-voice-deafen')?.addEventListener('click', () => {
       this.toggleVoiceDeafen();
+    });
+    dock.querySelector('#btn-voice-speaker')?.addEventListener('click', () => {
+      this.toggleAudioOutputMode();
     });
 
     const chatInp = dock.querySelector('#omni-chat-input');
@@ -2260,30 +2340,126 @@ export class CollabPodcastAndRecoveryFeature {
     this.mediaCalls.set(remotePeerId, call);
 
     call.on('stream', (remoteStream) => {
-      let audioEl = this.remoteAudioEls.get(remotePeerId);
-      if (!audioEl) {
-        audioEl = document.createElement('audio');
-        audioEl.autoplay = true;
-        audioEl.playsInline = true;
-        this.audioBucketEl?.appendChild(audioEl);
-        this.remoteAudioEls.set(remotePeerId, audioEl);
-      }
-      audioEl.srcObject = remoteStream;
-      audioEl.muted = Boolean(this.voiceDeafened);
-      audioEl.play().catch(() => {});
+      this.playRemoteVoiceStream(remotePeerId, remoteStream);
+      this.syncVoiceButtonsUI();
     });
 
     const cleanup = () => {
-      const audioEl = this.remoteAudioEls.get(remotePeerId);
-      if (audioEl) {
-        audioEl.srcObject = null;
-        audioEl.remove();
+      const mediaEl = this.remoteAudioEls.get(remotePeerId);
+      if (mediaEl) {
+        mediaEl.srcObject = null;
+        mediaEl.remove();
         this.remoteAudioEls.delete(remotePeerId);
       }
+      this.remoteStreams.delete(remotePeerId);
       this.mediaCalls.delete(remotePeerId);
+      this.syncVoiceButtonsUI();
     };
     call.on('close', cleanup);
     call.on('error', cleanup);
+  }
+
+  playRemoteVoiceStream(remotePeerId, remoteStream) {
+    if (!remoteStream) return;
+    this.remoteStreams.set(remotePeerId, remoteStream);
+
+    let mediaEl = this.remoteAudioEls.get(remotePeerId);
+    const useVideoTag = this.audioOutputMode === 'speaker';
+    const currentTag = mediaEl?.tagName?.toLowerCase();
+
+    // Android Chrome VoIP routing fix: <video playsinline> forces output to phone's main
+    // loudspeaker (STREAM_MUSIC), whereas <audio> routes to telephone earpiece (MODE_IN_COMMUNICATION).
+    if (mediaEl && ((useVideoTag && currentTag !== 'video') || (!useVideoTag && currentTag !== 'audio'))) {
+      mediaEl.srcObject = null;
+      mediaEl.remove();
+      mediaEl = null;
+    }
+
+    if (!mediaEl) {
+      if (useVideoTag) {
+        mediaEl = document.createElement('video');
+        mediaEl.playsInline = true;
+        mediaEl.setAttribute('playsinline', '');
+        mediaEl.setAttribute('webkit-playsinline', '');
+      } else {
+        mediaEl = document.createElement('audio');
+        mediaEl.playsInline = true;
+      }
+      mediaEl.autoplay = true;
+      mediaEl.style.cssText =
+        'position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;left:-9999px;top:-9999px;';
+      this.audioBucketEl?.appendChild(mediaEl);
+      this.remoteAudioEls.set(remotePeerId, mediaEl);
+    }
+
+    mediaEl.srcObject = remoteStream;
+    mediaEl.muted = Boolean(this.voiceDeafened);
+
+    // Apply device sinkId if supported
+    this.applyPreferredSinkId(mediaEl, this.audioOutputMode);
+
+    const playPromise = mediaEl.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Autoplay may need user gesture on mobile; retry on next touch/key
+        const unlockAudio = () => {
+          mediaEl.play().catch(() => {});
+          window.removeEventListener('pointerdown', unlockAudio);
+          window.removeEventListener('keydown', unlockAudio);
+        };
+        window.addEventListener('pointerdown', unlockAudio, { once: true });
+        window.addEventListener('keydown', unlockAudio, { once: true });
+      });
+    }
+  }
+
+  async applyPreferredSinkId(mediaEl, mode) {
+    if (!mediaEl || typeof mediaEl.setSinkId !== 'function') return;
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const audioOutputs = devices.filter((d) => d.kind === 'audiooutput');
+      if (!audioOutputs.length) return;
+
+      if (mode === 'speaker') {
+        const speakerDev = audioOutputs.find(
+          (d) =>
+            d.deviceId === 'speaker' ||
+            /speaker|loudspeaker|main|built-in speaker/i.test(d.label)
+        );
+        if (speakerDev) {
+          await mediaEl.setSinkId(speakerDev.deviceId);
+          return;
+        }
+      } else if (mode === 'earpiece') {
+        const earpieceDev = audioOutputs.find(
+          (d) =>
+            d.deviceId === 'earpiece' ||
+            /earpiece|handset|receiver|phone/i.test(d.label)
+        );
+        if (earpieceDev) {
+          await mediaEl.setSinkId(earpieceDev.deviceId);
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  toggleAudioOutputMode() {
+    this.audioOutputMode = this.audioOutputMode === 'speaker' ? 'earpiece' : 'speaker';
+    const isSpk = this.audioOutputMode === 'speaker';
+
+    const spkBtn = this.commsDockEl?.querySelector('#btn-voice-speaker');
+    if (spkBtn) {
+      spkBtn.textContent = isSpk ? '🔊 Speaker' : '📞 Earpiece';
+      spkBtn.className = `omni-m1-btn ${isSpk ? 'primary' : ''}`;
+    }
+
+    this.remoteStreams.forEach((stream, peerId) => {
+      this.playRemoteVoiceStream(peerId, stream);
+    });
+
+    this.onToast?.(isSpk ? '🔊 Output routed to Main Loudspeaker' : '📞 Output routed to Earpiece');
   }
 
   async toggleJoinVoiceChannel() {
@@ -2405,6 +2581,13 @@ export class CollabPodcastAndRecoveryFeature {
       deafBtn.className = `omni-m1-btn ${this.voiceDeafened ? 'danger' : ''}`;
       deafBtn.textContent = this.voiceDeafened ? '🙉' : '🎧';
     }
+    const spkBtn = this.commsDockEl?.querySelector('#btn-voice-speaker');
+    if (spkBtn) {
+      spkBtn.classList.toggle('hidden', !this.inVoiceChannel && this.mediaCalls.size === 0);
+      const isSpk = this.audioOutputMode === 'speaker';
+      spkBtn.className = `omni-m1-btn ${isSpk ? 'primary' : ''}`;
+      spkBtn.textContent = isSpk ? '🔊 Speaker' : '📞 Earpiece';
+    }
   }
 
   startLocalVoiceActivityDetector(stream) {
@@ -2476,6 +2659,7 @@ export class CollabPodcastAndRecoveryFeature {
       a.remove();
     });
     this.remoteAudioEls.clear();
+    this.remoteStreams.clear();
 
     // Permanently wipe all ephemeral text chat messages
     this.chatMessages = [];

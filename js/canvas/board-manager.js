@@ -126,6 +126,7 @@ export class BoardManager {
     // Phase 4: Dexie.js IndexedDB + localStorage mirror
     this.db = null;
 
+    this.handleWindowResize = this.resizeAllCanvases.bind(this);
     this.resizeAllCanvases();
     this.bindCanvasEvents();
     this.bindViewportEvents();
@@ -556,7 +557,11 @@ export class BoardManager {
     const rect = this.workspaceEl.getBoundingClientRect();
     const w = Math.max(200, Math.floor(rect.width || window.innerWidth));
     const h = Math.max(200, Math.floor(rect.height || window.innerHeight - 48));
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const isMobileScreen =
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      window.innerWidth <= 1024 ||
+      Number(navigator.maxTouchPoints) > 0;
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobileScreen ? 1.5 : 2.0);
     if (window.fabric) {
       window.fabric.devicePixelRatio = dpr;
     }
@@ -607,7 +612,9 @@ export class BoardManager {
     });
 
     store.on('drawer:toggled', () => {
-      setTimeout(() => this.resizeAllCanvases(), 20);
+      this.resizeAllCanvases();
+      setTimeout(() => this.resizeAllCanvases(), 50);
+      setTimeout(() => this.resizeAllCanvases(), 260);
     });
   }
 
@@ -2397,6 +2404,13 @@ export class BoardManager {
       this.resizeAllCanvases();
     });
 
+    if (typeof ResizeObserver === 'function' && this.workspaceEl) {
+      this.workspaceResizeObserver = new ResizeObserver(() => {
+        this.resizeAllCanvases();
+      });
+      this.workspaceResizeObserver.observe(this.workspaceEl);
+    }
+
     this.workspaceEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
     });
@@ -2602,6 +2616,12 @@ export class BoardManager {
       this.touchCache.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (this.touchCache.size === 2) {
+        if (
+          document.body.classList.contains('mobile-perf-boost') ||
+          this.app?.features?.get('mobile-performance')?.isTwoFingerGesture
+        ) {
+          return;
+        }
         const pts = Array.from(this.touchCache.values());
         this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         return;
@@ -2636,7 +2656,7 @@ export class BoardManager {
           Math.min(MAX_ZOOM, this.shiftZZoomDrag.startZoom * zoomFactor)
         );
         this.canvas.zoomToPoint(this.shiftZZoomDrag.anchorPoint, nextZoom);
-        this.syncViewportToStore();
+        this.syncViewportToStoreThrottled();
         return;
       }
 
@@ -2645,6 +2665,12 @@ export class BoardManager {
       }
 
       if (this.touchCache.size === 2) {
+        if (
+          document.body.classList.contains('mobile-perf-boost') ||
+          this.app?.features?.get('mobile-performance')?.isTwoFingerGesture
+        ) {
+          return;
+        }
         const pts = Array.from(this.touchCache.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         const midX = (pts[0].x + pts[1].x) / 2;
@@ -2661,7 +2687,7 @@ export class BoardManager {
             new window.fabric.Point(midX - rect.left, midY - rect.top),
             nextZoom
           );
-          this.syncViewportToStore();
+          this.syncViewportToStoreThrottled();
         }
         this.lastPinchDist = dist;
         return;
@@ -2677,10 +2703,15 @@ export class BoardManager {
       vpt[4] += dx;
       vpt[5] += dy;
       this.canvas.setViewportTransform(vpt);
-      this.syncViewportToStore();
+      this.syncViewportToStoreThrottled();
     });
 
     const endPanOrTouch = (e) => {
+      if (this._syncVptRafId) {
+        cancelAnimationFrame(this._syncVptRafId);
+        this._syncVptRafId = null;
+      }
+      this.syncViewportToStore();
       if (this.shiftZZoomDrag && e.pointerId === this.shiftZZoomDrag.pointerId) {
         try {
           upperEl.releasePointerCapture(e.pointerId);
@@ -2699,6 +2730,14 @@ export class BoardManager {
 
     window.addEventListener('pointerup', endPanOrTouch);
     window.addEventListener('pointercancel', endPanOrTouch);
+  }
+
+  syncViewportToStoreThrottled() {
+    if (this._syncVptRafId) return;
+    this._syncVptRafId = requestAnimationFrame(() => {
+      this._syncVptRafId = null;
+      this.syncViewportToStore();
+    });
   }
 
   syncViewportToStore() {
@@ -3175,8 +3214,21 @@ export class BoardManager {
   clearCurrentPage() {
     this.closeTableCellEditor(false);
     this.canvas.discardActiveObject();
+
+    // Cleanly destroy all live 3D atom viewports and 3D models before clearing canvas
+    window.__OMNIBOARD__?.features?.get?.('atomic-orbital-studio')?.destroyAllLiveAtomInstances?.();
+    window.__OMNIBOARD__?.features?.get?.('model-3d-viewer')?.destroyAllInstances?.();
+    document.querySelectorAll('.omni-live-atom-card, .omni-3d-card').forEach((el) => el.remove());
+    document.body.classList.remove('omni-has-live-3d');
+    const container = this.boardCanvasEl?.closest('.canvas-container');
+    if (container) {
+      container.style.backgroundColor = 'transparent';
+      container.style.background = 'transparent';
+    }
+
     this.canvas.clear();
     this.canvas.requestRenderAll();
+    this.gridRenderer?.render?.();
     this.updateSelectionTelemetry();
     historyManager.saveState('page:cleared');
     this.scheduleThumbnailUpdate();
@@ -3304,6 +3356,7 @@ export class BoardManager {
       this.captureCurrentPageSnapshot(true);
     }
 
+    document.querySelectorAll('.omni-live-atom-card, .omni-3d-card').forEach((el) => el.remove());
     store.setState({ isPageSwitching: true, currentPageIndex: targetIndex }, 'page:switching');
 
     const targetPage = state.pages[targetIndex];
@@ -3324,6 +3377,12 @@ export class BoardManager {
         document.documentElement.style.removeProperty('--bg-board');
       }
       store.state.customBgColor = pageCustomBg;
+
+      const container = this.boardCanvasEl?.closest('.canvas-container');
+      if (container) {
+        container.style.backgroundColor = 'transparent';
+        container.style.background = 'transparent';
+      }
 
       this.canvas.setViewportTransform(vpt);
       this.canvas.getObjects().forEach((obj) => applyObjectInteractionState(obj));
@@ -3352,6 +3411,7 @@ export class BoardManager {
       historyManager.recordInitialState(targetPage.id);
       this.updateSelectionTelemetry();
       this.canvas.requestRenderAll();
+      this.gridRenderer?.render?.();
     };
 
     if (targetPage.fabricJSON) {

@@ -101,7 +101,7 @@ export class PalmAndStylusGuardFeature {
     this.rejectedPalmCount = 0;
 
     injectPalmGuardStyles();
-    this.buildStylusTelemetryHUD();
+    document.getElementById('omni-stylus-hud-pill')?.remove();
     this.injectMoreMenuToggle();
     this.patchInkEngineForDynamicStylusPressure();
     this.bindUnifiedPointerPipeline();
@@ -109,35 +109,12 @@ export class PalmAndStylusGuardFeature {
 
   buildStylusTelemetryHUD() {
     document.getElementById('omni-stylus-hud-pill')?.remove();
-    const pill = document.createElement('div');
-    pill.id = 'omni-stylus-hud-pill';
-    pill.className = 'omni-stylus-hud-pill hidden';
-    pill.innerHTML = `
-      <span class="omni-stylus-dot" data-stylus-dot></span>
-      <span data-stylus-text>✒️ Stylus Ready • Palm Guard ON</span>
-    `;
-    document.body.appendChild(pill);
-    this.hudPillEl = pill;
-    this.hudDotEl = pill.querySelector('[data-stylus-dot]');
-    this.hudTextEl = pill.querySelector('[data-stylus-text]');
-    this.hudHideTimer = null;
+    this.hudPillEl = null;
   }
 
   updateStylusHUD(text, isPalmBlocked = false, autoHideMs = 1800) {
-    if (!this.hudPillEl) return;
-    this.hudPillEl.classList.remove('hidden');
-    if (this.hudTextEl) this.hudTextEl.textContent = text;
-    if (this.hudDotEl) {
-      this.hudDotEl.classList.toggle('palm-blocked', isPalmBlocked);
-    }
-    if (this.hudHideTimer) clearTimeout(this.hudHideTimer);
-    if (autoHideMs > 0) {
-      this.hudHideTimer = setTimeout(() => {
-        if (this.activePenPointerId === null && !this.isPinchPanGesture) {
-          this.hudPillEl.classList.add('hidden');
-        }
-      }, autoHideMs);
-    }
+    // Disabled per user preference - no stylus/pressure indicator popups
+    return;
   }
 
   injectMoreMenuToggle() {

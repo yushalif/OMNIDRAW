@@ -128,6 +128,8 @@ export class ToolbarController {
     this.pressurePillLabel = document.getElementById('pressure-pill-label');
     this.pressureMeterFill = document.getElementById('pressure-meter-fill');
     this.penZoomScaleBtn = document.getElementById('btn-toggle-pen-zoom-scale');
+    this.smartInkingBtn = document.getElementById('btn-toggle-smart-inking');
+    this.smartInkingLabel = document.getElementById('smart-inking-pill-label');
 
     this.eraserModeGroup = document.getElementById('eraser-mode-group');
     this.arrowsTypeGroup = document.getElementById('arrows-type-group');
@@ -302,6 +304,9 @@ export class ToolbarController {
       store.setState({ pageDrawerOpen: nextOpen }, 'drawer:toggled');
       this.pageDrawer.classList.toggle('hidden', !nextOpen);
       this.togglePagesBtn.classList.toggle('active', nextOpen);
+      if (this.boardManager) {
+        this.boardManager.resizeAllCanvases();
+      }
     });
 
     this.themeSelect.addEventListener('change', (e) => {
@@ -1433,6 +1438,24 @@ export class ToolbarController {
       });
     }
 
+    if (this.smartInkingBtn) {
+      this.smartInkingBtn.addEventListener('click', () => {
+        const next = !store.getState().smartAwarenessInking;
+        store.setState({ smartAwarenessInking: next }, 'ink:config');
+        this.smartInkingBtn.classList.toggle('active', next);
+        if (this.smartInkingLabel) {
+          this.smartInkingLabel.textContent = `🧠 Smart Inking: ${next ? 'ON' : 'OFF'}`;
+        }
+        if (this.onToast) {
+          this.onToast(
+            next
+              ? '🧠 Smart Inking ON: Ink auto-contrasts on images & board'
+              : '🧠 Smart Inking OFF: Constant ink color everywhere'
+          );
+        }
+      });
+    }
+
     this.dockTestShapesBtn.addEventListener('click', () => {
       this.boardManager.spawnTestShapes();
     });
@@ -1553,6 +1576,11 @@ export class ToolbarController {
       this.dockContainer.style.top = `${nextY}px`;
       this.dockContainer.style.bottom = 'auto';
       store.setState({ dockX: Math.round(nextX), dockY: Math.round(nextY) }, 'dock:moved');
+
+      const tray = document.getElementById('omni-more-tools-tray');
+      if (tray && !tray.classList.contains('hidden')) {
+        window.dispatchEvent(new Event('resize'));
+      }
     });
 
     window.addEventListener('pointerup', () => {
@@ -2069,6 +2097,13 @@ export class ToolbarController {
         this.penZoomScaleBtn.classList.toggle('active', state.penZoomScaling);
         this.penZoomScaleBtn.innerHTML = `<span>${state.penZoomScaling ? '📐 Scale with Zoom' : '📏 Constant Size'}</span>`;
       }
+      if (this.smartInkingBtn) {
+        const isSmart = Boolean(state.smartAwarenessInking);
+        this.smartInkingBtn.classList.toggle('active', isSmart);
+        if (this.smartInkingLabel) {
+          this.smartInkingLabel.textContent = `🧠 Smart Inking: ${isSmart ? 'ON' : 'OFF'}`;
+        }
+      }
 
       let widthVal = state.penWidth;
       let sliderTitle = 'Size';
@@ -2152,6 +2187,24 @@ export class ToolbarController {
 
       if (!isEraser && !isGraphMode) {
         this.renderSwatches();
+      }
+
+      if (state.dockOrientation === 'vertical' && this.toolOptionsBar) {
+        requestAnimationFrame(() => {
+          const rect = this.toolOptionsBar.getBoundingClientRect();
+          const winH = window.innerHeight;
+          if (rect.bottom > winH - 14) {
+            const diff = rect.bottom - (winH - 14);
+            this.toolOptionsBar.style.transform = `translateY(calc(-50% - ${diff}px))`;
+          } else if (rect.top < 54) {
+            const diff = 54 - rect.top;
+            this.toolOptionsBar.style.transform = `translateY(calc(-50% + ${diff}px))`;
+          } else {
+            this.toolOptionsBar.style.transform = 'translateY(-50%)';
+          }
+        });
+      } else if (this.toolOptionsBar) {
+        this.toolOptionsBar.style.transform = '';
       }
     }
 

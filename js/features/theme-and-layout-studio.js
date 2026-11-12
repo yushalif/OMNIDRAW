@@ -1753,31 +1753,27 @@ applyThemeCssOverrides() {
     }
 
     styleEl.textContent = `
-      /* Universal Smooth Slide-In & Slide-Out for the Pages Section Sidebar */
-      [data-omni-pages-panel="true"] {
-        display: flex !important;
-        transition:
-          transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-          margin-left 260ms cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 220ms ease,
-          visibility 260ms !important;
-        will-change: transform, margin-left, opacity;
-        transform: translateX(0) !important;
-        opacity: 1 !important;
-        visibility: visible !important;
-      }
-
-      /* Override .hidden on the Pages drawer so it slides out instead of snapping via display:none */
+      /* Pages drawer clean hide & entrance animation */
+      .page-sidebar.hidden,
       [data-omni-pages-panel="true"].hidden,
       [data-omni-pages-panel="true"].collapsed,
       [data-omni-pages-panel="true"].closed,
       [data-omni-pages-panel="true"].omni-pages-closed {
-        display: flex !important;
-        transform: translateX(-105%) !important;
-        margin-left: calc(-1 * var(--omni-pages-width, 220px)) !important;
-        opacity: 0 !important;
-        visibility: hidden !important;
-        pointer-events: none !important;
+        display: none !important;
+      }
+
+      .page-sidebar:not(.hidden) {
+        animation: omniSidebarSlideIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes omniSidebarSlideIn {
+        from {
+          opacity: 0;
+          transform: translateX(-16px);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
       }
 
       /* Task 3 & 4: Borderless Transparent 3D Viewports + Pen Draw-Over Layering */
@@ -1815,42 +1811,67 @@ applyThemeCssOverrides() {
         box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55) !important;
       }
 
-      .omni-live-atom-card:not(.pass-through-mode),
-      .omni-3d-card.omni-orbit-active {
-        z-index: 5 !important;
+      /* When selected on board, elevate the card stacking context above upper-canvas (z-index 4) */
+      .omni-live-atom-card.is-selected-on-board,
+      .omni-3d-card.is-selected-on-board {
+        z-index: 550 !important;
+        pointer-events: none !important;
+      }
+
+      /* When 3D Orbiting is active, enable pointer events on stage canvas so user can rotate view */
+      .omni-live-atom-card.omni-orbit-active,
+      .omni-3d-card.omni-orbit-active,
+      .omni-live-atom-card:not(.pass-through-mode) {
+        z-index: 560 !important;
         pointer-events: auto !important;
       }
+      .omni-live-atom-card.omni-orbit-active .omni-live-atom-stage,
       .omni-live-atom-card:not(.pass-through-mode) .omni-live-atom-stage,
       .omni-3d-card.omni-orbit-active canvas {
         pointer-events: auto !important;
+        cursor: grab !important;
+      }
+      .omni-live-atom-card.omni-orbit-active .omni-live-atom-stage:active,
+      .omni-3d-card.omni-orbit-active canvas:active {
+        cursor: grabbing !important;
       }
 
       .omni-live-atom-header,
       .omni-3d-card-header,
       .omni-3d-header {
         position: absolute !important;
-        top: -38px !important;
+        top: -52px !important; /* Floats cleanly above Fabric selection bounding box and mt handle */
         left: 50% !important;
         transform: translateX(-50%) scale(0.92) !important;
         width: max-content !important;
-        max-width: 92vw !important;
-        background: rgba(15, 23, 42, 0.95) !important;
-        border: 1px solid rgba(56, 189, 248, 0.55) !important;
+        max-width: 95vw !important;
+        background: rgba(15, 23, 42, 0.97) !important;
+        border: 1px solid rgba(56, 189, 248, 0.65) !important;
         border-radius: 999px !important;
-        padding: 4px 10px !important;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55) !important;
+        padding: 5px 12px !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65) !important;
         opacity: 0 !important;
         pointer-events: none !important;
-        z-index: 610 !important;
+        z-index: 650 !important;
         transition: opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
       }
 
       .omni-live-atom-card.is-selected-on-board .omni-live-atom-header,
       .omni-3d-card.is-selected-on-board .omni-3d-card-header,
-      .omni-3d-card.is-selected-on-board .omni-3d-header {
+      .omni-3d-card.is-selected-on-board .omni-3d-header,
+      .omni-live-atom-card.omni-orbit-active .omni-live-atom-header {
         opacity: 1 !important;
         transform: translateX(-50%) scale(1) !important;
         pointer-events: auto !important;
+        cursor: default !important;
+      }
+
+      .omni-live-atom-header button,
+      .omni-live-atom-header .omni-atom-btn,
+      .omni-3d-card-header button,
+      .omni-3d-header button {
+        pointer-events: auto !important;
+        cursor: pointer !important;
       }
     `;
 
@@ -1873,7 +1894,7 @@ applyThemeCssOverrides() {
 
       if (panel.getAttribute('data-omni-pages-panel') !== 'true') {
         panel.setAttribute('data-omni-pages-panel', 'true');
-        const measuredW = panel.getBoundingClientRect().width || panel.offsetWidth || 220;
+        const measuredW = panel.getBoundingClientRect().width || panel.offsetWidth || 196;
         if (measuredW > 40) {
           panel.style.setProperty('--omni-pages-width', `${Math.round(measuredW)}px`);
         }
@@ -1887,15 +1908,13 @@ applyThemeCssOverrides() {
       if (pagesBtn && !pagesBtn.__omniPagesWidthSync) {
         pagesBtn.__omniPagesWidthSync = true;
         pagesBtn.addEventListener('click', () => {
-          requestAnimationFrame(() => {
-            const w = panel.offsetWidth;
-            if (w > 40) {
-              panel.style.setProperty('--omni-pages-width', `${w}px`);
-            }
-            setTimeout(() => {
-              this.app?.boardManager?.handleWindowResize?.();
-            }, 270);
-          });
+          this.app?.boardManager?.resizeAllCanvases?.();
+          setTimeout(() => {
+            this.app?.boardManager?.resizeAllCanvases?.();
+          }, 50);
+          setTimeout(() => {
+            this.app?.boardManager?.resizeAllCanvases?.();
+          }, 200);
         });
       }
     };
@@ -1915,23 +1934,11 @@ applyThemeCssOverrides() {
         document.querySelectorAll('.omni-live-atom-card, .omni-3d-card').length > 0;
       document.body.classList.toggle('omni-has-live-3d', has3D);
 
+      // Keep .canvas-container 100% transparent so the procedural #grid-canvas is never blocked or obscured
       const container = bm.boardCanvasEl?.closest('.canvas-container');
-      if (container && has3D) {
-        const surf = this.app.store?.getState?.()?.boardSurface || 'slate';
-        const bgMap = {
-          slate: '#0b0f19',
-          black: '#030508',
-          green: '#0b291e',
-          white: '#f8fafc'
-        };
-        container.style.backgroundColor = bgMap[surf] || '#0b0f19';
-        if (canvas.backgroundColor && canvas.backgroundColor !== 'transparent') {
-          this._savedCanvasBg = canvas.backgroundColor;
-          canvas.setBackgroundColor('rgba(0,0,0,0)', () => canvas.requestRenderAll());
-        }
-      } else if (!has3D && this._savedCanvasBg) {
-        canvas.setBackgroundColor(this._savedCanvasBg, () => canvas.requestRenderAll());
-        this._savedCanvasBg = null;
+      if (container) {
+        container.style.backgroundColor = 'transparent';
+        container.style.background = 'transparent';
       }
     };
 

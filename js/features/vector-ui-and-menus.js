@@ -259,33 +259,24 @@ function injectVectorUIStyles() {
 
     /* Section E: 4 Collapsible Pop-Out Groups inside the + More Tools Tray */
     .omni-more-tools-tray {
-      position: absolute;
-      bottom: calc(100% + 10px);
-      right: 40px;
+      position: fixed;
       width: min(440px, 95vw);
-      max-height: 78vh;
+      max-height: calc(100vh - 72px);
       overflow-y: auto;
       background: var(--bg-panel);
       border: 1.5px solid var(--border-subtle);
       border-radius: 16px;
       padding: 8px 10px;
-      z-index: 625;
+      z-index: 660;
       display: flex;
       flex-direction: column;
       gap: 6px;
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
       backdrop-filter: blur(16px);
+      box-sizing: border-box;
     }
     .omni-more-tools-tray.hidden {
       display: none !important;
-    }
-
-    .bottom-dock-container.dock-vertical .omni-more-tools-tray {
-      bottom: auto;
-      right: auto;
-      left: calc(100% + 12px);
-      top: 50%;
-      transform: translateY(-50%);
     }
 
     .omni-tray-group {
@@ -1116,16 +1107,73 @@ export class VectorUIAndMenusFeature {
       return origInsertBefore(newNode, refNode);
     };
 
-    dockContainer.appendChild(tray);
+    document.body.appendChild(tray);
     this.moreToolsTrayEl = tray;
 
-    // Toggle collapsible groups when their header is clicked
+    const positionMoreTray = () => {
+      const isVertical = dockContainer.classList.contains('dock-vertical');
+      const dockRect = dockContainer.getBoundingClientRect();
+      const btnRect = moreBtn.getBoundingClientRect();
+      const winH = window.innerHeight;
+      const winW = window.innerWidth;
+      const topBarH = 50;
+      const bottomMargin = 14;
+      const availableH = winH - topBarH - bottomMargin;
+
+      tray.style.position = 'fixed';
+      tray.style.maxHeight = `${availableH}px`;
+      tray.style.zIndex = '660';
+
+      if (!isVertical) {
+        // Horizontal mode: position above the more button
+        const trayW = Math.min(440, Math.round(winW * 0.95));
+        tray.style.width = `${trayW}px`;
+        const leftPos = Math.max(16, Math.min(winW - trayW - 16, btnRect.right - trayW));
+        tray.style.left = `${Math.round(leftPos)}px`;
+        tray.style.right = 'auto';
+        tray.style.bottom = `${Math.round(winH - btnRect.top + 10)}px`;
+        tray.style.top = 'auto';
+        tray.style.transform = 'none';
+        return;
+      }
+
+      // Vertical mode: position beside the dock, and MOVE UP so bottom never clips below screen!
+      const trayW = Math.min(440, winW - 120);
+      tray.style.width = `${trayW}px`;
+      if (dockRect.right + trayW + 16 <= winW) {
+        tray.style.left = `${Math.round(dockRect.right + 10)}px`;
+        tray.style.right = 'auto';
+      } else {
+        tray.style.left = `${Math.max(10, Math.round(dockRect.left - trayW - 10))}px`;
+        tray.style.right = 'auto';
+      }
+
+      // Measure current rendered height of tray
+      const trayH = tray.offsetHeight || 500;
+
+      // Anchor bottom near moreBtn or bottomMargin, moving upward
+      let idealTop = btnRect.bottom - trayH;
+      if (idealTop < topBarH + 6) {
+        idealTop = topBarH + 6;
+      }
+      if (idealTop + trayH > winH - bottomMargin) {
+        idealTop = Math.max(topBarH + 6, winH - bottomMargin - trayH);
+      }
+
+      tray.style.top = `${Math.round(idealTop)}px`;
+      tray.style.bottom = 'auto';
+      tray.style.transform = 'none';
+    };
+
+    // Toggle collapsible groups when their header is clicked and adjust position so it stays in viewport
     tray.querySelectorAll('.omni-tray-group-header').forEach((hdr) => {
       hdr.addEventListener('click', (e) => {
         e.stopPropagation();
         const grp = hdr.closest('.omni-tray-group');
         if (grp) {
           grp.classList.toggle('open');
+          requestAnimationFrame(positionMoreTray);
+          setTimeout(positionMoreTray, 80);
         }
       });
     });
@@ -1138,6 +1186,15 @@ export class VectorUIAndMenusFeature {
         this.organizeMoreTrayIntoGroups();
         this.syncMoreTrayActiveTool();
         tray.classList.remove('hidden');
+        positionMoreTray();
+        requestAnimationFrame(positionMoreTray);
+        setTimeout(positionMoreTray, 60);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (!tray.classList.contains('hidden')) {
+        positionMoreTray();
       }
     });
 
