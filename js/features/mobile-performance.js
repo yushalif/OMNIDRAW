@@ -438,7 +438,9 @@ export class MobilePerformanceFeature {
   }
 
   injectUIControls() {
-    const moreTray = document.getElementById('omni-more-tools-tray');
+    const moreTray =
+      document.getElementById('omni-pref-features-body') ||
+      document.getElementById('omni-more-tools-tray');
     if (moreTray && !document.getElementById('btn-more-mobile-boost')) {
       const btn = document.createElement('button');
       btn.type = 'button';

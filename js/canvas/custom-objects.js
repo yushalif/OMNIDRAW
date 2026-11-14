@@ -44,7 +44,8 @@ export const CUSTOM_FABRIC_PROPS = [
   'latexMathMeta',
   'calcMeta',
   'stemVaultMeta',
-  'mindmapMeta'
+  'mindmapMeta',
+  'smartAwarenessInking'
 ];
 
 export function generateOmniId(prefix = 'omni') {
@@ -89,6 +90,74 @@ export function isBoardImageObject(obj) {
   );
 }
 
+export function parseColorLuminance(colorStr) {
+  if (!colorStr || typeof colorStr !== 'string') return 128;
+  const s = colorStr.trim().toLowerCase();
+  if (s === '#fff' || s === '#ffffff' || s === 'white') return 255;
+  if (s === '#000' || s === '#000000' || s === 'black') return 0;
+  if (s.startsWith('#')) {
+    const hex = s.slice(1);
+    if (hex.length === 3) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
+    if (hex.length >= 6) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
+  }
+  const match = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (match) {
+    const r = parseInt(match[1], 10);
+    const g = parseInt(match[2], 10);
+    const b = parseInt(match[3], 10);
+    return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  }
+  return 128;
+}
+
+export function getImageAverageLuminance(imgObj) {
+  if (!imgObj) return 240;
+  if (imgObj.__omniLuminanceGrid && typeof imgObj.__omniLuminanceGrid.__avgLum === 'number') {
+    const avg = imgObj.__omniLuminanceGrid.__avgLum;
+    return imgObj.omniInverted ? 255 - avg : avg;
+  }
+  const elem =
+    imgObj._element ||
+    (typeof imgObj.getElement === 'function' ? imgObj.getElement() : null);
+  if (!elem) return imgObj.omniInverted ? 15 : 240;
+  try {
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = 32;
+    offCanvas.height = 32;
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+    offCtx.drawImage(elem, 0, 0, 32, 32);
+    const imgData = offCtx.getImageData(0, 0, 32, 32).data;
+    const totalPixels = 32 * 32;
+    let sumLum = 0;
+    for (let i = 0; i < totalPixels; i += 1) {
+      const r = imgData[i * 4];
+      const g = imgData[i * 4 + 1];
+      const b = imgData[i * 4 + 2];
+      const a = imgData[i * 4 + 3];
+      sumLum += a < 25 ? 128 : Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
+    const avg = Math.round(sumLum / totalPixels);
+    if (!imgObj.__omniLuminanceGrid) {
+      imgObj.__omniLuminanceGrid = { __avgLum: avg };
+    } else {
+      imgObj.__omniLuminanceGrid.__avgLum = avg;
+    }
+    return imgObj.omniInverted ? 255 - avg : avg;
+  } catch (_) {
+    return imgObj.omniInverted ? 15 : 240;
+  }
+}
+
 export function configureFabricDefaults() {
   if (!window.fabric) {
     throw new Error('Fabric.js v5.3.0 failed to load on window.fabric.');
@@ -117,6 +186,112 @@ export function configureFabricDefaults() {
       }
     };
     fabric.Image.prototype.__omniInvertPatched = true;
+  }
+
+  if (fabric.Path && !fabric.Path.prototype.__omniAwarenessPatched) {
+    const origPathRender = fabric.Path.prototype._render;
+    fabric.Path.prototype._render = function (ctx) {
+      origPathRender.call(this, ctx);
+
+      if (!this.smartAwarenessInking || !this.canvas || this.__isRenderingInversion) {
+        return;
+      }
+
+      const canvas = this.canvas;
+      const allObjects = canvas.getObjects();
+      if (!allObjects || allObjects.length === 0) return;
+
+      const pathBBox = this.getBoundingRect(true, true);
+      if (!pathBBox || isNaN(pathBBox.left)) return;
+
+      const baseColor = this.stroke || this.fill || '#ffffff';
+      const baseLum = parseColorLuminance(baseColor);
+
+      const pathMatrix = this.calcTransformMatrix();
+      const invPathMatrix = fabric.util.invertTransform(pathMatrix);
+
+      const myIndex = allObjects.indexOf(this);
+
+      for (let i = 0; i < allObjects.length; i += 1) {
+        if (myIndex >= 0 && i > myIndex) break;
+
+        const obj = allObjects[i];
+        if (!obj || obj === this || !obj.visible || obj.opacity === 0) continue;
+
+        // Strictly pixel-based images trigger inversion; vector shapes, strokes, and text are ignored
+        if (!isBoardImageObject(obj)) continue;
+
+        const imgBBox = obj.getBoundingRect(true, true);
+        if (!imgBBox || isNaN(imgBBox.left)) continue;
+
+        // Fast AABB intersection check
+        if (
+          pathBBox.left > imgBBox.left + imgBBox.width ||
+          pathBBox.left + pathBBox.width < imgBBox.left ||
+          pathBBox.top > imgBBox.top + imgBBox.height ||
+          pathBBox.top + pathBBox.height < imgBBox.top
+        ) {
+          continue;
+        }
+
+        const imgLum = getImageAverageLuminance(obj);
+        let invColor = null;
+
+        if (baseLum > 128) {
+          if (imgLum > 128) {
+            invColor = '#000000';
+          }
+        } else {
+          if (imgLum <= 128) {
+            invColor = '#ffffff';
+          }
+        }
+
+        if (!invColor) continue;
+
+        if (!obj.aCoords) {
+          obj.setCoords();
+        }
+        const coords = obj.aCoords;
+        if (!coords || !coords.tl || !coords.tr || !coords.br || !coords.bl) continue;
+
+        const p0 = fabric.util.transformPoint(coords.tl, invPathMatrix);
+        const p1 = fabric.util.transformPoint(coords.tr, invPathMatrix);
+        const p2 = fabric.util.transformPoint(coords.br, invPathMatrix);
+        const p3 = fabric.util.transformPoint(coords.bl, invPathMatrix);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.closePath();
+        ctx.clip();
+
+        const savedFill = this.fill;
+        const savedStroke = this.stroke;
+        const savedShadow = this.shadow;
+        const hasFill = Boolean(savedFill && savedFill !== 'none');
+        const hasStroke = Boolean(savedStroke && savedStroke !== 'none');
+
+        if (hasFill) this.fill = invColor;
+        if (hasStroke) this.stroke = invColor;
+        if (savedShadow) this.shadow = null;
+
+        this.__isRenderingInversion = true;
+        try {
+          origPathRender.call(this, ctx);
+        } finally {
+          this.__isRenderingInversion = false;
+          this.fill = savedFill;
+          this.stroke = savedStroke;
+          if (savedShadow) this.shadow = savedShadow;
+          ctx.restore();
+        }
+      }
+    };
+    fabric.Path.prototype.__omniAwarenessPatched = true;
   }
 
   fabric.Object.prototype.set({
@@ -154,6 +329,9 @@ export function stampOmniMetadata(obj, options = {}) {
   if (isPdfSlide && autoContrast) {
     obj.set('omniInverted', isDark);
   }
+  const smartAwarenessInking = Boolean(
+    options.smartAwarenessInking ?? obj.smartAwarenessInking ?? false
+  );
   const disappearingInk = Boolean(options.disappearingInk ?? obj.disappearingInk ?? false);
   const createdAt = options.createdAt || obj.createdAt || Date.now();
   const perPixelTargetFind = Boolean(
@@ -253,6 +431,7 @@ export function stampOmniMetadata(obj, options = {}) {
     shapeMeta,
     graphMeta,
     tableMeta,
+    smartAwarenessInking,
     strokeUniform: fixedStrokeWidth
   });
 
@@ -431,7 +610,10 @@ export function applyThemeContrastToCanvas(canvas, themeId) {
 
   const inspectAndInvert = (obj, forceParentAutoContrast = false) => {
     if (!obj) return;
-    if (obj.smartAwarenessInking) return;
+    if (obj.globalCompositeOperation === 'difference') {
+      obj.set('globalCompositeOperation', 'source-over');
+      obj.dirty = true;
+    }
     const effectiveAuto = Boolean(obj.autoContrast || forceParentAutoContrast);
 
     if (obj.type === 'group' && typeof obj.getObjects === 'function') {

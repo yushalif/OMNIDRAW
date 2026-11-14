@@ -201,6 +201,14 @@ export class InkEngine {
 
     this.attachPointerListeners();
     this.enableHardwareCachingOnExistingStrokes();
+    if (this.canvas && typeof this.canvas.on === 'function') {
+      this.canvas.on('object:modified', (opt) => {
+        const target = opt?.target;
+        if (target) {
+          this.handleStrokeMovedOrRepositioned(target);
+        }
+      });
+    }
   }
 
   get polygonVertices() {
@@ -220,9 +228,139 @@ export class InkEngine {
     return false;
   }
 
+  sanitizeLegacyDifferenceStrokes() {
+    if (!this.canvas) return;
+    let mutated = false;
+    const objs = this.canvas.getObjects();
+    for (let i = 0; i < objs.length; i += 1) {
+      const o = objs[i];
+      if (o && o.globalCompositeOperation === 'difference') {
+        o.set('globalCompositeOperation', 'source-over');
+        o.dirty = true;
+        mutated = true;
+      }
+      if (o && o.type === 'group' && typeof o.getObjects === 'function') {
+        o.getObjects().forEach((child) => {
+          if (child.globalCompositeOperation === 'difference') {
+            child.set('globalCompositeOperation', 'source-over');
+            child.dirty = true;
+            mutated = true;
+          }
+        });
+      }
+    }
+    if (mutated) {
+      this.canvas.requestRenderAll();
+    }
+  }
+
+  handleStrokeMovedOrRepositioned(target) {
+    if (!target) return;
+    if (target.type === 'activeSelection' && typeof target.getObjects === 'function') {
+      target.getObjects().forEach((child) => this.handleStrokeMovedOrRepositioned(child));
+      return;
+    }
+
+    const isInk =
+      target.omniType === 'ink' ||
+      target.smartAwarenessInking ||
+      (target.type === 'path' && target.autoContrast);
+    if (!isInk) return;
+
+    const center = target.getCenterPoint
+      ? target.getCenterPoint()
+      : { x: target.left || 0, y: target.top || 0 };
+    const surf = this.findSurfaceUnderWorldPoint(center);
+    const themeContrast = resolveAutoContrastColor(
+      store.getState().theme,
+      store.getState().customBgColor
+    );
+
+    if (!surf || surf.type !== 'image') {
+      // Stroke is on the canvas background (e.g. dragged away from an image onto the canvas)
+      if (target.type === 'group' && typeof target.getObjects === 'function') {
+        let changed = false;
+        target.getObjects().forEach((child) => {
+          if (child.stroke && isNeutralAutoColor(child.stroke) && child.stroke !== themeContrast) {
+            child.set('stroke', themeContrast);
+            changed = true;
+          }
+          if (child.fill && isNeutralAutoColor(child.fill) && child.fill !== themeContrast) {
+            child.set('fill', themeContrast);
+            changed = true;
+          }
+          child.drawnOverImage = false;
+          child.autoContrast = true;
+          child.set('globalCompositeOperation', 'source-over');
+        });
+        target.set({
+          autoContrast: true,
+          drawnOverImage: false,
+          baseStrokeColor: themeContrast,
+          globalCompositeOperation: 'source-over',
+          dirty: true
+        });
+        if (changed) this.canvas.requestRenderAll();
+      } else {
+        if (target.drawnOverImage || (target.autoContrast && isNeutralAutoColor(target.stroke))) {
+          target.set({
+            stroke: target.stroke ? themeContrast : null,
+            fill: target.fill && target.fill !== 'transparent' ? themeContrast : null,
+            baseStrokeColor: themeContrast,
+            autoContrast: true,
+            drawnOverImage: false,
+            globalCompositeOperation: 'source-over',
+            dirty: true
+          });
+          this.canvas.requestRenderAll();
+        }
+      }
+    } else if (surf.type === 'image') {
+      // Stroke is dragged over an image - invert stroke color to contrast with the image
+      const lum = this.getImageLuminanceAtWorldPoint(surf.obj, center, surf);
+      const imgContrast = lum > 128 ? '#000000' : '#ffffff';
+      if (target.type === 'group' && typeof target.getObjects === 'function') {
+        let changed = false;
+        target.getObjects().forEach((child) => {
+          if (child.stroke && isNeutralAutoColor(child.stroke) && child.stroke !== imgContrast) {
+            child.set('stroke', imgContrast);
+            changed = true;
+          }
+          if (child.fill && isNeutralAutoColor(child.fill) && child.fill !== imgContrast) {
+            child.set('fill', imgContrast);
+            changed = true;
+          }
+          child.drawnOverImage = true;
+          child.autoContrast = false;
+          child.set('globalCompositeOperation', 'source-over');
+        });
+        target.set({
+          autoContrast: false,
+          drawnOverImage: true,
+          baseStrokeColor: imgContrast,
+          globalCompositeOperation: 'source-over',
+          dirty: true
+        });
+        if (changed) this.canvas.requestRenderAll();
+      } else {
+        target.set({
+          stroke: target.stroke ? imgContrast : null,
+          fill: target.fill && target.fill !== 'transparent' ? imgContrast : null,
+          baseStrokeColor: imgContrast,
+          autoContrast: false,
+          drawnOverImage: true,
+          globalCompositeOperation: 'source-over',
+          dirty: true
+        });
+        this.canvas.requestRenderAll();
+      }
+    }
+  }
+
   enableHardwareCachingOnExistingStrokes() {
     if (!this.canvas) return;
     const upgradePaths = () => {
+      this.sanitizeLegacyDifferenceStrokes();
       const objs = this.canvas.getObjects();
       for (let i = 0; i < objs.length; i += 1) {
         const o = objs[i];
@@ -474,12 +612,12 @@ export class InkEngine {
     return {
       tool: 'pen',
       brushType: state.penBrushType || 'fountain',
-      color: isSmartInkingActive ? '#ffffff' : color,
-      baseStrokeColor: isSmartInkingActive ? '#ffffff' : baseStrokeColor,
+      color,
+      baseStrokeColor,
       autoContrast,
       width: effectivePenWidth,
       opacity: 1.0,
-      composite: isSmartInkingActive ? 'difference' : 'source-over',
+      composite: 'source-over',
       smartAwarenessInking: isSmartInkingActive
     };
   }
@@ -529,16 +667,22 @@ export class InkEngine {
       const totalPixels = GRID_SIZE * GRID_SIZE;
       const grid = new Uint8Array(totalPixels);
       let sumLum = 0;
+      let validPixels = 0;
       for (let i = 0; i < totalPixels; i += 1) {
         const r = imgData[i * 4];
         const g = imgData[i * 4 + 1];
         const b = imgData[i * 4 + 2];
         const a = imgData[i * 4 + 3];
-        const lum = a < 25 ? 128 : Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-        grid[i] = lum;
-        sumLum += lum;
+        if (a < 32) {
+          grid[i] = 127; // Transparent pixel flag
+        } else {
+          const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+          grid[i] = lum;
+          sumLum += lum;
+          validPixels += 1;
+        }
       }
-      grid.__avgLum = Math.round(sumLum / totalPixels);
+      grid.__avgLum = validPixels > 0 ? Math.round(sumLum / validPixels) : 240;
       imgObj.__omniLuminanceGrid = grid;
       return grid;
     } catch (_) {
@@ -558,32 +702,30 @@ export class InkEngine {
     if (!fabric) return null;
 
     try {
-      // In Fabric.js 5.x, calcTransformMatrix() transforms from the object's
-      // center-origin space (where (0,0) is center, (-w/2, -h/2) is top-left, (+w/2, +h/2) is bottom-right)
-      // to canvas world space, factoring in scale, rotation, skew, and parent groups.
+      if (!obj.aCoords) {
+        obj.setCoords();
+      }
+      const coords = obj.aCoords;
+      if (!coords || !coords.tl || !coords.tr || !coords.br || !coords.bl) {
+        return null;
+      }
+
+      // Check if world point is strictly inside the object's exact world-space polygon (aCoords)
+      const poly = [coords.tl, coords.tr, coords.br, coords.bl];
+      if (!isPointInPolygon(pt, poly)) {
+        return null;
+      }
+
+      // Calculate normalized u, v coordinates (0..1) inside the object
       const matrix = obj.calcTransformMatrix();
       const inv = fabric.util.invertTransform(matrix);
       const centerPt = fabric.util.transformPoint(new fabric.Point(pt.x, pt.y), inv);
-
       const w = obj.width || 1;
       const h = obj.height || 1;
-      const halfW = w / 2;
-      const halfH = h / 2;
-      const pad = (obj.strokeWidth || 0) / 2;
+      const u = Math.max(0, Math.min(1, (centerPt.x + w / 2) / w));
+      const v = Math.max(0, Math.min(1, (centerPt.y + h / 2) / h));
 
-      // Center-relative bounding box check covers all 4 quadrants evenly
-      if (
-        centerPt.x >= -halfW - pad &&
-        centerPt.x <= halfW + pad &&
-        centerPt.y >= -halfH - pad &&
-        centerPt.y <= halfH + pad
-      ) {
-        return {
-          isInside: true,
-          u: Math.max(0, Math.min(1, (centerPt.x + halfW) / w)),
-          v: Math.max(0, Math.min(1, (centerPt.y + halfH) / h))
-        };
-      }
+      return { isInside: true, u, v };
     } catch (_) {}
 
     return null;
@@ -606,7 +748,11 @@ export class InkEngine {
     const GRID_SIZE = 64;
     const gx = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(u * GRID_SIZE)));
     const gy = Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v * GRID_SIZE)));
-    return grid[gy * GRID_SIZE + gx];
+    let lum = grid[gy * GRID_SIZE + gx];
+    if (imgObj.omniInverted) {
+      lum = 255 - lum;
+    }
+    return lum;
   }
 
   findSurfaceUnderWorldPoint(pt) {
@@ -614,7 +760,14 @@ export class InkEngine {
     for (let i = objects.length - 1; i >= 0; i -= 1) {
       const obj = objects[i];
       if (!obj || !obj.visible || obj.opacity === 0 || obj.disappearingInk) continue;
-      if (obj.omniType === 'ink' || obj.omniType === 'highlighter' || obj.omniType === 'laser') continue;
+      if (
+        obj.omniType === 'ink' ||
+        obj.omniType === 'highlighter' ||
+        obj.omniType === 'laser' ||
+        obj.type === 'path' ||
+        obj.type === 'line' ||
+        (obj.type === 'group' && (obj.omniType === 'ink' || obj.smartAwarenessInking))
+      ) continue;
 
       const hit = this.isWorldPointInsideObject(obj, pt);
       if (!hit || !hit.isInside) continue;
@@ -625,27 +778,6 @@ export class InkEngine {
         (typeof obj.getElement === 'function' && obj.getElement())
       ) {
         return { type: 'image', obj, u: hit.u, v: hit.v };
-      }
-
-      if (obj.stickyMeta || obj.omniType === 'sticky-note') {
-        const color = obj.stickyMeta?.color || obj.fill || '#fef08a';
-        return {
-          type: 'shape',
-          obj,
-          fillLum: this.parseHexOrRgbLuminance(color),
-          u: hit.u,
-          v: hit.v
-        };
-      }
-
-      if (obj.fill && typeof obj.fill === 'string' && obj.fill !== 'transparent' && obj.fill !== '') {
-        return {
-          type: 'shape',
-          obj,
-          fillLum: this.parseHexOrRgbLuminance(obj.fill),
-          u: hit.u,
-          v: hit.v
-        };
       }
     }
     return null;
@@ -664,13 +796,10 @@ export class InkEngine {
     }
 
     const surface = this.findSurfaceUnderWorldPoint(pt);
-    if (surface) {
-      if (surface.type === 'image') {
-        const lum = this.getImageLuminanceAtWorldPoint(surface.obj, pt, surface);
-        return lum > 128 ? '#0a0f1d' : '#ffffff';
-      }
-      if (surface.type === 'shape' && surface.fillLum !== null && surface.fillLum !== undefined) {
-        return surface.fillLum > 128 ? '#0a0f1d' : '#ffffff';
+    if (surface && surface.type === 'image') {
+      const lum = this.getImageLuminanceAtWorldPoint(surface.obj, pt, surface);
+      if (lum !== 127) {
+        return lum > 128 ? '#000000' : '#ffffff';
       }
     }
 
@@ -840,8 +969,11 @@ export class InkEngine {
     this.activePointerId = e.pointerId;
     this.eraserMutatedDuringDrag = false;
     this.lastEraseWorldPos = worldPt;
+    this.sanitizeLegacyDifferenceStrokes();
 
     const activeInkStyle = this.resolveActiveInkStyle();
+    const surface = this.findSurfaceUnderWorldPoint(worldPt);
+    const isOverImage = Boolean(surface && surface.type === 'image');
     const smartColor = this.resolveSmartInkColorForPoint(worldPt, activeInkStyle);
 
     const firstPt = {
@@ -851,7 +983,8 @@ export class InkEngine {
       isHardwarePen: e.pointerType === 'pen',
       time: now,
       shiftKey: Boolean(e.shiftKey),
-      smartColor
+      smartColor,
+      isOverImage
     };
     this.rawInputPoints = [firstPt];
     this.points = [firstPt];
@@ -885,12 +1018,15 @@ export class InkEngine {
     const rawList = this.rawInputPoints;
     const prevRaw = rawList[rawList.length - 1];
     if (!prevRaw) {
+      const surf = this.findSurfaceUnderWorldPoint(rawPt);
+      const isOverImage = Boolean(surf && surf.type === 'image');
       const pt = {
         x: rawPt.x,
         y: rawPt.y,
         pressure,
         isHardwarePen,
         time: now,
+        isOverImage,
         smartColor: this.resolveSmartInkColorForPoint(rawPt, activeInkStyle)
       };
       rawList.push(pt);
@@ -911,16 +1047,20 @@ export class InkEngine {
     const alpha = isExpressiveBrush
       ? Math.max(0.34, Math.min(0.86, 0.36 + speedPxPerMs * 0.3))
       : Math.max(0.38, Math.min(0.92, 0.42 + speedPxPerMs * 0.35));
-    const filteredPt = {
+    const filteredCoords = {
       x: prevRaw.x + (rawPt.x - prevRaw.x) * alpha,
-      y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha,
+      y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha
+    };
+    const surfFiltered = this.findSurfaceUnderWorldPoint(filteredCoords);
+    const isFilteredOverImage = Boolean(surfFiltered && surfFiltered.type === 'image');
+    const filteredPt = {
+      x: filteredCoords.x,
+      y: filteredCoords.y,
       pressure: prevRaw.pressure * 0.66 + pressure * 0.34,
       isHardwarePen,
       time: now,
-      smartColor: this.resolveSmartInkColorForPoint(
-        { x: prevRaw.x + (rawPt.x - prevRaw.x) * alpha, y: prevRaw.y + (rawPt.y - prevRaw.y) * alpha },
-        activeInkStyle
-      )
+      isOverImage: isFilteredOverImage,
+      smartColor: this.resolveSmartInkColorForPoint(filteredCoords, activeInkStyle)
     };
 
     rawList.push(filteredPt);
@@ -946,9 +1086,13 @@ export class InkEngine {
     this.points.pop();
     const interpPts = interpolateCatmullRomSegment(p0, p1, p2, p3, subSteps);
     for (let k = 0; k < interpPts.length; k += 1) {
+      const surfK = this.findSurfaceUnderWorldPoint(interpPts[k]);
+      interpPts[k].isOverImage = Boolean(surfK && surfK.type === 'image');
       interpPts[k].smartColor = this.resolveSmartInkColorForPoint(interpPts[k], activeInkStyle);
       this.points.push(interpPts[k]);
     }
+    const surf3 = this.findSurfaceUnderWorldPoint(p3);
+    p3.isOverImage = Boolean(surf3 && surf3.type === 'image');
     p3.smartColor = this.resolveSmartInkColorForPoint(p3, activeInkStyle);
     this.points.push(p3);
   }
@@ -1139,12 +1283,14 @@ export class InkEngine {
       const last = this.points[this.points.length - 1];
       if (Math.hypot(endWorld.x - last.x, endWorld.y - last.y) > 0.4) {
         const style = this.resolveActiveInkStyle();
+        const surfEnd = this.findSurfaceUnderWorldPoint(endWorld);
         this.points.push({
           x: endWorld.x,
           y: endWorld.y,
           pressure: last.pressure,
           isHardwarePen: last.isHardwarePen,
           time: performance.now(),
+          isOverImage: Boolean(surfEnd && surfEnd.type === 'image'),
           smartColor: this.resolveSmartInkColorForPoint(endWorld, style)
         });
       }
@@ -2148,23 +2294,29 @@ export class InkEngine {
 
       const firstChild = obj.getObjects ? obj.getObjects()[0] : null;
       const isSmart = Boolean(obj.smartAwarenessInking || firstChild?.smartAwarenessInking);
-      const strokeColor = isSmart
-        ? '#ffffff'
-        : (obj.stroke ||
-          obj.fill ||
-          firstChild?.stroke ||
-          firstChild?.fill ||
-          (store.getState().theme === 'blackboard' ? '#ffffff' : '#1e293b'));
+      const rawStrokeColor =
+        obj.stroke ||
+        obj.fill ||
+        firstChild?.stroke ||
+        firstChild?.fill ||
+        (store.getState().theme === 'blackboard' ? '#ffffff' : '#1e293b');
+
+      const isHighlighter = obj.omniType === 'highlighter';
+      const targetComposite = isHighlighter
+        ? (store.getState().theme === 'blackboard' ? 'screen' : 'multiply')
+        : (obj.globalCompositeOperation && obj.globalCompositeOperation !== 'difference'
+            ? obj.globalCompositeOperation
+            : 'source-over');
 
       const subStyle = {
-        tool: obj.omniType === 'highlighter' ? 'highlighter' : 'pen',
+        tool: isHighlighter ? 'highlighter' : 'pen',
         brushType: obj.brushType || firstChild?.brushType || 'ballpoint',
-        color: strokeColor,
-        baseStrokeColor: isSmart ? '#ffffff' : (obj.baseStrokeColor || firstChild?.baseStrokeColor || strokeColor),
+        color: rawStrokeColor,
+        baseStrokeColor: obj.baseStrokeColor || firstChild?.baseStrokeColor || rawStrokeColor,
         autoContrast: Boolean(obj.autoContrast ?? firstChild?.autoContrast ?? true),
         width: effectiveStrokeWidth,
         opacity: obj.opacity ?? firstChild?.opacity ?? 1,
-        composite: isSmart ? 'difference' : (obj.globalCompositeOperation || firstChild?.globalCompositeOperation || 'source-over'),
+        composite: targetComposite,
         smartAwarenessInking: isSmart
       };
       const objUsePressure =
@@ -2175,13 +2327,24 @@ export class InkEngine {
       survivingSegments.forEach((seg) => {
         const compactSeg = this.decimatePoints(seg, 2.2);
         if (compactSeg.length < 2) return;
+
+        let segStyle = { ...subStyle };
+        if (isSmart) {
+          const themeCol = resolveAutoContrastColor(store.getState().theme, store.getState().customBgColor);
+          segStyle.color = (obj.autoContrast || firstChild?.autoContrast) ? themeCol : rawStrokeColor;
+          segStyle.baseStrokeColor = segStyle.color;
+          segStyle.autoContrast = Boolean(obj.autoContrast ?? firstChild?.autoContrast ?? true);
+          segStyle.smartAwarenessInking = true;
+        }
+
         const newFabricStroke = this.createFabricStrokeFromPoints(
           compactSeg,
-          subStyle,
+          segStyle,
           objUsePressure,
           { skipRDP: true, disableTaper: true }
         );
         if (newFabricStroke) {
+          newFabricStroke.set('globalCompositeOperation', targetComposite);
           if (idxInCanvas >= 0) {
             this.canvas.insertAt(newFabricStroke, idxInCanvas, false);
           } else {
@@ -3103,7 +3266,7 @@ export class InkEngine {
         strokeLineJoin: 'round',
         opacity: style.opacity,
         globalCompositeOperation: style.composite || 'source-over',
-        objectCaching: true,
+        objectCaching: !style.smartAwarenessInking,
         noScaleCache: false,
         perPixelTargetFind: true
       });
@@ -3118,7 +3281,7 @@ export class InkEngine {
         strokeLineJoin: isHighlighter ? 'bevel' : 'round',
         opacity: style.opacity,
         globalCompositeOperation: style.composite,
-        objectCaching: true,
+        objectCaching: !style.smartAwarenessInking,
         noScaleCache: false,
         perPixelTargetFind: true
       });
@@ -3151,9 +3314,8 @@ export class InkEngine {
       smartAwarenessInking: Boolean(style.smartAwarenessInking)
     });
 
-    // Enforce GPU bitmap caching so 50+ strokes render at 60 FPS on mobile
     fabricObj.set({
-      objectCaching: true,
+      objectCaching: !style.smartAwarenessInking,
       noScaleCache: false,
       statefullCache: false
     });
@@ -3164,7 +3326,10 @@ export class InkEngine {
     if (this.points.length === 0) return;
     const style = this.resolveActiveInkStyle();
     const usePressure = Boolean(store.getState().usePressure);
+    const { fabric } = window;
+    if (!fabric) return;
 
+    // Single continuous unbroken fabric.Path for the entire stroke; image awareness is handled dynamically in fabric.Path._render
     const fabricObj = this.createFabricStrokeFromPoints(this.points, style, usePressure);
     if (!fabricObj) return;
 

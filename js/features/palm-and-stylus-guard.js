@@ -118,7 +118,9 @@ export class PalmAndStylusGuardFeature {
   }
 
   injectMoreMenuToggle() {
-    const moreTray = document.getElementById('omni-more-tools-tray');
+    const moreTray =
+      document.getElementById('omni-pref-features-body') ||
+      document.getElementById('omni-more-tools-tray');
     if (moreTray && !document.getElementById('btn-more-palm-guard')) {
       const btn = document.createElement('button');
       btn.type = 'button';

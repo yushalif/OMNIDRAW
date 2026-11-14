@@ -895,6 +895,7 @@ applyThemeCssOverrides() {
   injectLauncherButtons() {
     const attach = () => {
       const featBody =
+        document.getElementById('omni-pref-features-body') ||
         document.getElementById('omni-tray-body-features') ||
         document.getElementById('omni-more-tools-tray');
       if (featBody && !document.getElementById('btn-more-theme-studio')) {
@@ -908,6 +909,7 @@ applyThemeCssOverrides() {
         `;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
+          document.getElementById('omni-hamburger-dropdown')?.classList.add('hidden');
           document.getElementById('omni-more-tools-tray')?.classList.add('hidden');
           this.openStudioModal();
         });
@@ -928,7 +930,7 @@ applyThemeCssOverrides() {
       }
 
       const hamDropdown = document.getElementById('omni-hamburger-dropdown');
-      if (hamDropdown && !document.getElementById('ham-item-theme-studio')) {
+      if (hamDropdown && !document.getElementById('ham-item-theme-studio') && !document.getElementById('btn-more-theme-studio')) {
         const hBtn = document.createElement('button');
         hBtn.type = 'button';
         hBtn.id = 'ham-item-theme-studio';

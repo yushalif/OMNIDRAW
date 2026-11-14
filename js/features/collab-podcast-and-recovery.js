@@ -691,27 +691,18 @@ export class CollabPodcastAndRecoveryFeature {
   }
 
   injectUIControls() {
-    const moreTray = document.getElementById('omni-more-tools-tray');
-    if (moreTray && !document.getElementById('btn-more-p2p-collab')) {
-      const header = document.createElement('div');
-      header.className = 'omni-more-tray-header';
-      header.textContent = 'Collab, Podcast & Recovery';
-      moreTray.appendChild(header);
-
-      const p2pBtn = document.createElement('button');
-      p2pBtn.type = 'button';
-      p2pBtn.id = 'btn-more-p2p-collab';
-      p2pBtn.className = 'omni-more-tray-item';
-      p2pBtn.innerHTML = `
-        <span class="omni-more-item-left">${P2P_SVG}<span>P2P Live Collab (WebRTC)</span></span>
-        <span class="omni-more-shortcut" data-p2p-pill>P2P</span>
-      `;
-      p2pBtn.addEventListener('click', (e) => {
+    const topCollabBtn = document.getElementById('btn-top-live-collab');
+    if (topCollabBtn && !topCollabBtn.__boundP2P) {
+      topCollabBtn.__boundP2P = true;
+      topCollabBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        moreTray.classList.add('hidden');
         this.openP2PModal();
       });
+      this.topCollabBtnEl = topCollabBtn;
+    }
 
+    const moreTray = document.getElementById('omni-more-tools-tray');
+    if (moreTray && !document.getElementById('btn-more-podcast-rec')) {
       const podBtn = document.createElement('button');
       podBtn.type = 'button';
       podBtn.id = 'btn-more-podcast-rec';
@@ -725,7 +716,13 @@ export class CollabPodcastAndRecoveryFeature {
         moreTray.classList.add('hidden');
         this.togglePodcastStudioBar();
       });
+      moreTray.appendChild(podBtn);
+    }
 
+    const prefFeatBody =
+      document.getElementById('omni-pref-features-body') ||
+      document.getElementById('omni-more-tools-tray');
+    if (prefFeatBody && !document.getElementById('btn-more-emergency-backup')) {
       const recovBtn = document.createElement('button');
       recovBtn.type = 'button';
       recovBtn.id = 'btn-more-emergency-backup';
@@ -736,11 +733,11 @@ export class CollabPodcastAndRecoveryFeature {
       `;
       recovBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        moreTray.classList.add('hidden');
+        document.getElementById('omni-hamburger-dropdown')?.classList.add('hidden');
+        document.getElementById('omni-more-tools-tray')?.classList.add('hidden');
         this.downloadEmergencyBoardSnapshot('manual-safe-backup');
       });
-
-      moreTray.append(p2pBtn, podBtn, recovBtn);
+      prefFeatBody.appendChild(recovBtn);
     }
   }
 

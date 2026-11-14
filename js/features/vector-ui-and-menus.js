@@ -107,34 +107,102 @@ function injectVectorUIStyles() {
       display: none !important;
     }
 
-    /* Hide #btn-seed-demo and the 4 items moved into the Top-Bar Hamburger Menu */
+    /* Hide #btn-seed-demo and the 3 items moved into the Top-Bar Hamburger Menu */
     #btn-seed-demo,
     #top-bar #btn-top-import-pdf,
     #top-bar #btn-top-export-pdf,
-    #top-bar #btn-toggle-hud,
-    #top-bar #btn-top-appearance-menu {
+    #top-bar #btn-toggle-hud {
       display: none !important;
     }
 
-    /* Section D: Top-Bar Hamburger Dropdown Menu */
+    /* Section D: Top-Bar Hamburger Dropdown Menu & Preference Studio */
     .omni-hamburger-dropdown {
       position: fixed;
       top: 54px;
       right: 12px;
-      width: 248px;
+      width: 320px;
+      max-height: calc(100vh - 68px);
+      overflow-y: auto;
       background: var(--bg-panel);
       border: 1.5px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 8px;
+      border-radius: 16px;
+      padding: 10px;
       z-index: 9350;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 6px;
       box-shadow: 0 20px 48px rgba(0, 0, 0, 0.62);
       backdrop-filter: blur(16px);
+      box-sizing: border-box;
     }
     .omni-hamburger-dropdown.hidden {
       display: none !important;
+    }
+
+    .omni-pref-group {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .omni-pref-header-btn {
+      background: rgba(30, 41, 59, 0.72);
+      color: var(--text-primary);
+      border: none;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+    .omni-pref-header-btn:hover {
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .omni-pref-group.open .omni-pref-header-btn {
+      background: rgba(37, 99, 235, 0.24);
+      color: #38bdf8;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .omni-pref-chevron {
+      font-size: 11px;
+      color: var(--text-secondary);
+      transition: transform 0.15s ease;
+    }
+    .omni-pref-group.open .omni-pref-chevron {
+      transform: rotate(180deg);
+      color: #38bdf8;
+    }
+    .omni-pref-body {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+    }
+    .omni-pref-group.open .omni-pref-body {
+      display: flex;
+    }
+    .omni-pref-subheading {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #38bdf8;
+      padding-bottom: 2px;
+    }
+    .omni-pref-features-body {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .omni-pref-features-body .omni-more-tray-item {
+      font-size: 11px;
+      padding: 6px 7px;
     }
     .omni-hamburger-item {
       background: rgba(255, 255, 255, 0.03);
@@ -457,6 +525,7 @@ export class VectorUIAndMenusFeature {
 
     injectVectorUIStyles();
     this.replaceAllEmojisWithVectorSVGs();
+    this.buildTopBarHamburgerMenu();
     this.buildConsolidatedAppearancePopover();
     this.buildMoreToolsDockOverflowTray();
     this.upgradeToolbarNativeSelectsToCustomMenus();
@@ -675,8 +744,8 @@ export class VectorUIAndMenusFeature {
   }
 
   /**
-   * 2. Consolidates Board Theme, UI Theme, Grid Pattern, Grid Size & Grid Line Thickness
-   *    into ONE sleek Top-Bar button ("Board & Grid") with a theme-adaptive popover card.
+   * 2. Background Grid Pattern, Grid Size & Grid Line Thickness Popover Menu
+   *    (Accessible via Top-Bar "Grid Options" button and Hamburger Menu)
    */
   buildConsolidatedAppearancePopover() {
     const topBarCenter = document.querySelector('#top-bar .top-bar-center');
@@ -686,10 +755,10 @@ export class VectorUIAndMenusFeature {
     triggerBtn.type = 'button';
     triggerBtn.id = 'btn-top-appearance-menu';
     triggerBtn.className = 'top-pill-btn';
-    triggerBtn.title = 'Customize Board Theme, App UI Theme, and Background Grid Settings';
+    triggerBtn.title = 'Background Grid Settings & Pattern Options';
     triggerBtn.innerHTML = `
       <span>${SVG_ICONS.paletteGrid}</span>
-      <span id="label-appearance-summary">Board &amp; Grid</span>
+      <span id="label-appearance-summary">Grid Options</span>
       <span style="opacity:0.7;display:inline-flex;">${SVG_ICONS.chevronDown}</span>
     `;
 
@@ -700,43 +769,7 @@ export class VectorUIAndMenusFeature {
     popover.className = 'omni-appearance-popover hidden';
 
     popover.innerHTML = `
-      <!-- 1. Board Surface Theme -->
-      <div class="omni-pop-section">
-        <div class="omni-pop-label-row">
-          <span>Board Surface Theme</span>
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-            <span style="font-size:10px;color:var(--text-secondary);">Custom BG:</span>
-            <input id="pop-custom-bg-picker" type="color" value="#1e1b4b" class="top-inline-color-input" />
-          </label>
-        </div>
-        <div class="omni-pop-grid-chips" id="pop-board-theme-chips">
-          <button type="button" class="omni-pop-chip" data-board-theme="daylight"><span class="omni-theme-dot" style="background:#f8fafc"></span>Daylight</button>
-          <button type="button" class="omni-pop-chip" data-board-theme="pureblack"><span class="omni-theme-dot" style="background:#000000"></span>Pure Black</button>
-          <button type="button" class="omni-pop-chip" data-board-theme="chalkboard"><span class="omni-theme-dot" style="background:#1e293b"></span>Chalkboard</button>
-          <button type="button" class="omni-pop-chip" data-board-theme="greenboard"><span class="omni-theme-dot" style="background:#143628"></span>Greenboard</button>
-          <button type="button" class="omni-pop-chip" data-board-theme="blueprint"><span class="omni-theme-dot" style="background:#0f294a"></span>Blueprint</button>
-          <button type="button" class="omni-pop-chip" data-board-theme="custom"><span class="omni-theme-dot" style="background:linear-gradient(135deg,#ec4899,#3b82f6)"></span>Custom</button>
-        </div>
-      </div>
-
-      <!-- 2. App UI Chrome Theme -->
-      <div class="omni-pop-section">
-        <div class="omni-pop-label-row">
-          <span>App Bar &amp; Dock Theme</span>
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-            <span style="font-size:10px;color:var(--text-secondary);">Accent:</span>
-            <input id="pop-ui-accent-picker" type="color" value="#2563eb" class="top-inline-color-input" />
-          </label>
-        </div>
-        <div class="omni-pop-grid-chips" id="pop-ui-theme-chips">
-          <button type="button" class="omni-pop-chip" data-ui-theme="charcoal"><span class="omni-theme-dot" style="background:#232428"></span>Charcoal</button>
-          <button type="button" class="omni-pop-chip" data-ui-theme="navy"><span class="omni-theme-dot" style="background:#0b1120"></span>Midnight</button>
-          <button type="button" class="omni-pop-chip" data-ui-theme="slate"><span class="omni-theme-dot" style="background:#18181b"></span>Graphite</button>
-          <button type="button" class="omni-pop-chip" data-ui-theme="emerald"><span class="omni-theme-dot" style="background:#062019"></span>Emerald</button>
-        </div>
-      </div>
-
-      <!-- 3. Procedural Background Grid Pattern -->
+      <!-- 1. Procedural Background Grid Pattern -->
       <div class="omni-pop-section">
         <div class="omni-pop-label-row">
           <span>Background Grid Pattern</span>
@@ -751,7 +784,7 @@ export class VectorUIAndMenusFeature {
         </div>
       </div>
 
-      <!-- 4. Grid Spacing Size & Line Thickness -->
+      <!-- 2. Grid Spacing Size & Line Thickness -->
       <div class="omni-pop-section">
         <div class="omni-pop-label-row">
           <span>Grid Cell Size &amp; Line Weight</span>
@@ -784,55 +817,6 @@ export class VectorUIAndMenusFeature {
         triggerBtn.classList.add('active');
       }
     });
-
-    // Wire popover buttons directly to the existing hidden native <select> / <input> controls so all ToolbarController logic fires cleanly
-    popover.querySelectorAll('[data-board-theme]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const val = btn.getAttribute('data-board-theme');
-        const sel = document.getElementById('select-theme');
-        if (sel) {
-          sel.value = val;
-          sel.dispatchEvent(new Event('change'));
-        }
-        this.syncAppearancePopoverState();
-      });
-    });
-
-    const popBgPicker = document.getElementById('pop-custom-bg-picker');
-    if (popBgPicker) {
-      popBgPicker.addEventListener('input', (e) => {
-        const nativePicker = document.getElementById('input-custom-bg-color');
-        if (nativePicker) {
-          nativePicker.value = e.target.value;
-          nativePicker.dispatchEvent(new Event('input'));
-        }
-        this.syncAppearancePopoverState();
-      });
-    }
-
-    popover.querySelectorAll('[data-ui-theme]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const val = btn.getAttribute('data-ui-theme');
-        const sel = document.getElementById('select-ui-theme');
-        if (sel) {
-          sel.value = val;
-          sel.dispatchEvent(new Event('change'));
-        }
-        this.syncAppearancePopoverState();
-      });
-    });
-
-    const popAccentPicker = document.getElementById('pop-ui-accent-picker');
-    if (popAccentPicker) {
-      popAccentPicker.addEventListener('input', (e) => {
-        const nativeAccent = document.getElementById('input-ui-accent-color');
-        if (nativeAccent) {
-          nativeAccent.value = e.target.value;
-          nativeAccent.dispatchEvent(new Event('input'));
-        }
-        this.syncAppearancePopoverState();
-      });
-    }
 
     popover.querySelectorAll('[data-grid-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -874,41 +858,41 @@ export class VectorUIAndMenusFeature {
   }
 
   syncAppearancePopoverState() {
-    if (!this.appearancePopoverEl) return;
     const state = store.getState();
 
-    this.appearancePopoverEl.querySelectorAll('[data-board-theme]').forEach((b) => {
+    document.querySelectorAll('[data-board-theme]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-board-theme') === state.theme);
     });
-    this.appearancePopoverEl.querySelectorAll('[data-ui-theme]').forEach((b) => {
+    document.querySelectorAll('[data-ui-theme]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-ui-theme') === state.uiTheme);
     });
-    this.appearancePopoverEl.querySelectorAll('[data-grid-mode]').forEach((b) => {
+    document.querySelectorAll('[data-grid-mode]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-grid-mode') === state.grid);
     });
-    this.appearancePopoverEl.querySelectorAll('[data-grid-size]').forEach((b) => {
+    document.querySelectorAll('[data-grid-size]').forEach((b) => {
       b.classList.toggle('active', Number(b.getAttribute('data-grid-size')) === Number(state.gridSize));
     });
-    this.appearancePopoverEl.querySelectorAll('[data-grid-thick]').forEach((b) => {
+    document.querySelectorAll('[data-grid-thick]').forEach((b) => {
       b.classList.toggle(
         'active',
         Math.abs(Number(b.getAttribute('data-grid-thick')) - Number(state.gridThickness || 1.8)) < 0.05
       );
     });
 
-    const popBgPicker = document.getElementById('pop-custom-bg-picker');
-    if (popBgPicker && state.customBgColor) {
-      popBgPicker.value = state.customBgColor;
+    const prefBgPicker = document.getElementById('pref-custom-bg-picker') || document.getElementById('pop-custom-bg-picker');
+    if (prefBgPicker && state.customBgColor) {
+      prefBgPicker.value = state.customBgColor;
     }
-    const popAccentPicker = document.getElementById('pop-ui-accent-picker');
-    if (popAccentPicker && state.uiAccentColor) {
-      popAccentPicker.value = state.uiAccentColor;
+    const prefAccentPicker = document.getElementById('pref-ui-accent-picker') || document.getElementById('pop-ui-accent-picker');
+    if (prefAccentPicker && state.uiAccentColor) {
+      prefAccentPicker.value = state.uiAccentColor;
     }
   }
 
   /**
    * Section D: Builds the Top-Bar Hamburger Dropdown Menu containing:
-   *  - Board & Grid Settings
+   *  - Preference (Gear Icon): Board & UI Themes + Features & System Studio
+   *  - Background Grid Pattern Options
    *  - Import PDF
    *  - Export PDF (1080p)
    *  - QA Telemetry HUD
@@ -921,7 +905,7 @@ export class VectorUIAndMenusFeature {
     hamBtn.type = 'button';
     hamBtn.id = 'btn-top-hamburger';
     hamBtn.className = 'top-pill-btn';
-    hamBtn.title = 'Menu (Board & Grid, Import/Export PDF, QA Telemetry HUD)';
+    hamBtn.title = 'Menu (Preferences, Themes, Grid Options, PDF, QA Telemetry)';
     hamBtn.innerHTML = `
       <span>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
@@ -935,9 +919,66 @@ export class VectorUIAndMenusFeature {
     dropdown.id = 'omni-hamburger-dropdown';
     dropdown.className = 'omni-hamburger-dropdown hidden';
     dropdown.innerHTML = `
+      <!-- PREFERENCE ACCORDION WITH GEAR ICON -->
+      <div class="omni-pref-group open" id="omni-pref-group">
+        <button type="button" class="omni-pref-header-btn" id="ham-item-preferences" title="Toggle Preference Panel">
+          <span style="display:inline-flex;align-items:center;gap:7px;">
+            <span style="display:inline-flex;align-items:center;color:#38bdf8;">${VECTOR_ICONS.gear}</span>
+            <span>Preference</span>
+          </span>
+          <span class="omni-pref-chevron">▾</span>
+        </button>
+        <div class="omni-pref-body" id="omni-pref-body">
+          <!-- 1. Themes Subheading & Chips -->
+          <div class="omni-pref-subheading">Themes</div>
+
+          <!-- Board Surface Theme -->
+          <div class="omni-pop-section">
+            <div class="omni-pop-label-row">
+              <span>Board Surface Theme</span>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <span style="font-size:10px;color:var(--text-secondary);">Custom BG:</span>
+                <input id="pref-custom-bg-picker" type="color" value="#1e1b4b" class="top-inline-color-input" />
+              </label>
+            </div>
+            <div class="omni-pop-grid-chips" id="pref-board-theme-chips">
+              <button type="button" class="omni-pop-chip" data-board-theme="daylight"><span class="omni-theme-dot" style="background:#f8fafc"></span>Daylight</button>
+              <button type="button" class="omni-pop-chip" data-board-theme="pureblack"><span class="omni-theme-dot" style="background:#000000"></span>Pure Black</button>
+              <button type="button" class="omni-pop-chip" data-board-theme="chalkboard"><span class="omni-theme-dot" style="background:#1e293b"></span>Chalkboard</button>
+              <button type="button" class="omni-pop-chip" data-board-theme="greenboard"><span class="omni-theme-dot" style="background:#143628"></span>Greenboard</button>
+              <button type="button" class="omni-pop-chip" data-board-theme="blueprint"><span class="omni-theme-dot" style="background:#0f294a"></span>Blueprint</button>
+              <button type="button" class="omni-pop-chip" data-board-theme="custom"><span class="omni-theme-dot" style="background:linear-gradient(135deg,#ec4899,#3b82f6)"></span>Custom</button>
+            </div>
+          </div>
+
+          <!-- App Bar & Dock Theme -->
+          <div class="omni-pop-section" style="margin-top:4px;">
+            <div class="omni-pop-label-row">
+              <span>App Bar &amp; Dock Theme</span>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <span style="font-size:10px;color:var(--text-secondary);">Accent:</span>
+                <input id="pref-ui-accent-picker" type="color" value="#2563eb" class="top-inline-color-input" />
+              </label>
+            </div>
+            <div class="omni-pop-grid-chips" id="pref-ui-theme-chips">
+              <button type="button" class="omni-pop-chip" data-ui-theme="charcoal"><span class="omni-theme-dot" style="background:#232428"></span>Charcoal</button>
+              <button type="button" class="omni-pop-chip" data-ui-theme="navy"><span class="omni-theme-dot" style="background:#0b1120"></span>Midnight</button>
+              <button type="button" class="omni-pop-chip" data-ui-theme="slate"><span class="omni-theme-dot" style="background:#18181b"></span>Graphite</button>
+              <button type="button" class="omni-pop-chip" data-ui-theme="emerald"><span class="omni-theme-dot" style="background:#062019"></span>Emerald</button>
+            </div>
+          </div>
+
+          <!-- 2. Features & System Subheading & Container -->
+          <div class="omni-pref-subheading" style="margin-top:8px;">Features &amp; System</div>
+          <div class="omni-pref-features-body" id="omni-pref-features-body"></div>
+        </div>
+      </div>
+
+      <div class="omni-dropdown-divider" style="height:1px;background:var(--border-subtle);margin:3px 0;"></div>
+
       <button type="button" class="omni-hamburger-item" id="ham-item-board-grid">
-        <span class="omni-hamburger-item-left">${SVG_ICONS.paletteGrid}<span>Board &amp; Grid</span></span>
-        <span class="omni-hamburger-badge">Theme</span>
+        <span class="omni-hamburger-item-left">${SVG_ICONS.paletteGrid}<span>Grid Options</span></span>
+        <span class="omni-hamburger-badge">Grid</span>
       </button>
       <button type="button" class="omni-hamburger-item" id="ham-item-import-pdf">
         <span class="omni-hamburger-item-left">${SVG_ICONS.pdfImport}<span>Import PDF</span></span>
@@ -955,6 +996,68 @@ export class VectorUIAndMenusFeature {
     document.body.appendChild(dropdown);
     this.hamburgerDropdownEl = dropdown;
 
+    // Preference section toggle
+    const prefHdr = dropdown.querySelector('#ham-item-preferences');
+    const prefGrp = dropdown.querySelector('#omni-pref-group');
+    if (prefHdr && prefGrp) {
+      prefHdr.addEventListener('click', (e) => {
+        e.stopPropagation();
+        prefGrp.classList.toggle('open');
+      });
+    }
+
+    // Bind Board theme buttons
+    dropdown.querySelectorAll('[data-board-theme]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const val = btn.getAttribute('data-board-theme');
+        const sel = document.getElementById('select-theme');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    const prefBgPicker = dropdown.querySelector('#pref-custom-bg-picker');
+    if (prefBgPicker) {
+      prefBgPicker.addEventListener('input', (e) => {
+        const nativePicker = document.getElementById('input-custom-bg-color');
+        if (nativePicker) {
+          nativePicker.value = e.target.value;
+          nativePicker.dispatchEvent(new Event('input'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    }
+
+    // Bind UI theme buttons
+    dropdown.querySelectorAll('[data-ui-theme]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const val = btn.getAttribute('data-ui-theme');
+        const sel = document.getElementById('select-ui-theme');
+        if (sel) {
+          sel.value = val;
+          sel.dispatchEvent(new Event('change'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    });
+
+    const prefAccentPicker = dropdown.querySelector('#pref-ui-accent-picker');
+    if (prefAccentPicker) {
+      prefAccentPicker.addEventListener('input', (e) => {
+        const nativeAccent = document.getElementById('input-ui-accent-color');
+        if (nativeAccent) {
+          nativeAccent.value = e.target.value;
+          nativeAccent.dispatchEvent(new Event('input'));
+        }
+        this.syncAppearancePopoverState();
+      });
+    }
+
     const syncHudBadge = () => {
       const badge = document.getElementById('ham-badge-hud-state');
       if (badge) {
@@ -969,6 +1072,8 @@ export class VectorUIAndMenusFeature {
       const willOpen = dropdown.classList.contains('hidden');
       this.closeAllCustomMenus();
       if (willOpen) {
+        this.organizeMoreTrayIntoGroups();
+        this.syncAppearancePopoverState();
         syncHudBadge();
         dropdown.classList.remove('hidden');
         hamBtn.classList.add('active');
@@ -982,6 +1087,7 @@ export class VectorUIAndMenusFeature {
       if (this.appearancePopoverEl) {
         this.syncAppearancePopoverState();
         this.appearancePopoverEl.classList.remove('hidden');
+        if (this.appearanceBtnEl) this.appearanceBtnEl.classList.add('active');
       }
     });
 
@@ -1002,18 +1108,18 @@ export class VectorUIAndMenusFeature {
       document.getElementById('btn-toggle-hud')?.click();
       syncHudBadge();
     });
+
+    this.syncAppearancePopoverState();
   }
 
   /**
-   * Section E: Declutters the Main Dock and organizes the "+ More" toolbox into 4 collapsible pop-out groups:
+   * Section E: Declutters the Main Dock and organizes the "+ More" toolbox into 3 collapsible pop-out groups:
    *  1. STEM, 3D & Collab Studio
    *  2. Geometry Tools (Ruler, Protractor, Compass)
-   *  3. Media & Imports (Web/YouTube, Local Video/Image, Import .glb, Borderless Camera)
-   *  4. Features & System (Mobile Perf Boost, Palm Guard, Emergency JSON Backup)
+   *  3. Media, Camera & 3D Imports (Web/YouTube, Local Video/Image, Import .glb, Borderless Camera)
+   * (Features & System are housed under "Preference" in the Top-Bar Hamburger Menu)
    */
   buildMoreToolsDockOverflowTray() {
-    this.buildTopBarHamburgerMenu();
-
     const dockTools = document.querySelector('#main-dock .dock-tools');
     const dockContainer = document.getElementById('bottom-dock-container');
     if (!dockTools || !dockContainer || document.getElementById('btn-dock-more-tools')) return;
@@ -1035,7 +1141,7 @@ export class VectorUIAndMenusFeature {
     moreBtn.type = 'button';
     moreBtn.id = 'btn-dock-more-tools';
     moreBtn.className = 'dock-tool-btn';
-    moreBtn.title = 'Open Categorized Toolbox (STEM & Collab, Geometry Tools, Media & Imports, Features)';
+    moreBtn.title = 'Open Categorized Toolbox (STEM & 3D, Geometry Tools, Media & Imports)';
     moreBtn.innerHTML = `
       <span class="tool-icon">${SVG_ICONS.morePlus}</span>
       <span class="tool-name">More</span>
@@ -1047,7 +1153,7 @@ export class VectorUIAndMenusFeature {
     tray.id = 'omni-more-tools-tray';
     tray.className = 'omni-more-tools-tray hidden';
     tray.innerHTML = `
-      <!-- 4 Collapsible Pop-Out Group Containers -->
+      <!-- 3 Collapsible Pop-Out Group Containers -->
       <div class="omni-tray-group open" data-tray-group="stem">
         <button type="button" class="omni-tray-group-header">
           <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.stem}<span>STEM, 3D &amp; Collab Studio</span></span>
@@ -1072,15 +1178,7 @@ export class VectorUIAndMenusFeature {
         <div class="omni-tray-group-body" id="omni-tray-body-media"></div>
       </div>
 
-      <div class="omni-tray-group" data-tray-group="features">
-        <button type="button" class="omni-tray-group-header">
-          <span style="display:inline-flex;align-items:center;gap:6px;">${VECTOR_ICONS.gear}<span>Features &amp; System</span></span>
-          <span class="omni-tray-group-chevron">▸</span>
-        </button>
-        <div class="omni-tray-group-body" id="omni-tray-body-features"></div>
-      </div>
-
-      <!-- Initial Seed Items (Auto-sorted into the 4 groups above) -->
+      <!-- Initial Seed Items (Auto-sorted into the groups above) -->
       <button type="button" class="omni-more-tray-item" data-more-target='[data-tool="table"]' data-more-tool="table">
         <span class="omni-more-item-left">${SVG_ICONS.table}<span>Interactive Table</span></span>
         <span class="omni-more-shortcut">B</span>
@@ -1216,21 +1314,39 @@ export class VectorUIAndMenusFeature {
   }
 
   /**
-   * Automatically routes every `.omni-more-tray-item` into its designated collapsible group:
+   * Automatically routes every `.omni-more-tray-item` into its designated group:
    *  - Geometry Tools: Ruler, Protractor, Compass
-   *  - Features & System: Mobile Perf Boost, Palm Guard, Emergency JSON Backup
    *  - Media & Imports: Web/YouTube, Local Video/Image, Import 3D .glb, Borderless Live Camera
-   *  - STEM, 3D & Collab Studio: Collab, Podcast, 3D Space, Atomic Studio, Calculator, Vault, Chem, Math, Graph, MindMap, Table, Sticky
+   *  - STEM, 3D & Collab Studio: fx-CG50, Chem, Math, Graph, Sticky, Table, MindMap, Vault, Atomic, Podcast
+   *  - Preference (Features & System in Hamburger): Mobile Perf Boost, Palm Guard, UI Animations, UI Theme Studio, Emergency Backup
    */
   organizeMoreTrayIntoGroups() {
     const tray = this.moreToolsTrayEl;
+    const prefFeatBody = document.getElementById('omni-pref-features-body');
+
+    // Also route any loose feature items found anywhere into #omni-pref-features-body
+    const featureIds = [
+      'btn-more-mobile-boost',
+      'btn-more-palm-guard',
+      'btn-more-emergency-backup',
+      'btn-more-theme-studio',
+      'btn-more-toggle-animations'
+    ];
+    if (prefFeatBody) {
+      featureIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && el.parentElement !== prefFeatBody) {
+          prefFeatBody.appendChild(el);
+        }
+      });
+    }
+
     if (!tray) return;
 
     const bodyStem = tray.querySelector('#omni-tray-body-stem');
     const bodyGeom = tray.querySelector('#omni-tray-body-geometry');
     const bodyMedia = tray.querySelector('#omni-tray-body-media');
-    const bodyFeat = tray.querySelector('#omni-tray-body-features');
-    if (!bodyStem || !bodyGeom || !bodyMedia || !bodyFeat) return;
+    if (!bodyStem || !bodyGeom || !bodyMedia) return;
 
     // Remove any legacy flat headers appended by plugins
     Array.from(tray.children).forEach((ch) => {
@@ -1253,9 +1369,13 @@ export class VectorUIAndMenusFeature {
       } else if (
         id === 'btn-more-mobile-boost' ||
         id === 'btn-more-palm-guard' ||
-        id === 'btn-more-emergency-backup'
+        id === 'btn-more-emergency-backup' ||
+        id === 'btn-more-theme-studio' ||
+        id === 'btn-more-toggle-animations'
       ) {
-        bodyFeat.appendChild(btn);
+        if (prefFeatBody) {
+          prefFeatBody.appendChild(btn);
+        }
       } else if (
         toolAttr === 'web-embed' ||
         id === 'btn-more-local-media' ||
