@@ -82,7 +82,7 @@ export function normalizeEmbedUrl(rawInput) {
 
   const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
 
-  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com') {
     let videoId = null;
     if (host === 'youtu.be') {
       videoId = parsed.pathname.slice(1).split('/')[0];
@@ -95,12 +95,15 @@ export function normalizeEmbedUrl(rawInput) {
     }
 
     if (videoId && /^[a-zA-Z0-9_-]{6,15}$/.test(videoId)) {
-      const originParam =
-        window.location.origin && window.location.origin !== 'null'
-          ? `&origin=${encodeURIComponent(window.location.origin)}`
-          : '';
+      const validOrigin =
+        window.location.origin &&
+        window.location.origin !== 'null' &&
+        window.location.protocol.startsWith('http')
+          ? window.location.origin
+          : null;
+      const originParam = validOrigin ? `&origin=${encodeURIComponent(validOrigin)}` : '';
       return {
-        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1${originParam}`,
+        embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1${originParam}`,
         originalUrl: urlStr,
         title: `YouTube Video (${videoId})`,
         kind: 'youtube',
@@ -784,15 +787,41 @@ export class WebYoutubeEmbedsFeature {
       } else {
         iframeEl = document.createElement('iframe');
         let srcUrl = parsedSafeUrl;
-        if (isYoutube && !srcUrl.includes('enablejsapi=1')) {
-          srcUrl += (srcUrl.includes('?') ? '&' : '?') + 'enablejsapi=1';
+        if (isYoutube) {
+          try {
+            const u = new URL(srcUrl);
+            const validOrigin =
+              window.location.origin &&
+              window.location.origin !== 'null' &&
+              window.location.protocol.startsWith('http')
+                ? window.location.origin
+                : null;
+            if (validOrigin) {
+              u.searchParams.set('origin', validOrigin);
+            } else {
+              u.searchParams.delete('origin');
+            }
+            if (!u.searchParams.has('enablejsapi')) {
+              u.searchParams.set('enablejsapi', '1');
+            }
+            // Normalize youtube-nocookie.com to standard youtube.com
+            if (u.hostname === 'www.youtube-nocookie.com' || u.hostname === 'youtube-nocookie.com') {
+              u.hostname = 'www.youtube.com';
+            }
+            srcUrl = u.href;
+          } catch (_) {}
+
+          // YouTube iframe player requires strict-origin-when-cross-origin to verify the embedder origin.
+          // SOP already isolates cross-origin iframe execution; omitting sandbox avoids player configuration error 153.
+          iframeEl.referrerPolicy = 'strict-origin-when-cross-origin';
+        } else {
+          // Sandbox external 3rd-party websites so they can never access OmniBoard's window, cookies, or IndexedDB
+          iframeEl.setAttribute(
+            'sandbox',
+            'allow-scripts allow-same-origin allow-presentation allow-popups'
+          );
+          iframeEl.referrerPolicy = 'strict-origin-when-cross-origin';
         }
-        // Sandbox external iframes so they can never access OmniBoard's window, cookies, or IndexedDB
-        iframeEl.setAttribute(
-          'sandbox',
-          'allow-scripts allow-same-origin allow-presentation allow-popups'
-        );
-        iframeEl.referrerPolicy = 'no-referrer';
         iframeEl.src = srcUrl;
         iframeEl.allow =
           'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
