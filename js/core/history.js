@@ -156,8 +156,8 @@ class HistoryManager {
     }
     stack.redo = [];
 
-    // Persist full self-contained fabricJSON on page descriptor for IndexedDB storage
-    currentPage.fabricJSON = this.serializeCleanCanvas(false);
+    // Persist lightweight tokenized fabricJSON on page descriptor to prevent multi-hundred-MB memory leaks
+    currentPage.fabricJSON = historySnapshot;
     this.emitHistoryChange(currentPage.id, reason);
   }
 

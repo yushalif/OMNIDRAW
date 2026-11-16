@@ -1320,37 +1320,54 @@ export class BoardManager {
 
       let target = opt.target;
       const currentActive = this.canvas.getActiveObject();
+      const pointer = this.canvas.getPointer(evt, true);
 
-      // If Fabric didn't resolve a target, but the user clicked inside the currently active object or selection:
+      // If Fabric didn't resolve a target, check if clicking inside the currently active object or selection:
       if (!target && currentActive && state.activeTool === 'select') {
-        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
-        currentActive.setCoords();
-        const br = currentActive.getBoundingRect(false, true);
-        if (
-          pt.x >= br.left - 6 &&
-          pt.x <= br.left + br.width + 6 &&
-          pt.y >= br.top - 6 &&
-          pt.y <= br.top + br.height + 6
-        ) {
+        const isInside =
+          (typeof currentActive.containsPoint === 'function' && currentActive.containsPoint(pointer)) ||
+          (currentActive.type === 'activeSelection' &&
+            Array.isArray(currentActive._objects) &&
+            currentActive._objects.some((child) => {
+              const m = child.calcTransformMatrix();
+              const inv = window.fabric.util.invertTransform(m);
+              const lp = window.fabric.util.transformPoint(pointer, inv);
+              return typeof child.containsPoint === 'function' && child.containsPoint(lp);
+            }));
+        if (isInside) {
           target = currentActive;
           this.canvas.setActiveObject(currentActive);
+        } else if (!evt.shiftKey && !evt.ctrlKey && !evt.metaKey) {
+          // Clicked outside active selection without modifier keys — discard active selection
+          this.canvas.discardActiveObject();
+          this.canvas.requestRenderAll();
         }
       }
 
-      // Check if clicking near/inside an unselected stroke or scribble while holding Ctrl:
-      if (!target && state.activeTool === 'select' && (evt.ctrlKey || evt.metaKey)) {
-        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+      // Check if clicking near/inside an unselected stroke or object while holding Ctrl:
+      const isCtrlHeldNow = Boolean(
+        evt.ctrlKey ||
+        evt.metaKey ||
+        this.isCtrlHeld ||
+        window.__OMNIBOARD__?.isCtrlHeld
+      );
+      if (!target && state.activeTool === 'select' && isCtrlHeldNow) {
         const objs = this.canvas.getObjects();
         for (let i = objs.length - 1; i >= 0; i -= 1) {
           const cand = objs[i];
           if (!cand || !cand.visible || cand.omniLocked) continue;
           cand.setCoords();
-          const br = cand.getBoundingRect(false, true);
+          if (typeof cand.containsPoint === 'function' && cand.containsPoint(pointer)) {
+            target = cand;
+            this.canvas.setActiveObject(cand);
+            break;
+          }
+          const br = cand.getBoundingRect(true, true);
           if (
-            pt.x >= br.left - 8 &&
-            pt.x <= br.left + br.width + 8 &&
-            pt.y >= br.top - 8 &&
-            pt.y <= br.top + br.height + 8
+            pointer.x >= br.left - 6 &&
+            pointer.x <= br.left + br.width + 6 &&
+            pointer.y >= br.top - 6 &&
+            pointer.y <= br.top + br.height + 6
           ) {
             target = cand;
             this.canvas.setActiveObject(cand);
@@ -1360,12 +1377,12 @@ export class BoardManager {
       }
 
       if (state.activeTool === 'select' && evt.button === 0 && !target) {
+        this.canvas.selection = true;
         this.marqueeStartWorld = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        this.marqueeEndWorld = this.marqueeStartWorld;
       } else {
         this.marqueeStartWorld = null;
-        if (this.canvas._groupSelector) {
-          this.canvas._groupSelector = null;
-        }
+        this.marqueeEndWorld = null;
       }
 
       // Allow Shift+Click, Right-Click, or 400ms Press-and-Hold to target an unselected board image under the cursor!
@@ -1376,7 +1393,7 @@ export class BoardManager {
           const cand = objs[i];
           if (!cand || !cand.visible || !isBoardImageObject(cand)) continue;
           cand.setCoords();
-          const br = cand.getBoundingRect(false, true);
+          const br = cand.getBoundingRect(true, true);
           if (
             pt.x >= br.left &&
             pt.x <= br.left + br.width &&
@@ -1413,7 +1430,10 @@ export class BoardManager {
             this.holdTimer = window.setTimeout(() => {
               if (!this.holdTarget) return;
               this.marqueeStartWorld = null;
-              this.canvas._groupSelector = null;
+              this.marqueeEndWorld = null;
+              if (this.canvas._groupSelector) {
+                this.canvas._groupSelector = null;
+              }
               if (!this.holdTarget.omniLocked) {
                 this.holdTarget.__omniAllowSelect = true;
                 applyObjectInteractionState(this.holdTarget);
@@ -1426,7 +1446,7 @@ export class BoardManager {
               }
               this.clearHoldTimer(true);
             }, HOLD_DURATION_MS);
-            return;
+            break;
           }
         }
       }
@@ -1470,27 +1490,22 @@ export class BoardManager {
 
       const isCtrlCloneDrag = Boolean(
         state.activeTool === 'select' &&
-          (evt.ctrlKey || evt.metaKey) &&
+          (evt.ctrlKey || evt.metaKey || isCtrlHeldNow) &&
           evt.button === 0 &&
           !target.omniLocked
       );
 
       if (isCtrlCloneDrag) {
-        const currentActive = this.canvas.getActiveObject();
-        if (
-          !currentActive ||
-          (currentActive !== target &&
-            !(
-              currentActive.type === 'activeSelection' &&
-              currentActive.getObjects().includes(target)
-            ))
-        ) {
+        const curActive = this.canvas.getActiveObject();
+        if (curActive && !curActive.omniLocked) {
+          target = curActive;
+        } else {
           this.canvas.setActiveObject(target);
         }
       }
 
       const movingTarget = this.canvas.getActiveObject() || target;
-      if ((target.infiniteCloner || isCtrlCloneDrag) && !movingTarget.omniLocked) {
+      if (movingTarget && !movingTarget.omniLocked && (movingTarget.infiniteCloner || isCtrlCloneDrag)) {
         this.clonerOrigin = {
           target: movingTarget,
           rawTarget: target,
@@ -1682,6 +1697,11 @@ export class BoardManager {
         this.canvas.requestRenderAll();
       }
 
+      if (this.marqueeStartWorld && st.activeTool === 'select' && (evt.buttons === 1 || !evt.buttons)) {
+        this.marqueeEndWorld = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        this.renderScreenSpaceOverlay(this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0]);
+      }
+
       if (!this.holdTimer || !this.holdStartPos) return;
       const currX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
       const currY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
@@ -1733,22 +1753,21 @@ export class BoardManager {
         const endPt =
           evt && typeof evt.clientX === 'number'
             ? this.inkEngine.clientToWorld(evt.clientX, evt.clientY)
-            : this.inkEngine.cursorWorldPos;
+            : this.marqueeEndWorld || this.inkEngine.cursorWorldPos;
         if (endPt) {
           const boxLeft = Math.min(this.marqueeStartWorld.x, endPt.x);
           const boxRight = Math.max(this.marqueeStartWorld.x, endPt.x);
           const boxTop = Math.min(this.marqueeStartWorld.y, endPt.y);
           const boxBottom = Math.max(this.marqueeStartWorld.y, endPt.y);
 
-          if (boxRight - boxLeft > 8 && boxBottom - boxTop > 8) {
+          if (boxRight - boxLeft > 6 && boxBottom - boxTop > 6) {
             const { fabric } = window;
-            const enclosedImages = this.canvas.getObjects().filter((obj) => {
-              if (!obj || !obj.visible || obj.omniLocked || !isBoardImageObject(obj)) {
+            const enclosedItems = this.canvas.getObjects().filter((obj) => {
+              if (!obj || !obj.visible || obj.omniLocked) {
                 return false;
               }
               obj.setCoords();
-              const br = obj.getBoundingRect(false, true);
-              // Task 29: If Shift is held while dragging the select box, any intersecting pasted image is selected!
+              const br = obj.getBoundingRect(true, true);
               if (isShiftMarquee) {
                 return !(
                   br.left > boxRight ||
@@ -1758,30 +1777,25 @@ export class BoardManager {
                 );
               }
               return (
-                br.left >= boxLeft &&
-                br.top >= boxTop &&
-                br.left + br.width <= boxRight &&
-                br.top + br.height <= boxBottom
+                br.left >= boxLeft - 4 &&
+                br.top >= boxTop - 4 &&
+                br.left + br.width <= boxRight + 4 &&
+                br.top + br.height <= boxBottom + 4
               );
             });
 
-            if (enclosedImages.length > 0) {
-              enclosedImages.forEach((img) => {
-                img.__omniAllowSelect = true;
-                applyObjectInteractionState(img);
+            if (enclosedItems.length > 0) {
+              enclosedItems.forEach((item) => {
+                if (isBoardImageObject(item)) {
+                  item.__omniAllowSelect = true;
+                }
+                applyObjectInteractionState(item);
               });
-              const curActive = this.canvas.getActiveObject();
-              const existingItems = curActive
-                ? curActive.type === 'activeSelection'
-                  ? curActive.getObjects()
-                  : [curActive]
-                : [];
-              const merged = Array.from(new Set([...existingItems, ...enclosedImages]));
               this.canvas.discardActiveObject();
-              if (merged.length === 1) {
-                this.canvas.setActiveObject(merged[0]);
-              } else if (merged.length > 1) {
-                const sel = new fabric.ActiveSelection(merged, { canvas: this.canvas });
+              if (enclosedItems.length === 1) {
+                this.canvas.setActiveObject(enclosedItems[0]);
+              } else {
+                const sel = new fabric.ActiveSelection(enclosedItems, { canvas: this.canvas });
                 this.canvas.setActiveObject(sel);
               }
               this.updateSelectionTelemetry();
@@ -1789,6 +1803,8 @@ export class BoardManager {
           }
         }
         this.marqueeStartWorld = null;
+        this.marqueeEndWorld = null;
+        this.renderScreenSpaceOverlay(this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0]);
       }
 
       if (this.canvas._groupSelector) {
@@ -2253,6 +2269,31 @@ export class BoardManager {
         this.drawScreenBadge(ctx, badgeX, badgeY, 'lock', '#f59e0b', '#ffffff');
       } else if (obj.infiniteCloner) {
         this.drawScreenBadge(ctx, badgeX, badgeY, 'infinity', '#10b981', '#ffffff');
+      }
+    }
+
+    if (this.marqueeStartWorld && this.marqueeEndWorld) {
+      const zoom = vpt[0] || 1;
+      const x1 = this.marqueeStartWorld.x * zoom + vpt[4];
+      const y1 = this.marqueeStartWorld.y * zoom + vpt[5];
+      const x2 = this.marqueeEndWorld.x * zoom + vpt[4];
+      const y2 = this.marqueeEndWorld.y * zoom + vpt[5];
+      const minX = Math.min(x1, x2);
+      const maxX = Math.max(x1, x2);
+      const minY = Math.min(y1, y2);
+      const maxY = Math.max(y1, y2);
+      const w = maxX - minX;
+      const h = maxY - minY;
+
+      if (w > 2 || h > 2) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+        ctx.fillRect(minX, minY, w, h);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(minX, minY, w, h);
+        ctx.restore();
       }
     }
 
@@ -3306,7 +3347,7 @@ export class BoardManager {
   }
 
   scheduleThumbnailUpdate() {
-    store.setState({ autosaveStatus: 'Unsaved (5m)' }, 'autosave:status');
+    store.setState({ autosaveStatus: 'Unsaved (2m)' }, 'autosave:status');
 
     // Debounce thumbnail capture & fabricJSON serialization to 2000ms after stroke/edit completion
     if (this.fastThumbTimer) clearTimeout(this.fastThumbTimer);
@@ -3314,12 +3355,12 @@ export class BoardManager {
       this.captureCurrentPageSnapshot(true);
     }, 2000);
 
-    // Batch heavy IndexedDB persistence to 5 minutes
+    // Batch heavy IndexedDB persistence to exactly 2 minutes (120,000ms)
     if (this.thumbTimer) clearTimeout(this.thumbTimer);
     this.thumbTimer = window.setTimeout(() => {
       this.captureCurrentPageSnapshot(true);
       this.persistFileDelta();
-    }, 300000);
+    }, 120000);
   }
 
   async manualSaveNow() {
@@ -3330,7 +3371,7 @@ export class BoardManager {
     this.captureCurrentPageSnapshot(true);
     await this.persistFileDelta();
     if (this.onToast) {
-      this.onToast('Saved File & Thumbnails (Ctrl+S)');
+      this.onToast('Saved File & Slides (Ctrl+S)');
     }
   }
 
@@ -3386,9 +3427,12 @@ export class BoardManager {
     }
 
     try {
-      const thumbCanvas = document.createElement('canvas');
-      thumbCanvas.width = 288;
-      thumbCanvas.height = 162;
+      if (!this.cachedThumbCanvas) {
+        this.cachedThumbCanvas = document.createElement('canvas');
+        this.cachedThumbCanvas.width = 288;
+        this.cachedThumbCanvas.height = 162;
+      }
+      const thumbCanvas = this.cachedThumbCanvas;
       const tCtx = thumbCanvas.getContext('2d');
 
       // 1. Draw the exact background color & grid from #grid-canvas

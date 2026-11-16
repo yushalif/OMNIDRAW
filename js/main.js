@@ -137,6 +137,19 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       return;
     }
 
+    const ctrlOrMeta = e.ctrlKey || e.metaKey;
+    if (ctrlOrMeta && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      e.stopPropagation();
+      const activeObj = boardManager.canvas.getActiveObject();
+      if (activeObj && activeObj.isEditing) {
+        activeObj.exitEditing();
+        boardManager.canvas.requestRenderAll();
+      }
+      boardManager.manualSaveNow();
+      return;
+    }
+
     const activeCanvasObj = boardManager.canvas.getActiveObject();
     const isEditingText = Boolean(activeCanvasObj && activeCanvasObj.isEditing);
     const tag = (e.target && e.target.tagName) || '';
@@ -177,7 +190,6 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       return;
     }
 
-    const ctrlOrMeta = e.ctrlKey || e.metaKey;
     if (ctrlOrMeta) {
       const key = e.key.toLowerCase();
       if (key === 's') {
@@ -492,6 +504,7 @@ async function bootstrapOmniBoard() {
 
   const features = new Map();
   window.__OMNIBOARD__ = {
+    canvas: boardManager.canvas,
     store,
     historyManager,
     utils,

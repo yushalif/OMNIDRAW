@@ -309,8 +309,19 @@ export function configureFabricDefaults() {
           (activeObj.type === 'activeSelection' && typeof activeObj.contains === 'function' && activeObj.contains(obj)) ||
           (activeObj.type === 'activeSelection' && Array.isArray(activeObj._objects) && activeObj._objects.includes(obj)))
       ) {
-        if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
+        if (typeof activeObj.containsPoint === 'function' && activeObj.containsPoint(pointer)) {
           return true;
+        }
+        if (typeof obj.containsPoint === 'function') {
+          let pt = pointer;
+          if (obj.group) {
+            const m = obj.calcTransformMatrix();
+            const inv = fabric.util.invertTransform(m);
+            pt = fabric.util.transformPoint(pointer, inv);
+          }
+          if (obj.containsPoint(pt)) {
+            return true;
+          }
         }
       }
 
@@ -333,6 +344,34 @@ export function configureFabricDefaults() {
 
       return origCheckTarget.call(this, pointer, obj, globalPointer);
     };
+
+    const origIsClickForGroup = fabric.Canvas.prototype._isClickForGroup;
+    fabric.Canvas.prototype._isClickForGroup = function (e, target) {
+      const isCtrlHeld = Boolean(
+        e.ctrlKey ||
+        e.metaKey ||
+        window.__OMNIBOARD__?.isCtrlHeld
+      );
+      // If user holds Ctrl in select mode over an active selection, do NOT deselect member items!
+      // This allows holding Ctrl while clicking & dragging any selection to clone/duplicate it cleanly!
+      if (isCtrlHeld && !e.shiftKey && this._activeObject) {
+        if (
+          target === this._activeObject ||
+          (this._activeObject.type === 'activeSelection' &&
+            typeof this._activeObject.contains === 'function' &&
+            this._activeObject.contains(target)) ||
+          (this._activeObject.type === 'activeSelection' &&
+            Array.isArray(this._activeObject._objects) &&
+            this._activeObject._objects.includes(target))
+        ) {
+          return false;
+        }
+      }
+      return origIsClickForGroup
+        ? origIsClickForGroup.call(this, e, target)
+        : Boolean(e.shiftKey || e.ctrlKey || e.metaKey);
+    };
+
     fabric.Canvas.prototype.__omniTargetingPatched = true;
   }
 

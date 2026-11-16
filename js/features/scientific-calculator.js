@@ -1314,6 +1314,7 @@ function injectCalculatorStyles() {
       box-sizing: border-box;
       user-select: none;
       font-family: Inter, system-ui, sans-serif;
+      overflow: hidden;
     }
 
     .omni-calc-window.hidden {
@@ -1844,20 +1845,22 @@ function injectCalculatorStyles() {
 
     /* 2 Rows × 6 Columns Scientific Function Grid */
     .cg-sci-grid {
-      flex: 0 0 14.5%;
+      flex: 1 1 auto;
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       grid-template-rows: repeat(2, minmax(0, 1fr));
-      gap: 2px 5px;
+      gap: 2.5px 4.5px;
+      min-height: 52px;
     }
 
     /* 4 Rows × 5 Columns Contoured White Number Pad */
     .cg-num-grid {
-      flex: 1 1 29%;
+      flex: 2 1 auto;
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
-      gap: 2px 5px;
+      gap: 3px 4.5px;
+      min-height: 120px;
     }
 
     /* High-Visibility Above-Button SHIFT (Gold) & ALPHA (Coral Pink) Legends! */
@@ -1866,6 +1869,7 @@ function injectCalculatorStyles() {
       flex-direction: column;
       justify-content: flex-end;
       height: 100%;
+      min-height: 0;
       min-width: 0;
     }
 
@@ -1874,8 +1878,8 @@ function injectCalculatorStyles() {
       align-items: baseline;
       justify-content: space-between;
       padding: 0 2px;
-      min-height: 13px;
-      font-size: 10.2px;
+      min-height: 12px;
+      font-size: 10px;
       font-weight: 900;
       line-height: 1.05;
       white-space: nowrap;
@@ -1893,8 +1897,10 @@ function injectCalculatorStyles() {
 
     /* Physical Key Styles matching fx-CG50 */
     .cg-btn {
-      flex: 1;
-      min-height: 22px;
+      flex: 1 1 auto;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
       border-radius: 7px;
       border: 1px solid #3f4654;
       cursor: pointer;
@@ -1904,6 +1910,7 @@ function injectCalculatorStyles() {
       padding: 1px 2px;
       box-shadow: 0 2px 3px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.16);
       transition: transform 0.05s ease, filter 0.1s ease;
+      box-sizing: border-box;
     }
     .cg-btn:hover { filter: brightness(1.12); }
     .cg-btn:active { transform: translateY(1px); }
@@ -2104,7 +2111,7 @@ function injectCalculatorStyles() {
      * ========================================================================= */
     .omni-calc-window.model-fx991ex {
       width: 350px;
-      height: 620px;
+      height: 545px;
       min-width: 300px;
       min-height: 480px;
       background: linear-gradient(175deg, #20242b 0%, #16191f 60%, #0f1115 100%);
@@ -2443,20 +2450,20 @@ function injectCalculatorStyles() {
 
     /* Scientific & Numeric Key Grids — Flex and stretch to fill chassis down to bottom! */
     .cw-sci-grid {
-      flex: 1 1 38%;
+      flex: 1 1 auto;
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
       gap: 3px 4px;
-      min-height: 110px;
+      min-height: 100px;
     }
     .cw-num-grid {
-      flex: 1.3 1 50%;
+      flex: 1.3 1 auto;
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
       gap: 3.5px 4.5px;
-      min-height: 125px;
+      min-height: 115px;
     }
     .cw-key-cell {
       display: flex;
@@ -2487,7 +2494,7 @@ function injectCalculatorStyles() {
       flex: 1 1 auto;
       width: 100%;
       height: 100%;
-      min-height: 22px;
+      min-height: 0;
       border-radius: 6px;
       border: 1px solid #334155;
       cursor: pointer;
@@ -3148,7 +3155,7 @@ export class ScientificCalculatorFeature {
           left: rect ? Math.round(rect.left) : 96,
           top: rect ? Math.round(rect.top) : 52,
           width: rect ? Math.round(rect.width) : (this.activeModel === 'fx-991ex' ? 350 : 382),
-          height: rect ? Math.round(rect.height) : (this.activeModel === 'fx-991ex' ? 620 : 715),
+          height: rect ? Math.round(rect.height) : (this.activeModel === 'fx-991ex' ? 545 : 715),
           activeAppId: this.activeAppId,
           menuOpen: this.menuOpen,
           menuCursorIdx: this.menuCursorIdx,
@@ -3201,7 +3208,7 @@ export class ScientificCalculatorFeature {
           left: `${payload.left}px`,
           top: `${payload.top}px`,
           width: `${payload.width || (this.activeModel === 'fx-991ex' ? 350 : 382)}px`,
-          height: `${payload.height || (this.activeModel === 'fx-991ex' ? 620 : 715)}px`
+          height: `${payload.height || (this.activeModel === 'fx-991ex' ? 545 : 715)}px`
         });
       }
 
@@ -3577,7 +3584,7 @@ export class ScientificCalculatorFeature {
     if (this.activeModel === 'fx-991ex') {
       win.innerHTML = this.buildClassWizHtml();
       win.style.width = '350px';
-      win.style.height = '620px';
+      win.style.height = '545px';
     } else {
       win.innerHTML = this.buildFxCG50Html();
       win.style.width = '382px';
