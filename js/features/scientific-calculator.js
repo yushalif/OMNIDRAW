@@ -331,6 +331,220 @@ function formatCasioTextbookHTML(rawExpr) {
   return html;
 }
 
+/**
+ * Authentic Casio fx-991EX ClassWiz Application Registry matching the User's Guide (Pages 4–6)
+ */
+export const CLASSWIZ_MENU_APPS = [
+  {
+    key: '1',
+    id: 'runmat',
+    title: 'Calculate',
+    desc: 'General arithmetic & fraction calculations',
+    icon: `<svg width="28" height="13" viewBox="0 0 28 13" fill="currentColor"><text x="14" y="10.5" text-anchor="middle" font-family="'JetBrains Mono', Inter, sans-serif" font-size="11.5" font-weight="900" letter-spacing="1">±×÷</text></svg>`
+  },
+  {
+    key: '2',
+    id: 'cplx',
+    title: 'Complex',
+    desc: 'Complex number calculations (a+bi, r∠θ)',
+    icon: `<svg width="28" height="13" viewBox="0 0 28 13" fill="currentColor"><text x="6" y="10.5" font-family="'JetBrains Mono', serif" font-size="12" font-weight="900" font-style="italic">i</text><path d="M14 10.5 L19 10.5 M14 10.5 L18 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><text x="21" y="10.5" font-family="'JetBrains Mono', sans-serif" font-size="10" font-weight="900" font-style="italic">θ</text></svg>`
+  },
+  {
+    key: '3',
+    id: 'base',
+    title: 'Base-N',
+    desc: 'Binary, octal, decimal, hex systems',
+    icon: `<svg width="32" height="13" viewBox="0 0 32 13" fill="currentColor"><text x="16" y="10" text-anchor="middle" font-family="'JetBrains Mono', sans-serif" font-size="9" font-weight="900" letter-spacing="0.5">2 8 10 16</text></svg>`
+  },
+  {
+    key: '4',
+    id: 'matrix',
+    title: 'Matrix',
+    desc: 'Matrix calculations up to 4×4',
+    icon: `<svg width="28" height="13" viewBox="0 0 28 13" fill="currentColor"><path d="M6 2 H3 V11 H6 M22 2 H25 V11 H22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="8.5" y="3" width="3" height="3" rx="0.5"/><rect x="16.5" y="3" width="3" height="3" rx="0.5"/><rect x="8.5" y="7" width="3" height="3" rx="0.5"/><rect x="16.5" y="7" width="3" height="3" rx="0.5"/></svg>`
+  },
+  {
+    key: '5',
+    id: 'vector',
+    title: 'Vector',
+    desc: '2D & 3D Vector operations',
+    icon: `<svg width="28" height="13" viewBox="0 0 28 13" fill="currentColor"><path d="M4 4.5 H22 M18 2 L22.5 4.5 L18 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 9.5 H6 M10 7 L5.5 9.5 L10 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+  },
+  {
+    key: '6',
+    id: 'stat',
+    title: 'Statistics',
+    desc: 'Single & paired-variable regression',
+    icon: `<svg width="26" height="13" viewBox="0 0 26 13" fill="currentColor"><line x1="2" y1="11.5" x2="24" y2="11.5" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="6.5" width="4.5" height="5" rx="0.5"/><rect x="10.5" y="1.5" width="4.5" height="10" rx="0.5"/><rect x="17" y="4" width="4.5" height="7.5" rx="0.5"/></svg>`
+  },
+  {
+    key: '7',
+    id: 'dist',
+    title: 'Distribution',
+    desc: 'Normal, Binomial & Poisson distributions',
+    icon: `<svg width="28" height="13" viewBox="0 0 28 13" fill="currentColor"><line x1="2" y1="11.5" x2="26" y2="11.5" stroke="currentColor" stroke-width="1.5"/><path d="M3 11 C6.5 11, 8.5 9.5, 11 4.5 C12.5 1.5, 15.5 1.5, 17 4.5 C19.5 9.5, 21.5 11, 25 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 3 C13.3 2, 14.7 2, 15.5 3 L15.5 11.5 L12.5 11.5 Z" opacity="0.35"/></svg>`
+  },
+  {
+    key: '8',
+    id: 'sheet',
+    title: 'Spreadsheet',
+    desc: '45-row × 5-column calculation grid',
+    icon: `<svg width="26" height="13" viewBox="0 0 26 13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="20" height="11" rx="0.5"/><line x1="3" y1="4.8" x2="23" y2="4.8"/><line x1="9.5" y1="1" x2="9.5" y2="12"/><line x1="16.5" y1="1" x2="16.5" y2="12"/></svg>`
+  },
+  {
+    key: '9',
+    id: 'table',
+    title: 'Table',
+    desc: 'Number tables for f(x) and g(x)',
+    icon: `<svg width="26" height="13" viewBox="0 0 26 13" fill="currentColor"><text x="2" y="9.5" font-family="'JetBrains Mono', sans-serif" font-size="8" font-weight="900">f(x)</text><path d="M15 1.5 H24 V11.5 H15 Z M15 5 H24 M19.5 5 V11.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`
+  },
+  {
+    key: 'A',
+    id: 'eqn',
+    title: 'Equation/Func',
+    desc: 'Simultaneous, Polynomial & Solver',
+    icon: `<svg width="30" height="13" viewBox="0 0 30 13" fill="currentColor"><text x="15" y="10" text-anchor="middle" font-family="'JetBrains Mono', sans-serif" font-size="9.5" font-weight="900" letter-spacing="-0.3">ax²+bx=0</text></svg>`
+  },
+  {
+    key: 'B',
+    id: 'ineq',
+    title: 'Inequality',
+    desc: '2nd, 3rd, and 4th degree inequalities',
+    icon: `<svg width="30" height="13" viewBox="0 0 30 13" fill="currentColor"><text x="15" y="10" text-anchor="middle" font-family="'JetBrains Mono', sans-serif" font-size="9.5" font-weight="900" letter-spacing="-0.3">ax²+bx&gt;0</text></svg>`
+  },
+  {
+    key: 'C',
+    id: 'ratio',
+    title: 'Ratio',
+    desc: 'Ratio expressions A:B = X:D',
+    icon: `<svg width="28" height="13" viewBox="0 0 28 13" fill="currentColor"><text x="14" y="10" text-anchor="middle" font-family="'JetBrains Mono', sans-serif" font-size="9" font-weight="900" letter-spacing="0.3">A:B=X:D</text></svg>`
+  }
+];
+
+/**
+ * Prime factorization helper matching Page 13 of fx-991EX User's Guide
+ * Example: 1014 -> 2 × 3 × 13²
+ */
+function primeFactorization(n) {
+  const num = Math.round(Number(n));
+  if (!Number.isFinite(num) || num <= 1 || num > 1e10) return null;
+  let d = 2;
+  const factors = {};
+  let temp = num;
+  while (d * d <= temp) {
+    if (temp % d === 0) {
+      factors[d] = (factors[d] || 0) + 1;
+      temp /= d;
+    } else {
+      d = d === 2 ? 3 : d + 2;
+    }
+  }
+  if (temp > 1) {
+    factors[temp] = (factors[temp] || 0) + 1;
+  }
+  return Object.entries(factors)
+    .map(([base, exp]) => (exp > 1 ? `${base}<sup>${exp}</sup>` : base))
+    .join(' × ');
+}
+
+/**
+ * Engineering notation converter matching Page 11 of fx-991EX User's Guide
+ */
+function toEngineeringNotation(val, shift = 0) {
+  if (typeof val !== 'number' || !Number.isFinite(val) || val === 0) return String(val);
+  const sign = val < 0 ? '−' : '';
+  const absVal = Math.abs(val);
+  const exp = Math.floor(Math.log10(absVal));
+  const engExp = Math.floor(exp / 3) * 3 + shift * 3;
+  const mantissa = absVal / Math.pow(10, engExp);
+  return `${sign}${Number(mantissa.toPrecision(7))}×10<sup>${engExp}</sup>`;
+}
+
+/**
+ * Formats mathematical input for the monochrome dot-matrix ClassWiz LCD screen
+ * with authentic 2-level stacked fractions, radical viniculum, and Casio typography.
+ */
+function formatClassWizTextbookInputHTML(rawExpr) {
+  if (!rawExpr) return '';
+  let html = String(rawExpr)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\*/g, '×')
+    .replace(/\bpi\b/g, 'π')
+    .replace(/\bAns\b/g, 'Ans')
+    .replace(/sqrt\(([^()]+)\)/g, '<span class="cw-math-rad"><span class="cw-rad-sym">√</span><span class="cw-rad-line">$1</span></span>')
+    .replace(/\^2\b/g, '²')
+    .replace(/\^3\b/g, '³')
+    .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>');
+
+  // Mixed fraction: 3_1/2 -> 3 + stacked fraction 1/2
+  html = html.replace(
+    /(\d+)_(\d+)\/(\d+)/g,
+    '$1<span class="cw-math-frac"><span class="cw-num">$2</span><span class="cw-bar"></span><span class="cw-den">$3</span></span>'
+  );
+
+  // Stacked fraction: A/B (supports numbers & radicals)
+  html = html.replace(
+    /((?:<span class="cw-math-rad">.*?<\/span>|\d+)+)\s*\/\s*((?:<span class="cw-math-rad">.*?<\/span>|\d+)+)/g,
+    '<span class="cw-math-frac"><span class="cw-num">$1</span><span class="cw-bar"></span><span class="cw-den">$2</span></span>'
+  );
+
+  return html;
+}
+
+/**
+ * Formats calculation results for the ClassWiz monochrome LCD screen
+ * matching the exact examples on Pages 4, 7, 10, 11, 15, and 16 of the User's Guide.
+ */
+function formatClassWizResultHTML(item, mixedMode = false, engShift = 0) {
+  if (!item) return '';
+  if (engShift > 0) {
+    return toEngineeringNotation(item.val, engShift - 1);
+  }
+  if (item.displayMode === 'dec') {
+    return formatClassWizNumeric(item.val);
+  }
+
+  // Check symbolic surds and rational fractions
+  const sym = trySymbolicSurdOrFractionHTML(item.expr, item.val, mixedMode);
+  if (sym) {
+    let h = sym.html;
+    if (h.includes('class="cg-frac"')) {
+      h = h.replace(/class="cg-frac"/g, 'class="cw-res-frac"')
+           .replace(/class="cg-num"/g, 'class="cw-num"')
+           .replace(/class="cg-den"/g, 'class="cw-den"');
+      h = h.replace(/<span class="cw-num">([^<]+)<\/span>/g, '<span class="cw-num">$1</span><span class="cw-bar"></span>');
+    }
+    h = h.replace(/√(\d+)/g, '<span class="cw-math-rad"><span class="cw-rad-sym">√</span><span class="cw-rad-line">$1</span></span>');
+    return h;
+  }
+
+  // Fallback to exact rational fraction conversion if possible
+  const f = decimalToFractionInfo(item.val, 10000);
+  if (f && f.exact && f.den > 1) {
+    const sign = item.val < 0 ? '−' : '';
+    const absN = Math.abs(f.num);
+    if (mixedMode && absN > f.den) {
+      const whole = Math.floor(absN / f.den);
+      const rem = absN % f.den;
+      if (rem > 0) {
+        return `<span class="cw-res-mixed"><span class="cw-res-whole">${sign}${whole}</span><span class="cw-res-frac"><span class="cw-num">${rem}</span><span class="cw-bar"></span><span class="cw-den">${f.den}</span></span></span>`;
+      }
+    }
+    return `<span class="cw-res-frac"><span class="cw-num">${sign}${absN}</span><span class="cw-bar"></span><span class="cw-den">${f.den}</span></span>`;
+  }
+
+  return formatClassWizNumeric(item.val);
+}
+
+function formatClassWizNumeric(val) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return String(val);
+  if (Math.abs(val) < 1e-12) return '0';
+  const str = Number(val.toPrecision(10)).toString();
+  return str.replace(/-/g, '−');
+}
+
 function factorial(n) {
   const num = Number(n);
   if (!Number.isFinite(num) || num < 0 || Math.abs(num - Math.round(num)) > 1e-9) return NaN;
@@ -1086,17 +1300,17 @@ function injectCalculatorStyles() {
       left: 96px;
       top: 52px;
       width: 382px;
-      height: 670px;
+      height: 715px;
       min-width: 320px;
-      min-height: 520px;
+      min-height: 540px;
       background: linear-gradient(175deg, #262930 0%, #191b20 60%, #121418 100%);
       border: 2.5px solid #475569;
       border-radius: 26px;
       box-shadow: 0 28px 64px rgba(0, 0, 0, 0.8), inset 0 1px 1px rgba(255, 255, 255, 0.16);
       display: flex;
       flex-direction: column;
-      padding: 10px 13px 13px;
-      gap: 5px;
+      padding: 9px 12px 12px;
+      gap: 4px;
       box-sizing: border-box;
       user-select: none;
       font-family: Inter, system-ui, sans-serif;
@@ -1144,8 +1358,8 @@ function injectCalculatorStyles() {
 
     /* High-Resolution Color PRIZM LCD Bezel & Screen */
     .cg-lcd-bezel {
-      flex: 0 0 29%;
-      min-height: 158px;
+      flex: 0 0 26%;
+      min-height: 154px;
       background: #0b0d11;
       border: 2px solid #334155;
       border-radius: 12px;
@@ -1495,7 +1709,7 @@ function injectCalculatorStyles() {
 
     .cg-tile-label {
       font-family: Inter, sans-serif;
-      font-size: 8.5px;
+      font-size: 9.5px;
       font-weight: 800;
       color: #0f172a;
       white-space: nowrap;
@@ -1535,7 +1749,7 @@ function injectCalculatorStyles() {
 
     /* Row 1 of Hardware Buttons: F1–F6 Metallic Round Function Keys */
     .cg-fkeys-row {
-      flex: 0 0 8.5%;
+      flex: 0 0 7.5%;
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 5px;
@@ -1576,7 +1790,7 @@ function injectCalculatorStyles() {
 
     /* Control Deck: 2 Rows × 4 Columns on Left + Circular Silver D-Pad on Right (Cols 5–6) */
     .cg-control-deck {
-      flex: 0 0 16%;
+      flex: 0 0 15%;
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -1630,7 +1844,7 @@ function injectCalculatorStyles() {
 
     /* 2 Rows × 6 Columns Scientific Function Grid */
     .cg-sci-grid {
-      flex: 0 0 15.5%;
+      flex: 0 0 14.5%;
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -1639,11 +1853,11 @@ function injectCalculatorStyles() {
 
     /* 4 Rows × 5 Columns Contoured White Number Pad */
     .cg-num-grid {
-      flex: 1 1 30%;
+      flex: 1 1 29%;
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
-      gap: 2px 6px;
+      gap: 2px 5px;
     }
 
     /* High-Visibility Above-Button SHIFT (Gold) & ALPHA (Coral Pink) Legends! */
@@ -1884,8 +2098,652 @@ function injectCalculatorStyles() {
     .cg-catalog-row.active .cg-catalog-desc {
       color: #e0f2fe;
     }
+
+    /* =========================================================================
+     * CASIO fx-991EX ClassWiz Housing, LCD & Keypad Styles (Pages 1–46 User's Guide)
+     * ========================================================================= */
+    .omni-calc-window.model-fx991ex {
+      width: 350px;
+      height: 620px;
+      min-width: 300px;
+      min-height: 480px;
+      background: linear-gradient(175deg, #20242b 0%, #16191f 60%, #0f1115 100%);
+      border: 2px solid #475569;
+      border-radius: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+      padding: 8px 11px 12px;
+      gap: 4px;
+    }
+
+    .cw-brand-sub {
+      color: #38bdf8;
+      font-weight: 900;
+      font-size: 11px;
+      margin-left: 4px;
+      letter-spacing: 0.05em;
+    }
+
+    /* Model Switcher Pill in Top Bar */
+    .cw-model-switcher {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid #475569;
+      border-radius: 9999px;
+      padding: 1.5px 2px;
+      gap: 2px;
+      margin-left: 6px;
+    }
+    .cw-model-pill {
+      background: transparent;
+      border: none;
+      border-radius: 9999px;
+      color: #94a3b8;
+      font-family: inherit;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      line-height: 1;
+    }
+    .cw-model-pill:hover {
+      color: #f8fafc;
+    }
+    .cw-model-pill.active {
+      background: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    }
+
+    /* Solar Cell Header Strip */
+    .cw-solar-cell {
+      width: 56px;
+      height: 18px;
+      background: linear-gradient(180deg, #3d241d 0%, #2b1814 50%, #442720 100%);
+      border: 1px solid #78350f;
+      border-radius: 3px;
+      position: relative;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.8);
+      display: flex;
+    }
+    .cw-solar-cell::before {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 33%;
+      width: 1px;
+      background: rgba(245, 158, 11, 0.4);
+    }
+    .cw-solar-cell::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 66%;
+      width: 1px;
+      background: rgba(245, 158, 11, 0.4);
+    }
+
+    /* Casio fx-991EX ClassWiz LCD Bezel & Screen */
+    .cw-lcd-bezel {
+      flex: 0 0 auto;
+      background: #111418;
+      border: 2px solid #232730;
+      border-radius: 8px;
+      padding: 5px 6px;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.8), 0 2px 4px rgba(0,0,0,0.5);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cw-lcd-screen {
+      background: #d4ded4;
+      background-image: radial-gradient(#cbd7cb 1px, transparent 1px);
+      background-size: 3px 3px;
+      border: 1.5px solid #2a342a;
+      border-radius: 4px;
+      height: 126px;
+      display: flex;
+      flex-direction: column;
+      padding: 3px 6px;
+      box-sizing: border-box;
+      font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+      color: #121812;
+      box-shadow: inset 0 1px 4px rgba(0,0,0,0.3);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cw-lcd-topbar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      height: 16px;
+      font-size: 9.5px;
+      font-weight: 900;
+      line-height: 1;
+      border-bottom: 1px dotted rgba(20, 28, 20, 0.3);
+      margin-bottom: 2px;
+      padding-bottom: 1px;
+    }
+
+    .cw-ind {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 2px;
+      font-size: 8.5px;
+      color: #121812;
+      opacity: 0.22;
+      font-weight: 900;
+    }
+    .cw-ind.active {
+      opacity: 1;
+    }
+    .cw-ind-badge {
+      background: #121812;
+      color: #d4ded4;
+      font-weight: 900;
+      font-size: 8px;
+      padding: 0 3px;
+      border-radius: 1px;
+    }
+
+    .cw-lcd-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .cw-lcd-expr {
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.35;
+      min-height: 38px;
+      word-break: break-all;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1px;
+    }
+
+    .cw-lcd-result {
+      font-size: 19px;
+      font-weight: 900;
+      text-align: right;
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-end;
+      line-height: 1.1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* Natural Textbook Vertical Fraction Styling */
+    .cw-math-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      padding: 0 2px;
+      line-height: 1;
+      margin: 0 1px;
+    }
+    .cw-math-frac .cw-num {
+      font-size: 11px;
+      font-weight: 800;
+      padding-bottom: 1px;
+      text-align: center;
+    }
+    .cw-math-frac .cw-bar {
+      width: 100%;
+      height: 1.5px;
+      background: #121812;
+      margin: 1px 0;
+    }
+    .cw-math-frac .cw-den {
+      font-size: 11px;
+      font-weight: 800;
+      padding-top: 1px;
+      text-align: center;
+    }
+
+    .cw-math-rad {
+      display: inline-flex;
+      align-items: stretch;
+      vertical-align: middle;
+      margin: 0 1px;
+    }
+    .cw-math-rad .cw-rad-sym {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1;
+    }
+    .cw-math-rad .cw-rad-line {
+      border-top: 1.5px solid #121812;
+      padding: 0 2px;
+      line-height: 1.2;
+    }
+
+    /* Result Large Fraction */
+    .cw-res-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      line-height: 1;
+      margin-left: 4px;
+    }
+    .cw-res-frac .cw-num {
+      font-size: 14.5px;
+      font-weight: 900;
+      padding-bottom: 2px;
+      text-align: center;
+    }
+    .cw-res-frac .cw-bar {
+      width: 100%;
+      height: 2px;
+      background: #121812;
+      margin: 1px 0;
+    }
+    .cw-res-frac .cw-den {
+      font-size: 14.5px;
+      font-weight: 900;
+      padding-top: 2px;
+      text-align: center;
+    }
+
+    /* Mixed Fraction */
+    .cw-res-mixed {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .cw-res-whole {
+      font-size: 19px;
+      font-weight: 900;
+    }
+
+    /* Blinking Cursor */
+    .cw-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 14px;
+      background: #121812;
+      vertical-align: middle;
+      animation: cw-blink 0.9s steps(1) infinite;
+      margin-left: 1px;
+    }
+    @keyframes cw-blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* Control Deck & Silver D-Pad */
+    .cw-control-deck {
+      flex: 0 0 auto;
+      height: 48px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .cw-control-deck .cw-key-cell {
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .cw-control-deck .cw-btn {
+      flex: 0 0 24px;
+      height: 24px;
+    }
+    .cw-silver-dpad {
+      width: 64px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 30%, #e2e8f0 0%, #94a3b8 50%, #64748b 100%);
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 3px 5px rgba(0,0,0,0.7), inset 0 1px 1px #ffffff;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+      position: relative;
+      margin: 0 auto;
+    }
+    .cw-dpad-dir {
+      background: transparent;
+      border: none;
+      color: #1e293b;
+      font-size: 9px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      transition: transform 0.05s ease;
+    }
+    .cw-dpad-dir:hover { color: #000000; }
+    .cw-dpad-dir:active { transform: scale(0.9); }
+    .cw-dpad-dir.up { grid-column: 2; grid-row: 1; }
+    .cw-dpad-dir.left { grid-column: 1; grid-row: 2; }
+    .cw-dpad-dir.right { grid-column: 3; grid-row: 2; }
+    .cw-dpad-dir.down { grid-column: 2; grid-row: 3; }
+    .cw-dpad-center {
+      grid-column: 2;
+      grid-row: 2;
+      font-size: 6.5px;
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Scientific & Numeric Key Grids — Flex and stretch to fill chassis down to bottom! */
+    .cw-sci-grid {
+      flex: 1 1 38%;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: 3px 4px;
+      min-height: 110px;
+    }
+    .cw-num-grid {
+      flex: 1.3 1 50%;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: 3.5px 4.5px;
+      min-height: 125px;
+    }
+    .cw-key-cell {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      height: 100%;
+      min-height: 0;
+      min-width: 0;
+      gap: 1.5px;
+    }
+    .cw-above-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 10px;
+      flex-shrink: 0;
+      font-size: 8px;
+      font-weight: 800;
+      padding: 0 1px;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .cw-leg-s { color: #fde047; font-size: 7.5px; font-weight: 900; }
+    .cw-leg-a { color: #fb7185; font-size: 7.5px; font-weight: 900; margin-left: auto; }
+
+    .cw-btn {
+      flex: 1 1 auto;
+      width: 100%;
+      height: 100%;
+      min-height: 22px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 2px;
+      box-shadow: 0 2px 3px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15);
+      transition: transform 0.05s ease, filter 0.1s ease;
+      font-size: 11px;
+      font-weight: 800;
+      font-family: Inter, system-ui, sans-serif;
+      box-sizing: border-box;
+    }
+    .cw-btn:hover { filter: brightness(1.12); }
+    .cw-btn:active { transform: translateY(1px); }
+
+    .cw-btn.dark-key {
+      background: linear-gradient(180deg, #282c35 0%, #15171d 100%);
+      color: #f8fafc;
+      font-family: "STIX Two Text", Inter, sans-serif;
+    }
+    .cw-btn.shift-gold-text {
+      background: linear-gradient(180deg, #282c35 0%, #15171d 100%);
+      color: #fde047;
+      font-family: Inter, sans-serif;
+      font-size: 10px;
+      font-weight: 900;
+    }
+    .cw-btn.alpha-pink-text {
+      background: linear-gradient(180deg, #282c35 0%, #15171d 100%);
+      color: #fb7185;
+      font-family: Inter, sans-serif;
+      font-size: 9.5px;
+      font-weight: 900;
+    }
+    .cw-btn.white-num {
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      color: #0f172a;
+      border-color: #94a3b8;
+      font-family: Inter, sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+    }
+    .cw-btn.blue-del-ac {
+      background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      border-color: #60a5fa;
+      font-family: Inter, sans-serif;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .cw-btn.white-exe {
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      color: #0f172a;
+      border-color: #94a3b8;
+      font-family: Inter, sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+    }
+    .cw-ico-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 0.75;
+      font-size: 8px;
+      gap: 1px;
+    }
+    .cw-ico-frac span:first-child {
+      border-bottom: 1.5px solid #ffffff;
+      padding: 0 2px 1px;
+    }
+
+    /* Menu & Setup Overlays */
+    .cw-menu-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(2, 38px);
+      gap: 3.5px;
+      height: 79.5px;
+      box-sizing: border-box;
+    }
+    .cw-menu-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      border: 1.5px solid #1a221a;
+      border-radius: 3px;
+      padding: 1px 2px;
+      cursor: pointer;
+      background: transparent;
+      color: #121812;
+      box-sizing: border-box;
+      user-select: none;
+      transition: background-color 0.1s ease, color 0.1s ease;
+    }
+    .cw-menu-tile.selected {
+      background: #121812;
+      color: #ffffff;
+      border-color: #121812;
+    }
+    .cw-tile-key {
+      font-size: 8.5px;
+      font-weight: 900;
+      line-height: 1;
+      opacity: 0.95;
+    }
+    .cw-tile-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 14px;
+      line-height: 1;
+      margin: 0;
+    }
+    .cw-tile-icon svg {
+      max-width: 100%;
+      height: 13px;
+      display: block;
+    }
+    .cw-tile-title {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      font-size: 8.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      line-height: 1.1;
+      text-align: center;
+      letter-spacing: -0.25px;
+    }
+    .cw-menu-status {
+      font-size: 10.5px;
+      font-weight: 900;
+      background: #121812;
+      color: #ffffff;
+      padding: 1px 6px;
+      border-radius: 2px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 19px;
+      box-sizing: border-box;
+    }
+    .cw-menu-page-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 2px;
+      color: #ffffff;
+      cursor: pointer;
+      padding: 1px 5px;
+      font-size: 9.5px;
+      font-weight: 900;
+      line-height: 1;
+    }
+    .cw-menu-page-btn:hover:not(:disabled) {
+      background: #ffffff;
+      color: #121812;
+    }
+    .cw-setup-row {
+      padding: 2px 4px;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    .cw-setup-row.selected {
+      background: #121812;
+      color: #d4ded4;
+    }
   `;
   document.head.appendChild(style);
+}
+
+export const CW_SCI_KEYS = [
+  // Row 1
+  { main: 'OPTN', sLbl: 'QR', aLbl: '', act: 'optn', shiftAct: 'qr' },
+  { main: 'CALC', sLbl: 'SOLVE', aLbl: '=', act: 'calc', shiftAct: 'solve', alphaAct: 'ins:=' },
+  { main: '∫dx', sLbl: 'd/dx', aLbl: ':', act: 'ins:integrate(', shiftAct: 'ins:deriv(', alphaAct: 'ins::' },
+  { main: '<i>x</i>', sLbl: 'Σ', aLbl: '', act: 'ins:X', shiftAct: 'ins:sum(', alphaAct: 'ins:X' },
+  { main: '<i>x</i>⁻¹', sLbl: '<i>x</i>!', aLbl: '', act: 'ins:^(-1)', shiftAct: 'ins:!' },
+  { main: 'log<sub>□</sub>□', sLbl: 'log', aLbl: '', act: 'ins:log(', shiftAct: 'ins:log10(' },
+
+  // Row 2
+  { main: '<span class="cw-ico-frac"><span>■</span><span>□</span></span>', sLbl: '■ □/□', aLbl: '', act: 'ins:/', shiftAct: 'ins:_' },
+  { main: '√□', sLbl: '³√□', aLbl: '', act: 'ins:sqrt(', shiftAct: 'ins:cbrt(' },
+  { main: '<i>x</i>²', sLbl: '<i>x</i>³', aLbl: '', act: 'ins:^2', shiftAct: 'ins:^3' },
+  { main: '<i>x</i><sup>■</sup>', sLbl: '<sup>■</sup>√□', aLbl: '', act: 'ins:^', shiftAct: 'ins:^(1/' },
+  { main: 'log', sLbl: '10<sup>■</sup>', aLbl: '', act: 'ins:log10(', shiftAct: 'ins:10^(' },
+  { main: 'ln', sLbl: '<i>e</i><sup>■</sup>', aLbl: '', act: 'ins:ln(', shiftAct: 'ins:exp(' },
+
+  // Row 3
+  { main: '(−)', sLbl: 'FACT', aLbl: 'A', act: 'ins:-', shiftAct: 'fact', alphaAct: 'var:A' },
+  { main: '° \' "', sLbl: '←', aLbl: 'B', act: 'ins:°', shiftAct: 'ins:dms', alphaAct: 'var:B' },
+  { main: '<i>x</i>', sLbl: 'Abs', aLbl: 'C', act: 'ins:abs(', shiftAct: 'ins:abs(', alphaAct: 'var:C' },
+  { main: 'sin', sLbl: 'sin⁻¹', aLbl: 'D', act: 'ins:sin(', shiftAct: 'ins:asin(', alphaAct: 'var:D' },
+  { main: 'cos', sLbl: 'cos⁻¹', aLbl: 'E', act: 'ins:cos(', shiftAct: 'ins:acos(', alphaAct: 'var:E' },
+  { main: 'tan', sLbl: 'tan⁻¹', aLbl: 'F', act: 'ins:tan(', shiftAct: 'ins:atan(', alphaAct: 'var:F' },
+
+  // Row 4
+  { main: 'STO', sLbl: 'RECALL', aLbl: '<i>z</i>', act: 'sto-mode', shiftAct: 'recall', alphaAct: 'var:Z' },
+  { main: 'ENG', sLbl: '←', aLbl: '<i>i</i>', act: 'eng', shiftAct: 'eng-left', alphaAct: 'ins:i' },
+  { main: '(', sLbl: '%', aLbl: '<i>x</i>', act: 'ins:(', shiftAct: 'ins:%', alphaAct: 'ins:X' },
+  { main: ')', sLbl: ',', aLbl: '<i>y</i>', act: 'ins:)', shiftAct: 'ins:,', alphaAct: 'var:Y' },
+  { main: 'S⇔D', sLbl: '𝑎 <sup>b</sup>/<sub>c</sub>⇔<sup>d</sup>/<sub>c</sub>', aLbl: '', act: 'toggle-sd', shiftAct: 'toggle-mixed' },
+  { main: 'M+', sLbl: 'M−', aLbl: 'M', act: 'm-plus', shiftAct: 'm-minus', alphaAct: 'var:M' }
+];
+
+export const CW_NUM_KEYS = [
+  // Row 5
+  { main: '7', sLbl: 'CONST', aLbl: '', cls: 'white-num', act: 'ins:7', shiftAct: 'const' },
+  { main: '8', sLbl: 'CONV', aLbl: '', cls: 'white-num', act: 'ins:8', shiftAct: 'conv' },
+  { main: '9', sLbl: 'RESET', aLbl: '', cls: 'white-num', act: 'ins:9', shiftAct: 'reset' },
+  { main: 'DEL', sLbl: 'INS', aLbl: 'UNDO', cls: 'blue-del-ac', act: 'del', shiftAct: 'ins-toggle', alphaAct: 'undo' },
+  { main: 'AC', sLbl: 'OFF', aLbl: '', cls: 'blue-del-ac', act: 'ac', shiftAct: 'close' },
+
+  // Row 6
+  { main: '4', sLbl: 'MATRIX', aLbl: '', cls: 'white-num', act: 'ins:4', shiftAct: 'app:4' },
+  { main: '5', sLbl: 'VECTOR', aLbl: '', cls: 'white-num', act: 'ins:5', shiftAct: 'app:5' },
+  { main: '6', sLbl: '', aLbl: '', cls: 'white-num', act: 'ins:6' },
+  { main: '×', sLbl: 'nPr', aLbl: '', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:nPr(' },
+  { main: '÷', sLbl: 'nCr', aLbl: '', cls: 'white-num', act: 'ins:/', shiftAct: 'ins:nCr(' },
+
+  // Row 7
+  { main: '1', sLbl: 'STAT', aLbl: '', cls: 'white-num', act: 'ins:1', shiftAct: 'app:6' },
+  { main: '2', sLbl: 'CMPLX', aLbl: '', cls: 'white-num', act: 'ins:2', shiftAct: 'app:2' },
+  { main: '3', sLbl: 'BASE', aLbl: '', cls: 'white-num', act: 'ins:3', shiftAct: 'app:3' },
+  { main: '+', sLbl: 'Pol', aLbl: '', cls: 'white-num', act: 'ins:+', shiftAct: 'ins:pol(' },
+  { main: '−', sLbl: 'Rec', aLbl: '', cls: 'white-num', act: 'ins:-', shiftAct: 'ins:rec(' },
+
+  // Row 8
+  { main: '0', sLbl: 'Rnd', aLbl: '', cls: 'white-num', act: 'ins:0', shiftAct: 'ins:round(' },
+  { main: '•', sLbl: 'Ran#', aLbl: 'RanInt', cls: 'white-num', act: 'ins:.', shiftAct: 'ins:Ran#', alphaAct: 'ins:RanInt(' },
+  { main: '×10<sup><i>x</i></sup>', sLbl: 'π', aLbl: '<i>e</i>', cls: 'white-num', act: 'ins:*10^(', shiftAct: 'ins:pi', alphaAct: 'ins:e' },
+  { main: 'Ans', sLbl: '%', aLbl: '', cls: 'white-num', act: 'ins:Ans', shiftAct: 'ins:%' },
+  { main: '=', sLbl: '', aLbl: '', cls: 'white-exe', act: 'exe' }
+];
+
+function renderCwKeyCell(k, defaultCls = 'dark-key') {
+  return `
+    <div class="cw-key-cell">
+      <div class="cw-above-row">
+        <span class="cw-leg-s">${k.sLbl || ''}</span>
+        <span class="cw-leg-a">${k.aLbl || ''}</span>
+      </div>
+      <button
+        type="button"
+        class="cw-btn ${k.cls || defaultCls}"
+        data-act="${k.act}"
+        data-shift="${k.shiftAct || k.act}"
+        data-alpha="${k.alphaAct || k.act}"
+      >
+        <span>${k.main}</span>
+      </button>
+    </div>
+  `;
 }
 
 export class ScientificCalculatorFeature {
@@ -1894,6 +2752,15 @@ export class ScientificCalculatorFeature {
     this.boardManager = omniApp.boardManager;
     this.canvas = omniApp.boardManager.canvas;
     this.onToast = omniApp.showStatusToast;
+
+    // Active Model: 'fx-991ex' (Casio ClassWiz) or 'fx-cg50' (Casio PRIZM)
+    this.activeModel = localStorage.getItem('omniboard_calc_model') || 'fx-991ex';
+    this.cwHistoryIndex = -1;
+    this.qrOpen = false;
+    this.recallOpen = false;
+    this.resetOpen = false;
+    this.engShift = 0;
+    this.independentMemoryM = 0;
 
     this.visible = false;
     this.shiftActive = false;
@@ -2157,51 +3024,63 @@ export class ScientificCalculatorFeature {
       { type: 'cplx', expr: 'pol(3+4i)' },
       { type: 'calc', expr: 'integrate(X^2, 0, 3)' }
     ];
+    this.eActState = {
+      strips: [
+        { type: 'text', text: 'Physics & Complex Notes' },
+        { type: 'cplx', expr: '(3+4i)*(1-2i)' },
+        { type: 'cplx', expr: 'pol(3+4i)' },
+        { type: 'calc', expr: 'integrate(X^2, 0, 3)' }
+      ]
+    };
 
     // Section 5 (Task 39): Mode B — Program & Base-N State
-    this.progBaseNConfig = {
-      subMode: 'prgm-list', // 'prgm-list' | 'prgm-edit' | 'prgm-run' | 'basen'
-      selectedIdx: 0,
+    this.baseNState = {
+      subView: 'prgm-list', // 'prgm-list' | 'prgm-edit' | 'prgm-run'
+      activePrgmIdx: 0,
       programs: [
-        {
-          name: 'HERON',
-          params: ['A', 'B', 'C'],
-          inputs: { A: 3, B: 4, C: 5 },
-          code: 'S=(A+B+C)/2 : sqrt(S*(S-A)*(S-B)*(S-C))'
-        },
-        {
-          name: 'PROJCTL',
-          params: ['U', 'T'],
-          inputs: { U: 25, T: 45 },
-          code: 'R=(U^2*sin(2*T))/9.8 : H=(U*sin(T))^2/(2*9.8)'
-        },
-        {
-          name: 'QUAD-D',
-          params: ['A', 'B', 'C'],
-          inputs: { A: 1, B: -5, C: 6 },
-          code: 'D=B^2-4*A*C : X=(-B+sqrt(D))/(2*A)'
-        }
+        { name: 'QUADSOLV', code: '?→A : ?→B : ?→C : (-B + √(B^2 - 4*A*C))/(2*A)→X : X◢' },
+        { name: 'HERON', code: '?→A : ?→B : ?→C : (A+B+C)/2→S : √(S*(S-A)*(S-B)*(S-C))→X : X◢' },
+        { name: 'PROJCTL', code: '?→U : ?→T : (U^2*sin(2*T))/9.8→R : R◢' }
       ],
-      baseMode: 10, // 10 (DEC) | 16 (HEX) | 2 (BIN) | 8 (OCT)
+      prgmInputs: { A: 1, B: -5, C: 6 },
+      prgmOutputs: [{ label: 'X1', val: 3 }, { label: 'X2', val: 2 }]
+    };
+    this.progBaseNConfig = {
+      subMode: 'prgm-list',
+      selectedIdx: 0,
+      programs: this.baseNState.programs,
+      baseMode: 10,
       baseExpr: '42 and 15',
       baseResult: 10
     };
 
     // Section 5 (Task 39): Mode D — E-CON4 Sensor Simulator State
-    this.econConfig = {
+    this.econState = {
+      subView: 'main', // 'main' | 'graph'
       sensorIdx: 0,
       sensors: [
-        { name: 'Pendulum SHM', unit: 'm', fn: (t) => 1.5 * Math.cos(2.4 * t) },
-        { name: 'Damped Osc', unit: 'm', fn: (t) => 1.8 * Math.exp(-0.35 * t) * Math.cos(3.2 * t) },
-        { name: 'RC Discharge', unit: 'V', fn: (t) => 5.0 * Math.exp(-0.6 * t) },
-        { name: 'Free Fall y(t)', unit: 'm', fn: (t) => Math.max(0, 20 - 0.5 * 9.8 * t * t) }
+        { name: 'Optical Distance / Motion', unit: 'm', fn: (t) => 1.5 * Math.cos(2.4 * t) },
+        { name: 'Voltage Sensor (±10V)', unit: 'V', fn: (t) => 5.0 * Math.exp(-0.6 * t) },
+        { name: 'Microphone Sound Wave', unit: 'mV', fn: (t) => Math.sin(10 * t) },
+        { name: 'Temperature Probe', unit: '°C', fn: (t) => 22 + 4 * Math.sin(0.5 * t) }
       ],
       sampledT: [],
       sampledY: [],
       hasSampled: false
     };
+    this.econConfig = this.econState;
 
     // Section 5 (Task 39): Mode G — System Settings State
+    this.sysState = {
+      subView: 'main',
+      contrast: 7,
+      themeIdx: 0,
+      themes: [
+        { name: 'Standard Emerald Gray', bg: '#e6ebe8', fg: '#0f172a' },
+        { name: 'Paper Daylight White', bg: '#f8fafc', fg: '#020617' },
+        { name: 'High Contrast Amber', bg: '#1c1917', fg: '#fbbf24' }
+      ]
+    };
     this.sysConfig = {
       subView: 'main', // 'main' | 'disp' | 'ver'
       contrast: 100, // 70..130%
@@ -2265,10 +3144,11 @@ export class ScientificCalculatorFeature {
       new CustomEvent('omni:calc-live-state', {
         detail: {
           visible: Boolean(this.visible),
+          model: this.activeModel,
           left: rect ? Math.round(rect.left) : 96,
           top: rect ? Math.round(rect.top) : 52,
-          width: rect ? Math.round(rect.width) : 382,
-          height: rect ? Math.round(rect.height) : 670,
+          width: rect ? Math.round(rect.width) : (this.activeModel === 'fx-991ex' ? 350 : 382),
+          height: rect ? Math.round(rect.height) : (this.activeModel === 'fx-991ex' ? 620 : 715),
           activeAppId: this.activeAppId,
           menuOpen: this.menuOpen,
           menuCursorIdx: this.menuCursorIdx,
@@ -2312,12 +3192,16 @@ export class ScientificCalculatorFeature {
       this.winEl?.classList.toggle('hidden', !this.visible);
       if (!this.visible) return;
 
+      if (payload.model && payload.model !== this.activeModel) {
+        this.switchCalculatorModel(payload.model);
+      }
+
       if (this.winEl && typeof payload.left === 'number') {
         Object.assign(this.winEl.style, {
           left: `${payload.left}px`,
           top: `${payload.top}px`,
-          width: `${payload.width || 382}px`,
-          height: `${payload.height || 670}px`
+          width: `${payload.width || (this.activeModel === 'fx-991ex' ? 350 : 382)}px`,
+          height: `${payload.height || (this.activeModel === 'fx-991ex' ? 620 : 715)}px`
         });
       }
 
@@ -2346,12 +3230,120 @@ export class ScientificCalculatorFeature {
     }
   }
 
-  buildCalculatorWindow() {
-    document.getElementById('omni-sci-calc-window')?.remove();
-    const win = document.createElement('div');
-    win.id = 'omni-sci-calc-window';
-    win.className = 'omni-calc-window hidden';
+  switchCalculatorModel(modelId) {
+    if (!['fx-991ex', 'fx-cg50'].includes(modelId)) return;
+    this.activeModel = modelId;
+    try {
+      localStorage.setItem('omniboard_calc_model', modelId);
+    } catch (_) {}
+    this.buildCalculatorWindow();
+    this.bindDragAnd8WayResize();
+    this.renderOSDisplay();
+    this.emitLiveCalculatorState(true);
+    if (this.onToast) {
+      this.onToast(`Switched to Casio ${modelId === 'fx-991ex' ? 'fx-991EX ClassWiz' : 'fx-CG50 PRIZM'}`);
+    }
+  }
 
+  buildClassWizHtml() {
+    return `
+      <!-- 8-Way Shape Resize Handles -->
+      <div class="omni-calc-resize-handle n" data-resize-dir="n"></div>
+      <div class="omni-calc-resize-handle s" data-resize-dir="s"></div>
+      <div class="omni-calc-resize-handle e" data-resize-dir="e"></div>
+      <div class="omni-calc-resize-handle w" data-resize-dir="w"></div>
+      <div class="omni-calc-resize-handle nw" data-resize-dir="nw"></div>
+      <div class="omni-calc-resize-handle ne" data-resize-dir="ne"></div>
+      <div class="omni-calc-resize-handle sw" data-resize-dir="sw"></div>
+      <div class="omni-calc-resize-handle se" data-resize-dir="se"></div>
+
+      <!-- Top Bezel Header with Solar Panel and Model Switcher -->
+      <div class="cg-bezel-header" data-calc-drag-handle>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <span class="cg-brand-title">CASIO</span>
+          <span class="cw-brand-sub">fx-991EX</span>
+          <div class="cw-model-switcher" title="Switch Calculator Layout">
+            <button type="button" class="cw-model-pill active" data-switch-model="fx-991ex">fx-991EX</button>
+            <button type="button" class="cw-model-pill" data-switch-model="fx-cg50">fx-CG50</button>
+          </div>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:5px;">
+          <div class="cw-solar-cell" title="TWO WAY POWER (Solar + Battery)"></div>
+          <button type="button" class="omni-3d-btn" data-top-act="deg-rad" title="Toggle Deg / Rad / Gra">${this.angleUnit}</button>
+          <button type="button" class="omni-3d-btn" data-top-act="stamp" title="Stamp Calculation onto Board" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.pin}<span>Stamp</span></button>
+          <button type="button" class="omni-3d-btn danger" data-top-act="close" title="Close Calculator (Alt+K)">✕</button>
+        </div>
+      </div>
+
+      <!-- High-Resolution Monochrome ClassWiz Dot-Matrix LCD Screen -->
+      <div class="cw-lcd-bezel">
+        <div class="cw-lcd-screen">
+          <div id="cw-lcd-topbar" class="cw-lcd-topbar">
+            <span id="cw-ind-shift" class="cw-ind cw-ind-badge ${this.shiftActive ? 'active' : ''}">S</span>
+            <span id="cw-ind-alpha" class="cw-ind cw-ind-badge ${this.alphaActive ? 'active' : ''}">A</span>
+            <span id="cw-ind-m" class="cw-ind ${(this.vars?.M || 0) !== 0 || (this.independentMemoryM || 0) !== 0 ? 'active' : ''}">M</span>
+            <span id="cw-ind-sto" class="cw-ind cw-ind-badge ${this.stoPending ? 'active' : ''}">STO</span>
+            <span id="cw-ind-angle" class="cw-ind active">${this.angleUnit === 'Rad' ? 'R' : (this.angleUnit === 'Gra' ? 'G' : 'D')}</span>
+            <span id="cw-ind-fix" class="cw-ind ${this.setupSettings?.display?.startsWith('Fix') ? 'active' : ''}">FIX</span>
+            <span id="cw-ind-sci" class="cw-ind ${this.setupSettings?.display?.startsWith('Sci') ? 'active' : ''}">SCI</span>
+            <span id="cw-ind-math" class="cw-ind active">Math</span>
+            <span class="cw-ind active">√d</span>
+            <span id="cw-ind-arrows" class="cw-ind ${this.historyEntries.length > 0 ? 'active' : ''}" style="margin-left:auto;">
+              ▲▼
+            </span>
+          </div>
+          <div id="cw-lcd-body" class="cw-lcd-body">
+            <!-- Populated dynamically by renderClassWizDisplay() -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Control Deck: SHIFT / ALPHA + Silver D-Pad + MENU / ON -->
+      <div class="cw-control-deck">
+        <div class="cw-key-cell">
+          <div class="cw-above-row"></div>
+          <button type="button" class="cw-btn shift-gold-text" data-act="shift"><span>SHIFT</span></button>
+        </div>
+        <div class="cw-key-cell">
+          <div class="cw-above-row"></div>
+          <button type="button" class="cw-btn alpha-pink-text" data-act="alpha"><span>ALPHA</span></button>
+        </div>
+
+        <div class="cw-silver-dpad">
+          <span></span>
+          <button type="button" class="cw-dpad-dir up" data-act="dpad:up" title="Up / Previous Expression">▲</button>
+          <span></span>
+          <button type="button" class="cw-dpad-dir left" data-act="dpad:left" title="Left / Edit Expression">◀</button>
+          <div class="cw-dpad-center">REPLAY</div>
+          <button type="button" class="cw-dpad-dir right" data-act="dpad:right" title="Right / Edit Expression">▶</button>
+          <span></span>
+          <button type="button" class="cw-dpad-dir down" data-act="dpad:down" title="Down / Next Expression">▼</button>
+          <span></span>
+        </div>
+
+        <div class="cw-key-cell">
+          <div class="cw-above-row"><span class="cw-leg-s">SET UP</span></div>
+          <button type="button" class="cw-btn dark-key" data-act="menu" data-shift="setup"><span>MENU</span></button>
+        </div>
+        <div class="cw-key-cell">
+          <div class="cw-above-row"></div>
+          <button type="button" class="cw-btn dark-key" data-act="on"><span>ON</span></button>
+        </div>
+      </div>
+
+      <!-- 4×6 Scientific Keys Grid -->
+      <div class="cw-sci-grid">
+        ${CW_SCI_KEYS.map((k) => renderCwKeyCell(k, 'dark-key')).join('')}
+      </div>
+
+      <!-- 4×5 Numeric & Operator Pad -->
+      <div class="cw-num-grid">
+        ${CW_NUM_KEYS.map((k) => renderCwKeyCell(k, 'white-num')).join('')}
+      </div>
+    `;
+  }
+
+  buildFxCG50Html() {
     // 1. Top F1–F6 Metallic Round Keys
     const fKeysMeta = [
       { f: 'F1', top: 'Trace' },
@@ -2444,9 +3436,7 @@ export class ScientificCalculatorFeature {
       </div>
     `;
 
-    const menuTilesHtml = '';
-
-    win.innerHTML = `
+    return `
       <!-- 8-Way Shape Resize Handles -->
       <div class="omni-calc-resize-handle n" data-resize-dir="n"></div>
       <div class="omni-calc-resize-handle s" data-resize-dir="s"></div>
@@ -2459,9 +3449,13 @@ export class ScientificCalculatorFeature {
 
       <!-- Top Bezel Header -->
       <div class="cg-bezel-header" data-calc-drag-handle>
-        <div>
+        <div style="display:flex;align-items:center;gap:4px;">
           <span class="cg-brand-title">CASIO</span>
           <span class="cg-brand-sub">fx-CG50 PRIZM</span>
+          <div class="cw-model-switcher" title="Switch Calculator Layout">
+            <button type="button" class="cw-model-pill" data-switch-model="fx-991ex">fx-991EX</button>
+            <button type="button" class="cw-model-pill active" data-switch-model="fx-cg50">fx-CG50</button>
+          </div>
         </div>
         <div style="display:inline-flex;align-items:center;gap:4px;">
           <button type="button" class="omni-3d-btn" data-top-act="deg-rad" title="Toggle Deg / Rad / Gra">Deg</button>
@@ -2562,13 +3556,58 @@ export class ScientificCalculatorFeature {
         ${numKeys.map((k) => renderKeyCell(k, 'white-num')).join('')}
       </div>
     `;
+  }
+
+  buildCalculatorWindow() {
+    const existing = document.getElementById('omni-sci-calc-window');
+    const wasVisible = existing ? !existing.classList.contains('hidden') : this.visible;
+    let prevLeft = null;
+    let prevTop = null;
+    if (existing) {
+      const rect = existing.getBoundingClientRect();
+      prevLeft = rect.left;
+      prevTop = rect.top;
+    }
+    existing?.remove();
+
+    const win = document.createElement('div');
+    win.id = 'omni-sci-calc-window';
+    win.className = `omni-calc-window ${this.activeModel === 'fx-991ex' ? 'model-fx991ex' : ''} ${wasVisible ? '' : 'hidden'}`;
+
+    if (this.activeModel === 'fx-991ex') {
+      win.innerHTML = this.buildClassWizHtml();
+      win.style.width = '350px';
+      win.style.height = '620px';
+    } else {
+      win.innerHTML = this.buildFxCG50Html();
+      win.style.width = '382px';
+      win.style.height = '715px';
+    }
+
+    if (prevLeft !== null && prevTop !== null) {
+      win.style.left = `${Math.round(prevLeft)}px`;
+      win.style.top = `${Math.round(prevTop)}px`;
+    }
 
     document.body.appendChild(win);
     this.winEl = win;
-    this.osViewportEl = win.querySelector('#cg-os-viewport');
-    this.softkeyBarEl = win.querySelector('#cg-softkey-bar');
-    this.mainMenuEl = win.querySelector('#cg-main-menu');
-    this.confirmModalEl = win.querySelector('#cg-confirm-modal');
+    this.visible = wasVisible;
+
+    if (this.activeModel === 'fx-991ex') {
+      this.cwLcdBodyEl = win.querySelector('#cw-lcd-body');
+      this.cwTopbarEl = win.querySelector('#cw-lcd-topbar');
+      this.osViewportEl = null;
+      this.softkeyBarEl = null;
+      this.mainMenuEl = null;
+      this.confirmModalEl = null;
+    } else {
+      this.cwLcdBodyEl = null;
+      this.cwTopbarEl = null;
+      this.osViewportEl = win.querySelector('#cg-os-viewport');
+      this.softkeyBarEl = win.querySelector('#cg-softkey-bar');
+      this.mainMenuEl = win.querySelector('#cg-main-menu');
+      this.confirmModalEl = win.querySelector('#cg-confirm-modal');
+    }
 
     ['pointerdown', 'mousedown', 'click', 'dblclick', 'wheel'].forEach((ev) =>
       win.addEventListener(ev, (e) => e.stopPropagation())
@@ -2586,7 +3625,18 @@ export class ScientificCalculatorFeature {
         // route directly to that letter even if they didn't press ALPHA first!
         if (this.menuOpen && alphaAttr.startsWith('var:')) {
           const letter = alphaAttr.slice(4).toUpperCase();
-          if (CG50_MENU_APPS.some((a) => a.key === letter)) {
+          if (this.activeModel === 'fx-991ex') {
+            const cwApp = CLASSWIZ_MENU_APPS.find((a) => a.key === letter);
+            if (cwApp) {
+              this.shiftActive = false;
+              this.alphaActive = false;
+              this.activeAppId = cwApp.id;
+              this.menuOpen = false;
+              this.renderOSDisplay();
+              if (this.onToast) this.onToast(`ClassWiz Mode: ${cwApp.title}`);
+              return;
+            }
+          } else if (CG50_MENU_APPS.some((a) => a.key === letter)) {
             this.shiftActive = false;
             this.alphaActive = false;
             this.syncStatusIndicators();
@@ -2603,11 +3653,61 @@ export class ScientificCalculatorFeature {
       });
     });
 
-    this.winEl.querySelector('#cg-menu-page-rail')?.addEventListener('click', () => {
-      this.menuCursorIdx = this.menuCursorIdx < 12 ? 12 : 0;
-      this.renderMainMenuTiles();
+    this.winEl.querySelectorAll('[data-switch-model]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const m = btn.getAttribute('data-switch-model');
+        if (m && m !== this.activeModel) {
+          this.switchCalculatorModel(m);
+        }
+      });
     });
-    this.renderMainMenuTiles();
+
+    if (this.activeModel === 'fx-cg50') {
+      const railEl = this.winEl.querySelector('#cg-menu-page-rail');
+      const upArrow = this.winEl.querySelector('#cg-rail-up');
+      const downArrow = this.winEl.querySelector('#cg-rail-down');
+
+      upArrow?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.menuCursorIdx = Math.max(0, this.menuCursorIdx - 4);
+        this._lastCgMenuStartIdx = 0;
+        this.renderMainMenuTiles();
+      });
+
+      downArrow?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.menuCursorIdx = Math.min(15, this.menuCursorIdx + 4);
+        this._lastCgMenuStartIdx = 4;
+        this.renderMainMenuTiles();
+      });
+
+      railEl?.addEventListener('click', () => {
+        this.menuCursorIdx = this.menuCursorIdx < 12 ? 12 : 0;
+        this._lastCgMenuStartIdx = this.menuCursorIdx >= 12 ? 4 : 0;
+        this.renderMainMenuTiles();
+      });
+
+      const menuWrap = this.winEl.querySelector('#cg-main-menu');
+      menuWrap?.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (e.deltaY > 0) {
+          if (this.menuCursorIdx < 12) {
+            this.menuCursorIdx = Math.min(15, this.menuCursorIdx + 4);
+            this._lastCgMenuStartIdx = 4;
+            this.renderMainMenuTiles();
+          }
+        } else if (e.deltaY < 0) {
+          if (this.menuCursorIdx >= 4) {
+            this.menuCursorIdx = Math.max(0, this.menuCursorIdx - 4);
+            this._lastCgMenuStartIdx = 0;
+            this.renderMainMenuTiles();
+          }
+        }
+      }, { passive: false });
+
+      this.renderMainMenuTiles();
+    }
 
     this.winEl.querySelector('[data-top-act="close"]')?.addEventListener('click', () => {
       this.toggleCalculator(false);
@@ -2752,7 +3852,16 @@ export class ScientificCalculatorFeature {
           e.stopPropagation();
           if (this.menuOpen) {
             const k = e.key.toUpperCase();
-            if (CG50_MENU_APPS.some((a) => a.key === k)) {
+            if (this.activeModel === 'fx-991ex') {
+              const cwApp = CLASSWIZ_MENU_APPS.find((a) => a.key === k);
+              if (cwApp) {
+                this.activeAppId = cwApp.id;
+                this.menuOpen = false;
+                this.renderOSDisplay();
+                if (this.onToast) this.onToast(`ClassWiz Mode: ${cwApp.title}`);
+                return;
+              }
+            } else if (CG50_MENU_APPS.some((a) => a.key === k)) {
               this.launchAppByKey(k);
               return;
             }
@@ -3700,6 +4809,10 @@ export class ScientificCalculatorFeature {
     if (act === 'menu') {
       this.menuOpen = !this.menuOpen;
       this.mainMenuEl?.classList.toggle('hidden', !this.menuOpen);
+      if (this.menuOpen && this.activeModel === 'fx-cg50') {
+        this.renderMainMenuTiles();
+      }
+      this.renderOSDisplay();
       return;
     }
 
@@ -3709,6 +4822,59 @@ export class ScientificCalculatorFeature {
     }
 
     if (this.menuOpen) {
+      if (this.activeModel === 'fx-991ex') {
+        if (act === 'dpad:right') {
+          this.menuCursorIdx = (this.menuCursorIdx + 1) % CLASSWIZ_MENU_APPS.length;
+          this.renderOSDisplay();
+          return;
+        }
+        if (act === 'dpad:left') {
+          this.menuCursorIdx = (this.menuCursorIdx - 1 + CLASSWIZ_MENU_APPS.length) % CLASSWIZ_MENU_APPS.length;
+          this.renderOSDisplay();
+          return;
+        }
+        if (act === 'dpad:down') {
+          this.menuCursorIdx = (this.menuCursorIdx + 4) % CLASSWIZ_MENU_APPS.length;
+          this.renderOSDisplay();
+          return;
+        }
+        if (act === 'dpad:up') {
+          this.menuCursorIdx = (this.menuCursorIdx - 4 + CLASSWIZ_MENU_APPS.length) % CLASSWIZ_MENU_APPS.length;
+          this.renderOSDisplay();
+          return;
+        }
+        if (act === 'exe') {
+          const app = CLASSWIZ_MENU_APPS[this.menuCursorIdx];
+          if (app) {
+            this.activeAppId = app.id;
+            this.menuOpen = false;
+            this.renderOSDisplay();
+            if (this.onToast) this.onToast(`ClassWiz Mode: ${app.title}`);
+          }
+          return;
+        }
+        if (act.startsWith('ins:') || act.startsWith('var:')) {
+          let k = act.slice(4).toUpperCase();
+          if (act === 'ins:-' || act === 'fact') k = 'A';
+          else if (act === 'ins:°' || act === 'ins:dms') k = 'B';
+          else if (act.startsWith('ins:abs')) k = 'C';
+          const app = CLASSWIZ_MENU_APPS.find((a) => a.key === k);
+          if (app) {
+            this.activeAppId = app.id;
+            this.menuOpen = false;
+            this.renderOSDisplay();
+            if (this.onToast) this.onToast(`ClassWiz Mode: ${app.title}`);
+            return;
+          }
+        }
+        if (act === 'exit' || act === 'ac') {
+          this.menuOpen = false;
+          this.renderOSDisplay();
+          return;
+        }
+        return;
+      }
+
       if (act === 'dpad:right') this.moveMenuCursor(1);
       else if (act === 'dpad:left') this.moveMenuCursor(-1);
       else if (act === 'dpad:down') this.moveMenuCursor(4);
@@ -3721,8 +4887,44 @@ export class ScientificCalculatorFeature {
         if (CG50_MENU_APPS.some((a) => a.key === k)) {
           this.launchAppByKey(k);
         }
+      } else if (act === 'exit') {
+        this.menuOpen = false;
+        this.mainMenuEl?.classList.add('hidden');
       }
       return;
+    }
+
+    if (this.activeModel === 'fx-991ex' && act.startsWith('dpad:')) {
+      if (act === 'dpad:up') {
+        if (this.historyEntries.length > 0) {
+          if (this.cwHistoryIndex === -1) {
+            this.cwHistoryIndex = this.historyEntries.length - 1;
+          } else if (this.cwHistoryIndex > 0) {
+            this.cwHistoryIndex -= 1;
+          }
+          this.renderOSDisplay();
+        }
+        return;
+      }
+      if (act === 'dpad:down') {
+        if (this.cwHistoryIndex >= 0) {
+          if (this.cwHistoryIndex < this.historyEntries.length - 1) {
+            this.cwHistoryIndex += 1;
+          } else {
+            this.cwHistoryIndex = -1;
+          }
+          this.renderOSDisplay();
+        }
+        return;
+      }
+      if (act === 'dpad:left' || act === 'dpad:right') {
+        if (this.cwHistoryIndex >= 0 && this.historyEntries[this.cwHistoryIndex]) {
+          this.currentInput = this.historyEntries[this.cwHistoryIndex].expr;
+          this.cwHistoryIndex = -1;
+          this.renderOSDisplay();
+        }
+        return;
+      }
     }
 
     if (act.startsWith('dpad:') && this.activeAppId === 'runmat' && this.runMatView === 'mat-list') {
@@ -3996,12 +5198,126 @@ export class ScientificCalculatorFeature {
 
     switch (act) {
       case 'ac':
+        if (this.menuOpen || this.setupOpen || this.qrOpen || this.recallOpen || this.resetOpen) {
+          this.menuOpen = false;
+          this.setupOpen = false;
+          this.qrOpen = false;
+          this.recallOpen = false;
+          this.resetOpen = false;
+          this.renderOSDisplay();
+          return;
+        }
+        this.cwHistoryIndex = -1;
         if (this.currentInput) {
           this.currentInput = '';
         } else {
           this.runMatSubbar = 'del';
         }
         this.renderOSDisplay();
+        break;
+      case 'on':
+        this.menuOpen = false;
+        this.setupOpen = false;
+        this.qrOpen = false;
+        this.recallOpen = false;
+        this.resetOpen = false;
+        this.currentInput = '';
+        this.cwHistoryIndex = -1;
+        this.renderOSDisplay();
+        break;
+      case 'qr':
+        this.qrOpen = !this.qrOpen;
+        if (this.qrOpen) {
+          this.menuOpen = false;
+          this.setupOpen = false;
+          this.recallOpen = false;
+          this.resetOpen = false;
+        }
+        this.renderOSDisplay();
+        break;
+      case 'recall':
+        this.recallOpen = !this.recallOpen;
+        if (this.recallOpen) {
+          this.menuOpen = false;
+          this.setupOpen = false;
+          this.qrOpen = false;
+          this.resetOpen = false;
+        }
+        this.renderOSDisplay();
+        break;
+      case 'reset':
+        this.resetOpen = !this.resetOpen;
+        if (this.resetOpen) {
+          this.menuOpen = false;
+          this.setupOpen = false;
+          this.qrOpen = false;
+          this.recallOpen = false;
+        }
+        this.renderOSDisplay();
+        break;
+      case 'fact': {
+        const valToFactor = this.lastNumericResult;
+        const factStr = primeFactorization(valToFactor);
+        if (factStr) {
+          if (this.onToast) this.onToast(`FACT: ${valToFactor} = ${factStr.replace(/<[^>]+>/g, '')}`);
+        } else {
+          if (this.onToast) this.onToast('Cannot factorize (requires positive integer ≤ 10^10)');
+        }
+        this.renderOSDisplay();
+        break;
+      }
+      case 'eng':
+        this.engShift = (this.engShift || 0) + 1;
+        if (this.historyEntries.length > 0) {
+          const idx = this.cwHistoryIndex >= 0 ? this.cwHistoryIndex : this.historyEntries.length - 1;
+          this.historyEntries[idx].displayMode = 'dec';
+        }
+        this.renderOSDisplay();
+        break;
+      case 'eng-left':
+        this.engShift = Math.max(0, (this.engShift || 0) - 1);
+        if (this.historyEntries.length > 0) {
+          const idx = this.cwHistoryIndex >= 0 ? this.cwHistoryIndex : this.historyEntries.length - 1;
+          this.historyEntries[idx].displayMode = 'dec';
+        }
+        this.renderOSDisplay();
+        break;
+      case 'm-plus': {
+        let valToAdd = this.lastNumericResult;
+        if (this.currentInput.trim()) {
+          try {
+            valToAdd = evaluateCasioMath(this.currentInput, this);
+            this.currentInput = '';
+          } catch (_) {}
+        }
+        this.independentMemoryM = (this.independentMemoryM || 0) + (Number(valToAdd) || 0);
+        this.vars.M = this.independentMemoryM;
+        if (this.onToast) this.onToast(`M+ (M = ${formatClassWizNumeric(this.independentMemoryM)})`);
+        this.renderOSDisplay();
+        break;
+      }
+      case 'm-minus': {
+        let valToSub = this.lastNumericResult;
+        if (this.currentInput.trim()) {
+          try {
+            valToSub = evaluateCasioMath(this.currentInput, this);
+            this.currentInput = '';
+          } catch (_) {}
+        }
+        this.independentMemoryM = (this.independentMemoryM || 0) - (Number(valToSub) || 0);
+        this.vars.M = this.independentMemoryM;
+        if (this.onToast) this.onToast(`M− (M = ${formatClassWizNumeric(this.independentMemoryM)})`);
+        this.renderOSDisplay();
+        break;
+      }
+      case 'const':
+        this.appendInputToken('c');
+        break;
+      case 'conv':
+        this.appendInputToken('▶');
+        break;
+      case 'solve':
+        this.dispatchCalculatorAction('exe');
         break;
       case 'close':
         this.toggleCalculator(false);
@@ -4019,8 +5335,9 @@ export class ScientificCalculatorFeature {
           this.dispatchCalculatorAction('exe');
         }
         if (this.historyEntries.length > 0) {
-          const last = this.historyEntries[this.historyEntries.length - 1];
-          last.displayMode = last.displayMode === 'dec' ? 'frac' : 'dec';
+          const targetIdx = this.cwHistoryIndex >= 0 ? this.cwHistoryIndex : this.historyEntries.length - 1;
+          const target = this.historyEntries[targetIdx];
+          target.displayMode = target.displayMode === 'dec' ? 'frac' : 'dec';
           this.renderOSDisplay();
         }
         break;
@@ -4075,6 +5392,26 @@ export class ScientificCalculatorFeature {
 
   syncStatusIndicators() {
     if (!this.winEl) return;
+    if (this.activeModel === 'fx-991ex') {
+      this.winEl.querySelector('#cw-ind-shift')?.classList.toggle('active', Boolean(this.shiftActive));
+      this.winEl.querySelector('#cw-ind-alpha')?.classList.toggle('active', Boolean(this.alphaActive));
+      this.winEl.querySelector('#cw-ind-m')?.classList.toggle('active', Boolean((this.vars?.M || 0) !== 0 || (this.independentMemoryM || 0) !== 0));
+      this.winEl.querySelector('#cw-ind-sto')?.classList.toggle('active', Boolean(this.stoPending));
+      const angEl = this.winEl.querySelector('#cw-ind-angle');
+      if (angEl) {
+        angEl.textContent = this.angleUnit === 'Rad' ? 'R' : (this.angleUnit === 'Gra' ? 'G' : 'D');
+      }
+      this.winEl.querySelector('#cw-ind-fix')?.classList.toggle('active', Boolean(this.setupSettings?.display?.startsWith('Fix')));
+      this.winEl.querySelector('#cw-ind-sci')?.classList.toggle('active', Boolean(this.setupSettings?.display?.startsWith('Sci')));
+      const arrowEl = this.winEl.querySelector('#cw-ind-arrows');
+      if (arrowEl) {
+        arrowEl.classList.toggle('active', this.historyEntries.length > 0);
+      }
+      const topDegRad = this.winEl.querySelector('[data-top-act="deg-rad"]');
+      if (topDegRad) topDegRad.textContent = this.angleUnit;
+      return;
+    }
+
     this.winEl.querySelector('#cg-stat-shift')?.classList.toggle('hidden', !this.shiftActive);
     this.winEl.querySelector('#cg-stat-alpha')?.classList.toggle('hidden', !this.alphaActive);
 
@@ -4884,8 +6221,14 @@ export class ScientificCalculatorFeature {
     // Like the real fx-CG50: show 3 rows (12 icons) at a time.
     // When cursor is in rows 0..2 (indices 0..11), show apps 0..11 (1..C).
     // When cursor scrolls down to row 3 (indices 12..15: D:E-CON4, E:Link, F:Memory, G:System),
-    // shift viewport by 1 row to show apps 4..15 (5..G) — matching your first screenshot!
-    const startIdx = this.menuCursorIdx >= 12 ? 4 : 0;
+    // shift viewport by 1 row to show apps 4..15 (5..G).
+    let startIdx = this._lastCgMenuStartIdx ?? 0;
+    if (this.menuCursorIdx >= 12) {
+      startIdx = 4;
+    } else if (this.menuCursorIdx < 4) {
+      startIdx = 0;
+    }
+    this._lastCgMenuStartIdx = startIdx;
     const visibleApps = CG50_MENU_APPS.slice(startIdx, startIdx + 12);
 
     gridEl.innerHTML = visibleApps
@@ -5196,9 +6539,330 @@ export class ScientificCalculatorFeature {
   }
 
   /**
-   * Renders the active Casio fx-CG50 OS Screen inside `#cg-os-viewport`
+   * Dedicated Monochrome High-Resolution Dot-Matrix LCD Display for CASIO fx-991EX ClassWiz
+   * (Pages 4–20 of User's Guide)
+   */
+  renderClassWizDisplay() {
+    const bodyEl = this.winEl?.querySelector('#cw-lcd-body');
+    if (!bodyEl) return;
+
+    this.syncStatusIndicators();
+
+    // 1. Overlay: 12-App Monochrome Icon Menu (Pages 4–5)
+    if (this.menuOpen) {
+      this.renderClassWizMenu(bodyEl);
+      return;
+    }
+
+    // 2. Overlay: fx-991EX Setup Menu (Page 5)
+    if (this.setupOpen) {
+      this.renderClassWizSetup(bodyEl);
+      return;
+    }
+
+    // 3. Overlay: QR Code Display (Page 19)
+    if (this.qrOpen) {
+      this.renderClassWizQr(bodyEl);
+      return;
+    }
+
+    // 4. Overlay: Variable Memory Recall (SHIFT STO) (Page 12)
+    if (this.recallOpen) {
+      this.renderClassWizRecall(bodyEl);
+      return;
+    }
+
+    // 5. Overlay: Reset Menu (SHIFT 9) (Page 6)
+    if (this.resetOpen) {
+      this.renderClassWizReset(bodyEl);
+      return;
+    }
+
+    // 6. Normal Natural Textbook Expression & Result Display
+    bodyEl.onwheel = null;
+    let exprHtml = '';
+    let resHtml = '0';
+
+    if (this.cwHistoryIndex >= 0 && this.cwHistoryIndex < this.historyEntries.length) {
+      const entry = this.historyEntries[this.cwHistoryIndex];
+      exprHtml = formatClassWizTextbookInputHTML(entry.expr);
+      resHtml = formatClassWizResultHTML(entry, this.fracDisplayMode === 'ab/c', this.engShift);
+    } else {
+      exprHtml = formatClassWizTextbookInputHTML(this.currentInput) + `<span class="cw-cursor"></span>`;
+      if (this.historyEntries.length > 0) {
+        const lastEntry = this.historyEntries[this.historyEntries.length - 1];
+        resHtml = formatClassWizResultHTML(lastEntry, this.fracDisplayMode === 'ab/c', this.engShift);
+      } else {
+        resHtml = '0';
+      }
+    }
+
+    bodyEl.innerHTML = `
+      <div class="cw-lcd-expr">${exprHtml}</div>
+      <div class="cw-lcd-result" data-cw-res="true" title="Click to toggle Fraction / Decimal (S<=>D)">
+        ${resHtml}
+      </div>
+    `;
+
+    bodyEl.querySelector('[data-cw-res]')?.addEventListener('click', () => {
+      this.dispatchCalculatorAction('toggle-sd');
+    });
+  }
+
+  renderClassWizMenu(bodyEl) {
+    if (this.menuCursorIdx < 0) this.menuCursorIdx = 0;
+    if (this.menuCursorIdx >= CLASSWIZ_MENU_APPS.length) this.menuCursorIdx = CLASSWIZ_MENU_APPS.length - 1;
+    const curApp = CLASSWIZ_MENU_APPS[this.menuCursorIdx];
+
+    // Authentic fx-991EX dot-matrix screen: 2 rows of 4 icons visible at a time.
+    // Page 1 (startRow = 0): rows 0 & 1 -> apps 0..7 (1: Calculate to 8: Spreadsheet)
+    // Page 2 (startRow = 1): rows 1 & 2 -> apps 4..11 (5: Vector to C: Ratio)
+    const startRow = this.menuCursorIdx >= 8 ? 1 : 0;
+    const startIdx = startRow * 4;
+    const visibleApps = CLASSWIZ_MENU_APPS.slice(startIdx, startIdx + 8);
+
+    const tilesHtml = visibleApps.map((app) => {
+      const globalIdx = CLASSWIZ_MENU_APPS.indexOf(app);
+      const isSel = globalIdx === this.menuCursorIdx;
+      return `
+        <button type="button" class="cw-menu-tile ${isSel ? 'selected' : ''}" data-cw-menu-key="${app.key}" data-cw-menu-idx="${globalIdx}">
+          <span class="cw-tile-key">${app.key}</span>
+          <span class="cw-tile-icon">${app.icon}</span>
+          <span class="cw-tile-title">${app.title}</span>
+        </button>
+      `;
+    }).join('');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;height:100%;justify-content:space-between;padding:1px 0;box-sizing:border-box;">
+        <div class="cw-menu-grid">
+          ${tilesHtml}
+        </div>
+        <div class="cw-menu-status">
+          <span class="cw-menu-status-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;">${curApp.key}: ${curApp.title}</span>
+          <span style="display:inline-flex;align-items:center;gap:2px;font-size:8.5px;font-weight:900;">
+            <span>[${startRow + 1}/2]</span>
+            <button type="button" class="cw-menu-page-btn" data-cw-page-act="up" title="Previous Page" ${startRow === 0 ? 'disabled style="opacity:0.25;cursor:default;"' : ''}>▲</button>
+            <button type="button" class="cw-menu-page-btn" data-cw-page-act="down" title="Next Page" ${startRow === 1 ? 'disabled style="opacity:0.25;cursor:default;"' : ''}>▼</button>
+          </span>
+        </div>
+      </div>
+    `;
+
+    bodyEl.querySelectorAll('[data-cw-menu-idx]').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        const idx = Number(tile.getAttribute('data-cw-menu-idx'));
+        this.menuCursorIdx = idx;
+        const app = CLASSWIZ_MENU_APPS[idx];
+        if (app) {
+          this.activeAppId = app.id;
+          this.menuOpen = false;
+          this.renderOSDisplay();
+          if (this.onToast) this.onToast(`ClassWiz Mode: ${app.title}`);
+        }
+      });
+    });
+
+    bodyEl.querySelector('[data-cw-page-act="up"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.menuCursorIdx = Math.max(0, this.menuCursorIdx - 4);
+      this.renderOSDisplay();
+    });
+
+    bodyEl.querySelector('[data-cw-page-act="down"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.menuCursorIdx = Math.min(CLASSWIZ_MENU_APPS.length - 1, this.menuCursorIdx + 4);
+      this.renderOSDisplay();
+    });
+
+    bodyEl.onwheel = (e) => {
+      e.preventDefault();
+      if (e.deltaY > 0) {
+        if (this.menuCursorIdx < 8) {
+          this.menuCursorIdx = Math.min(CLASSWIZ_MENU_APPS.length - 1, this.menuCursorIdx + 4);
+          this.renderOSDisplay();
+        }
+      } else if (e.deltaY < 0) {
+        if (this.menuCursorIdx >= 4) {
+          this.menuCursorIdx = Math.max(0, this.menuCursorIdx - 4);
+          this.renderOSDisplay();
+        }
+      }
+    };
+  }
+
+  renderClassWizSetup(bodyEl) {
+    const items = [
+      { key: 'inputOutput', label: '1: Input/Output', val: this.setupSettings.inputOutput || 'Math' },
+      { key: 'angle', label: '2: Angle Unit', val: this.angleUnit },
+      { key: 'display', label: '3: Number Format', val: this.setupSettings.display || 'Norm1' },
+      { key: 'fracResult', label: '4: Fraction Result', val: this.setupSettings.fracResult || 'd/c' },
+      { key: 'complexMode', label: '5: Complex', val: this.setupSettings.complexMode || 'Real' }
+    ];
+
+    const rowsHtml = items.map((item, idx) => `
+      <div class="cw-setup-row ${idx === this.setupCursorIdx ? 'selected' : ''}" data-cw-setup-idx="${idx}" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>${item.label}</span>
+        <span style="font-size:9px;opacity:0.9;">${item.val}</span>
+      </div>
+    `).join('');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;height:100%;font-size:9.5px;font-weight:800;gap:3px;">
+        <div style="border-bottom:1px solid #121812;padding-bottom:1px;display:flex;justify-content:space-between;font-weight:900;">
+          <span>SET UP</span><span>[1-5]</span>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:1.5px;">
+          ${rowsHtml}
+        </div>
+        <div style="font-size:8px;opacity:0.75;text-align:center;">Press 1-5 or click to toggle | AC: Exit</div>
+      </div>
+    `;
+
+    bodyEl.querySelectorAll('[data-cw-setup-idx]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const idx = Number(row.getAttribute('data-cw-setup-idx'));
+        this.setupCursorIdx = idx;
+        const it = items[idx];
+        if (it.key === 'angle') {
+          this.toggleAngleUnit();
+        } else if (it.key === 'fracResult') {
+          this.dispatchCalculatorAction('toggle-sd');
+        } else if (it.key === 'inputOutput') {
+          this.setupSettings.inputOutput = this.setupSettings.inputOutput === 'Math' ? 'Line' : 'Math';
+        } else if (it.key === 'complexMode') {
+          this.setupSettings.complexMode = this.setupSettings.complexMode === 'Real' ? 'a+bi' : 'Real';
+        }
+        this.renderOSDisplay();
+      });
+    });
+  }
+
+  renderClassWizQr(bodyEl) {
+    const exprText = this.currentInput || (this.historyEntries.length > 0 ? this.historyEntries[this.historyEntries.length - 1].expr : '0');
+    const qrSvg = `
+      <svg width="68" height="68" viewBox="0 0 25 25" fill="#121812" style="shape-rendering:crispEdges;display:block;margin:0 auto;">
+        <rect x="1" y="1" width="7" height="7"/>
+        <rect x="2" y="2" width="5" height="5" fill="#d4ded4"/>
+        <rect x="3" y="3" width="3" height="3" fill="#121812"/>
+        <rect x="17" y="1" width="7" height="7"/>
+        <rect x="18" y="2" width="5" height="5" fill="#d4ded4"/>
+        <rect x="19" y="3" width="3" height="3" fill="#121812"/>
+        <rect x="1" y="17" width="7" height="7"/>
+        <rect x="2" y="18" width="5" height="5" fill="#d4ded4"/>
+        <rect x="3" y="19" width="3" height="3" fill="#121812"/>
+        <rect x="9" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="15" y="4" width="1" height="1"/>
+        <rect x="4" y="9" width="1" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="4" y="13" width="1" height="1"/><rect x="4" y="15" width="1" height="1"/>
+        <rect x="9" y="1" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/>
+        <rect x="9" y="9" width="2" height="2"/><rect x="13" y="9" width="1" height="1"/><rect x="15" y="11" width="2" height="1"/>
+        <rect x="10" y="13" width="1" height="2"/><rect x="14" y="14" width="2" height="2"/>
+        <rect x="9" y="17" width="1" height="1"/><rect x="11" y="18" width="1" height="2"/><rect x="13" y="20" width="1" height="1"/>
+        <rect x="18" y="9" width="2" height="1"/><rect x="21" y="11" width="1" height="2"/><rect x="19" y="14" width="2" height="1"/>
+        <rect x="17" y="17" width="2" height="2"/><rect x="20" y="19" width="1" height="1"/><rect x="22" y="22" width="2" height="2"/>
+      </svg>
+    `;
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:100%;padding:2px 0;font-size:9px;font-weight:900;">
+        <div style="display:flex;justify-content:space-between;width:100%;border-bottom:1px solid #121812;padding-bottom:1px;">
+          <span>ClassWiz QR Code</span>
+          <span>AC: Exit</span>
+        </div>
+        <div style="margin:2px 0;">${qrSvg}</div>
+        <div style="font-size:8px;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">
+          ${exprText}
+        </div>
+      </div>
+    `;
+  }
+
+  renderClassWizRecall(bodyEl) {
+    const list = [
+      { k: 'A', v: this.vars.A },
+      { k: 'B', v: this.vars.B },
+      { k: 'C', v: this.vars.C },
+      { k: 'D', v: this.vars.D },
+      { k: 'E', v: this.vars.E },
+      { k: 'F', v: this.vars.F },
+      { k: 'x', v: this.vars.X },
+      { k: 'y', v: this.vars.Y },
+      { k: 'M', v: this.vars.M || this.independentMemoryM },
+      { k: 'Ans', v: this.ansValue }
+    ];
+
+    const gridHtml = list.map((item) => `
+      <div style="display:flex;justify-content:space-between;padding:1px 3px;border-bottom:1px dotted rgba(20,28,20,0.3);">
+        <span style="font-weight:900;">${item.k}=</span>
+        <span>${formatClassWizNumeric(item.v)}</span>
+      </div>
+    `).join('');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;height:100%;font-size:8.5px;font-weight:700;">
+        <div style="font-weight:900;border-bottom:1px solid #121812;display:flex;justify-content:space-between;padding-bottom:1px;margin-bottom:2px;">
+          <span>RECALL VARIABLES</span>
+          <span>AC: Exit</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;flex:1;overflow:hidden;">
+          ${gridHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  renderClassWizReset(bodyEl) {
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;justify-content:space-between;height:100%;font-size:10px;font-weight:900;padding:2px 4px;">
+        <div style="border-bottom:1px solid #121812;padding-bottom:1px;">Reset?</div>
+        <div style="display:flex;flex-direction:column;gap:3px;padding:2px 0;">
+          <div class="cw-setup-row" data-cw-reset="1">1: Setup Data</div>
+          <div class="cw-setup-row" data-cw-reset="2">2: Memory</div>
+          <div class="cw-setup-row" data-cw-reset="3">3: Initialize All</div>
+        </div>
+        <div style="font-size:8px;opacity:0.75;text-align:right;">[AC] : Cancel</div>
+      </div>
+    `;
+
+    bodyEl.querySelectorAll('[data-cw-reset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const opt = btn.getAttribute('data-cw-reset');
+        this.handleClassWizReset(opt);
+      });
+    });
+  }
+
+  handleClassWizReset(opt) {
+    if (opt === '1' || opt === '3') {
+      this.angleUnit = 'Deg';
+      this.fracDisplayMode = 'd/c';
+      this.setupSettings = {
+        inputOutput: 'Math',
+        mode: 'Comp',
+        fracResult: 'd/c',
+        angle: 'Deg',
+        display: 'Norm1'
+      };
+    }
+    if (opt === '2' || opt === '3') {
+      this.vars = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, X: 0, Y: 0, Z: 0, M: 0 };
+      this.independentMemoryM = 0;
+      this.ansValue = 0;
+      this.lastNumericResult = 0;
+    }
+    this.resetOpen = false;
+    this.renderOSDisplay();
+    if (this.onToast) this.onToast(opt === '3' ? 'ClassWiz Initialized All' : (opt === '1' ? 'Setup Data Reset' : 'Memory Reset'));
+  }
+
+  /**
+   * Renders the active Casio fx-CG50 OS Screen inside `#cg-os-viewport` or ClassWiz LCD inside `#cw-lcd-body`
    */
   renderOSDisplay() {
+    if (this.activeModel === 'fx-991ex') {
+      this.renderClassWizDisplay();
+      return;
+    }
+
     const vp = this.osViewportEl;
     if (!vp) return;
 
@@ -8598,9 +10262,9 @@ export class ScientificCalculatorFeature {
         let newW = dragState.initW;
         let newH = dragState.initH;
 
-        const minW = 320;
+        const minW = this.activeModel === 'fx-991ex' ? 300 : 320;
         const maxW = Math.min(920, window.innerWidth - 16);
-        const minH = 520;
+        const minH = this.activeModel === 'fx-991ex' ? 480 : 540;
         const maxH = Math.min(920, window.innerHeight - 16);
 
         if (dir.includes('e')) newW = Math.max(minW, Math.min(maxW, dragState.initW + dx));

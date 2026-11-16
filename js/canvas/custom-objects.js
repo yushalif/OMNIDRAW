@@ -294,6 +294,48 @@ export function configureFabricDefaults() {
     fabric.Path.prototype.__omniAwarenessPatched = true;
   }
 
+  if (fabric.Canvas && !fabric.Canvas.prototype.__omniTargetingPatched) {
+    const origCheckTarget = fabric.Canvas.prototype._checkTarget;
+    fabric.Canvas.prototype._checkTarget = function (pointer, obj, globalPointer) {
+      if (!obj || !obj.visible || !obj.evented) return false;
+
+      // 1. If obj is the active object (or member of current activeSelection):
+      // The user has selected this item/group and is interacting with its bounding box!
+      // Clicking anywhere inside its bounding box (containsPoint) MUST target it without per-pixel transparency rejection!
+      const activeObj = this._activeObject;
+      if (
+        activeObj &&
+        (obj === activeObj ||
+          (activeObj.type === 'activeSelection' && typeof activeObj.contains === 'function' && activeObj.contains(obj)) ||
+          (activeObj.type === 'activeSelection' && Array.isArray(activeObj._objects) && activeObj._objects.includes(obj)))
+      ) {
+        if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
+          return true;
+        }
+      }
+
+      // 2. If Ctrl/Cmd is held with select tool, allow targeting ink strokes inside their bounds without transparent pixel rejection
+      const state = store.getState();
+      if (
+        state &&
+        state.activeTool === 'select' &&
+        (obj.type === 'path' || obj.omniType === 'ink' || obj.omniType === 'highlighter')
+      ) {
+        const isCtrlHeld = Boolean(
+          window.__OMNIBOARD__?.isCtrlHeld ||
+            window.event?.ctrlKey ||
+            window.event?.metaKey
+        );
+        if (isCtrlHeld && typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
+          return true;
+        }
+      }
+
+      return origCheckTarget.call(this, pointer, obj, globalPointer);
+    };
+    fabric.Canvas.prototype.__omniTargetingPatched = true;
+  }
+
   fabric.Object.prototype.set({
     objectCaching: false,
     noScaleCache: true,

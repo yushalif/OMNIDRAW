@@ -180,8 +180,9 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
     if (ctrlOrMeta) {
       const key = e.key.toLowerCase();
-      if (key === 's' && e.shiftKey) {
+      if (key === 's') {
         e.preventDefault();
+        e.stopPropagation();
         boardManager.manualSaveNow();
         return;
       }
@@ -541,7 +542,7 @@ async function bootstrapOmniBoard() {
     ['model-3d-viewer', './features/model-3d-viewer.js'],
     ['geometry-tools', './features/geometry-tools.js'],
     ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js'],
-    ['scientific-calculator', './features/scientific-calculator.js'],
+    ['scientific-calculator', './features/scientific-calculator.js?v=3.0.4'],
     ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js'],
     ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js'],
     ['stem-formula-vault', './features/stem-formula-vault.js'],

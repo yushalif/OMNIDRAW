@@ -1112,11 +1112,19 @@ export class BoardManager {
         this.isShiftSelectHeld = true;
         syncBoardImagesSelectability(true);
       }
+      if (e.key === 'Control' || e.key === 'Meta') {
+        this.isCtrlHeld = true;
+        if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = true;
+      }
     });
     window.addEventListener('keyup', (e) => {
       if (e.key === 'Shift' && this.isShiftSelectHeld) {
         this.isShiftSelectHeld = false;
         syncBoardImagesSelectability(false);
+      }
+      if (e.key === 'Control' || e.key === 'Meta') {
+        this.isCtrlHeld = false;
+        if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = false;
       }
     });
     window.addEventListener('blur', () => {
@@ -1124,6 +1132,8 @@ export class BoardManager {
         this.isShiftSelectHeld = false;
         syncBoardImagesSelectability(false);
       }
+      this.isCtrlHeld = false;
+      if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = false;
     });
 
     // Drag-and-Drop PDF & Image Import directly onto the workspace
@@ -1308,13 +1318,56 @@ export class BoardManager {
         }
       }
 
-      if (state.activeTool === 'select' && evt.button === 0 && !opt.target) {
+      let target = opt.target;
+      const currentActive = this.canvas.getActiveObject();
+
+      // If Fabric didn't resolve a target, but the user clicked inside the currently active object or selection:
+      if (!target && currentActive && state.activeTool === 'select') {
+        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        currentActive.setCoords();
+        const br = currentActive.getBoundingRect(false, true);
+        if (
+          pt.x >= br.left - 6 &&
+          pt.x <= br.left + br.width + 6 &&
+          pt.y >= br.top - 6 &&
+          pt.y <= br.top + br.height + 6
+        ) {
+          target = currentActive;
+          this.canvas.setActiveObject(currentActive);
+        }
+      }
+
+      // Check if clicking near/inside an unselected stroke or scribble while holding Ctrl:
+      if (!target && state.activeTool === 'select' && (evt.ctrlKey || evt.metaKey)) {
+        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        const objs = this.canvas.getObjects();
+        for (let i = objs.length - 1; i >= 0; i -= 1) {
+          const cand = objs[i];
+          if (!cand || !cand.visible || cand.omniLocked) continue;
+          cand.setCoords();
+          const br = cand.getBoundingRect(false, true);
+          if (
+            pt.x >= br.left - 8 &&
+            pt.x <= br.left + br.width + 8 &&
+            pt.y >= br.top - 8 &&
+            pt.y <= br.top + br.height + 8
+          ) {
+            target = cand;
+            this.canvas.setActiveObject(cand);
+            break;
+          }
+        }
+      }
+
+      if (state.activeTool === 'select' && evt.button === 0 && !target) {
         this.marqueeStartWorld = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
       } else {
         this.marqueeStartWorld = null;
+        if (this.canvas._groupSelector) {
+          this.canvas._groupSelector = null;
+        }
       }
 
-      let target = opt.target;
       // Allow Shift+Click, Right-Click, or 400ms Press-and-Hold to target an unselected board image under the cursor!
       if (!target && state.activeTool === 'select') {
         const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
@@ -1889,6 +1942,13 @@ export class BoardManager {
               );
 
               child.clone((copyObj) => {
+                delete copyObj.group;
+                copyObj.group = null;
+                if (copyObj.type === 'path') {
+                  copyObj.objectCaching = false;
+                  copyObj.statefullCache = false;
+                  copyObj.noScaleCache = true;
+                }
                 stampOmniMetadata(copyObj, {
                   omniId: generateOmniId(child.omniType || 'clone'),
                   omniType: child.omniType,
@@ -1911,7 +1971,9 @@ export class BoardManager {
                   top: preDragPos.y,
                   scaleX: dec.scaleX,
                   scaleY: dec.scaleY,
-                  angle: dec.angle
+                  angle: dec.angle,
+                  originX: child.originX || 'left',
+                  originY: child.originY || 'top'
                 });
                 if (copyObj.shapeMeta && typeof copyObj.shapeMeta.x1 === 'number') {
                   copyObj.shapeMeta.x1 -= deltaX;
@@ -1942,6 +2004,13 @@ export class BoardManager {
             });
           } else {
             target.clone((anchoredCopy) => {
+              delete anchoredCopy.group;
+              anchoredCopy.group = null;
+              if (anchoredCopy.type === 'path') {
+                anchoredCopy.objectCaching = false;
+                anchoredCopy.statefullCache = false;
+                anchoredCopy.noScaleCache = true;
+              }
               stampOmniMetadata(anchoredCopy, {
                 omniId: generateOmniId(target.omniType || 'cloner'),
                 omniType: target.omniType,
@@ -1961,7 +2030,9 @@ export class BoardManager {
               });
               anchoredCopy.set({
                 left: origGroupLeft,
-                top: origGroupTop
+                top: origGroupTop,
+                originX: target.originX,
+                originY: target.originY
               });
               if (anchoredCopy.shapeMeta && typeof anchoredCopy.shapeMeta.x1 === 'number') {
                 anchoredCopy.shapeMeta.x1 -= deltaX;
@@ -3237,11 +3308,11 @@ export class BoardManager {
   scheduleThumbnailUpdate() {
     store.setState({ autosaveStatus: 'Unsaved (5m)' }, 'autosave:status');
 
-    // Debounce thumbnail capture & fabricJSON serialization to 350ms after stroke/edit completion
+    // Debounce thumbnail capture & fabricJSON serialization to 2000ms after stroke/edit completion
     if (this.fastThumbTimer) clearTimeout(this.fastThumbTimer);
     this.fastThumbTimer = window.setTimeout(() => {
       this.captureCurrentPageSnapshot(true);
-    }, 350);
+    }, 2000);
 
     // Batch heavy IndexedDB persistence to 5 minutes
     if (this.thumbTimer) clearTimeout(this.thumbTimer);
@@ -3259,7 +3330,7 @@ export class BoardManager {
     this.captureCurrentPageSnapshot(true);
     await this.persistFileDelta();
     if (this.onToast) {
-      this.onToast('Saved File & Thumbnails (Ctrl+Shift+S)');
+      this.onToast('Saved File & Thumbnails (Ctrl+S)');
     }
   }
 

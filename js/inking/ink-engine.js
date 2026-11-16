@@ -365,7 +365,18 @@ export class InkEngine {
       for (let i = 0; i < objs.length; i += 1) {
         const o = objs[i];
         if (o && (o.type === 'path' || o.omniType === 'ink' || o.omniType === 'highlighter')) {
-          o.objectCaching = true;
+          // Freehand strokes must NEVER use objectCaching; offscreen backing stores cause GPU/RAM exhaustion & Out of Memory crashes!
+          o.objectCaching = false;
+          o.statefullCache = false;
+          o.noScaleCache = true;
+          if (o._cacheCanvas) {
+            o._cacheCanvas.width = 0;
+            o._cacheCanvas.height = 0;
+            o._cacheCanvas = null;
+          }
+          if (o._cacheContext) {
+            o._cacheContext = null;
+          }
         }
       }
     };
@@ -1788,7 +1799,11 @@ export class InkEngine {
       disappearingInk: true,
       autoContrast: false
     });
-    tempLaserObj.set('objectCaching', true);
+    tempLaserObj.set({
+      objectCaching: false,
+      statefullCache: false,
+      noScaleCache: true
+    });
 
     this.canvas.add(tempLaserObj);
 
@@ -3266,8 +3281,9 @@ export class InkEngine {
         strokeLineJoin: 'round',
         opacity: style.opacity,
         globalCompositeOperation: style.composite || 'source-over',
-        objectCaching: !style.smartAwarenessInking,
-        noScaleCache: false,
+        objectCaching: false,
+        noScaleCache: true,
+        statefullCache: false,
         perPixelTargetFind: true
       });
     } else {
@@ -3281,8 +3297,9 @@ export class InkEngine {
         strokeLineJoin: isHighlighter ? 'bevel' : 'round',
         opacity: style.opacity,
         globalCompositeOperation: style.composite,
-        objectCaching: !style.smartAwarenessInking,
-        noScaleCache: false,
+        objectCaching: false,
+        noScaleCache: true,
+        statefullCache: false,
         perPixelTargetFind: true
       });
     }
@@ -3315,8 +3332,8 @@ export class InkEngine {
     });
 
     fabricObj.set({
-      objectCaching: !style.smartAwarenessInking,
-      noScaleCache: false,
+      objectCaching: false,
+      noScaleCache: true,
       statefullCache: false
     });
     return fabricObj;

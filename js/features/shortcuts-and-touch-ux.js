@@ -54,7 +54,7 @@ export const DEFAULT_SHORTCUT_DEFINITIONS = [
   { id: 'action:toggle-hud', category: 'Canvas View & Zoom', label: 'Toggle QA Telemetry HUD', combo: 'D' },
 
   // Category 4: File, Pages & Presentation
-  { id: 'action:save-now', category: 'File, Pages & Presentation', label: 'Manual Save File & Thumbnails Now', combo: 'Ctrl+Shift+S' },
+  { id: 'action:save-now', category: 'File, Pages & Presentation', label: 'Manual Save File & Thumbnails Now', combo: 'Ctrl+S' },
   { id: 'action:presentation', category: 'File, Pages & Presentation', label: 'Toggle Full-Screen Presentation Mode', combo: 'F9' },
   { id: 'action:prev-page', category: 'File, Pages & Presentation', label: 'Go to Previous Document Page', combo: 'PageUp' },
   { id: 'action:next-page', category: 'File, Pages & Presentation', label: 'Go to Next Document Page', combo: 'PageDown' },
@@ -895,13 +895,22 @@ export class ShortcutsAndTouchUXFeature {
         const pressedCombo = formatKeyEventToCombo(e);
         if (!pressedCombo) return;
 
+        // Explicitly intercept Ctrl+S and Ctrl+Shift+S for save across the app
+        const lowerPressed = pressedCombo.toLowerCase();
+        if (lowerPressed === 'ctrl+s' || lowerPressed === 'ctrl+shift+s') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.executeActionById('action:save-now', e);
+          return;
+        }
+
         // Check if `pressedCombo` matches any customized shortcut
         for (let i = 0; i < DEFAULT_SHORTCUT_DEFINITIONS.length; i += 1) {
           const def = DEFAULT_SHORTCUT_DEFINITIONS[i];
           const boundCombo = this.shortcuts[def.id] || def.combo;
-          if (boundCombo.toLowerCase() === pressedCombo.toLowerCase()) {
+          if (boundCombo.toLowerCase() === lowerPressed) {
             // Only intercept if the user customized this key OR if it's a new shortcut
-            if (boundCombo !== def.combo) {
+            if (boundCombo !== def.combo || def.id === 'action:save-now') {
               e.preventDefault();
               e.stopPropagation();
               this.executeActionById(def.id, e);
