@@ -1299,18 +1299,18 @@ function injectCalculatorStyles() {
       z-index: 880;
       left: 96px;
       top: 52px;
-      width: 382px;
-      height: 715px;
-      min-width: 320px;
-      min-height: 540px;
+      width: 480px;
+      height: 820px;
+      min-width: 360px;
+      min-height: 560px;
       background: linear-gradient(175deg, #262930 0%, #191b20 60%, #121418 100%);
       border: 2.5px solid #475569;
       border-radius: 26px;
       box-shadow: 0 28px 64px rgba(0, 0, 0, 0.8), inset 0 1px 1px rgba(255, 255, 255, 0.16);
       display: flex;
       flex-direction: column;
-      padding: 9px 12px 12px;
-      gap: 4px;
+      padding: 10px 14px 14px;
+      gap: 5px;
       box-sizing: border-box;
       user-select: none;
       font-family: Inter, system-ui, sans-serif;
@@ -2110,23 +2110,23 @@ function injectCalculatorStyles() {
      * CASIO fx-991EX ClassWiz Housing, LCD & Keypad Styles (Pages 1–46 User's Guide)
      * ========================================================================= */
     .omni-calc-window.model-fx991ex {
-      width: 350px;
-      height: 545px;
-      min-width: 300px;
-      min-height: 480px;
+      width: 460px;
+      height: 740px;
+      min-width: 360px;
+      min-height: 560px;
       background: linear-gradient(175deg, #20242b 0%, #16191f 60%, #0f1115 100%);
       border: 2px solid #475569;
-      border-radius: 22px;
+      border-radius: 24px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.12);
-      padding: 8px 11px 12px;
-      gap: 4px;
+      padding: 10px 14px 14px;
+      gap: 5px;
     }
 
     .cw-brand-sub {
       color: #38bdf8;
       font-weight: 900;
-      font-size: 11px;
-      margin-left: 4px;
+      font-size: 13px;
+      margin-left: 5px;
       letter-spacing: 0.05em;
     }
 
@@ -2195,7 +2195,7 @@ function injectCalculatorStyles() {
       background: #111418;
       border: 2px solid #232730;
       border-radius: 8px;
-      padding: 5px 6px;
+      padding: 6px 8px;
       box-shadow: inset 0 2px 6px rgba(0,0,0,0.8), 0 2px 4px rgba(0,0,0,0.5);
       display: flex;
       flex-direction: column;
@@ -2207,10 +2207,10 @@ function injectCalculatorStyles() {
       background-size: 3px 3px;
       border: 1.5px solid #2a342a;
       border-radius: 4px;
-      height: 126px;
+      height: 172px;
       display: flex;
       flex-direction: column;
-      padding: 3px 6px;
+      padding: 4px 8px;
       box-sizing: border-box;
       font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
       color: #121812;
@@ -2222,13 +2222,13 @@ function injectCalculatorStyles() {
     .cw-lcd-topbar {
       display: flex;
       align-items: center;
-      gap: 5px;
-      height: 16px;
-      font-size: 9.5px;
+      gap: 6px;
+      height: 19px;
+      font-size: 11px;
       font-weight: 900;
       line-height: 1;
-      border-bottom: 1px dotted rgba(20, 28, 20, 0.3);
-      margin-bottom: 2px;
+      border-bottom: 1px dotted rgba(20, 28, 20, 0.35);
+      margin-bottom: 3px;
       padding-bottom: 1px;
     }
 
@@ -2236,8 +2236,8 @@ function injectCalculatorStyles() {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 1px 2px;
-      font-size: 8.5px;
+      padding: 1px 3px;
+      font-size: 9.5px;
       color: #121812;
       opacity: 0.22;
       font-weight: 900;
@@ -2249,9 +2249,9 @@ function injectCalculatorStyles() {
       background: #121812;
       color: #d4ded4;
       font-weight: 900;
-      font-size: 8px;
-      padding: 0 3px;
-      border-radius: 1px;
+      font-size: 9px;
+      padding: 0 4px;
+      border-radius: 2px;
     }
 
     .cw-lcd-body {
@@ -2263,10 +2263,10 @@ function injectCalculatorStyles() {
     }
 
     .cw-lcd-expr {
-      font-size: 13.5px;
+      font-size: 16.5px;
       font-weight: 700;
       line-height: 1.35;
-      min-height: 38px;
+      min-height: 44px;
       word-break: break-all;
       display: flex;
       align-items: center;
@@ -2275,7 +2275,7 @@ function injectCalculatorStyles() {
     }
 
     .cw-lcd-result {
-      font-size: 19px;
+      font-size: 24px;
       font-weight: 900;
       text-align: right;
       display: flex;
@@ -2297,7 +2297,7 @@ function injectCalculatorStyles() {
       margin: 0 1px;
     }
     .cw-math-frac .cw-num {
-      font-size: 11px;
+      font-size: 12.5px;
       font-weight: 800;
       padding-bottom: 1px;
       text-align: center;
@@ -2309,7 +2309,7 @@ function injectCalculatorStyles() {
       margin: 1px 0;
     }
     .cw-math-frac .cw-den {
-      font-size: 11px;
+      font-size: 12.5px;
       font-weight: 800;
       padding-top: 1px;
       text-align: center;
@@ -2322,13 +2322,13 @@ function injectCalculatorStyles() {
       margin: 0 1px;
     }
     .cw-math-rad .cw-rad-sym {
-      font-size: 15px;
+      font-size: 17px;
       font-weight: 900;
       line-height: 1;
     }
     .cw-math-rad .cw-rad-line {
       border-top: 1.5px solid #121812;
-      padding: 0 2px;
+      padding: 0 3px;
       line-height: 1.2;
     }
 
@@ -2339,10 +2339,10 @@ function injectCalculatorStyles() {
       align-items: center;
       vertical-align: middle;
       line-height: 1;
-      margin-left: 4px;
+      margin-left: 5px;
     }
     .cw-res-frac .cw-num {
-      font-size: 14.5px;
+      font-size: 17px;
       font-weight: 900;
       padding-bottom: 2px;
       text-align: center;
@@ -2351,10 +2351,10 @@ function injectCalculatorStyles() {
       width: 100%;
       height: 2px;
       background: #121812;
-      margin: 1px 0;
+      margin: 1.5px 0;
     }
     .cw-res-frac .cw-den {
-      font-size: 14.5px;
+      font-size: 17px;
       font-weight: 900;
       padding-top: 2px;
       text-align: center;
@@ -2364,22 +2364,22 @@ function injectCalculatorStyles() {
     .cw-res-mixed {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
+      gap: 4px;
     }
     .cw-res-whole {
-      font-size: 19px;
+      font-size: 24px;
       font-weight: 900;
     }
 
     /* Blinking Cursor */
     .cw-cursor {
       display: inline-block;
-      width: 2px;
-      height: 14px;
+      width: 2.5px;
+      height: 17px;
       background: #121812;
       vertical-align: middle;
       animation: cw-blink 0.9s steps(1) infinite;
-      margin-left: 1px;
+      margin-left: 1.5px;
     }
     @keyframes cw-blink {
       0%, 100% { opacity: 1; }
@@ -2389,11 +2389,11 @@ function injectCalculatorStyles() {
     /* Control Deck & Silver D-Pad */
     .cw-control-deck {
       flex: 0 0 auto;
-      height: 48px;
+      height: 56px;
       display: grid;
       grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
       margin-top: 2px;
     }
     .cw-control-deck .cw-key-cell {
@@ -2401,16 +2401,17 @@ function injectCalculatorStyles() {
       justify-content: flex-end;
     }
     .cw-control-deck .cw-btn {
-      flex: 0 0 24px;
-      height: 24px;
+      flex: 0 0 28px;
+      height: 28px;
+      font-size: 12.5px;
     }
     .cw-silver-dpad {
-      width: 64px;
-      height: 48px;
+      width: 76px;
+      height: 56px;
       border-radius: 50%;
       background: radial-gradient(circle at 50% 30%, #e2e8f0 0%, #94a3b8 50%, #64748b 100%);
       border: 1.5px solid #cbd5e1;
-      box-shadow: 0 3px 5px rgba(0,0,0,0.7), inset 0 1px 1px #ffffff;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.7), inset 0 1px 1px #ffffff;
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
       grid-template-rows: 1fr 1fr 1fr;
@@ -2421,7 +2422,7 @@ function injectCalculatorStyles() {
       background: transparent;
       border: none;
       color: #1e293b;
-      font-size: 9px;
+      font-size: 11px;
       font-weight: 900;
       cursor: pointer;
       display: flex;
@@ -2439,7 +2440,7 @@ function injectCalculatorStyles() {
     .cw-dpad-center {
       grid-column: 2;
       grid-row: 2;
-      font-size: 6.5px;
+      font-size: 7.5px;
       font-weight: 900;
       letter-spacing: -0.05em;
       color: #475569;
@@ -2454,16 +2455,16 @@ function injectCalculatorStyles() {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
-      gap: 3px 4px;
-      min-height: 100px;
+      gap: 3.5px 5px;
+      min-height: 130px;
     }
     .cw-num-grid {
-      flex: 1.3 1 auto;
+      flex: 1.35 1 auto;
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
-      gap: 3.5px 4.5px;
-      min-height: 115px;
+      gap: 4px 5.5px;
+      min-height: 155px;
     }
     .cw-key-cell {
       display: flex;
@@ -2478,33 +2479,33 @@ function injectCalculatorStyles() {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      height: 10px;
+      height: 12px;
       flex-shrink: 0;
-      font-size: 8px;
+      font-size: 9px;
       font-weight: 800;
       padding: 0 1px;
       line-height: 1;
       white-space: nowrap;
       overflow: hidden;
     }
-    .cw-leg-s { color: #fde047; font-size: 7.5px; font-weight: 900; }
-    .cw-leg-a { color: #fb7185; font-size: 7.5px; font-weight: 900; margin-left: auto; }
+    .cw-leg-s { color: #fde047; font-size: 8.5px; font-weight: 900; }
+    .cw-leg-a { color: #fb7185; font-size: 8.5px; font-weight: 900; margin-left: auto; }
 
     .cw-btn {
       flex: 1 1 auto;
       width: 100%;
       height: 100%;
       min-height: 0;
-      border-radius: 6px;
+      border-radius: 7px;
       border: 1px solid #334155;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 1px 2px;
-      box-shadow: 0 2px 3px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15);
+      box-shadow: 0 2.5px 4px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15);
       transition: transform 0.05s ease, filter 0.1s ease;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 800;
       font-family: Inter, system-ui, sans-serif;
       box-sizing: border-box;
@@ -2516,19 +2517,20 @@ function injectCalculatorStyles() {
       background: linear-gradient(180deg, #282c35 0%, #15171d 100%);
       color: #f8fafc;
       font-family: "STIX Two Text", Inter, sans-serif;
+      font-size: 13.5px;
     }
     .cw-btn.shift-gold-text {
       background: linear-gradient(180deg, #282c35 0%, #15171d 100%);
       color: #fde047;
       font-family: Inter, sans-serif;
-      font-size: 10px;
+      font-size: 11.5px;
       font-weight: 900;
     }
     .cw-btn.alpha-pink-text {
       background: linear-gradient(180deg, #282c35 0%, #15171d 100%);
       color: #fb7185;
       font-family: Inter, sans-serif;
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 900;
     }
     .cw-btn.white-num {
@@ -2536,7 +2538,7 @@ function injectCalculatorStyles() {
       color: #0f172a;
       border-color: #94a3b8;
       font-family: Inter, sans-serif;
-      font-size: 15px;
+      font-size: 17px;
       font-weight: 900;
     }
     .cw-btn.blue-del-ac {
@@ -2544,7 +2546,7 @@ function injectCalculatorStyles() {
       color: #ffffff;
       border-color: #60a5fa;
       font-family: Inter, sans-serif;
-      font-size: 12px;
+      font-size: 13.5px;
       font-weight: 900;
     }
     .cw-btn.white-exe {
@@ -2552,7 +2554,7 @@ function injectCalculatorStyles() {
       color: #0f172a;
       border-color: #94a3b8;
       font-family: Inter, sans-serif;
-      font-size: 15px;
+      font-size: 17px;
       font-weight: 900;
     }
     .cw-ico-frac {
@@ -2560,8 +2562,8 @@ function injectCalculatorStyles() {
       flex-direction: column;
       align-items: center;
       line-height: 0.75;
-      font-size: 8px;
-      gap: 1px;
+      font-size: 9px;
+      gap: 1.5px;
     }
     .cw-ico-frac span:first-child {
       border-bottom: 1.5px solid #ffffff;
@@ -2572,9 +2574,9 @@ function injectCalculatorStyles() {
     .cw-menu-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      grid-template-rows: repeat(2, 38px);
-      gap: 3.5px;
-      height: 79.5px;
+      grid-template-rows: repeat(2, 54px);
+      gap: 4px;
+      height: 114px;
       box-sizing: border-box;
     }
     .cw-menu-tile {
@@ -2584,7 +2586,7 @@ function injectCalculatorStyles() {
       justify-content: space-between;
       border: 1.5px solid #1a221a;
       border-radius: 3px;
-      padding: 1px 2px;
+      padding: 2px;
       cursor: pointer;
       background: transparent;
       color: #121812;
@@ -2598,7 +2600,7 @@ function injectCalculatorStyles() {
       border-color: #121812;
     }
     .cw-tile-key {
-      font-size: 8.5px;
+      font-size: 10px;
       font-weight: 900;
       line-height: 1;
       opacity: 0.95;
@@ -2607,18 +2609,18 @@ function injectCalculatorStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      height: 14px;
+      height: 18px;
       line-height: 1;
       margin: 0;
     }
     .cw-tile-icon svg {
       max-width: 100%;
-      height: 13px;
+      height: 16px;
       display: block;
     }
     .cw-tile-title {
       font-family: Inter, system-ui, -apple-system, sans-serif;
-      font-size: 8.5px;
+      font-size: 9.5px;
       font-weight: 800;
       white-space: nowrap;
       overflow: hidden;
@@ -2626,19 +2628,19 @@ function injectCalculatorStyles() {
       max-width: 100%;
       line-height: 1.1;
       text-align: center;
-      letter-spacing: -0.25px;
+      letter-spacing: -0.2px;
     }
     .cw-menu-status {
-      font-size: 10.5px;
+      font-size: 11.5px;
       font-weight: 900;
       background: #121812;
       color: #ffffff;
-      padding: 1px 6px;
+      padding: 2px 7px;
       border-radius: 2px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      height: 19px;
+      height: 24px;
       box-sizing: border-box;
     }
     .cw-menu-page-btn {
@@ -2647,8 +2649,8 @@ function injectCalculatorStyles() {
       border-radius: 2px;
       color: #ffffff;
       cursor: pointer;
-      padding: 1px 5px;
-      font-size: 9.5px;
+      padding: 1px 6px;
+      font-size: 10.5px;
       font-weight: 900;
       line-height: 1;
     }
@@ -2657,13 +2659,141 @@ function injectCalculatorStyles() {
       color: #121812;
     }
     .cw-setup-row {
-      padding: 2px 4px;
+      padding: 3px 5px;
       border-radius: 2px;
       cursor: pointer;
+      font-size: 12px;
     }
     .cw-setup-row.selected {
       background: #121812;
       color: #d4ded4;
+    }
+
+    /* =========================================================================
+     * Casio fx-991EX Mode LCD Layouts (All 12 Authentic Apps)
+     * ========================================================================= */
+    .cw-mode-view {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      justify-content: space-between;
+      overflow: hidden;
+      box-sizing: border-box;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      color: #121812;
+    }
+    .cw-mode-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 900;
+      border-bottom: 1px dotted rgba(20,28,20,0.35);
+      padding-bottom: 2px;
+      margin-bottom: 2px;
+      line-height: 1;
+    }
+    .cw-mode-title {
+      font-weight: 900;
+      letter-spacing: 0.3px;
+    }
+    .cw-mode-tag {
+      background: #121812;
+      color: #d4ded4;
+      padding: 0 5px;
+      border-radius: 2px;
+      font-size: 10px;
+      font-weight: 900;
+    }
+
+    /* Option Menu Overlay */
+    .cw-opt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      height: 100%;
+      overflow-y: auto;
+      padding: 1px 0;
+    }
+    .cw-opt-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 6px;
+      font-size: 12.5px;
+      font-weight: 800;
+      border-radius: 3px;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+    .cw-opt-item:hover, .cw-opt-item.selected {
+      background: #121812;
+      color: #ffffff;
+    }
+    .cw-opt-key {
+      font-weight: 900;
+      min-width: 16px;
+    }
+
+    /* Grid & Matrix Cell Editors */
+    .cw-matrix-box {
+      display: inline-flex;
+      border-left: 2px solid #121812;
+      border-right: 2px solid #121812;
+      padding: 1px 5px;
+      border-radius: 3px;
+      position: relative;
+    }
+    .cw-grid-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .cw-grid-table th {
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2.5px 5px;
+      border-bottom: 1px solid #121812;
+      text-align: center;
+    }
+    .cw-grid-table td {
+      padding: 2.5px 5px;
+      text-align: right;
+      font-weight: 800;
+      border: 1px solid rgba(20,28,20,0.25);
+    }
+    .cw-grid-table td.active {
+      background: #121812;
+      color: #ffffff;
+      font-weight: 900;
+    }
+    .cw-prompt-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2.5px 5px;
+      font-size: 13.5px;
+      font-weight: 800;
+      border-radius: 2px;
+    }
+    .cw-prompt-row.active {
+      background: #121812;
+      color: #ffffff;
+    }
+    .cw-prompt-input {
+      font-size: 14.5px;
+      font-weight: 900;
+      text-align: right;
+    }
+    .cw-sol-title {
+      font-size: 12.5px;
+      font-weight: 900;
+      margin-bottom: 2px;
+    }
+    .cw-sol-val {
+      font-size: 19px;
+      font-weight: 900;
+      text-align: right;
     }
   `;
   document.head.appendChild(style);
@@ -2751,6 +2881,135 @@ function renderCwKeyCell(k, defaultCls = 'dark-key') {
       </button>
     </div>
   `;
+}
+
+
+/**
+ * Casio fx-991EX ClassWiz Authentic Math Engines for All 12 Modes
+ */
+function cwNormalPdf(x, mu = 0, sigma = 1) {
+  const s = sigma || 1;
+  const z = (x - mu) / s;
+  return (1 / (s * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
+}
+
+function cwErf(x) {
+  const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+  const sign = x < 0 ? -1 : 1;
+  const absX = Math.abs(x);
+  const t = 1.0 / (1.0 + p * absX);
+  const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-absX * absX);
+  return sign * y;
+}
+
+function cwNormalCdf(lower, upper, mu = 0, sigma = 1) {
+  const s = sigma || 1;
+  const phi = (v) => 0.5 * (1 + cwErf((v - mu) / (s * Math.SQRT2)));
+  return Math.max(0, Math.min(1, phi(upper) - phi(lower)));
+}
+
+function cwInvNorm(area, mu = 0, sigma = 1) {
+  const s = sigma || 1;
+  const p = Math.max(1e-9, Math.min(1 - 1e-9, area));
+  // Acklam's approximation for inverse standard normal
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+  const q = p < 0.5 ? p : 1 - p;
+  let z = 0;
+  if (q > 0.02425) {
+    const r = q - 0.5;
+    const r2 = r * r;
+    z = (((((a[0]*r2 + a[1])*r2 + a[2])*r2 + a[3])*r2 + a[4])*r2 + a[5])*r /
+        (((((b[0]*r2 + b[1])*r2 + b[2])*r2 + b[3])*r2 + b[4])*r2 + 1.0);
+  } else {
+    const r = Math.sqrt(-2 * Math.log(q));
+    z = (((((c[0]*r + c[1])*r + c[2])*r + c[3])*r + c[4])*r + c[5]) /
+        ((((d[0]*r + d[1])*r + d[2])*r + d[3])*r + 1.0);
+    if (p < 0.5) z = -z;
+  }
+  return mu + s * z;
+}
+
+function cwFactorial(n) {
+  let res = 1;
+  for (let i = 2; i <= n; i += 1) res *= i;
+  return res;
+}
+
+function cwBinomPdf(x, n, p) {
+  if (x < 0 || x > n || !Number.isInteger(x) || !Number.isInteger(n)) return 0;
+  let coeff = 1;
+  for (let i = 1; i <= x; i += 1) coeff = (coeff * (n - i + 1)) / i;
+  return coeff * Math.pow(p, x) * Math.pow(1 - p, n - x);
+}
+
+function cwBinomCdf(x, n, p) {
+  let sum = 0;
+  const kMax = Math.min(n, Math.floor(x));
+  for (let k = 0; k <= kMax; k += 1) sum += cwBinomPdf(k, n, p);
+  return Math.min(1, sum);
+}
+
+function cwPoissonPdf(x, lambda) {
+  if (x < 0 || !Number.isInteger(x) || lambda <= 0) return 0;
+  return (Math.pow(lambda, x) * Math.exp(-lambda)) / cwFactorial(x);
+}
+
+function cwPoissonCdf(x, lambda) {
+  let sum = 0;
+  const kMax = Math.floor(x);
+  for (let k = 0; k <= kMax; k += 1) sum += cwPoissonPdf(k, lambda);
+  return Math.min(1, sum);
+}
+
+function cwSolveInequalityRoots(degree, form, coeffs) {
+  if (degree === 2) {
+    const a = coeffs[0] || 0;
+    const b = coeffs[1] || 0;
+    const c = coeffs[2] || 0;
+    if (a === 0) return 'Linear / Math ERROR';
+    const disc = b * b - 4 * a * c;
+    const sDisc = Math.abs(disc) < 1e-11 ? 0 : disc;
+    if (sDisc < 0) {
+      if (a > 0) {
+        if (form === 1 || form === 3) return 'All Real Numbers';
+        return 'No Solution';
+      } else {
+        if (form === 2 || form === 4) return 'All Real Numbers';
+        return 'No Solution';
+      }
+    }
+    const r1 = Number(((-b - Math.sqrt(sDisc)) / (2 * a)).toFixed(5));
+    const r2 = Number(((-b + Math.sqrt(sDisc)) / (2 * a)).toFixed(5));
+    const lo = Math.min(r1, r2);
+    const hi = Math.max(r1, r2);
+    if (sDisc === 0) {
+      if (form === 1) return a > 0 ? `x ≠ ${lo}` : 'No Solution';
+      if (form === 2) return a < 0 ? `x ≠ ${lo}` : 'No Solution';
+      if (form === 3) return a > 0 ? 'All Real Numbers' : `x = ${lo}`;
+      if (form === 4) return a < 0 ? 'All Real Numbers' : `x = ${lo}`;
+    }
+    if (a > 0) {
+      if (form === 1) return `x < ${lo} , ${hi} < x`;
+      if (form === 2) return `${lo} < x < ${hi}`;
+      if (form === 3) return `x ≤ ${lo} , ${hi} ≤ x`;
+      if (form === 4) return `${lo} ≤ x ≤ ${hi}`;
+    } else {
+      if (form === 1) return `${lo} < x < ${hi}`;
+      if (form === 2) return `x < ${lo} , ${hi} < x`;
+      if (form === 3) return `${lo} ≤ x ≤ ${hi}`;
+      if (form === 4) return `x ≤ ${lo} , ${hi} ≤ x`;
+    }
+  }
+  // Higher degree roots approximation
+  const roots = solvePolynomialRoots(degree, coeffs)
+    .filter(r => Math.abs(r.im) < 1e-5)
+    .map(r => r.re)
+    .sort((a, b) => a - b);
+  if (roots.length === 0) return 'No Real Roots';
+  return `Roots: ${roots.map(r => r.toFixed(3)).join(', ')}`;
 }
 
 export class ScientificCalculatorFeature {
@@ -3094,6 +3353,7 @@ export class ScientificCalculatorFeature {
       brightness: 100 // 75..120%
     };
 
+    this.initClassWizState();
     injectCalculatorStyles();
     this.injectCalculatorTriggers();
     this.buildCalculatorWindow();
@@ -3154,8 +3414,8 @@ export class ScientificCalculatorFeature {
           model: this.activeModel,
           left: rect ? Math.round(rect.left) : 96,
           top: rect ? Math.round(rect.top) : 52,
-          width: rect ? Math.round(rect.width) : (this.activeModel === 'fx-991ex' ? 350 : 382),
-          height: rect ? Math.round(rect.height) : (this.activeModel === 'fx-991ex' ? 545 : 715),
+          width: rect ? Math.round(rect.width) : (this.activeModel === 'fx-991ex' ? 460 : 480),
+          height: rect ? Math.round(rect.height) : (this.activeModel === 'fx-991ex' ? 740 : 820),
           activeAppId: this.activeAppId,
           menuOpen: this.menuOpen,
           menuCursorIdx: this.menuCursorIdx,
@@ -3207,8 +3467,8 @@ export class ScientificCalculatorFeature {
         Object.assign(this.winEl.style, {
           left: `${payload.left}px`,
           top: `${payload.top}px`,
-          width: `${payload.width || (this.activeModel === 'fx-991ex' ? 350 : 382)}px`,
-          height: `${payload.height || (this.activeModel === 'fx-991ex' ? 545 : 715)}px`
+          width: `${payload.width || (this.activeModel === 'fx-991ex' ? 460 : 480)}px`,
+          height: `${payload.height || (this.activeModel === 'fx-991ex' ? 740 : 820)}px`
         });
       }
 
@@ -3570,10 +3830,16 @@ export class ScientificCalculatorFeature {
     const wasVisible = existing ? !existing.classList.contains('hidden') : this.visible;
     let prevLeft = null;
     let prevTop = null;
+    let prevW = null;
+    let prevH = null;
     if (existing) {
       const rect = existing.getBoundingClientRect();
       prevLeft = rect.left;
       prevTop = rect.top;
+      if (rect.width >= 430 && rect.height >= 690) {
+        prevW = rect.width;
+        prevH = rect.height;
+      }
     }
     existing?.remove();
 
@@ -3583,12 +3849,12 @@ export class ScientificCalculatorFeature {
 
     if (this.activeModel === 'fx-991ex') {
       win.innerHTML = this.buildClassWizHtml();
-      win.style.width = '350px';
-      win.style.height = '545px';
+      win.style.width = prevW ? `${Math.round(prevW)}px` : '460px';
+      win.style.height = prevH ? `${Math.round(prevH)}px` : '740px';
     } else {
       win.innerHTML = this.buildFxCG50Html();
-      win.style.width = '382px';
-      win.style.height = '715px';
+      win.style.width = prevW ? `${Math.round(prevW)}px` : '480px';
+      win.style.height = prevH ? `${Math.round(prevH)}px` : '820px';
     }
 
     if (prevLeft !== null && prevTop !== null) {
@@ -4901,37 +5167,8 @@ export class ScientificCalculatorFeature {
       return;
     }
 
-    if (this.activeModel === 'fx-991ex' && act.startsWith('dpad:')) {
-      if (act === 'dpad:up') {
-        if (this.historyEntries.length > 0) {
-          if (this.cwHistoryIndex === -1) {
-            this.cwHistoryIndex = this.historyEntries.length - 1;
-          } else if (this.cwHistoryIndex > 0) {
-            this.cwHistoryIndex -= 1;
-          }
-          this.renderOSDisplay();
-        }
-        return;
-      }
-      if (act === 'dpad:down') {
-        if (this.cwHistoryIndex >= 0) {
-          if (this.cwHistoryIndex < this.historyEntries.length - 1) {
-            this.cwHistoryIndex += 1;
-          } else {
-            this.cwHistoryIndex = -1;
-          }
-          this.renderOSDisplay();
-        }
-        return;
-      }
-      if (act === 'dpad:left' || act === 'dpad:right') {
-        if (this.cwHistoryIndex >= 0 && this.historyEntries[this.cwHistoryIndex]) {
-          this.currentInput = this.historyEntries[this.cwHistoryIndex].expr;
-          this.cwHistoryIndex = -1;
-          this.renderOSDisplay();
-        }
-        return;
-      }
+    if (this.activeModel === 'fx-991ex') {
+      if (this.handleClassWizAction(act)) return;
     }
 
     if (act.startsWith('dpad:') && this.activeAppId === 'runmat' && this.runMatView === 'mat-list') {
@@ -6585,11 +6822,196 @@ export class ScientificCalculatorFeature {
       return;
     }
 
-    // 6. Normal Natural Textbook Expression & Result Display
+    // 6. Dedicated Authentic Display Engines for All 12 Modes
     bodyEl.onwheel = null;
+    switch (this.activeAppId) {
+      case 'cplx':
+        this.renderCwComplex(bodyEl);
+        break;
+      case 'base':
+        this.renderCwBaseN(bodyEl);
+        break;
+      case 'matrix':
+        this.renderCwMatrix(bodyEl);
+        break;
+      case 'vector':
+        this.renderCwVector(bodyEl);
+        break;
+      case 'stat':
+        this.renderCwStatistics(bodyEl);
+        break;
+      case 'dist':
+        this.renderCwDistribution(bodyEl);
+        break;
+      case 'sheet':
+        this.renderCwSpreadsheet(bodyEl);
+        break;
+      case 'table':
+        this.renderCwTable(bodyEl);
+        break;
+      case 'eqn':
+        this.renderCwEquation(bodyEl);
+        break;
+      case 'ineq':
+        this.renderCwInequality(bodyEl);
+        break;
+      case 'ratio':
+        this.renderCwRatio(bodyEl);
+        break;
+      case 'runmat':
+      default:
+        this.renderCwCalculate(bodyEl);
+        break;
+    }
+  }
+
+
+  initClassWizState() {
+    this.cwState = {
+      runmat: { optnOpen: false },
+      cplx: { input: '', result: null, format: 'rect', optnOpen: false },
+      base: { activeBase: 'DEC', input: '', result: 0, optnOpen: false },
+      matrix: {
+        subView: 'calc', // 'calc' | 'dim' | 'edit'
+        optnOpen: false,
+        selectedMat: 'A',
+        cursorRow: 0,
+        cursorCol: 0,
+        inputBuf: '',
+        expr: '',
+        resultMat: null
+      },
+      vector: {
+        subView: 'calc', // 'calc' | 'dim' | 'edit'
+        optnOpen: false,
+        selectedVct: 'A',
+        cursorIdx: 0,
+        inputBuf: '',
+        expr: '',
+        resultVct: null
+      },
+      stat: {
+        subView: 'menu', // 'menu' | 'table' | '1var-res' | '2var-res'
+        optnOpen: false,
+        type: 1,
+        rows: [
+          { x: 1, y: 2, freq: 1 },
+          { x: 2, y: 5, freq: 1 },
+          { x: 3, y: 8, freq: 1 },
+          { x: 4, y: 11, freq: 1 }
+        ],
+        cursorRow: 0,
+        cursorCol: 0,
+        inputBuf: '',
+        resScrollIdx: 0,
+        oneVarStats: null,
+        regressionStats: null
+      },
+      dist: {
+        subView: 'menu', // 'menu' | 'params' | 'result'
+        type: 1,
+        paramIdx: 0,
+        inputBuf: '',
+        params: {
+          x: 0,
+          sigma: 1,
+          mu: 0,
+          lower: -1,
+          upper: 1,
+          area: 0.5,
+          n: 10,
+          p: 0.5,
+          lambda: 2
+        },
+        resultVal: null
+      },
+      sheet: {
+        cursorRow: 0,
+        cursorCol: 0,
+        inputBuf: '',
+        cells: {
+          'A1': { raw: '10', val: 10 },
+          'A2': { raw: '20', val: 20 },
+          'A3': { raw: '=A1+A2', val: 30 }
+        },
+        optnOpen: false
+      },
+      table: {
+        subView: 'fx', // 'fx' | 'gx' | 'range' | 'table'
+        fx: '2x+1',
+        gx: '',
+        range: { start: 1, end: 5, step: 1 },
+        rangeCursor: 0,
+        rows: [],
+        cursorRow: 0,
+        inputBuf: ''
+      },
+      eqn: {
+        subView: 'menu', // 'menu' | 'simul-n' | 'simul-grid' | 'simul-res' | 'poly-deg' | 'poly-grid' | 'poly-res'
+        unknowns: 2,
+        simulCoeffs: [[1, 2, 5], [2, -1, 0]],
+        simulRow: 0,
+        simulCol: 0,
+        simulRoots: null,
+        polyDegree: 2,
+        polyCoeffs: [1, -5, 6],
+        polyCol: 0,
+        polyRoots: null,
+        inputBuf: ''
+      },
+      ineq: {
+        subView: 'deg', // 'deg' | 'form' | 'grid' | 'result'
+        degree: 2,
+        form: 1,
+        coeffs: [1, -5, 6],
+        cursorCol: 0,
+        inputBuf: '',
+        solutionText: ''
+      },
+      ratio: {
+        subView: 'type', // 'type' | 'grid' | 'result'
+        type: 1,
+        cursorCol: 0,
+        inputBuf: '',
+        values: { A: 2, B: 3, C: 4, D: 6 },
+        resultX: null
+      }
+    };
+  }
+
+  /* -------------------------------------------------------------------------
+   * ClassWiz Mode LCD Renderers (All 12 Authentic Casio fx-991EX Apps)
+   * ------------------------------------------------------------------------- */
+  renderCwCalculate(bodyEl) {
+    if (this.cwState.runmat.optnOpen) {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Calculate OPTION</span>
+            <span class="cw-mode-tag">OPTN</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-act="optn:hyp"><span class="cw-opt-key">1:</span><span>Hyperbolic (sinh, cosh...)</span></div>
+            <div class="cw-opt-item" data-cw-act="optn:ang"><span class="cw-opt-key">2:</span><span>Angle Unit (°, r, g)</span></div>
+            <div class="cw-opt-item" data-cw-act="optn:eng"><span class="cw-opt-key">3:</span><span>Eng Symbol (m, μ, k, M...)</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
+        el.addEventListener('click', () => {
+          const act = el.getAttribute('data-cw-act');
+          if (act === 'optn:hyp') this.currentInput += 'sinh(';
+          else if (act === 'optn:ang') this.currentInput += '°';
+          else if (act === 'optn:eng') this.currentInput += 'k';
+          this.cwState.runmat.optnOpen = false;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
     let exprHtml = '';
     let resHtml = '0';
-
     if (this.cwHistoryIndex >= 0 && this.cwHistoryIndex < this.historyEntries.length) {
       const entry = this.historyEntries[this.cwHistoryIndex];
       exprHtml = formatClassWizTextbookInputHTML(entry.expr);
@@ -6614,6 +7036,2008 @@ export class ScientificCalculatorFeature {
     bodyEl.querySelector('[data-cw-res]')?.addEventListener('click', () => {
       this.dispatchCalculatorAction('toggle-sd');
     });
+  }
+
+  renderCwComplex(bodyEl) {
+    const st = this.cwState.cplx;
+    if (st.optnOpen) {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Complex OPTION</span>
+            <span class="cw-mode-tag">i</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-act="ins:arg("><span class="cw-opt-key">1:</span><span>arg(</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:conj("><span class="cw-opt-key">2:</span><span>Conjg(</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:ReP("><span class="cw-opt-key">3:</span><span>RealP(</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:ImP("><span class="cw-opt-key">4:</span><span>ImagP(</span></div>
+            <div class="cw-opt-item" data-cw-act="cplx:polar"><span class="cw-opt-key">5:</span><span>►r∠θ (Polar)</span></div>
+            <div class="cw-opt-item" data-cw-act="cplx:rect"><span class="cw-opt-key">6:</span><span>►a+bi (Rect)</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
+        el.addEventListener('click', () => {
+          const act = el.getAttribute('data-cw-act');
+          if (act === 'cplx:polar') st.format = 'polar';
+          else if (act === 'cplx:rect') st.format = 'rect';
+          else st.input += act.replace('ins:', '');
+          st.optnOpen = false;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    const exprHtml = formatClassWizTextbookInputHTML(st.input || '') + `<span class="cw-cursor"></span>`;
+    const resText = st.result !== null ? String(st.result) : '0';
+    bodyEl.innerHTML = `
+      <div class="cw-mode-view">
+        <div class="cw-mode-header">
+          <span class="cw-mode-title">Complex</span>
+          <span class="cw-mode-tag">${st.format === 'polar' ? 'r∠θ' : 'a+bi'}</span>
+        </div>
+        <div class="cw-lcd-expr">${exprHtml}</div>
+        <div class="cw-lcd-result" data-cw-cplx-res="true" title="Click to toggle a+bi / r∠θ">
+          ${resText}
+        </div>
+      </div>
+    `;
+    bodyEl.querySelector('[data-cw-cplx-res]')?.addEventListener('click', () => {
+      st.format = st.format === 'rect' ? 'polar' : 'rect';
+      if (st.input) this.handleCwComplexAction('exe');
+      else this.renderOSDisplay();
+    });
+  }
+
+  renderCwBaseN(bodyEl) {
+    const st = this.cwState.base;
+    if (st.optnOpen) {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Base-N Logic</span>
+            <span class="cw-mode-tag">${st.activeBase}</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-act="ins: and "><span class="cw-opt-key">1:</span><span>and</span></div>
+            <div class="cw-opt-item" data-cw-act="ins: or "><span class="cw-opt-key">2:</span><span>or</span></div>
+            <div class="cw-opt-item" data-cw-act="ins: xor "><span class="cw-opt-key">3:</span><span>xor</span></div>
+            <div class="cw-opt-item" data-cw-act="ins: xnor "><span class="cw-opt-key">4:</span><span>xnor</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:Not("><span class="cw-opt-key">5:</span><span>Not(</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:Neg("><span class="cw-opt-key">6:</span><span>Neg(</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
+        el.addEventListener('click', () => {
+          st.input += el.getAttribute('data-cw-act').replace('ins:', '');
+          st.optnOpen = false;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    const exprHtml = (st.input || '') + `<span class="cw-cursor"></span>`;
+    let resStr = '0';
+    const val = st.result | 0;
+    if (st.activeBase === 'DEC') {
+      resStr = String(val);
+    } else if (st.activeBase === 'HEX') {
+      const h = (val >>> 0).toString(16).toUpperCase().padStart(8, '0');
+      resStr = `${h.slice(0, 4)} ${h.slice(4)}h`;
+    } else if (st.activeBase === 'BIN') {
+      const b = (val >>> 0).toString(2).padStart(32, '0');
+      resStr = `${b.slice(16, 20)} ${b.slice(20, 24)} ${b.slice(24, 28)} ${b.slice(28, 32)}b`;
+    } else if (st.activeBase === 'OCT') {
+      resStr = `${(val >>> 0).toString(8).padStart(11, '0')}o`;
+    }
+
+    bodyEl.innerHTML = `
+      <div class="cw-mode-view">
+        <div class="cw-mode-header">
+          <span class="cw-mode-title">Base-N</span>
+          <span class="cw-mode-tag">${st.activeBase}</span>
+        </div>
+        <div class="cw-lcd-expr" style="font-size:15px;">${exprHtml}</div>
+        <div class="cw-lcd-result" style="font-size:18px;letter-spacing:1px;">${resStr}</div>
+      </div>
+    `;
+  }
+
+  renderCwMatrix(bodyEl) {
+    const st = this.cwState.matrix;
+    const curMat = this.matrices[st.selectedMat] || [[0, 0], [0, 0]];
+    const rows = curMat.length || 2;
+    const cols = curMat[0]?.length || 2;
+
+    if (st.optnOpen) {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Matrix OPTION</span>
+            <span class="cw-mode-tag">MAT</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-act="mat:dim"><span class="cw-opt-key">1:</span><span>Define Matrix</span></div>
+            <div class="cw-opt-item" data-cw-act="mat:edit"><span class="cw-opt-key">2:</span><span>Edit Matrix</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:MatA"><span class="cw-opt-key">3:</span><span>MatA</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:MatB"><span class="cw-opt-key">4:</span><span>MatB</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:MatC"><span class="cw-opt-key">5:</span><span>MatC</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:MatAns"><span class="cw-opt-key">6:</span><span>MatAns</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:Det("><span class="cw-opt-key">7:</span><span>Det(</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:Trn("><span class="cw-opt-key">8:</span><span>Trn(</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
+        el.addEventListener('click', () => {
+          const act = el.getAttribute('data-cw-act');
+          if (act === 'mat:dim') st.subView = 'dim';
+          else if (act === 'mat:edit') st.subView = 'edit';
+          else st.expr += act.replace('ins:', '');
+          st.optnOpen = false;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'dim') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Define Mat${st.selectedMat}</span>
+            <span class="cw-mode-tag">DIM</span>
+          </div>
+          <div style="padding:10px 4px;font-size:13px;line-height:1.8;">
+            <div>Rows (1~4)? <span style="font-weight:900;">${rows}</span></div>
+            <div>Cols (1~4)? <span style="font-weight:900;">${cols}</span></div>
+            <div style="font-size:11px;opacity:0.75;margin-top:6px;">Press [2]..[4] to resize, [EXE] to edit</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'edit') {
+      const tableRows = curMat.map((rArr, rIdx) => {
+        const cells = rArr.map((cVal, cIdx) => {
+          const isSel = rIdx === st.cursorRow && cIdx === st.cursorCol;
+          return `<td class="${isSel ? 'active' : ''}">${cVal}</td>`;
+        }).join('');
+        return `<tr>${cells}</tr>`;
+      }).join('');
+
+      const curVal = curMat[st.cursorRow]?.[st.cursorCol] ?? 0;
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Mat${st.selectedMat} (${rows}×${cols})</span>
+            <span class="cw-mode-tag">r${st.cursorRow + 1} c${st.cursorCol + 1}</span>
+          </div>
+          <div class="cw-matrix-box" style="margin:2px auto;">
+            <table class="cw-grid-table">${tableRows}</table>
+          </div>
+          <div class="cw-prompt-row">
+            <span>Cell:</span>
+            <span class="cw-prompt-input">${st.inputBuf || curVal}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    let resRender = '0';
+    if (st.resultMat) {
+      if (Array.isArray(st.resultMat)) {
+        resRender = `[${st.resultMat.map(row => '[' + row.join(' ') + ']').join(' ')}]`;
+      } else {
+        resRender = String(st.resultMat);
+      }
+    }
+    bodyEl.innerHTML = `
+      <div class="cw-mode-view">
+        <div class="cw-mode-header">
+          <span class="cw-mode-title">Matrix Calc</span>
+          <span class="cw-mode-tag">OPTN</span>
+        </div>
+        <div class="cw-lcd-expr">${st.expr || ''}<span class="cw-cursor"></span></div>
+        <div class="cw-lcd-result" style="font-size:17px;word-break:break-all;">${resRender}</div>
+      </div>
+    `;
+  }
+
+  renderCwVector(bodyEl) {
+    const st = this.cwState.vector;
+    const curVct = this.vectors[st.selectedVct] || [[0, 0, 0]];
+    const vctRow = curVct[0] || [0, 0, 0];
+    const dim = vctRow.length;
+
+    if (st.optnOpen) {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Vector OPTION</span>
+            <span class="cw-mode-tag">VCT</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-act="vct:edit"><span class="cw-opt-key">1:</span><span>Edit Vector</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:VctA"><span class="cw-opt-key">2:</span><span>VctA</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:VctB"><span class="cw-opt-key">3:</span><span>VctB</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:VctAns"><span class="cw-opt-key">4:</span><span>VctAns</span></div>
+            <div class="cw-opt-item" data-cw-act="ins: • "><span class="cw-opt-key">5:</span><span>Dot Product (•)</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:Abs("><span class="cw-opt-key">6:</span><span>Abs( (Norm)</span></div>
+            <div class="cw-opt-item" data-cw-act="ins:UnitV("><span class="cw-opt-key">7:</span><span>UnitV(</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
+        el.addEventListener('click', () => {
+          const act = el.getAttribute('data-cw-act');
+          if (act === 'vct:edit') st.subView = 'edit';
+          else st.expr += act.replace('ins:', '');
+          st.optnOpen = false;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'edit') {
+      const labels = ['X', 'Y', 'Z'];
+      const cells = vctRow.map((val, idx) => {
+        const isSel = idx === st.cursorIdx;
+        return `<td class="${isSel ? 'active' : ''}">${labels[idx]}: ${val}</td>`;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Vct${st.selectedVct} (${dim}D)</span>
+            <span class="cw-mode-tag">EDIT</span>
+          </div>
+          <div class="cw-matrix-box" style="margin:4px auto;">
+            <table class="cw-grid-table"><tr>${cells}</tr></table>
+          </div>
+          <div class="cw-prompt-row">
+            <span>${labels[st.cursorIdx]}:</span>
+            <span class="cw-prompt-input">${st.inputBuf || vctRow[st.cursorIdx]}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    let resRender = '0';
+    if (st.resultVct) {
+      if (Array.isArray(st.resultVct)) {
+        resRender = `[${st.resultVct[0].join('  ')}]`;
+      } else {
+        resRender = String(st.resultVct);
+      }
+    }
+    bodyEl.innerHTML = `
+      <div class="cw-mode-view">
+        <div class="cw-mode-header">
+          <span class="cw-mode-title">Vector Calc</span>
+          <span class="cw-mode-tag">OPTN</span>
+        </div>
+        <div class="cw-lcd-expr">${st.expr || ''}<span class="cw-cursor"></span></div>
+        <div class="cw-lcd-result" style="font-size:18px;">${resRender}</div>
+      </div>
+    `;
+  }
+
+  renderCwStatistics(bodyEl) {
+    const st = this.cwState.stat;
+    if (st.optnOpen) {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Statistics OPTION</span>
+            <span class="cw-mode-tag">STAT</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-act="stat:menu"><span class="cw-opt-key">1:</span><span>Select Type</span></div>
+            <div class="cw-opt-item" data-cw-act="stat:table"><span class="cw-opt-key">2:</span><span>Data Editor</span></div>
+            <div class="cw-opt-item" data-cw-act="stat:1var"><span class="cw-opt-key">3:</span><span>1-Variable Calc</span></div>
+            <div class="cw-opt-item" data-cw-act="stat:2var"><span class="cw-opt-key">4:</span><span>2-Variable / Reg</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
+        el.addEventListener('click', () => {
+          const act = el.getAttribute('data-cw-act');
+          if (act === 'stat:menu') st.subView = 'menu';
+          else if (act === 'stat:table') st.subView = 'table';
+          else if (act === 'stat:1var') {
+            st.oneVarStats = computeOneVarStats(st.rows.map(r => r.x));
+            st.subView = '1var-res';
+            st.resScrollIdx = 0;
+          } else if (act === 'stat:2var') {
+            st.regressionStats = computeRegressionModel(st.rows.map(r => r.x), st.rows.map(r => r.y), 'linear');
+            st.subView = '2var-res';
+          }
+          st.optnOpen = false;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'menu') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Statistics</span>
+            <span class="cw-mode-tag">TYPE</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-stat-type="1"><span class="cw-opt-key">1:</span><span>1-Variable (x)</span></div>
+            <div class="cw-opt-item" data-cw-stat-type="2"><span class="cw-opt-key">2:</span><span>y = a + bx</span></div>
+            <div class="cw-opt-item" data-cw-stat-type="3"><span class="cw-opt-key">3:</span><span>y = a + bx + cx²</span></div>
+            <div class="cw-opt-item" data-cw-stat-type="4"><span class="cw-opt-key">4:</span><span>y = a + b•ln(x)</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-stat-type]').forEach(el => {
+        el.addEventListener('click', () => {
+          st.type = Number(el.getAttribute('data-cw-stat-type'));
+          st.subView = 'table';
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'table') {
+      const is2Var = st.type > 1;
+      const thHtml = is2Var ? `<th>#</th><th>X</th><th>Y</th><th>FREQ</th>` : `<th>#</th><th>X</th><th>FREQ</th>`;
+      const visibleRows = st.rows.slice(0, 5).map((r, rIdx) => {
+        const isSelR = rIdx === st.cursorRow;
+        const xCell = `<td class="${isSelR && st.cursorCol === 0 ? 'active' : ''}">${r.x}</td>`;
+        const yCell = is2Var ? `<td class="${isSelR && st.cursorCol === 1 ? 'active' : ''}">${r.y}</td>` : '';
+        const fCol = is2Var ? 2 : 1;
+        const fCell = `<td class="${isSelR && st.cursorCol === fCol ? 'active' : ''}">${r.freq}</td>`;
+        return `<tr><td style="opacity:0.6;font-size:10px;">${rIdx + 1}</td>${xCell}${yCell}${fCell}</tr>`;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">${st.type === 1 ? '1-Var Data' : '2-Var Data'}</span>
+            <span class="cw-mode-tag">n=${st.rows.length}</span>
+          </div>
+          <table class="cw-grid-table">
+            <thead><tr>${thHtml}</tr></thead>
+            <tbody>${visibleRows}</tbody>
+          </table>
+          <div class="cw-prompt-row">
+            <span>Val:</span>
+            <span class="cw-prompt-input">${st.inputBuf || (st.cursorCol === 0 ? st.rows[st.cursorRow]?.x : (st.cursorCol === 1 && is2Var ? st.rows[st.cursorRow]?.y : st.rows[st.cursorRow]?.freq)) || 0}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === '1var-res') {
+      const s = st.oneVarStats || computeOneVarStats(st.rows.map(r => r.x));
+      const items = [
+        ['x̄', s.mean.toFixed(4)],
+        ['Σx', s.sum.toFixed(4)],
+        ['Σx²', s.sumSq.toFixed(4)],
+        ['σx', s.stdPop.toFixed(4)],
+        ['sx', s.stdSamp.toFixed(4)],
+        ['n', String(s.n)],
+        ['min(x)', String(s.minX)],
+        ['Q1', String(s.q1)],
+        ['Med', String(s.med)],
+        ['Q3', String(s.q3)],
+        ['max(x)', String(s.maxX)]
+      ];
+      const start = Math.min(items.length - 4, st.resScrollIdx || 0);
+      const rowsHtml = items.slice(start, start + 4).map(([lbl, val]) => `
+        <div class="cw-prompt-row"><span>${lbl}</span><span style="font-weight:900;">${val}</span></div>
+      `).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">1-Var Results</span>
+            <span class="cw-mode-tag">▲▼</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">${rowsHtml}</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === '2var-res') {
+      const r = st.regressionStats || computeRegressionModel(st.rows.map(row => row.x), st.rows.map(row => row.y), 'linear');
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">LinearReg(ax+b)</span>
+            <span class="cw-mode-tag">y=ax+b</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">
+            <div class="cw-prompt-row"><span>a</span><span style="font-weight:900;">${r.params[0][1].toFixed(5)}</span></div>
+            <div class="cw-prompt-row"><span>b</span><span style="font-weight:900;">${r.params[1][1].toFixed(5)}</span></div>
+            <div class="cw-prompt-row"><span>r</span><span style="font-weight:900;">${r.params[2][1].toFixed(5)}</span></div>
+            <div class="cw-prompt-row"><span>r²</span><span style="font-weight:900;">${r.params[3][1].toFixed(5)}</span></div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+  }
+
+  renderCwDistribution(bodyEl) {
+    const st = this.cwState.dist;
+    const names = [
+      '', 'Normal PD', 'Normal CD', 'Inverse Normal',
+      'Binomial PD', 'Binomial CD', 'Poisson PD', 'Poisson CD'
+    ];
+
+    if (st.subView === 'menu') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Distribution</span>
+            <span class="cw-mode-tag">MENU</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-dist-type="1"><span class="cw-opt-key">1:</span><span>Normal PD</span></div>
+            <div class="cw-opt-item" data-cw-dist-type="2"><span class="cw-opt-key">2:</span><span>Normal CD</span></div>
+            <div class="cw-opt-item" data-cw-dist-type="3"><span class="cw-opt-key">3:</span><span>Inverse Normal</span></div>
+            <div class="cw-opt-item" data-cw-dist-type="4"><span class="cw-opt-key">4:</span><span>Binomial PD</span></div>
+            <div class="cw-opt-item" data-cw-dist-type="5"><span class="cw-opt-key">5:</span><span>Binomial CD</span></div>
+            <div class="cw-opt-item" data-cw-dist-type="6"><span class="cw-opt-key">6:</span><span>Poisson PD</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-dist-type]').forEach(el => {
+        el.addEventListener('click', () => {
+          st.type = Number(el.getAttribute('data-cw-dist-type'));
+          st.subView = 'params';
+          st.paramIdx = 0;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'params') {
+      let fields = [];
+      if (st.type === 1) fields = [['x', st.params.x], ['σ', st.params.sigma], ['μ', st.params.mu]];
+      else if (st.type === 2) fields = [['Lower', st.params.lower], ['Upper', st.params.upper], ['σ', st.params.sigma], ['μ', st.params.mu]];
+      else if (st.type === 3) fields = [['Area', st.params.area], ['σ', st.params.sigma], ['μ', st.params.mu]];
+      else if (st.type === 4 || st.type === 5) fields = [['x', st.params.x], ['N', st.params.n], ['p', st.params.p]];
+      else if (st.type === 6 || st.type === 7) fields = [['x', st.params.x], ['λ', st.params.lambda]];
+
+      const rowsHtml = fields.map(([k, v], idx) => {
+        const isSel = idx === st.paramIdx;
+        return `<div class="cw-prompt-row ${isSel ? 'active' : ''}"><span>${k}</span><span>${isSel && st.inputBuf !== '' ? st.inputBuf : v}</span></div>`;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">${names[st.type]}</span>
+            <span class="cw-mode-tag">INPUT</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">${rowsHtml}</div>
+          <div style="font-size:10px;text-align:right;opacity:0.75;">Press [EXE] to solve</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'result') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">${names[st.type]}</span>
+            <span class="cw-mode-tag">RESULT</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;">
+            <div class="cw-sol-title">${st.type === 3 ? 'x =' : 'P ='}</div>
+            <div class="cw-sol-val" style="font-size:22px;">${st.resultVal}</div>
+          </div>
+          <div style="font-size:10.5px;opacity:0.75;text-align:center;">Press [AC] to re-enter</div>
+        </div>
+      `;
+      return;
+    }
+  }
+
+  renderCwSpreadsheet(bodyEl) {
+    const st = this.cwState.sheet;
+    const cols = ['A', 'B', 'C', 'D', 'E'];
+    const curColLetter = cols[st.cursorCol] || 'A';
+    const curRowNum = st.cursorRow + 1;
+    const curAddr = `${curColLetter}${curRowNum}`;
+    const curCell = st.cells[curAddr] || { raw: '', val: '' };
+
+    const startCol = Math.max(0, Math.min(2, st.cursorCol - 1));
+    const startRow = Math.max(0, Math.min(41, st.cursorRow - 1));
+
+    const thHtml = `<th></th>` + [0, 1, 2].map(c => `<th>${cols[startCol + c]}</th>`).join('');
+    const trs = [0, 1, 2, 3].map(r => {
+      const rNum = startRow + r + 1;
+      const tds = [0, 1, 2].map(c => {
+        const cL = cols[startCol + c];
+        const addr = `${cL}${rNum}`;
+        const isSel = (startCol + c) === st.cursorCol && (startRow + r) === st.cursorRow;
+        const cellVal = st.cells[addr]?.val ?? '';
+        return `<td class="${isSel ? 'active' : ''}">${cellVal}</td>`;
+      }).join('');
+      return `<tr><td style="opacity:0.6;font-size:10px;">${rNum}</td>${tds}</tr>`;
+    }).join('');
+
+    bodyEl.innerHTML = `
+      <div class="cw-mode-view">
+        <div class="cw-mode-header">
+          <span class="cw-mode-title">Sheet</span>
+          <span class="cw-mode-tag">${curAddr}= ${curCell.raw || curCell.val || ''}</span>
+        </div>
+        <table class="cw-grid-table">
+          <thead><tr>${thHtml}</tr></thead>
+          <tbody>${trs}</tbody>
+        </table>
+        <div class="cw-prompt-row">
+          <span>${curAddr}:</span>
+          <span class="cw-prompt-input">${st.inputBuf || curCell.raw || curCell.val || ''}<span class="cw-cursor"></span></span>
+        </div>
+      </div>
+    `;
+  }
+
+  renderCwTable(bodyEl) {
+    const st = this.cwState.table;
+    if (st.subView === 'fx') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Table Mode</span>
+            <span class="cw-mode-tag">f(x)</span>
+          </div>
+          <div style="padding:16px 4px;">
+            <div style="font-size:13px;font-weight:900;">f(x) =</div>
+            <div class="cw-lcd-expr" style="font-size:18px;">${st.fx}<span class="cw-cursor"></span></div>
+          </div>
+          <div style="font-size:10.5px;text-align:right;opacity:0.75;">Press [EXE] for g(x)</div>
+        </div>
+      `;
+      return;
+    }
+    if (st.subView === 'gx') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Table Mode</span>
+            <span class="cw-mode-tag">g(x)</span>
+          </div>
+          <div style="padding:16px 4px;">
+            <div style="font-size:13px;font-weight:900;">g(x) =</div>
+            <div class="cw-lcd-expr" style="font-size:18px;">${st.gx}<span class="cw-cursor"></span></div>
+          </div>
+          <div style="font-size:10.5px;text-align:right;opacity:0.75;">Press [EXE] for Range</div>
+        </div>
+      `;
+      return;
+    }
+    if (st.subView === 'range') {
+      const items = [['Start', st.range.start], ['End', st.range.end], ['Step', st.range.step]];
+      const rowsHtml = items.map(([k, v], idx) => {
+        const isSel = idx === st.rangeCursor;
+        return `<div class="cw-prompt-row ${isSel ? 'active' : ''}"><span>${k}</span><span>${isSel && st.inputBuf !== '' ? st.inputBuf : v}</span></div>`;
+      }).join('');
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Table Range</span>
+            <span class="cw-mode-tag">SET</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">${rowsHtml}</div>
+          <div style="font-size:10.5px;text-align:right;opacity:0.75;">Press [EXE] to generate</div>
+        </div>
+      `;
+      return;
+    }
+    if (st.subView === 'table') {
+      const start = Math.max(0, Math.min(st.rows.length - 4, st.cursorRow - 1));
+      const visible = st.rows.slice(start, start + 4).map((r, rIdx) => {
+        const isSel = (start + rIdx) === st.cursorRow;
+        return `
+          <tr class="${isSel ? 'active' : ''}">
+            <td style="opacity:0.6;font-size:10px;">${start + rIdx + 1}</td>
+            <td class="${isSel ? 'active' : ''}">${r.x}</td>
+            <td class="${isSel ? 'active' : ''}">${r.fx}</td>
+            ${st.gx ? `<td class="${isSel ? 'active' : ''}">${r.gx}</td>` : ''}
+          </tr>
+        `;
+      }).join('');
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Table</span>
+            <span class="cw-mode-tag">▲▼</span>
+          </div>
+          <table class="cw-grid-table">
+            <thead><tr><th>#</th><th>x</th><th>f(x)</th>${st.gx ? '<th>g(x)</th>' : ''}</tr></thead>
+            <tbody>${visible}</tbody>
+          </table>
+          <div class="cw-prompt-row">
+            <span>x=${st.rows[st.cursorRow]?.x}:</span>
+            <span style="font-weight:900;">f(x)=${st.rows[st.cursorRow]?.fx}</span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+  }
+
+  renderCwEquation(bodyEl) {
+    const st = this.cwState.eqn;
+    if (st.subView === 'menu') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Equation/Func</span>
+            <span class="cw-mode-tag">MENU</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-eqn-mode="simul"><span class="cw-opt-key">1:</span><span>Simul Equation</span></div>
+            <div class="cw-opt-item" data-cw-eqn-mode="poly"><span class="cw-opt-key">2:</span><span>Polynomial</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-eqn-mode]').forEach(el => {
+        el.addEventListener('click', () => {
+          const m = el.getAttribute('data-cw-eqn-mode');
+          if (m === 'simul') st.subView = 'simul-n';
+          else st.subView = 'poly-deg';
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'simul-n') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Simul Equation</span>
+            <span class="cw-mode-tag">N</span>
+          </div>
+          <div style="padding:14px 4px;font-size:13px;line-height:2;">
+            <div>Number of Unknowns?</div>
+            <div style="display:flex;gap:10px;margin-top:6px;">
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-n="2">2</button>
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-n="3">3</button>
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-n="4">4</button>
+            </div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-n]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          st.unknowns = Number(btn.getAttribute('data-cw-n'));
+          st.simulCoeffs = Array.from({ length: st.unknowns }, () => Array(st.unknowns + 1).fill(0));
+          st.simulRow = 0;
+          st.simulCol = 0;
+          st.subView = 'simul-grid';
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'simul-grid') {
+      const rowsHtml = st.simulCoeffs.map((row, rIdx) => {
+        const cells = row.map((v, cIdx) => {
+          const isSel = rIdx === st.simulRow && cIdx === st.simulCol;
+          return `<td class="${isSel ? 'active' : ''}">${v}</td>`;
+        }).join('');
+        return `<tr>${cells}</tr>`;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Simul (${st.unknowns} unknowns)</span>
+            <span class="cw-mode-tag">r${st.simulRow + 1} c${st.simulCol + 1}</span>
+          </div>
+          <div class="cw-matrix-box" style="margin:2px auto;">
+            <table class="cw-grid-table">${rowsHtml}</table>
+          </div>
+          <div class="cw-prompt-row">
+            <span>Coeff:</span>
+            <span class="cw-prompt-input">${st.inputBuf || st.simulCoeffs[st.simulRow][st.simulCol]}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'simul-res') {
+      const vars = ['x', 'y', 'z', 'w'];
+      const rowsHtml = (st.simulRoots || []).map((val, idx) => `
+        <div class="cw-prompt-row"><span>${vars[idx]}=</span><span style="font-weight:900;font-size:16px;">${val}</span></div>
+      `).join('');
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Simul Solutions</span>
+            <span class="cw-mode-tag">DONE</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">${rowsHtml}</div>
+          <div style="font-size:10px;text-align:center;opacity:0.75;">Press [AC] to edit</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'poly-deg') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Polynomial</span>
+            <span class="cw-mode-tag">DEG</span>
+          </div>
+          <div style="padding:14px 4px;font-size:13px;line-height:2;">
+            <div>Degree? (2~4)</div>
+            <div style="display:flex;gap:10px;margin-top:6px;">
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-deg="2">2</button>
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-deg="3">3</button>
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-deg="4">4</button>
+            </div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-deg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          st.polyDegree = Number(btn.getAttribute('data-cw-deg'));
+          st.polyCoeffs = Array(st.polyDegree + 1).fill(0);
+          st.polyCol = 0;
+          st.subView = 'poly-grid';
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'poly-grid') {
+      const labels = ['a', 'b', 'c', 'd', 'e'];
+      const cells = st.polyCoeffs.map((v, idx) => {
+        const isSel = idx === st.polyCol;
+        return `<td class="${isSel ? 'active' : ''}">${labels[idx]}: ${v}</td>`;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">ax${st.polyDegree > 2 ? '³' : '²'}+...=0</span>
+            <span class="cw-mode-tag">${labels[st.polyCol]}</span>
+          </div>
+          <div class="cw-matrix-box" style="margin:4px auto;">
+            <table class="cw-grid-table"><tr>${cells}</tr></table>
+          </div>
+          <div class="cw-prompt-row">
+            <span>${labels[st.polyCol]}=</span>
+            <span class="cw-prompt-input">${st.inputBuf || st.polyCoeffs[st.polyCol]}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'poly-res') {
+      const rHtml = (st.polyRoots || []).map((r, idx) => `
+        <div class="cw-prompt-row"><span>x${idx + 1}=</span><span style="font-weight:900;font-size:15px;">${r.str || r.re}</span></div>
+      `).join('');
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Polynomial Roots</span>
+            <span class="cw-mode-tag">▲▼</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-around;">${rHtml}</div>
+          <div style="font-size:10px;text-align:center;opacity:0.75;">Press [AC] to edit</div>
+        </div>
+      `;
+      return;
+    }
+  }
+
+  renderCwInequality(bodyEl) {
+    const st = this.cwState.ineq;
+    if (st.subView === 'deg') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Inequality</span>
+            <span class="cw-mode-tag">DEG</span>
+          </div>
+          <div style="padding:14px 4px;font-size:13px;line-height:2;">
+            <div>Degree? (2~4)</div>
+            <div style="display:flex;gap:10px;margin-top:6px;">
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-ineq-deg="2">2</button>
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-ineq-deg="3">3</button>
+              <button type="button" class="cw-btn white-num" style="width:40px;height:32px;" data-cw-ineq-deg="4">4</button>
+            </div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-ineq-deg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          st.degree = Number(btn.getAttribute('data-cw-ineq-deg'));
+          st.subView = 'form';
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'form') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Inequality Form</span>
+            <span class="cw-mode-tag">${st.degree}deg</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-ineq-form="1"><span class="cw-opt-key">1:</span><span>ax² + bx + c &gt; 0</span></div>
+            <div class="cw-opt-item" data-cw-ineq-form="2"><span class="cw-opt-key">2:</span><span>ax² + bx + c &lt; 0</span></div>
+            <div class="cw-opt-item" data-cw-ineq-form="3"><span class="cw-opt-key">3:</span><span>ax² + bx + c ≥ 0</span></div>
+            <div class="cw-opt-item" data-cw-ineq-form="4"><span class="cw-opt-key">4:</span><span>ax² + bx + c ≤ 0</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-ineq-form]').forEach(el => {
+        el.addEventListener('click', () => {
+          st.form = Number(el.getAttribute('data-cw-ineq-form'));
+          st.coeffs = Array(st.degree + 1).fill(0);
+          st.cursorCol = 0;
+          st.subView = 'grid';
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'grid') {
+      const labels = ['a', 'b', 'c', 'd', 'e'];
+      const cells = st.coeffs.map((v, idx) => {
+        const isSel = idx === st.cursorCol;
+        return `<td class="${isSel ? 'active' : ''}">${labels[idx]}: ${v}</td>`;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Coefficients</span>
+            <span class="cw-mode-tag">${labels[st.cursorCol]}</span>
+          </div>
+          <div class="cw-matrix-box" style="margin:4px auto;">
+            <table class="cw-grid-table"><tr>${cells}</tr></table>
+          </div>
+          <div class="cw-prompt-row">
+            <span>${labels[st.cursorCol]}=</span>
+            <span class="cw-prompt-input">${st.inputBuf || st.coeffs[st.cursorCol]}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'result') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Inequality Solution</span>
+            <span class="cw-mode-tag">SOL</span>
+          </div>
+          <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:8px 4px;">
+            <div style="font-size:18px;font-weight:900;text-align:center;">${st.solutionText}</div>
+          </div>
+          <div style="font-size:10px;text-align:center;opacity:0.75;">Press [AC] to re-enter</div>
+        </div>
+      `;
+      return;
+    }
+  }
+
+  renderCwRatio(bodyEl) {
+    const st = this.cwState.ratio;
+    if (st.subView === 'type') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Ratio</span>
+            <span class="cw-mode-tag">TYPE</span>
+          </div>
+          <div class="cw-opt-list">
+            <div class="cw-opt-item" data-cw-ratio-type="1"><span class="cw-opt-key">1:</span><span>A : B = X : D</span></div>
+            <div class="cw-opt-item" data-cw-ratio-type="2"><span class="cw-opt-key">2:</span><span>A : B = C : X</span></div>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelectorAll('[data-cw-ratio-type]').forEach(el => {
+        el.addEventListener('click', () => {
+          st.type = Number(el.getAttribute('data-cw-ratio-type'));
+          st.subView = 'grid';
+          st.cursorCol = 0;
+          this.renderOSDisplay();
+        });
+      });
+      return;
+    }
+
+    if (st.subView === 'grid') {
+      const isT1 = st.type === 1;
+      const letters = isT1 ? ['A', 'B', 'D'] : ['A', 'B', 'C'];
+      const curLet = letters[st.cursorCol];
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">${isT1 ? 'A:B = X:D' : 'A:B = C:X'}</span>
+            <span class="cw-mode-tag">${curLet}</span>
+          </div>
+          <div style="font-size:17px;font-weight:900;text-align:center;padding:12px 4px;">
+            ${isT1 ? `${st.values.A} : ${st.values.B} = X : ${st.values.D}` : `${st.values.A} : ${st.values.B} = ${st.values.C} : X`}
+          </div>
+          <div class="cw-prompt-row">
+            <span>${curLet}=</span>
+            <span class="cw-prompt-input">${st.inputBuf || st.values[curLet]}<span class="cw-cursor"></span></span>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.subView === 'result') {
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Ratio Solution</span>
+            <span class="cw-mode-tag">X</span>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            <div class="cw-sol-title">X =</div>
+            <div class="cw-sol-val" style="font-size:24px;">${st.resultX}</div>
+          </div>
+          <div style="font-size:10px;text-align:center;opacity:0.75;">Press [AC] to re-enter</div>
+        </div>
+      `;
+      return;
+    }
+  }
+
+  /* -------------------------------------------------------------------------
+   * ClassWiz Mode Action Handlers (All 12 Modes)
+   * ------------------------------------------------------------------------- */
+  handleClassWizAction(act) {
+    if (act === 'on') {
+      this.menuOpen = false;
+      this.activeAppId = 'runmat';
+      this.currentInput = '';
+      this.renderOSDisplay();
+      return true;
+    }
+
+    switch (this.activeAppId) {
+      case 'cplx':
+        return this.handleCwComplexAction(act);
+      case 'base':
+        return this.handleCwBaseNAction(act);
+      case 'matrix':
+        return this.handleCwMatrixAction(act);
+      case 'vector':
+        return this.handleCwVectorAction(act);
+      case 'stat':
+        return this.handleCwStatisticsAction(act);
+      case 'dist':
+        return this.handleCwDistributionAction(act);
+      case 'sheet':
+        return this.handleCwSpreadsheetAction(act);
+      case 'table':
+        return this.handleCwTableAction(act);
+      case 'eqn':
+        return this.handleCwEquationAction(act);
+      case 'ineq':
+        return this.handleCwInequalityAction(act);
+      case 'ratio':
+        return this.handleCwRatioAction(act);
+      case 'runmat':
+      default:
+        return this.handleCwCalculateAction(act);
+    }
+  }
+
+  handleCwCalculateAction(act) {
+    const st = this.cwState.runmat;
+    if (act === 'optn') {
+      st.optnOpen = !st.optnOpen;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (st.optnOpen) {
+      if (act === 'ins:1') { this.currentInput += 'sinh('; st.optnOpen = false; }
+      else if (act === 'ins:2') { this.currentInput += '°'; st.optnOpen = false; }
+      else if (act === 'ins:3') { this.currentInput += 'k'; st.optnOpen = false; }
+      else if (act === 'ac' || act === 'exit') { st.optnOpen = false; }
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (act === 'dpad:up') {
+      if (this.historyEntries.length > 0) {
+        if (this.cwHistoryIndex === -1) this.cwHistoryIndex = this.historyEntries.length - 1;
+        else if (this.cwHistoryIndex > 0) this.cwHistoryIndex -= 1;
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'dpad:down') {
+      if (this.cwHistoryIndex >= 0) {
+        if (this.cwHistoryIndex < this.historyEntries.length - 1) this.cwHistoryIndex += 1;
+        else this.cwHistoryIndex = -1;
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'dpad:left' || act === 'dpad:right') {
+      if (this.cwHistoryIndex >= 0 && this.historyEntries[this.cwHistoryIndex]) {
+        this.currentInput = this.historyEntries[this.cwHistoryIndex].expr;
+        this.cwHistoryIndex = -1;
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'ac') {
+      this.currentInput = '';
+      this.cwHistoryIndex = -1;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'del') {
+      if (this.currentInput.length > 0) {
+        this.currentInput = this.currentInput.slice(0, -1);
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'toggle-sd') {
+      if (this.historyEntries.length > 0) {
+        const last = this.historyEntries[this.historyEntries.length - 1];
+        last.displayMode = last.displayMode === 'dec' ? 'frac' : 'dec';
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'exe') {
+      if (!this.currentInput.trim()) return true;
+      try {
+        const val = this.evaluateExpression(this.currentInput);
+        this.lastNumericResult = val;
+        this.ansValue = val;
+        this.historyEntries.push({
+          expr: this.currentInput,
+          val: Number(val),
+          displayMode: 'dec'
+        });
+        this.currentInput = '';
+        this.cwHistoryIndex = -1;
+      } catch (err) {
+        this.historyEntries.push({
+          expr: this.currentInput,
+          val: 0,
+          err: 'Syntax ERROR'
+        });
+      }
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act.startsWith('ins:') || act.startsWith('var:')) {
+      const tk = act.slice(4);
+      this.currentInput += tk;
+      this.renderOSDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  handleCwComplexAction(act) {
+    const st = this.cwState.cplx;
+    if (act === 'optn') {
+      st.optnOpen = !st.optnOpen;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (st.optnOpen) {
+      if (act === 'ins:1') st.input += 'arg(';
+      else if (act === 'ins:2') st.input += 'conj(';
+      else if (act === 'ins:3') st.input += 'ReP(';
+      else if (act === 'ins:4') st.input += 'ImP(';
+      else if (act === 'ins:5') st.format = 'polar';
+      else if (act === 'ins:6') st.format = 'rect';
+      st.optnOpen = false;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (act === 'eng' || act === 'ins:i') {
+      st.input += 'i';
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'toggle-sd') {
+      st.format = st.format === 'rect' ? 'polar' : 'rect';
+      if (st.input) this.handleCwComplexAction('exe');
+      else this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'ac') {
+      st.input = '';
+      st.result = null;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'del') {
+      st.input = st.input.slice(0, -1);
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'exe') {
+      try {
+        let res = evaluateComplexExpression(st.input, this.angleUnit);
+        if (st.format === 'polar' && !res.includes('∠')) {
+          res = evaluateComplexExpression(`pol(${st.input})`, this.angleUnit);
+        }
+        st.result = res;
+      } catch (err) {
+        st.result = 'Math ERROR';
+      }
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act.startsWith('ins:') || act.startsWith('var:')) {
+      st.input += act.slice(4);
+      this.renderOSDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  handleCwBaseNAction(act) {
+    const st = this.cwState.base;
+    if (act === 'ins:^2') { st.activeBase = 'DEC'; this.renderOSDisplay(); return true; }
+    if (act === 'ins:^') { st.activeBase = 'HEX'; this.renderOSDisplay(); return true; }
+    if (act === 'ins:log10(') { st.activeBase = 'BIN'; this.renderOSDisplay(); return true; }
+    if (act === 'ins:ln(') { st.activeBase = 'OCT'; this.renderOSDisplay(); return true; }
+
+    if (st.activeBase === 'HEX') {
+      if (act === 'ins:-' || act === 'var:A') { st.input += 'A'; this.renderOSDisplay(); return true; }
+      if (act === 'ins:°' || act === 'var:B') { st.input += 'B'; this.renderOSDisplay(); return true; }
+      if (act.startsWith('ins:abs') || act === 'var:C') { st.input += 'C'; this.renderOSDisplay(); return true; }
+      if (act.startsWith('ins:sin') || act === 'var:D') { st.input += 'D'; this.renderOSDisplay(); return true; }
+      if (act.startsWith('ins:cos') || act === 'var:E') { st.input += 'E'; this.renderOSDisplay(); return true; }
+      if (act.startsWith('ins:tan') || act === 'var:F') { st.input += 'F'; this.renderOSDisplay(); return true; }
+    }
+
+    if (act === 'optn') {
+      st.optnOpen = !st.optnOpen;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (st.optnOpen) {
+      if (act === 'ins:1') st.input += ' and ';
+      else if (act === 'ins:2') st.input += ' or ';
+      else if (act === 'ins:3') st.input += ' xor ';
+      else if (act === 'ins:4') st.input += ' xnor ';
+      else if (act === 'ins:5') st.input += 'Not(';
+      else if (act === 'ins:6') st.input += 'Neg(';
+      st.optnOpen = false;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (act === 'ac') {
+      st.input = '';
+      st.result = 0;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'del') {
+      st.input = st.input.slice(0, -1);
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'exe') {
+      const baseNum = st.activeBase === 'HEX' ? 16 : (st.activeBase === 'BIN' ? 2 : (st.activeBase === 'OCT' ? 8 : 10));
+      st.result = evaluateBaseNExpression(st.input, baseNum);
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act.startsWith('ins:') || act.startsWith('var:')) {
+      st.input += act.slice(4);
+      this.renderOSDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  handleCwMatrixAction(act) {
+    const st = this.cwState.matrix;
+    const curMat = this.matrices[st.selectedMat] || [[0, 0], [0, 0]];
+    const rows = curMat.length || 2;
+    const cols = curMat[0]?.length || 2;
+
+    if (act === 'optn') {
+      st.optnOpen = !st.optnOpen;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (st.optnOpen) {
+      if (act === 'ins:1') st.subView = 'dim';
+      else if (act === 'ins:2') st.subView = 'edit';
+      else if (act === 'ins:3') st.expr += 'MatA';
+      else if (act === 'ins:4') st.expr += 'MatB';
+      else if (act === 'ins:5') st.expr += 'MatC';
+      else if (act === 'ins:6') st.expr += 'MatAns';
+      else if (act === 'ins:7') st.expr += 'Det(';
+      else if (act === 'ins:8') st.expr += 'Trn(';
+      st.optnOpen = false;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (st.subView === 'edit') {
+      if (act === 'dpad:up') { st.cursorRow = Math.max(0, st.cursorRow - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.cursorRow = Math.min(rows - 1, st.cursorRow + 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:left') { st.cursorCol = Math.max(0, st.cursorCol - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.cursorCol = Math.min(cols - 1, st.cursorCol + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'calc'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          curMat[st.cursorRow][st.cursorCol] = parseFloat(st.inputBuf) || 0;
+          st.inputBuf = '';
+        }
+        st.cursorCol += 1;
+        if (st.cursorCol >= cols) {
+          st.cursorCol = 0;
+          st.cursorRow = (st.cursorRow + 1) % rows;
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === 'dim') {
+      if (act.startsWith('ins:')) {
+        const n = parseInt(act.slice(4), 10);
+        if (n >= 1 && n <= 4) {
+          this.matrices[st.selectedMat] = Array.from({ length: n }, () => Array(n).fill(0));
+          st.subView = 'edit';
+          st.cursorRow = 0;
+          st.cursorCol = 0;
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      if (act === 'exe') { st.subView = 'edit'; this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'calc'; this.renderOSDisplay(); return true; }
+    }
+
+    // Calc view
+    if (act === 'ac') { st.expr = ''; st.resultMat = null; this.renderOSDisplay(); return true; }
+    if (act === 'del') { st.expr = st.expr.slice(0, -1); this.renderOSDisplay(); return true; }
+    if (act === 'exe') {
+      try {
+        let e = st.expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+        if (e.includes('Det(')) {
+          const m = /Det\((Mat[A-D]|MatAns)\)/i.exec(e);
+          if (m) {
+            const k = m[1].replace('Mat', '');
+            const target = k === 'Ans' ? (this.matrices.Ans || [[1, 0], [0, 1]]) : this.matrices[k];
+            st.resultMat = determinantMatrix(target);
+          }
+        } else if (e.includes('Trn(')) {
+          const m = /Trn\((Mat[A-D]|MatAns)\)/i.exec(e);
+          if (m) {
+            const k = m[1].replace('Mat', '');
+            const target = k === 'Ans' ? this.matrices.Ans : this.matrices[k];
+            st.resultMat = transposeMatrix(target);
+            this.matrices.Ans = st.resultMat;
+          }
+        } else if (e.includes('*')) {
+          const [m1, m2] = e.split('*').map(s => s.trim().replace('Mat', ''));
+          const mat1 = m1 === 'Ans' ? this.matrices.Ans : this.matrices[m1];
+          const mat2 = m2 === 'Ans' ? this.matrices.Ans : this.matrices[m2];
+          st.resultMat = multiplyMatrices(mat1, mat2);
+          this.matrices.Ans = st.resultMat;
+        } else if (e.includes('+')) {
+          const [m1, m2] = e.split('+').map(s => s.trim().replace('Mat', ''));
+          const mat1 = m1 === 'Ans' ? this.matrices.Ans : this.matrices[m1];
+          const mat2 = m2 === 'Ans' ? this.matrices.Ans : this.matrices[m2];
+          st.resultMat = addMatrices(mat1, mat2);
+          this.matrices.Ans = st.resultMat;
+        } else {
+          const k = e.trim().replace('Mat', '');
+          st.resultMat = k === 'Ans' ? this.matrices.Ans : this.matrices[k];
+        }
+      } catch (err) {
+        st.resultMat = 'Dimension ERROR';
+      }
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act.startsWith('ins:') || act.startsWith('var:')) {
+      st.expr += act.slice(4);
+      this.renderOSDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  handleCwVectorAction(act) {
+    const st = this.cwState.vector;
+    const curVct = this.vectors[st.selectedVct] || [[0, 0, 0]];
+    const vctRow = curVct[0] || [0, 0, 0];
+    const dim = vctRow.length;
+
+    if (act === 'optn') {
+      st.optnOpen = !st.optnOpen;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (st.optnOpen) {
+      if (act === 'ins:1') st.subView = 'edit';
+      else if (act === 'ins:2') st.expr += 'VctA';
+      else if (act === 'ins:3') st.expr += 'VctB';
+      else if (act === 'ins:4') st.expr += 'VctAns';
+      else if (act === 'ins:5') st.expr += ' • ';
+      else if (act === 'ins:6') st.expr += 'Abs(';
+      else if (act === 'ins:7') st.expr += 'UnitV(';
+      st.optnOpen = false;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (st.subView === 'edit') {
+      if (act === 'dpad:left') { st.cursorIdx = Math.max(0, st.cursorIdx - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.cursorIdx = Math.min(dim - 1, st.cursorIdx + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'calc'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          vctRow[st.cursorIdx] = parseFloat(st.inputBuf) || 0;
+          st.inputBuf = '';
+        }
+        st.cursorIdx = (st.cursorIdx + 1) % dim;
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    // Calc view
+    if (act === 'ac') { st.expr = ''; st.resultVct = null; this.renderOSDisplay(); return true; }
+    if (act === 'del') { st.expr = st.expr.slice(0, -1); this.renderOSDisplay(); return true; }
+    if (act === 'exe') {
+      try {
+        const e = st.expr;
+        if (e.includes('•')) {
+          const [v1Key, v2Key] = e.split('•').map(s => s.trim().replace('Vct', ''));
+          const v1 = (v1Key === 'Ans' ? this.vectors.Ans : this.vectors[v1Key])[0];
+          const v2 = (v2Key === 'Ans' ? this.vectors.Ans : this.vectors[v2Key])[0];
+          let dot = 0;
+          for (let i = 0; i < Math.min(v1.length, v2.length); i += 1) dot += v1[i] * v2[i];
+          st.resultVct = dot;
+        } else if (e.includes('+')) {
+          const [v1Key, v2Key] = e.split('+').map(s => s.trim().replace('Vct', ''));
+          const v1 = (v1Key === 'Ans' ? this.vectors.Ans : this.vectors[v1Key])[0];
+          const v2 = (v2Key === 'Ans' ? this.vectors.Ans : this.vectors[v2Key])[0];
+          const sum = v1.map((v, i) => v + (v2[i] || 0));
+          st.resultVct = [sum];
+          this.vectors.Ans = [sum];
+        } else if (e.includes('Abs(')) {
+          const m = /Abs\((Vct[A-D]|VctAns)\)/i.exec(e);
+          if (m) {
+            const vKey = m[1].replace('Vct', '');
+            const v = (vKey === 'Ans' ? this.vectors.Ans : this.vectors[vKey])[0];
+            const norm = Math.hypot(...v);
+            st.resultVct = Number(norm.toFixed(5));
+          }
+        } else {
+          const k = e.trim().replace('Vct', '');
+          st.resultVct = k === 'Ans' ? this.vectors.Ans : this.vectors[k];
+        }
+      } catch (err) {
+        st.resultVct = 'Dimension ERROR';
+      }
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act.startsWith('ins:') || act.startsWith('var:')) {
+      st.expr += act.slice(4);
+      this.renderOSDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  handleCwStatisticsAction(act) {
+    const st = this.cwState.stat;
+    if (act === 'optn') {
+      st.optnOpen = !st.optnOpen;
+      this.renderOSDisplay();
+      return true;
+    }
+    if (st.optnOpen) {
+      if (act === 'ins:1') st.subView = 'menu';
+      else if (act === 'ins:2') st.subView = 'table';
+      else if (act === 'ins:3') {
+        st.oneVarStats = computeOneVarStats(st.rows.map(r => r.x));
+        st.subView = '1var-res';
+        st.resScrollIdx = 0;
+      } else if (act === 'ins:4') {
+        st.regressionStats = computeRegressionModel(st.rows.map(r => r.x), st.rows.map(r => r.y), 'linear');
+        st.subView = '2var-res';
+      }
+      st.optnOpen = false;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (st.subView === 'menu') {
+      if (act.startsWith('ins:')) {
+        const t = parseInt(act.slice(4), 10);
+        if (t >= 1 && t <= 4) {
+          st.type = t;
+          st.subView = 'table';
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (st.subView === 'table') {
+      const is2Var = st.type > 1;
+      const maxCol = is2Var ? 2 : 1;
+      if (act === 'dpad:up') { st.cursorRow = Math.max(0, st.cursorRow - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.cursorRow = Math.min(st.rows.length - 1, st.cursorRow + 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:left') { st.cursorCol = Math.max(0, st.cursorCol - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.cursorCol = Math.min(maxCol, st.cursorCol + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.optnOpen = true; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (!st.rows[st.cursorRow]) st.rows[st.cursorRow] = { x: 0, y: 0, freq: 1 };
+        const curR = st.rows[st.cursorRow];
+        if (st.inputBuf !== '') {
+          const val = parseFloat(st.inputBuf) || 0;
+          if (st.cursorCol === 0) curR.x = val;
+          else if (st.cursorCol === 1 && is2Var) curR.y = val;
+          else curR.freq = val;
+          st.inputBuf = '';
+        }
+        st.cursorRow += 1;
+        if (st.cursorRow >= st.rows.length) {
+          st.rows.push({ x: 0, y: 0, freq: 1 });
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === '1var-res') {
+      if (act === 'dpad:up') { st.resScrollIdx = Math.max(0, (st.resScrollIdx || 0) - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.resScrollIdx = Math.min(7, (st.resScrollIdx || 0) + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'table'; this.renderOSDisplay(); return true; }
+    }
+    if (st.subView === '2var-res') {
+      if (act === 'ac') { st.subView = 'table'; this.renderOSDisplay(); return true; }
+    }
+    return false;
+  }
+
+  handleCwDistributionAction(act) {
+    const st = this.cwState.dist;
+    if (st.subView === 'menu') {
+      if (act.startsWith('ins:')) {
+        const t = parseInt(act.slice(4), 10);
+        if (t >= 1 && t <= 7) {
+          st.type = t;
+          st.subView = 'params';
+          st.paramIdx = 0;
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (st.subView === 'params') {
+      const fieldCount = (st.type === 2) ? 4 : (st.type === 1 || st.type === 3 || st.type === 4 || st.type === 5 ? 3 : 2);
+      if (act === 'dpad:up') { st.paramIdx = Math.max(0, st.paramIdx - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.paramIdx = Math.min(fieldCount - 1, st.paramIdx + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'menu'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        const saveParam = (val) => {
+          if (st.type === 1) {
+            if (st.paramIdx === 0) st.params.x = val;
+            else if (st.paramIdx === 1) st.params.sigma = val;
+            else st.params.mu = val;
+          } else if (st.type === 2) {
+            if (st.paramIdx === 0) st.params.lower = val;
+            else if (st.paramIdx === 1) st.params.upper = val;
+            else if (st.paramIdx === 2) st.params.sigma = val;
+            else st.params.mu = val;
+          } else if (st.type === 3) {
+            if (st.paramIdx === 0) st.params.area = val;
+            else if (st.paramIdx === 1) st.params.sigma = val;
+            else st.params.mu = val;
+          } else if (st.type === 4 || st.type === 5) {
+            if (st.paramIdx === 0) st.params.x = val;
+            else if (st.paramIdx === 1) st.params.n = val;
+            else st.params.p = val;
+          } else if (st.type === 6 || st.type === 7) {
+            if (st.paramIdx === 0) st.params.x = val;
+            else st.params.lambda = val;
+          }
+        };
+
+        if (st.inputBuf !== '') {
+          saveParam(parseFloat(st.inputBuf) || 0);
+          st.inputBuf = '';
+        }
+
+        if (st.paramIdx < fieldCount - 1) {
+          st.paramIdx += 1;
+        } else {
+          // Execute calculation
+          let res = 0;
+          if (st.type === 1) res = cwNormalPdf(st.params.x, st.params.mu, st.params.sigma);
+          else if (st.type === 2) res = cwNormalCdf(st.params.lower, st.params.upper, st.params.mu, st.params.sigma);
+          else if (st.type === 3) res = cwInvNorm(st.params.area, st.params.mu, st.params.sigma);
+          else if (st.type === 4) res = cwBinomPdf(st.params.x, st.params.n, st.params.p);
+          else if (st.type === 5) res = cwBinomCdf(st.params.x, st.params.n, st.params.p);
+          else if (st.type === 6) res = cwPoissonPdf(st.params.x, st.params.lambda);
+          else if (st.type === 7) res = cwPoissonCdf(st.params.x, st.params.lambda);
+          st.resultVal = Number(res.toFixed(8));
+          st.subView = 'result';
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === 'result') {
+      if (act === 'ac' || act === 'exit') {
+        st.subView = 'params';
+        this.renderOSDisplay();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  handleCwSpreadsheetAction(act) {
+    const st = this.cwState.sheet;
+    const cols = ['A', 'B', 'C', 'D', 'E'];
+    if (act === 'dpad:up') { st.cursorRow = Math.max(0, st.cursorRow - 1); this.renderOSDisplay(); return true; }
+    if (act === 'dpad:down') { st.cursorRow = Math.min(44, st.cursorRow + 1); this.renderOSDisplay(); return true; }
+    if (act === 'dpad:left') { st.cursorCol = Math.max(0, st.cursorCol - 1); this.renderOSDisplay(); return true; }
+    if (act === 'dpad:right') { st.cursorCol = Math.min(4, st.cursorCol + 1); this.renderOSDisplay(); return true; }
+    if (act === 'ac') { st.inputBuf = ''; this.renderOSDisplay(); return true; }
+    if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+    if (act === 'exe') {
+      const curAddr = `${cols[st.cursorCol]}${st.cursorRow + 1}`;
+      if (st.inputBuf !== '') {
+        const raw = st.inputBuf;
+        let val = parseFloat(raw) || 0;
+        if (raw.startsWith('=')) {
+          try {
+            let formula = raw.slice(1);
+            cols.forEach(cL => {
+              for (let r = 1; r <= 45; r += 1) {
+                const a = `${cL}${r}`;
+                if (formula.includes(a)) {
+                  const cellV = st.cells[a]?.val ?? 0;
+                  formula = formula.replaceAll(a, `(${cellV})`);
+                }
+              }
+            });
+            val = this.evaluateExpression(formula);
+          } catch (err) {
+            val = 'ERROR';
+          }
+        }
+        st.cells[curAddr] = { raw, val };
+        st.inputBuf = '';
+      }
+      st.cursorRow = Math.min(44, st.cursorRow + 1);
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act.startsWith('ins:') || act.startsWith('var:')) {
+      st.inputBuf += act.slice(4);
+      this.renderOSDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  handleCwTableAction(act) {
+    const st = this.cwState.table;
+    if (st.subView === 'fx') {
+      if (act === 'ac') { st.fx = ''; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.fx = st.fx.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') { st.subView = 'gx'; this.renderOSDisplay(); return true; }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.fx += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+    if (st.subView === 'gx') {
+      if (act === 'ac') { st.gx = ''; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.gx = st.gx.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') { st.subView = 'range'; st.rangeCursor = 0; this.renderOSDisplay(); return true; }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.gx += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+    if (st.subView === 'range') {
+      if (act === 'dpad:up') { st.rangeCursor = Math.max(0, st.rangeCursor - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.rangeCursor = Math.min(2, st.rangeCursor + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'fx'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          const v = parseFloat(st.inputBuf) || 0;
+          if (st.rangeCursor === 0) st.range.start = v;
+          else if (st.rangeCursor === 1) st.range.end = v;
+          else st.range.step = v || 1;
+          st.inputBuf = '';
+        }
+        if (st.rangeCursor < 2) {
+          st.rangeCursor += 1;
+        } else {
+          // Generate Table
+          const rows = [];
+          const step = st.range.step || 1;
+          for (let x = st.range.start; x <= st.range.end + 1e-9; x += step) {
+            const rx = Number(x.toFixed(4));
+            let rFx = 0;
+            let rGx = 0;
+            try {
+              rFx = Number(this.evaluateExpression(st.fx.replace(/x/gi, `(${rx})`)).toFixed(4));
+            } catch (_) { rFx = 'ERROR'; }
+            if (st.gx.trim()) {
+              try {
+                rGx = Number(this.evaluateExpression(st.gx.replace(/x/gi, `(${rx})`)).toFixed(4));
+              } catch (_) { rGx = 'ERROR'; }
+            }
+            rows.push({ x: rx, fx: rFx, gx: rGx });
+          }
+          st.rows = rows;
+          st.cursorRow = 0;
+          st.subView = 'table';
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+    if (st.subView === 'table') {
+      if (act === 'dpad:up') { st.cursorRow = Math.max(0, st.cursorRow - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.cursorRow = Math.min(st.rows.length - 1, st.cursorRow + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'fx'; this.renderOSDisplay(); return true; }
+      return true;
+    }
+    return false;
+  }
+
+  handleCwEquationAction(act) {
+    const st = this.cwState.eqn;
+    if (st.subView === 'menu') {
+      if (act === 'ins:1') st.subView = 'simul-n';
+      else if (act === 'ins:2') st.subView = 'poly-deg';
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (st.subView === 'simul-n') {
+      if (act.startsWith('ins:')) {
+        const n = parseInt(act.slice(4), 10);
+        if (n >= 2 && n <= 4) {
+          st.unknowns = n;
+          st.simulCoeffs = Array.from({ length: n }, () => Array(n + 1).fill(0));
+          st.simulRow = 0;
+          st.simulCol = 0;
+          st.subView = 'simul-grid';
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (st.subView === 'simul-grid') {
+      const n = st.unknowns;
+      if (act === 'dpad:up') { st.simulRow = Math.max(0, st.simulRow - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:down') { st.simulRow = Math.min(n - 1, st.simulRow + 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:left') { st.simulCol = Math.max(0, st.simulCol - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.simulCol = Math.min(n, st.simulCol + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'simul-n'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          st.simulCoeffs[st.simulRow][st.simulCol] = parseFloat(st.inputBuf) || 0;
+          st.inputBuf = '';
+        }
+        st.simulCol += 1;
+        if (st.simulCol > n) {
+          st.simulCol = 0;
+          st.simulRow += 1;
+        }
+        if (st.simulRow >= n) {
+          // Solve system
+          try {
+            st.simulRoots = solveSimultaneousLinearSystem(st.simulCoeffs);
+            st.subView = 'simul-res';
+          } catch (_) {
+            st.simulRoots = ['No Solution / Infinite'];
+            st.subView = 'simul-res';
+          }
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === 'simul-res') {
+      if (act === 'ac' || act === 'exit') {
+        st.subView = 'simul-grid';
+        st.simulRow = 0;
+        st.simulCol = 0;
+        this.renderOSDisplay();
+        return true;
+      }
+    }
+
+    if (st.subView === 'poly-deg') {
+      if (act.startsWith('ins:')) {
+        const d = parseInt(act.slice(4), 10);
+        if (d >= 2 && d <= 4) {
+          st.polyDegree = d;
+          st.polyCoeffs = Array(d + 1).fill(0);
+          st.polyCol = 0;
+          st.subView = 'poly-grid';
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (st.subView === 'poly-grid') {
+      const len = st.polyDegree + 1;
+      if (act === 'dpad:left') { st.polyCol = Math.max(0, st.polyCol - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.polyCol = Math.min(len - 1, st.polyCol + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'poly-deg'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          st.polyCoeffs[st.polyCol] = parseFloat(st.inputBuf) || 0;
+          st.inputBuf = '';
+        }
+        st.polyCol += 1;
+        if (st.polyCol >= len) {
+          st.polyRoots = solvePolynomialRoots(st.polyDegree, st.polyCoeffs);
+          st.subView = 'poly-res';
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === 'poly-res') {
+      if (act === 'ac' || act === 'exit') {
+        st.subView = 'poly-grid';
+        st.polyCol = 0;
+        this.renderOSDisplay();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  handleCwInequalityAction(act) {
+    const st = this.cwState.ineq;
+    if (st.subView === 'deg') {
+      if (act.startsWith('ins:')) {
+        const d = parseInt(act.slice(4), 10);
+        if (d >= 2 && d <= 4) {
+          st.degree = d;
+          st.subView = 'form';
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (st.subView === 'form') {
+      if (act.startsWith('ins:')) {
+        const f = parseInt(act.slice(4), 10);
+        if (f >= 1 && f <= 4) {
+          st.form = f;
+          st.coeffs = Array(st.degree + 1).fill(0);
+          st.cursorCol = 0;
+          st.subView = 'grid';
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      return true;
+    }
+
+    if (st.subView === 'grid') {
+      const len = st.degree + 1;
+      if (act === 'dpad:left') { st.cursorCol = Math.max(0, st.cursorCol - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.cursorCol = Math.min(len - 1, st.cursorCol + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'form'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          st.coeffs[st.cursorCol] = parseFloat(st.inputBuf) || 0;
+          st.inputBuf = '';
+        }
+        st.cursorCol += 1;
+        if (st.cursorCol >= len) {
+          st.solutionText = cwSolveInequalityRoots(st.degree, st.form, st.coeffs);
+          st.subView = 'result';
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === 'result') {
+      if (act === 'ac' || act === 'exit') {
+        st.subView = 'grid';
+        st.cursorCol = 0;
+        this.renderOSDisplay();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  handleCwRatioAction(act) {
+    const st = this.cwState.ratio;
+    if (st.subView === 'type') {
+      if (act === 'ins:1') { st.type = 1; st.subView = 'grid'; st.cursorCol = 0; }
+      else if (act === 'ins:2') { st.type = 2; st.subView = 'grid'; st.cursorCol = 0; }
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (st.subView === 'grid') {
+      const isT1 = st.type === 1;
+      const letters = isT1 ? ['A', 'B', 'D'] : ['A', 'B', 'C'];
+      const curLet = letters[st.cursorCol];
+
+      if (act === 'dpad:left') { st.cursorCol = Math.max(0, st.cursorCol - 1); this.renderOSDisplay(); return true; }
+      if (act === 'dpad:right') { st.cursorCol = Math.min(2, st.cursorCol + 1); this.renderOSDisplay(); return true; }
+      if (act === 'ac') { st.subView = 'type'; this.renderOSDisplay(); return true; }
+      if (act === 'del') { st.inputBuf = st.inputBuf.slice(0, -1); this.renderOSDisplay(); return true; }
+      if (act === 'exe') {
+        if (st.inputBuf !== '') {
+          st.values[curLet] = parseFloat(st.inputBuf) || 0;
+          st.inputBuf = '';
+        }
+        st.cursorCol += 1;
+        if (st.cursorCol > 2) {
+          // Solve ratio
+          if (isT1) {
+            // A : B = X : D => X = (A * D) / B
+            if (st.values.B === 0) st.resultX = 'Math ERROR';
+            else {
+              const xVal = (st.values.A * st.values.D) / st.values.B;
+              st.resultX = Number.isInteger(xVal) ? String(xVal) : `${Number(xVal.toFixed(5))} [${st.values.A * st.values.D}/${st.values.B}]`;
+            }
+          } else {
+            // A : B = C : X => X = (B * C) / A
+            if (st.values.A === 0) st.resultX = 'Math ERROR';
+            else {
+              const xVal = (st.values.B * st.values.C) / st.values.A;
+              st.resultX = Number.isInteger(xVal) ? String(xVal) : `${Number(xVal.toFixed(5))} [${st.values.B * st.values.C}/${st.values.A}]`;
+            }
+          }
+          st.subView = 'result';
+        }
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act.startsWith('ins:') || act.startsWith('var:')) {
+        st.inputBuf += act.slice(4);
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    if (st.subView === 'result') {
+      if (act === 'ac' || act === 'exit') {
+        st.subView = 'grid';
+        st.cursorCol = 0;
+        this.renderOSDisplay();
+        return true;
+      }
+    }
+    return false;
   }
 
   renderClassWizMenu(bodyEl) {

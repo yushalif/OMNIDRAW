@@ -1336,8 +1336,12 @@ export class ToolbarController {
     }
 
     if (this.magneticSnapBtn) {
+      const isSnapOn = Boolean(store.getState().magneticSnapOn);
+      this.magneticSnapBtn.classList.toggle('active', isSnapOn);
+      this.magneticSnapBtn.innerHTML = `<span>${TOOLBAR_SVGS.magnet}</span><span>Snap: ${isSnapOn ? 'ON' : 'OFF'}</span>`;
+
       this.magneticSnapBtn.addEventListener('click', () => {
-        const nextSnap = store.getState().magneticSnapOn === false;
+        const nextSnap = !Boolean(store.getState().magneticSnapOn);
         store.setState({ magneticSnapOn: nextSnap }, 'snap:toggled');
         this.magneticSnapBtn.classList.toggle('active', nextSnap);
         this.magneticSnapBtn.innerHTML = `<span>${TOOLBAR_SVGS.magnet}</span><span>Snap: ${nextSnap ? 'ON' : 'OFF'}</span>`;

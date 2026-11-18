@@ -301,7 +301,7 @@ export function configureFabricDefaults() {
 
       // 1. If obj is the active object (or member of current activeSelection):
       // The user has selected this item/group and is interacting with its bounding box!
-      // Clicking anywhere inside its bounding box (containsPoint) MUST target it without per-pixel transparency rejection!
+      // Clicking/touching anywhere inside its bounding box MUST target it without per-pixel transparency rejection!
       const activeObj = this._activeObject;
       if (
         activeObj &&
@@ -311,6 +311,17 @@ export function configureFabricDefaults() {
       ) {
         if (typeof activeObj.containsPoint === 'function' && activeObj.containsPoint(pointer)) {
           return true;
+        }
+        if (activeObj.getBoundingRect) {
+          const abr = activeObj.getBoundingRect(true, true);
+          if (
+            pointer.x >= abr.left - 6 &&
+            pointer.x <= abr.left + abr.width + 6 &&
+            pointer.y >= abr.top - 6 &&
+            pointer.y <= abr.top + abr.height + 6
+          ) {
+            return true;
+          }
         }
         if (typeof obj.containsPoint === 'function') {
           let pt = pointer;
@@ -327,18 +338,28 @@ export function configureFabricDefaults() {
 
       // 2. If Ctrl/Cmd is held with select tool, allow targeting ink strokes inside their bounds without transparent pixel rejection
       const state = store.getState();
-      if (
-        state &&
-        state.activeTool === 'select' &&
-        (obj.type === 'path' || obj.omniType === 'ink' || obj.omniType === 'highlighter')
-      ) {
+      if (state && state.activeTool === 'select') {
         const isCtrlHeld = Boolean(
           window.__OMNIBOARD__?.isCtrlHeld ||
+            window.__OMNIBOARD__?.boardManager?.isCtrlHeld ||
             window.event?.ctrlKey ||
             window.event?.metaKey
         );
-        if (isCtrlHeld && typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
-          return true;
+        if (isCtrlHeld) {
+          if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
+            return true;
+          }
+          if (obj.getBoundingRect) {
+            const obr = obj.getBoundingRect(true, true);
+            if (
+              pointer.x >= obr.left - 8 &&
+              pointer.x <= obr.left + obr.width + 8 &&
+              pointer.y >= obr.top - 8 &&
+              pointer.y <= obr.top + obr.height + 8
+            ) {
+              return true;
+            }
+          }
         }
       }
 
@@ -348,28 +369,19 @@ export function configureFabricDefaults() {
     const origIsClickForGroup = fabric.Canvas.prototype._isClickForGroup;
     fabric.Canvas.prototype._isClickForGroup = function (e, target) {
       const isCtrlHeld = Boolean(
-        e.ctrlKey ||
-        e.metaKey ||
-        window.__OMNIBOARD__?.isCtrlHeld
+        e?.ctrlKey ||
+        e?.metaKey ||
+        window.__OMNIBOARD__?.isCtrlHeld ||
+        window.__OMNIBOARD__?.boardManager?.isCtrlHeld
       );
       // If user holds Ctrl in select mode over an active selection, do NOT deselect member items!
-      // This allows holding Ctrl while clicking & dragging any selection to clone/duplicate it cleanly!
-      if (isCtrlHeld && !e.shiftKey && this._activeObject) {
-        if (
-          target === this._activeObject ||
-          (this._activeObject.type === 'activeSelection' &&
-            typeof this._activeObject.contains === 'function' &&
-            this._activeObject.contains(target)) ||
-          (this._activeObject.type === 'activeSelection' &&
-            Array.isArray(this._activeObject._objects) &&
-            this._activeObject._objects.includes(target))
-        ) {
-          return false;
-        }
+      // This allows holding Ctrl while clicking/touching & dragging any selection to clone/duplicate it cleanly!
+      if (isCtrlHeld && !e?.shiftKey && this._activeObject) {
+        return false;
       }
       return origIsClickForGroup
         ? origIsClickForGroup.call(this, e, target)
-        : Boolean(e.shiftKey || e.ctrlKey || e.metaKey);
+        : Boolean(e?.shiftKey || e?.ctrlKey || e?.metaKey);
     };
 
     fabric.Canvas.prototype.__omniTargetingPatched = true;

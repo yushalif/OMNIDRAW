@@ -1107,33 +1107,64 @@ export class BoardManager {
     };
     this.syncBoardImagesSelectability = syncBoardImagesSelectability;
 
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Shift' && !this.isShiftSelectHeld) {
-        this.isShiftSelectHeld = true;
-        syncBoardImagesSelectability(true);
-      }
-      if (e.key === 'Control' || e.key === 'Meta') {
-        this.isCtrlHeld = true;
-        if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = true;
-      }
-    });
-    window.addEventListener('keyup', (e) => {
-      if (e.key === 'Shift' && this.isShiftSelectHeld) {
-        this.isShiftSelectHeld = false;
-        syncBoardImagesSelectability(false);
-      }
-      if (e.key === 'Control' || e.key === 'Meta') {
-        this.isCtrlHeld = false;
-        if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = false;
-      }
-    });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Shift' && !this.isShiftSelectHeld) {
+          this.isShiftSelectHeld = true;
+          syncBoardImagesSelectability(true);
+        }
+        if (e.key === 'Control' || e.key === 'Meta' || e.ctrlKey || e.metaKey) {
+          this.isCtrlHeld = true;
+          if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = true;
+        }
+      },
+      { capture: true }
+    );
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (e.key === 'Shift' && this.isShiftSelectHeld) {
+          this.isShiftSelectHeld = false;
+          syncBoardImagesSelectability(false);
+        }
+        if (e.key === 'Control' || e.key === 'Meta' || (!e.ctrlKey && !e.metaKey)) {
+          this.isCtrlHeld = false;
+          if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = false;
+        }
+      },
+      { capture: true }
+    );
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          this.isCtrlHeld = true;
+          if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = true;
+        }
+      },
+      { capture: true }
+    );
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (typeof e.ctrlKey === 'boolean') {
+          const held = Boolean(e.ctrlKey || e.metaKey);
+          this.isCtrlHeld = held;
+          if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = held;
+        }
+      },
+      { capture: true, passive: true }
+    );
     window.addEventListener('blur', () => {
       if (this.isShiftSelectHeld) {
         this.isShiftSelectHeld = false;
         syncBoardImagesSelectability(false);
       }
-      this.isCtrlHeld = false;
-      if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = false;
+      if (!this.clonerOrigin) {
+        this.isCtrlHeld = false;
+        if (window.__OMNIBOARD__) window.__OMNIBOARD__.isCtrlHeld = false;
+      }
     });
 
     // Drag-and-Drop PDF & Image Import directly onto the workspace
@@ -1320,37 +1351,61 @@ export class BoardManager {
 
       let target = opt.target;
       const currentActive = this.canvas.getActiveObject();
-      const pointer = this.canvas.getPointer(evt, true);
+      const pointer = this.canvas.getPointer(evt);
 
-      // If Fabric didn't resolve a target, check if clicking inside the currently active object or selection:
-      if (!target && currentActive && state.activeTool === 'select') {
-        const isInside =
-          (typeof currentActive.containsPoint === 'function' && currentActive.containsPoint(pointer)) ||
-          (currentActive.type === 'activeSelection' &&
-            Array.isArray(currentActive._objects) &&
-            currentActive._objects.some((child) => {
-              const m = child.calcTransformMatrix();
-              const inv = window.fabric.util.invertTransform(m);
-              const lp = window.fabric.util.transformPoint(pointer, inv);
-              return typeof child.containsPoint === 'function' && child.containsPoint(lp);
-            }));
-        if (isInside) {
-          target = currentActive;
-          this.canvas.setActiveObject(currentActive);
-        } else if (!evt.shiftKey && !evt.ctrlKey && !evt.metaKey) {
-          // Clicked outside active selection without modifier keys — discard active selection
-          this.canvas.discardActiveObject();
-          this.canvas.requestRenderAll();
-        }
-      }
+      const clientX =
+        evt.clientX ??
+        evt.touches?.[0]?.clientX ??
+        evt.changedTouches?.[0]?.clientX ??
+        0;
+      const clientY =
+        evt.clientY ??
+        evt.touches?.[0]?.clientY ??
+        evt.changedTouches?.[0]?.clientY ??
+        0;
+
+      const isSecondaryPress =
+        opt.button === 3 ||
+        evt.button === 2 ||
+        (typeof evt.buttons === 'number' && (evt.buttons & 2) !== 0);
+      const isPrimaryPress =
+        !isSecondaryPress &&
+        (evt.button === 0 ||
+          evt.button === undefined ||
+          evt.buttons === 1 ||
+          evt.pointerType === 'pen' ||
+          Boolean(evt.touches?.length));
 
       // Check if clicking near/inside an unselected stroke or object while holding Ctrl:
       const isCtrlHeldNow = Boolean(
         evt.ctrlKey ||
         evt.metaKey ||
         this.isCtrlHeld ||
-        window.__OMNIBOARD__?.isCtrlHeld
+        window.__OMNIBOARD__?.isCtrlHeld ||
+        window.__OMNIBOARD__?.boardManager?.isCtrlHeld
       );
+
+      // If Fabric didn't resolve a target, check if clicking inside the currently active object or selection:
+      if (!target && currentActive && state.activeTool === 'select') {
+        const br = currentActive.getBoundingRect ? currentActive.getBoundingRect(true, true) : null;
+        const isInside =
+          (typeof currentActive.containsPoint === 'function' && currentActive.containsPoint(pointer)) ||
+          (br &&
+            pointer.x >= br.left - 8 &&
+            pointer.x <= br.left + br.width + 8 &&
+            pointer.y >= br.top - 8 &&
+            pointer.y <= br.top + br.height + 8);
+
+        if (isInside) {
+          target = currentActive;
+          this.canvas.setActiveObject(currentActive);
+        } else if (!evt.shiftKey && !evt.ctrlKey && !evt.metaKey && !isCtrlHeldNow) {
+          // Clicked outside active selection without modifier keys — discard active selection
+          this.canvas.discardActiveObject();
+          this.canvas.requestRenderAll();
+        }
+      }
+
       if (!target && state.activeTool === 'select' && isCtrlHeldNow) {
         const objs = this.canvas.getObjects();
         for (let i = objs.length - 1; i >= 0; i -= 1) {
@@ -1364,10 +1419,10 @@ export class BoardManager {
           }
           const br = cand.getBoundingRect(true, true);
           if (
-            pointer.x >= br.left - 6 &&
-            pointer.x <= br.left + br.width + 6 &&
-            pointer.y >= br.top - 6 &&
-            pointer.y <= br.top + br.height + 6
+            pointer.x >= br.left - 8 &&
+            pointer.x <= br.left + br.width + 8 &&
+            pointer.y >= br.top - 8 &&
+            pointer.y <= br.top + br.height + 8
           ) {
             target = cand;
             this.canvas.setActiveObject(cand);
@@ -1376,9 +1431,9 @@ export class BoardManager {
         }
       }
 
-      if (state.activeTool === 'select' && evt.button === 0 && !target) {
+      if (state.activeTool === 'select' && isPrimaryPress && !target && !isCtrlHeldNow) {
         this.canvas.selection = true;
-        this.marqueeStartWorld = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        this.marqueeStartWorld = this.inkEngine.clientToWorld(clientX, clientY);
         this.marqueeEndWorld = this.marqueeStartWorld;
       } else {
         this.marqueeStartWorld = null;
@@ -1387,7 +1442,7 @@ export class BoardManager {
 
       // Allow Shift+Click, Right-Click, or 400ms Press-and-Hold to target an unselected board image under the cursor!
       if (!target && state.activeTool === 'select') {
-        const pt = this.inkEngine.clientToWorld(evt.clientX, evt.clientY);
+        const pt = this.inkEngine.clientToWorld(clientX, clientY);
         const objs = this.canvas.getObjects();
         for (let i = objs.length - 1; i >= 0; i -= 1) {
           const cand = objs[i];
@@ -1400,7 +1455,7 @@ export class BoardManager {
             pt.y >= br.top &&
             pt.y <= br.top + br.height
           ) {
-            if (evt.shiftKey && evt.button === 0 && !cand.omniLocked) {
+            if (evt.shiftKey && isPrimaryPress && !cand.omniLocked) {
               cand.__omniAllowSelect = true;
               applyObjectInteractionState(cand);
               target = cand;
@@ -1409,7 +1464,7 @@ export class BoardManager {
               this.updateSelectionTelemetry();
               break;
             }
-            if (opt.button === 3 || evt.button === 2) {
+            if (isSecondaryPress) {
               if (!cand.omniLocked) {
                 cand.__omniAllowSelect = true;
                 applyObjectInteractionState(cand);
@@ -1418,14 +1473,12 @@ export class BoardManager {
               this.canvas.requestRenderAll();
               this.updateSelectionTelemetry();
               if (this.onContextMenuRequest) {
-                this.onContextMenuRequest(cand, evt.clientX, evt.clientY);
+                this.onContextMenuRequest(cand, clientX, clientY);
               }
               return;
             }
             // Start 400ms hold timer on the image (only activates if cursor does not drag a selection box!)
-            const startX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
-            const startY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
-            this.holdStartPos = { x: startX, y: startY };
+            this.holdStartPos = { x: clientX, y: clientY };
             this.holdTarget = cand;
             this.holdTimer = window.setTimeout(() => {
               if (!this.holdTarget) return;
@@ -1459,8 +1512,8 @@ export class BoardManager {
         return;
       }
 
-      if (isArrowObject(target) && evt.button === 0) {
-        const hitAnchor = this.hitTestArrowAnchor(target, evt.clientX, evt.clientY);
+      if (isArrowObject(target) && isPrimaryPress) {
+        const hitAnchor = this.hitTestArrowAnchor(target, clientX, clientY);
         if (hitAnchor) {
           this.canvas.setActiveObject(target);
           this.activeArrowAnchor = hitAnchor;
@@ -1474,7 +1527,7 @@ export class BoardManager {
 
       if (target.__corner) return;
 
-      if (opt.button === 3 || evt.button === 2) {
+      if (isSecondaryPress) {
         this.canvas.setActiveObject(target);
         this.canvas.requestRenderAll();
         this.updateSelectionTelemetry();
@@ -1483,15 +1536,15 @@ export class BoardManager {
           'hud:hold'
         );
         if (this.onContextMenuRequest) {
-          this.onContextMenuRequest(target, evt.clientX, evt.clientY);
+          this.onContextMenuRequest(target, clientX, clientY);
         }
         return;
       }
 
       const isCtrlCloneDrag = Boolean(
         state.activeTool === 'select' &&
-          (evt.ctrlKey || evt.metaKey || isCtrlHeldNow) &&
-          evt.button === 0 &&
+          isCtrlHeldNow &&
+          isPrimaryPress &&
           !target.omniLocked
       );
 
@@ -1514,13 +1567,18 @@ export class BoardManager {
           isCtrlDrag: isCtrlCloneDrag,
           spawned: false
         };
+
+        // Guarantee Fabric's drag transform pipeline is immediately primed so stylus/pen/mouse motion drags the target
+        if (!this.canvas._currentTransform && typeof this.canvas._setupCurrentTransform === 'function') {
+          this.canvas._setupCurrentTransform(evt, movingTarget, true);
+        } else if (this.canvas._currentTransform) {
+          this.canvas._currentTransform.target = movingTarget;
+        }
       } else {
         this.clonerOrigin = null;
       }
 
-      const startX = evt.clientX ?? (evt.touches && evt.touches[0]?.clientX) ?? 0;
-      const startY = evt.clientY ?? (evt.touches && evt.touches[0]?.clientY) ?? 0;
-      this.holdStartPos = { x: startX, y: startY };
+      this.holdStartPos = { x: clientX, y: clientY };
       this.holdTarget = target;
 
       store.setState(
@@ -1882,7 +1940,7 @@ export class BoardManager {
       }
 
       this.activeMagneticGuides = [];
-      const magneticSnapOn = store.getState().magneticSnapOn !== false;
+      const magneticSnapOn = Boolean(store.getState().magneticSnapOn);
       if (magneticSnapOn && target) {
         target.setCoords();
         const tBr = target.getBoundingRect(false, true);

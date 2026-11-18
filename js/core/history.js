@@ -210,6 +210,7 @@ class HistoryManager {
   restoreSnapshot(page, jsonString, onComplete) {
     if (!this.canvas || !jsonString) return;
     this.isRestoring = true;
+    store.setState({ isRestoringHistory: true }, 'history:restoring');
 
     let payload = jsonString;
     if (jsonString.includes('__asset:')) {
@@ -237,6 +238,7 @@ class HistoryManager {
 
       page.fabricJSON = this.serializeCleanCanvas(false);
       this.isRestoring = false;
+      store.setState({ isRestoringHistory: false }, 'history:restored');
       this.emitHistoryChange(page.id, 'restore');
       if (typeof onComplete === 'function') onComplete();
     });

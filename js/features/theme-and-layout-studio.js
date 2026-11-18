@@ -700,84 +700,6 @@ applyThemeCssOverrides() {
       #omni-remote-live-chem-box {
         transition: left 60ms var(--omni-ease-out), top 60ms var(--omni-ease-out);
       }
-
-      /* 10. 3D Book Page-Flip Transition (Forward & Backward Slide Turn) */
-      @keyframes omniPageFlipOutNext {
-        0% {
-          opacity: 1;
-          transform: perspective(1800px) rotateY(0deg) scale(1);
-          filter: brightness(1);
-        }
-        100% {
-          opacity: 0;
-          transform: perspective(1800px) rotateY(-78deg) translateX(-4%) scale(0.96);
-          filter: brightness(0.65);
-        }
-      }
-
-      @keyframes omniPageFlipInNext {
-        0% {
-          opacity: 0.35;
-          transform: perspective(1800px) rotateY(18deg) translateX(3%) scale(0.97);
-        }
-        100% {
-          opacity: 1;
-          transform: perspective(1800px) rotateY(0deg) translateX(0) scale(1);
-        }
-      }
-
-      @keyframes omniPageFlipOutPrev {
-        0% {
-          opacity: 1;
-          transform: perspective(1800px) rotateY(0deg) scale(1);
-          filter: brightness(1);
-        }
-        100% {
-          opacity: 0;
-          transform: perspective(1800px) rotateY(78deg) translateX(4%) scale(0.96);
-          filter: brightness(0.65);
-        }
-      }
-
-      @keyframes omniPageFlipInPrev {
-        0% {
-          opacity: 0.35;
-          transform: perspective(1800px) rotateY(-18deg) translateX(-3%) scale(0.97);
-        }
-        100% {
-          opacity: 1;
-          transform: perspective(1800px) rotateY(0deg) translateX(0) scale(1);
-        }
-      }
-
-      .omni-page-flip-ghost {
-        position: fixed;
-        pointer-events: none !important;
-        z-index: 548;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-        will-change: transform, opacity, filter;
-        backface-visibility: hidden;
-      }
-
-      .omni-page-flip-ghost.flip-next {
-        transform-origin: left center;
-        animation: omniPageFlipOutNext calc(var(--omni-dur-med) * 1.25) var(--omni-ease-spring) forwards;
-      }
-
-      .omni-page-flip-ghost.flip-prev {
-        transform-origin: right center;
-        animation: omniPageFlipOutPrev calc(var(--omni-dur-med) * 1.25) var(--omni-ease-spring) forwards;
-      }
-
-      .canvas-container.omni-page-enter-next {
-        transform-origin: right center;
-        animation: omniPageFlipInNext calc(var(--omni-dur-med) * 1.25) var(--omni-ease-spring);
-      }
-
-      .canvas-container.omni-page-enter-prev {
-        transform-origin: left center;
-        animation: omniPageFlipInPrev calc(var(--omni-dur-med) * 1.25) var(--omni-ease-spring);
-      }
     `;
   }
 
@@ -1678,61 +1600,8 @@ applyThemeCssOverrides() {
     hookGeometryToolsAnimation();
     setTimeout(hookGeometryToolsAnimation, 350);
 
-    // Task 1: Strictly animate ONLY stamped cards (Math, Chem, Sticky Notes, Static Atom Diagrams).
-    // Shapes, Lines, Arrows, Freehand Strokes, and Cartesian Graphs spawn with ZERO animation!
-    const STAMP_ANIM_WHITELIST = new Set([
-      'latex-math',
-      'chem-equation',
-      'atomic-model-diagram',
-      'sticky-note'
-    ]);
-
-    const canvas = this.app?.boardManager?.canvas;
-    if (canvas) {
-      canvas.on('object:added', (opt) => {
-        const obj = opt.target;
-        if (!obj || obj.__popAnimated || !this.isAnimationsActive()) return;
-
-        // Explicitly skip shapes, lines, arrows, paths, and cartesian graphs
-        if (!STAMP_ANIM_WHITELIST.has(obj.omniType)) return;
-
-        const st = this.app.store?.getState?.();
-        if (st?.isPageSwitching) return;
-        const collab = this.app.features?.get('collab-podcast-and-recovery');
-        if (collab?.isApplyingRemoteDelta) return;
-
-        obj.__popAnimated = true;
-
-        const targetScaleX = obj.scaleX || 1;
-        const targetScaleY = obj.scaleY || 1;
-        const startScaleX = targetScaleX * 0.82;
-        const startScaleY = targetScaleY * 0.82;
-        const duration = Math.max(95, Math.round(175 * (this.config.metrics.motionSpeed ?? 1)));
-        const t0 = performance.now();
-
-        obj.set({ scaleX: startScaleX, scaleY: startScaleY });
-
-        const step = (now) => {
-          const p = Math.min(1, (now - t0) / duration);
-          const c1 = 1.70158;
-          const c3 = c1 + 1;
-          const ease = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
-
-          obj.set({
-            scaleX: startScaleX + (targetScaleX - startScaleX) * ease,
-            scaleY: startScaleY + (targetScaleY - startScaleY) * ease
-          });
-          obj.setCoords();
-          canvas.requestRenderAll();
-
-          if (p < 1) {
-            requestAnimationFrame(step);
-          }
-        };
-
-        requestAnimationFrame(step);
-      });
-    }
+    // Board objects (strokes, shapes, text, math, chem, notes, diagrams) are strictly static when placed or restored (no scale/pop/fade animations).
+    // Animations are reserved exclusively for floating UI dialogs, toolbars, trays, drawers, and menus.
 
     this.bindCartesianGraphStretchResize();
     this.bindPageFlipTransition();
@@ -2405,80 +2274,7 @@ applyThemeCssOverrides() {
   }
 
   bindPageFlipTransition() {
-    const bm = this.app?.boardManager;
-    if (!bm || typeof bm.switchToPage !== 'function' || bm.__omniPageFlipHooked) return;
-    bm.__omniPageFlipHooked = true;
-
-    const origSwitchToPage = bm.switchToPage.bind(bm);
-
-    bm.switchToPage = (targetIndex, ...restArgs) => {
-      const currentState = this.app.store?.getState?.();
-      const prevIndex = currentState?.currentPageIndex ?? 0;
-
-      if (!this.isAnimationsActive() || targetIndex === prevIndex) {
-        return origSwitchToPage(targetIndex, ...restArgs);
-      }
-
-      const lowerCanvas = bm.canvas?.lowerCanvasEl || bm.boardCanvasEl;
-      const canvasContainer = lowerCanvas?.closest('.canvas-container') || lowerCanvas?.parentElement;
-      if (!lowerCanvas || !canvasContainer) {
-        return origSwitchToPage(targetIndex, ...restArgs);
-      }
-
-      const direction = targetIndex > prevIndex ? 'next' : 'prev';
-      const rect = lowerCanvas.getBoundingClientRect();
-
-      document.querySelectorAll('.omni-page-flip-ghost').forEach((el) => el.remove());
-
-      const ghostCanvas = document.createElement('canvas');
-      ghostCanvas.width = lowerCanvas.width;
-      ghostCanvas.height = lowerCanvas.height;
-      ghostCanvas.className = `omni-page-flip-ghost ${direction === 'next' ? 'flip-next' : 'flip-prev'}`;
-      Object.assign(ghostCanvas.style, {
-        left: `${Math.round(rect.left)}px`,
-        top: `${Math.round(rect.top)}px`,
-        width: `${Math.round(rect.width)}px`,
-        height: `${Math.round(rect.height)}px`
-      });
-
-      const gCtx = ghostCanvas.getContext('2d');
-      if (gCtx) {
-        const bgStyle = window.getComputedStyle(canvasContainer).backgroundColor;
-        if (bgStyle && bgStyle !== 'rgba(0, 0, 0, 0)') {
-          gCtx.fillStyle = bgStyle;
-          gCtx.fillRect(0, 0, ghostCanvas.width, ghostCanvas.height);
-        }
-        gCtx.drawImage(lowerCanvas, 0, 0);
-
-        const grad = gCtx.createLinearGradient(
-          direction === 'next' ? 0 : ghostCanvas.width,
-          0,
-          direction === 'next' ? ghostCanvas.width * 0.18 : ghostCanvas.width * 0.82,
-          0
-        );
-        grad.addColorStop(0, 'rgba(0, 0, 0, 0.38)');
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        gCtx.fillStyle = grad;
-        gCtx.fillRect(0, 0, ghostCanvas.width, ghostCanvas.height);
-      }
-
-      document.body.appendChild(ghostCanvas);
-
-      const result = origSwitchToPage(targetIndex, ...restArgs);
-
-      const enterClass = direction === 'next' ? 'omni-page-enter-next' : 'omni-page-enter-prev';
-      canvasContainer.classList.remove('omni-page-enter-next', 'omni-page-enter-prev');
-      void canvasContainer.offsetWidth;
-      canvasContainer.classList.add(enterClass);
-
-      const dur = Math.max(160, Math.round(310 * (this.config.metrics.motionSpeed ?? 1)));
-      setTimeout(() => {
-        ghostCanvas.remove();
-        canvasContainer.classList.remove(enterClass);
-      }, dur);
-
-      return result;
-    };
+    // Keep board canvas transitions 100% instant — animations are strictly reserved for UI elements.
   }
 }
 

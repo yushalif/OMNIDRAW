@@ -323,8 +323,8 @@ class Store {
       activeEquationString: 'x^2 - 4',
       activeEquationColor: '#ef4444',
 
-      // Section D: Magnetic Alignment Snapping Mode
-      magneticSnapOn: true,
+      // Section D: Magnetic Alignment Snapping Mode (Off by default)
+      magneticSnapOn: false,
 
       // OpenBoard Zero-Dialog Autosave & File Library
       currentFileId: 'file_default_1',
