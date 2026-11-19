@@ -41,24 +41,7 @@ export function getWebRTCConfiguration() {
       { urls: 'stun:stun4.l.google.com:19302' },
       { urls: 'stun:stun.cloudflare.com:3478' },
       { urls: 'stun:global.stun.twilio.com:3478' },
-      { urls: 'stun:turn.matrix.org:3478' },
-      // OpenRelay Public TURN / STUN Relay Pool (penetrates Symmetric NATs, CGNAT, 4G/5G mobile firewalls)
-      {
-        urls: [
-          'turn:openrelay.metered.ca:80',
-          'turn:openrelay.metered.ca:443',
-          'turn:openrelay.metered.ca:443?transport=tcp'
-        ],
-        username: 'openrelay',
-        credential: 'openrelay'
-      },
-      {
-        urls: [
-          'turns:openrelay.metered.ca:443?transport=tcp'
-        ],
-        username: 'openrelay',
-        credential: 'openrelay'
-      }
+      { urls: 'stun:turn.matrix.org:3478' }
     ],
     iceCandidatePoolSize: 10,
     iceTransportPolicy: 'all',
@@ -847,9 +830,19 @@ export class CollabPodcastAndRecoveryFeature {
               <span style="font-size:10px;color:#fde68a;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;">Room Code (for phone/tablet app)</span>
               <code id="p2p-host-code-badge" style="font-size:16px;font-weight:900;letter-spacing:1px;color:#fbbf24;font-family:monospace;user-select:all;">omni-xxxx-xxxx</code>
             </div>
-            <button type="button" class="omni-m1-btn" id="btn-p2p-copy-code" style="background:#d97706;color:#ffffff;border-color:#f59e0b;font-weight:700;" title="Copy only the 8-character Room Code">
-              <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.clipboard}<span>Copy Code</span></span>
-            </button>
+            <div style="display:inline-flex;gap:6px;align-items:center;">
+              <button type="button" class="omni-m1-btn" id="btn-p2p-copy-code" style="background:#d97706;color:#ffffff;border-color:#f59e0b;font-weight:700;" title="Copy only the 8-character Room Code">
+                <span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.clipboard}<span>Copy Code</span></span>
+              </button>
+              <button type="button" class="omni-m1-btn" id="btn-p2p-toggle-qr" style="background:#334155;color:#f8fafc;border-color:#475569;font-weight:700;" title="Show QR Code for Phone/Tablet Camera">
+                <span>📱 QR</span>
+              </button>
+            </div>
+          </div>
+          <div id="p2p-qr-container" class="hidden" style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(15,23,42,0.9);border:1px dashed #475569;border-radius:12px;padding:12px;gap:8px;">
+            <div style="font-size:11px;font-weight:700;color:#94a3b8;">Scan with your phone camera to join:</div>
+            <img id="p2p-qr-image" src="" alt="Room QR Code" style="width:160px;height:160px;border-radius:8px;background:#ffffff;padding:6px;display:block;" />
+            <div style="font-size:10px;color:#64748b;text-align:center;">Instant 1-tap join for phone or tablet</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <input
@@ -893,6 +886,16 @@ export class CollabPodcastAndRecoveryFeature {
             <button type="button" class="omni-m1-btn success" id="btn-p2p-join-room"><span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.rocket}<span>Join Room</span></span></button>
           </div>
         </div>
+
+        <!-- Zero-Backend Network & Mobile Data Guidance -->
+        <div style="background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.18);border-radius:10px;padding:8px 12px;font-size:11px;color:#cbd5e1;line-height:1.45;">
+          <strong style="color:#38bdf8;display:inline-flex;align-items:center;gap:4px;">📶 100% Serverless P2P (No Database Needed):</strong>
+          <ul style="margin:4px 0 0 16px;padding:0;">
+            <li><strong>Peer-to-Peer:</strong> Drawings &amp; audio flow directly browser-to-browser via WebRTC.</li>
+            <li><strong>Mobile 4G/5G Data:</strong> If hosting on PC via <code>localhost</code>, your phone cannot open "localhost". Use a free tunnel (<code>npx localtunnel --port 5500</code>) or static deployment (GitHub Pages/Netlify) so your phone can load the page.</li>
+            <li><strong>Same Wi-Fi Network:</strong> Open <code>http://&lt;PC-LAN-IP&gt;:5500</code> on your phone.</li>
+          </ul>
+        </div>
       </div>
     `;
 
@@ -915,6 +918,21 @@ export class CollabPodcastAndRecoveryFeature {
     });
     modal.addEventListener('click', (e) => {
       if (e.target === modal) modal.classList.add('hidden');
+    });
+
+    modal.querySelector('#btn-p2p-toggle-qr')?.addEventListener('click', () => {
+      const qrBox = modal.querySelector('#p2p-qr-container');
+      const qrImg = modal.querySelector('#p2p-qr-image');
+      const outEl = modal.querySelector('#p2p-invite-link-out');
+      if (!qrBox || !qrImg) return;
+      const isHidden = qrBox.classList.contains('hidden');
+      if (isHidden) {
+        const link = outEl?.value || `${window.location.origin}${window.location.pathname}?omniroom=${this.roomId || ''}`;
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(link)}`;
+        qrBox.classList.remove('hidden');
+      } else {
+        qrBox.classList.add('hidden');
+      }
     });
 
     const nameInp = modal.querySelector('#p2p-user-display-name');
@@ -1276,6 +1294,11 @@ export class CollabPodcastAndRecoveryFeature {
       this.rtcPeer = null;
     }
 
+    if (this.activeJoinTimeoutTimer) {
+      clearTimeout(this.activeJoinTimeoutTimer);
+      this.activeJoinTimeoutTimer = null;
+    }
+
     this.remoteCursorEl?.classList.add('hidden');
     this.applyStudentLaserLockState(false);
 
@@ -1285,6 +1308,8 @@ export class CollabPodcastAndRecoveryFeature {
     const codeBadge = this.p2pModalEl?.querySelector('#p2p-host-code-badge');
     if (codeRow) codeRow.classList.add('hidden');
     if (codeBadge) codeBadge.textContent = 'omni-xxxx-xxxx';
+    const qrBox = this.p2pModalEl?.querySelector('#p2p-qr-container');
+    if (qrBox) qrBox.classList.add('hidden');
 
     // Ensure URL bar has no leftover ?omniroom= or ?room= parameter
     if (window.location.search.includes('omniroom=') || window.location.search.includes('room=')) {
@@ -1330,9 +1355,20 @@ export class CollabPodcastAndRecoveryFeature {
 
       const peer = new window.Peer(roomCode, {
         debug: 1,
-        config: getWebRTCConfiguration()
+        config: getWebRTCConfiguration(),
+        pingInterval: 5000
       });
       this.peerInstance = peer;
+
+      // Keep signaling connection permanently alive with auto-reconnect
+      peer.on('disconnected', () => {
+        console.warn('[OmniCollab] Host disconnected from signaling server, auto-reconnecting...');
+        if (peer && !peer.destroyed) {
+          try {
+            peer.reconnect();
+          } catch (_) {}
+        }
+      });
 
       peer.on('open', (id) => {
         const inviteUrl = `${window.location.origin}${window.location.pathname}?omniroom=${encodeURIComponent(id)}`;
@@ -1342,6 +1378,10 @@ export class CollabPodcastAndRecoveryFeature {
         const codeBadge = this.p2pModalEl?.querySelector('#p2p-host-code-badge');
         if (codeRow) codeRow.classList.remove('hidden');
         if (codeBadge) codeBadge.textContent = id;
+        const qrImg = this.p2pModalEl?.querySelector('#p2p-qr-image');
+        if (qrImg) {
+          qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(inviteUrl)}`;
+        }
         navigator.clipboard?.writeText(inviteUrl).catch(() => {});
         this.updateP2PStatusUI(
           `Room Live (${id})${this.roomPassword ? ' (Password Set)' : ''}`,
@@ -1552,22 +1592,42 @@ export class CollabPodcastAndRecoveryFeature {
 
       this.peerRole = 'guest';
       this.roomId = targetRoomId;
-      this.updateP2PStatusUI(`Connecting to ${targetRoomId}...`, false);
+      this.updateP2PStatusUI('Step 1/3: Connecting to signaling network...', false);
 
       await ensurePeerJSLoaded();
 
       const peer = new window.Peer({
         debug: 1,
-        config: getWebRTCConfiguration()
+        config: getWebRTCConfiguration(),
+        pingInterval: 5000
       });
       this.peerInstance = peer;
       this.bindPeerVoiceCallHandler(peer);
 
+      let connectionResolved = false;
+      const joinTimeoutTimer = setTimeout(() => {
+        if (!connectionResolved && this.peerRole === 'guest' && !this.sessionActive) {
+          this.onToast?.(`⏱ Connection timed out connecting to "${targetRoomId}". Verify that the Host is active and the room code is correct.`);
+          this.endSessionPermanently(false, 'Connection timed out');
+        }
+      }, 15000);
+      this.activeJoinTimeoutTimer = joinTimeoutTimer;
+
+      peer.on('disconnected', () => {
+        if (peer && !peer.destroyed && !connectionResolved) {
+          try {
+            peer.reconnect();
+          } catch (_) {}
+        }
+      });
+
       peer.on('open', () => {
+        this.updateP2PStatusUI(`Step 2/3: Contacting Host (${targetRoomId})...`, false);
         const conn = peer.connect(targetRoomId, { reliable: true });
         this.dataChannel = conn;
 
         conn.on('open', () => {
+          this.updateP2PStatusUI('Step 3/3: Authenticating with Host...', false);
           conn.send(
             JSON.stringify({
               type: 'room:join-request',
@@ -1577,15 +1637,28 @@ export class CollabPodcastAndRecoveryFeature {
           );
         });
 
+        conn.on('error', (err) => {
+          console.error('[OmniCollab] Guest connection error:', err);
+          if (!connectionResolved) {
+            clearTimeout(joinTimeoutTimer);
+            this.onToast?.(`P2P Connection Error: ${err?.message || err?.type || 'Handshake failed'}`);
+            this.endSessionPermanently(false, 'Connection error');
+          }
+        });
+
         conn.on('data', (raw) => {
           try {
             const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (msg.type === 'room:join-rejected') {
+              connectionResolved = true;
+              clearTimeout(joinTimeoutTimer);
               this.onToast?.(msg.reason || 'Join rejected by Host.');
               this.endSessionPermanently(false, msg.reason || 'Join rejected');
               return;
             }
             if (msg.type === 'room:join-accepted') {
+              connectionResolved = true;
+              clearTimeout(joinTimeoutTimer);
               this.sessionActive = true;
               this.enterStudentZeroSaveSandbox();
               this.peerConnections.set(targetRoomId, {
@@ -1620,7 +1693,18 @@ export class CollabPodcastAndRecoveryFeature {
       });
 
       peer.on('error', (err) => {
-        this.onToast?.(`Could not join room "${targetRoomId}": ${err.type || err.message}`);
+        clearTimeout(joinTimeoutTimer);
+        let errorMsg = `Could not join room "${targetRoomId}": `;
+        if (err.type === 'peer-unavailable') {
+          errorMsg = `Room "${targetRoomId}" was not found or Host is offline. Verify room code!`;
+        } else if (err.type === 'network') {
+          errorMsg = 'Network error: could not reach signaling network. Check your internet connection.';
+        } else if (err.type === 'server-error') {
+          errorMsg = 'Signaling server busy. Please wait a moment and try again.';
+        } else {
+          errorMsg += err.type || err.message;
+        }
+        this.onToast?.(errorMsg);
         this.endSessionPermanently(false, 'Room unavailable');
       });
     } catch (err) {
