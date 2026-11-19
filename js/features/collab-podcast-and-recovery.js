@@ -32,7 +32,7 @@ function ensurePeerJSLoaded() {
 }
 
 export function getWebRTCConfiguration() {
-  return {
+  const base = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
@@ -47,6 +47,20 @@ export function getWebRTCConfiguration() {
     iceTransportPolicy: 'all',
     sdpSemantics: 'unified-plan'
   };
+
+  try {
+    const raw = localStorage.getItem('omni_custom_ice_turn');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        base.iceServers = [...base.iceServers, ...parsed];
+      } else if (parsed && typeof parsed === 'object' && parsed.urls) {
+        base.iceServers.push(parsed);
+      }
+    }
+  } catch (_) {}
+
+  return base;
 }
 
 function generateRoomCode() {
@@ -887,6 +901,61 @@ export class CollabPodcastAndRecoveryFeature {
           </div>
         </div>
 
+        <!-- Mobile 4G/5G TURN Relay Settings (Bypasses Carrier Symmetric CGNAT) -->
+        <details style="background:rgba(15,23,42,0.85);border:1px solid #334155;border-radius:10px;padding:8px 12px;font-size:11.5px;color:#cbd5e1;">
+          <summary style="cursor:pointer;font-weight:700;color:#38bdf8;user-select:none;display:inline-flex;align-items:center;gap:6px;">
+            <span>⚙️ Mobile 4G/5G TURN Relay Settings</span>
+            <span id="omni-turn-active-pill" style="display:none;background:#10b981;color:#ffffff;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;">ACTIVE</span>
+          </summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+            <p style="margin:0;color:#94a3b8;font-size:11px;line-height:1.4;">
+              Mobile data carriers (e.g. Teletalk, Jio, AT&amp;T) use <strong>Symmetric CGNAT</strong> firewalls that block direct P2P connections. A free TURN relay server bypasses this without any backend or database.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <label for="p2p-metered-api-in" style="font-size:10.5px;font-weight:700;color:#e2e8f0;">Option A: Metered.ca Free API URL (20 GB/month free, no card required)</label>
+              <div style="display:flex;gap:6px;">
+                <input
+                  type="text"
+                  id="p2p-metered-api-in"
+                  class="omni-m1-textarea"
+                  style="min-height:30px;height:30px;flex:1;font-size:11px;"
+                  placeholder="https://<appname>.metered.live/api/v1/turn/credentials?apiKey=<KEY>"
+                />
+                <button type="button" class="omni-m1-btn primary" id="btn-p2p-fetch-turn" style="height:30px;padding:0 10px;font-size:11px;white-space:nowrap;">Fetch &amp; Save</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <label for="p2p-custom-turn-url" style="font-size:10.5px;font-weight:700;color:#e2e8f0;">Option B: Manual TURN Server / CoTURN (urls | user | cred)</label>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <input
+                  type="text"
+                  id="p2p-custom-turn-url"
+                  class="omni-m1-textarea"
+                  style="min-height:30px;height:30px;flex:2;min-width:140px;font-size:11px;"
+                  placeholder="turn:domain.com:3478"
+                />
+                <input
+                  type="text"
+                  id="p2p-custom-turn-user"
+                  class="omni-m1-textarea"
+                  style="min-height:30px;height:30px;flex:1;min-width:90px;font-size:11px;"
+                  placeholder="Username"
+                />
+                <input
+                  type="password"
+                  id="p2p-custom-turn-pass"
+                  class="omni-m1-textarea"
+                  style="min-height:30px;height:30px;flex:1;min-width:90px;font-size:11px;"
+                  placeholder="Password"
+                />
+                <button type="button" class="omni-m1-btn success" id="btn-p2p-save-turn" style="height:30px;padding:0 10px;font-size:11px;white-space:nowrap;">Save</button>
+                <button type="button" class="omni-m1-btn danger" id="btn-p2p-clear-turn" style="height:30px;padding:0 10px;font-size:11px;white-space:nowrap;">Clear</button>
+              </div>
+            </div>
+            <div id="p2p-turn-status-note" style="font-size:10.5px;color:#a7f3d0;"></div>
+          </div>
+        </details>
+
         <!-- Zero-Backend Network & Mobile Data Guidance -->
         <div style="background:rgba(30,41,59,0.55);border:1px solid rgba(148,163,184,0.18);border-radius:10px;padding:8px 12px;font-size:11px;color:#cbd5e1;line-height:1.45;">
           <strong style="color:#38bdf8;display:inline-flex;align-items:center;gap:4px;">📶 100% Serverless P2P (No Database Needed):</strong>
@@ -933,6 +1002,81 @@ export class CollabPodcastAndRecoveryFeature {
       } else {
         qrBox.classList.add('hidden');
       }
+    });
+
+    // Mobile 4G/5G TURN Relay UI Handlers
+    const updateTurnStatusDisplay = () => {
+      const activePill = modal.querySelector('#omni-turn-active-pill');
+      const note = modal.querySelector('#p2p-turn-status-note');
+      const saved = localStorage.getItem('omni_custom_ice_turn');
+      if (saved) {
+        if (activePill) activePill.style.display = 'inline-block';
+        if (note) note.textContent = '✓ Active: Custom TURN relay is enabled for 4G/5G mobile connections.';
+      } else {
+        if (activePill) activePill.style.display = 'none';
+        if (note) note.textContent = '';
+      }
+    };
+    this.updateTurnStatusDisplay = updateTurnStatusDisplay;
+    updateTurnStatusDisplay();
+
+    modal.querySelector('#btn-p2p-fetch-turn')?.addEventListener('click', async () => {
+      const apiIn = modal.querySelector('#p2p-metered-api-in');
+      const url = (apiIn?.value || '').trim();
+      if (!url) {
+        this.onToast?.('Please enter your Metered API URL.');
+        return;
+      }
+      try {
+        this.onToast?.('Fetching TURN credentials...');
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data) && !data.iceServers) throw new Error('Invalid format');
+        const list = Array.isArray(data) ? data : data.iceServers;
+        localStorage.setItem('omni_custom_ice_turn', JSON.stringify(list));
+        updateTurnStatusDisplay();
+        this.onToast?.('✓ Metered TURN credentials saved! Mobile 4G/5G connections active.');
+      } catch (err) {
+        this.onToast?.(`Failed to fetch TURN credentials: ${err.message}`);
+      }
+    });
+
+    modal.querySelector('#btn-p2p-save-turn')?.addEventListener('click', () => {
+      const urlIn = modal.querySelector('#p2p-custom-turn-url');
+      const userIn = modal.querySelector('#p2p-custom-turn-user');
+      const passIn = modal.querySelector('#p2p-custom-turn-pass');
+      const urlVal = (urlIn?.value || '').trim();
+      const userVal = (userIn?.value || '').trim();
+      const passVal = (passIn?.value || '').trim();
+
+      if (!urlVal || !userVal || !passVal) {
+        this.onToast?.('Please fill out TURN URL, Username, and Password.');
+        return;
+      }
+
+      const cleanUrl = urlVal.startsWith('turn:') || urlVal.startsWith('turns:') ? urlVal : `turn:${urlVal}`;
+      const config = [
+        { urls: cleanUrl, username: userVal, credential: passVal },
+        { urls: `${cleanUrl}?transport=tcp`, username: userVal, credential: passVal }
+      ];
+      localStorage.setItem('omni_custom_ice_turn', JSON.stringify(config));
+      updateTurnStatusDisplay();
+      this.onToast?.('✓ Custom TURN server saved for mobile 4G/5G connections!');
+    });
+
+    modal.querySelector('#btn-p2p-clear-turn')?.addEventListener('click', () => {
+      localStorage.removeItem('omni_custom_ice_turn');
+      const apiIn = modal.querySelector('#p2p-metered-api-in');
+      const urlIn = modal.querySelector('#p2p-custom-turn-url');
+      const userIn = modal.querySelector('#p2p-custom-turn-user');
+      const passIn = modal.querySelector('#p2p-custom-turn-pass');
+      if (apiIn) apiIn.value = '';
+      if (urlIn) urlIn.value = '';
+      if (userIn) userIn.value = '';
+      if (passIn) passIn.value = '';
+      updateTurnStatusDisplay();
+      this.onToast?.('Cleared custom TURN relay settings.');
     });
 
     const nameInp = modal.querySelector('#p2p-user-display-name');
@@ -1074,6 +1218,7 @@ export class CollabPodcastAndRecoveryFeature {
 
   openP2PModal() {
     this.p2pModalEl?.classList.remove('hidden');
+    this.updateTurnStatusDisplay?.();
     if (this.roomId) {
       const codeRow = this.p2pModalEl?.querySelector('#p2p-host-code-display-row');
       const codeBadge = this.p2pModalEl?.querySelector('#p2p-host-code-badge');
