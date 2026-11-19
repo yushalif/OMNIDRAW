@@ -87,46 +87,51 @@ export class GridRenderer {
   }
 
   drawSquareGrid(ctx, left, top, right, bottom, zoom, minorStep, theme, thickness = 1.8) {
-    const majorStep = minorStep * 4;
     const invZoom = 1 / zoom;
 
-    const startX = Math.floor(left / minorStep) * minorStep;
-    const endX = Math.ceil(right / minorStep) * minorStep;
-    const startY = Math.floor(top / minorStep) * minorStep;
-    const endY = Math.ceil(bottom / minorStep) * minorStep;
+    const startIdxX = Math.floor(left / minorStep);
+    const endIdxX = Math.ceil(right / minorStep);
+    const startIdxY = Math.floor(top / minorStep);
+    const endIdxY = Math.ceil(bottom / minorStep);
 
     ctx.lineWidth = Math.max(0.75, thickness * 0.72) * invZoom;
 
-    // Minor lines
+    // Minor lines (non-multiples of 5 -> 5x5 grid squares)
     ctx.beginPath();
     ctx.strokeStyle = theme.gridMinor;
-    for (let x = startX; x <= endX; x += minorStep) {
-      if (Math.abs(x % majorStep) !== 0) {
+    for (let i = startIdxX; i <= endIdxX; i++) {
+      if (i % 5 !== 0) {
+        const x = i * minorStep;
         ctx.moveTo(x, top);
         ctx.lineTo(x, bottom);
       }
     }
-    for (let y = startY; y <= endY; y += minorStep) {
-      if (Math.abs(y % majorStep) !== 0) {
+    for (let j = startIdxY; j <= endIdxY; j++) {
+      if (j % 5 !== 0) {
+        const y = j * minorStep;
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
       }
     }
     ctx.stroke();
 
-    // Major lines
-    const majorStartX = Math.floor(left / majorStep) * majorStep;
-    const majorStartY = Math.floor(top / majorStep) * majorStep;
+    // Major lines (multiples of 5 -> true 5x5 major blocks)
     ctx.beginPath();
     ctx.strokeStyle = theme.gridMajor;
     ctx.lineWidth = Math.max(1.1, thickness * 1.15) * invZoom;
-    for (let x = majorStartX; x <= endX; x += majorStep) {
-      ctx.moveTo(x, top);
-      ctx.lineTo(x, bottom);
+    for (let i = startIdxX; i <= endIdxX; i++) {
+      if (i % 5 === 0) {
+        const x = i * minorStep;
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+      }
     }
-    for (let y = majorStartY; y <= endY; y += majorStep) {
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
+    for (let j = startIdxY; j <= endIdxY; j++) {
+      if (j % 5 === 0) {
+        const y = j * minorStep;
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+      }
     }
     ctx.stroke();
   }

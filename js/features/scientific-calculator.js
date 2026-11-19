@@ -315,7 +315,26 @@ function formatCasioTextbookHTML(rawExpr) {
     .replace(/sqrt\(([^()]+)\)/g, '<span class="cg-sqrt">√<span class="cg-rad">$1</span></span>')
     .replace(/\^2\b/g, '²')
     .replace(/\^3\b/g, '³')
-    .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>');
+    .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>')
+    .replace(/\be_const\b/g, 'e')
+    .replace(/\bF_const\b/g, 'F')
+    .replace(/([a-zA-Z\u0370-\u03FF\u2100-\u214F]+)_([0-9a-zA-Z\u0370-\u03FF\u221E-]+)/g, '$1<sub>$2</sub>');
+
+  // Mixed fraction template: \mixed{w}{n}{d}
+  html = html.replace(
+    /\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g,
+    '<span>$1</span><span class="cg-frac"><span class="cg-num">$2</span><span class="cg-den">$3</span></span>'
+  );
+
+  // Stacked fraction template: \frac{n}{d}
+  while (html.includes('\\frac{')) {
+    const prev = html;
+    html = html.replace(
+      /\\frac\{([^{}]*)\}\{([^{}]*)\}/g,
+      '<span class="cg-frac"><span class="cg-num">$1</span><span class="cg-den">$2</span></span>'
+    );
+    if (html === prev) break;
+  }
 
   // Mixed fraction syntax: e.g. `2_3/8` -> `2` followed by stacked `3/8`
   html = html.replace(
@@ -422,6 +441,80 @@ export const CLASSWIZ_MENU_APPS = [
 ];
 
 /**
+ * Authentic Casio fx-991EX ClassWiz Scientific Constants Registry (Pages 38–39 of User's Guide)
+ * 47 CODATA physical constants organized across 6 official categories.
+ */
+export const CASIO_CONSTANTS_CATEGORIES = [
+  { id: 1, name: 'Universal' },
+  { id: 2, name: 'Electromagnetic' },
+  { id: 3, name: 'Atomic & Nuclear' },
+  { id: 4, name: 'Physico-Chem' },
+  { id: 5, name: 'Adopted Values' },
+  { id: 6, name: 'Other' }
+];
+
+export const CASIO_CONSTANTS = [
+  // Category 1: Universal
+  { cat: 1, key: 1, sym: 'h', name: 'Planck const', val: 6.62607015e-34, valStr: '6.62607e-34 J·s' },
+  { cat: 1, key: 2, sym: 'ℏ', name: 'Dirac const', val: 1.054571817e-34, valStr: '1.05457e-34 J·s' },
+  { cat: 1, key: 3, sym: 'c_0', name: 'Speed of light', val: 299792458, valStr: '299792458 m/s' },
+  { cat: 1, key: 4, sym: 'ε_0', name: 'Electric const', val: 8.8541878128e-12, valStr: '8.85419e-12 F/m' },
+  { cat: 1, key: 5, sym: 'μ_0', name: 'Magnetic const', val: 1.25663706212e-6, valStr: '1.25664e-6 N/A²' },
+  { cat: 1, key: 6, sym: 'Z_0', name: 'Impedance of vacuum', val: 376.730313668, valStr: '376.730 Ω' },
+  { cat: 1, key: 7, sym: 'G', name: 'Gravitational const', val: 6.67430e-11, valStr: '6.67430e-11' },
+  { cat: 1, key: 8, sym: 'l_P', name: 'Planck length', val: 1.616255e-35, valStr: '1.61626e-35 m' },
+  { cat: 1, key: 9, sym: 't_P', name: 'Planck time', val: 5.391247e-44, valStr: '5.39125e-44 s' },
+
+  // Category 2: Electromagnetic
+  { cat: 2, key: 1, sym: 'μ_N', name: 'Nuclear magneton', val: 5.0507837461e-27, valStr: '5.05078e-27 J/T' },
+  { cat: 2, key: 2, sym: 'μ_B', name: 'Bohr magneton', val: 9.2740100783e-24, valStr: '9.27401e-24 J/T' },
+  { cat: 2, key: 3, sym: 'e_const', displaySym: 'e', name: 'Elementary charge', val: 1.602176634e-19, valStr: '1.60218e-19 C' },
+  { cat: 2, key: 4, sym: 'Φ_0', name: 'Mag flux quantum', val: 2.067833848e-15, valStr: '2.06783e-15 Wb' },
+  { cat: 2, key: 5, sym: 'G_0', name: 'Conductance quantum', val: 7.748091729e-5, valStr: '7.74809e-5 S' },
+  { cat: 2, key: 6, sym: 'K_J', name: 'Josephson const', val: 483597.8484e9, valStr: '4.83598e14 Hz/V' },
+  { cat: 2, key: 7, sym: 'R_K', name: 'von Klitzing const', val: 25812.80745, valStr: '25812.8 Ω' },
+
+  // Category 3: Atomic & Nuclear
+  { cat: 3, key: 1, sym: 'a_0', name: 'Bohr radius', val: 5.29177210903e-11, valStr: '5.29177e-11 m' },
+  { cat: 3, key: 2, sym: 'r_e', name: 'Classical electron rad', val: 2.8179403262e-15, valStr: '2.81794e-15 m' },
+  { cat: 3, key: 3, sym: 'α', name: 'Fine-structure const', val: 7.2973525693e-3, valStr: '7.29735e-3' },
+  { cat: 3, key: 4, sym: 'λ_C', name: 'Compton wavelength', val: 2.42631023867e-12, valStr: '2.42631e-12 m' },
+  { cat: 3, key: 5, sym: 'γ_p', name: 'Proton gyromag ratio', val: 2.6752218744e8, valStr: '2.67522e8 s⁻¹T⁻¹' },
+  { cat: 3, key: 6, sym: 'λ_Cp', name: 'Proton Compton wl', val: 1.32140985396e-15, valStr: '1.32141e-15 m' },
+  { cat: 3, key: 7, sym: 'λ_Cn', name: 'Neutron Compton wl', val: 1.31959090581e-15, valStr: '1.31959e-15 m' },
+  { cat: 3, key: 8, sym: 'R_∞', name: 'Rydberg const', val: 10973731.568160, valStr: '10973731.57 m⁻¹' },
+  { cat: 3, key: 9, sym: 'm_p', name: 'Proton mass', val: 1.67262192369e-27, valStr: '1.67262e-27 kg' },
+  { cat: 3, key: 10, sym: 'm_n', name: 'Neutron mass', val: 1.67492749804e-27, valStr: '1.67493e-27 kg' },
+  { cat: 3, key: 11, sym: 'm_e', name: 'Electron mass', val: 9.1093837015e-31, valStr: '9.10938e-31 kg' },
+  { cat: 3, key: 12, sym: 'm_μ', name: 'Muon mass', val: 1.883531627e-28, valStr: '1.88353e-28 kg' },
+  { cat: 3, key: 13, sym: 'μ_p', name: 'Proton mag moment', val: 1.41060679736e-26, valStr: '1.41061e-26 J/T' },
+  { cat: 3, key: 14, sym: 'μ_e', name: 'Electron mag moment', val: -9.2847647043e-24, valStr: '-9.2848e-24 J/T' },
+  { cat: 3, key: 15, sym: 'μ_n', name: 'Neutron mag moment', val: -9.6623651e-27, valStr: '-9.6624e-27 J/T' },
+  { cat: 3, key: 16, sym: 'μ_μ', name: 'Muon mag moment', val: -4.49044830e-26, valStr: '-4.4904e-26 J/T' },
+  { cat: 3, key: 17, sym: 'm_τ', name: 'Tau mass', val: 3.16754e-27, valStr: '3.16754e-27 kg' },
+
+  // Category 4: Physico-Chem
+  { cat: 4, key: 1, sym: 'u', name: 'Atomic mass const', val: 1.66053906660e-27, valStr: '1.66054e-27 kg' },
+  { cat: 4, key: 2, sym: 'F_const', displaySym: 'F', name: 'Faraday const', val: 96485.33212, valStr: '96485.3 C/mol' },
+  { cat: 4, key: 3, sym: 'N_A', name: 'Avogadro const', val: 6.02214076e23, valStr: '6.02214e23 mol⁻¹' },
+  { cat: 4, key: 4, sym: 'k', name: 'Boltzmann const', val: 1.380649e-23, valStr: '1.38065e-23 J/K' },
+  { cat: 4, key: 5, sym: 'V_m', name: 'Molar volume ideal gas', val: 0.02271095464, valStr: '0.022711 m³/mol' },
+  { cat: 4, key: 6, sym: 'R', name: 'Molar gas const', val: 8.314462618, valStr: '8.31446 J/(mol·K)' },
+  { cat: 4, key: 7, sym: 'c_1', name: 'First radiation const', val: 3.741771852e-16, valStr: '3.74177e-16 W·m²' },
+  { cat: 4, key: 8, sym: 'c_2', name: 'Second radiation const', val: 0.01438776877, valStr: '0.014388 m·K' },
+  { cat: 4, key: 9, sym: 'σ', name: 'Stefan-Boltzmann const', val: 5.670374419e-8, valStr: '5.67037e-8' },
+
+  // Category 5: Adopted Values
+  { cat: 5, key: 1, sym: 'g', name: 'Std accel gravity', val: 9.80665, valStr: '9.80665 m/s²' },
+  { cat: 5, key: 2, sym: 'atm', name: 'Standard atmosphere', val: 101325, valStr: '101325 Pa' },
+  { cat: 5, key: 3, sym: 'R_K-90', name: 'von Klitzing-90', val: 25812.807, valStr: '25812.8 Ω' },
+  { cat: 5, key: 4, sym: 'K_J-90', name: 'Josephson-90', val: 483597.9e9, valStr: '4.83598e14 Hz/V' },
+
+  // Category 6: Other
+  { cat: 6, key: 1, sym: 't', name: 'Celsius temperature', val: 273.15, valStr: '273.15 K' }
+];
+
+/**
  * Prime factorization helper matching Page 13 of fx-991EX User's Guide
  * Example: 1014 -> 2 × 3 × 13²
  */
@@ -476,7 +569,26 @@ function formatClassWizTextbookInputHTML(rawExpr) {
     .replace(/sqrt\(([^()]+)\)/g, '<span class="cw-math-rad"><span class="cw-rad-sym">√</span><span class="cw-rad-line">$1</span></span>')
     .replace(/\^2\b/g, '²')
     .replace(/\^3\b/g, '³')
-    .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>');
+    .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>')
+    .replace(/\be_const\b/g, 'e')
+    .replace(/\bF_const\b/g, 'F')
+    .replace(/([a-zA-Z\u0370-\u03FF\u2100-\u214F]+)_([0-9a-zA-Z\u0370-\u03FF\u221E-]+)/g, '$1<sub>$2</sub>');
+
+  // Mixed fraction template: \mixed{w}{n}{d}
+  html = html.replace(
+    /\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g,
+    '<span class="cw-res-mixed"><span class="cw-res-whole">$1</span><span class="cw-math-frac"><span class="cw-num">$2</span><span class="cw-bar"></span><span class="cw-den">$3</span></span></span>'
+  );
+
+  // Stacked fraction template: \frac{n}{d}
+  while (html.includes('\\frac{')) {
+    const prev = html;
+    html = html.replace(
+      /\\frac\{([^{}]*)\}\{([^{}]*)\}/g,
+      '<span class="cw-math-frac"><span class="cw-num">$1</span><span class="cw-bar"></span><span class="cw-den">$2</span></span>'
+    );
+    if (html === prev) break;
+  }
 
   // Mixed fraction: 3_1/2 -> 3 + stacked fraction 1/2
   html = html.replace(
@@ -499,6 +611,9 @@ function formatClassWizTextbookInputHTML(rawExpr) {
  */
 function formatClassWizResultHTML(item, mixedMode = false, engShift = 0) {
   if (!item) return '';
+  if (item.err) {
+    return `<span style="font-weight:900;">${item.err}</span>`;
+  }
   if (engShift > 0) {
     return toEngineeringNotation(item.val, engShift - 1);
   }
@@ -1535,9 +1650,39 @@ function injectCalculatorStyles() {
     .cg-frac .cg-num {
       border-bottom: 1.5px solid #0f172a;
       padding: 0 2px 1px;
+      min-height: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .cg-frac .cg-den {
       padding: 1px 2px 0;
+      min-height: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cg-frac-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 12px;
+      height: 13px;
+      border: 1px dotted #0f172a;
+      background: rgba(15, 23, 42, 0.05);
+      margin: 0 1px;
+      vertical-align: middle;
+      box-sizing: border-box;
+      cursor: pointer;
+    }
+    .cg-frac-box.active {
+      border: 1.5px solid #0284c7;
+      background: rgba(2, 132, 199, 0.15);
+    }
+    .cg-frac-box .cg-cursor-box {
+      height: 9px;
+      width: 2px;
+      margin: 0;
     }
     .cg-sqrt { display: inline-flex; align-items: center; }
     .cg-rad { border-top: 1.4px solid #0f172a; padding-top: 1px; }
@@ -2301,6 +2446,10 @@ function injectCalculatorStyles() {
       font-weight: 800;
       padding-bottom: 1px;
       text-align: center;
+      min-height: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .cw-math-frac .cw-bar {
       width: 100%;
@@ -2313,6 +2462,32 @@ function injectCalculatorStyles() {
       font-weight: 800;
       padding-top: 1px;
       text-align: center;
+      min-height: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cw-frac-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 11px;
+      height: 12px;
+      border: 1px dotted #121812;
+      background: rgba(18, 24, 18, 0.04);
+      margin: 0 1px;
+      vertical-align: middle;
+      box-sizing: border-box;
+      cursor: pointer;
+    }
+    .cw-frac-box.active {
+      border: 1.5px solid #121812;
+      background: rgba(18, 24, 18, 0.12);
+    }
+    .cw-frac-box .cw-cursor {
+      height: 8px;
+      width: 2px;
+      margin: 0;
     }
 
     .cw-math-rad {
@@ -2809,7 +2984,7 @@ export const CW_SCI_KEYS = [
   { main: 'log<sub>□</sub>□', sLbl: 'log', aLbl: '', act: 'ins:log(', shiftAct: 'ins:log10(' },
 
   // Row 2
-  { main: '<span class="cw-ico-frac"><span>■</span><span>□</span></span>', sLbl: '■ □/□', aLbl: '', act: 'ins:/', shiftAct: 'ins:_' },
+  { main: '<span class="cw-ico-frac"><span>■</span><span>□</span></span>', sLbl: '■ □/□', aLbl: '', act: 'frac', shiftAct: 'mixed-frac' },
   { main: '√□', sLbl: '³√□', aLbl: '', act: 'ins:sqrt(', shiftAct: 'ins:cbrt(' },
   { main: '<i>x</i>²', sLbl: '<i>x</i>³', aLbl: '', act: 'ins:^2', shiftAct: 'ins:^3' },
   { main: '<i>x</i><sup>■</sup>', sLbl: '<sup>■</sup>√□', aLbl: '', act: 'ins:^', shiftAct: 'ins:^(1/' },
@@ -2846,7 +3021,7 @@ export const CW_NUM_KEYS = [
   { main: '5', sLbl: 'VECTOR', aLbl: '', cls: 'white-num', act: 'ins:5', shiftAct: 'app:5' },
   { main: '6', sLbl: '', aLbl: '', cls: 'white-num', act: 'ins:6' },
   { main: '×', sLbl: 'nPr', aLbl: '', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:nPr(' },
-  { main: '÷', sLbl: 'nCr', aLbl: '', cls: 'white-num', act: 'ins:/', shiftAct: 'ins:nCr(' },
+  { main: '÷', sLbl: 'nCr', aLbl: '', cls: 'white-num', act: 'ins:÷', shiftAct: 'ins:nCr(' },
 
   // Row 7
   { main: '1', sLbl: 'STAT', aLbl: '', cls: 'white-num', act: 'ins:1', shiftAct: 'app:6' },
@@ -3027,6 +3202,11 @@ export class ScientificCalculatorFeature {
     this.resetOpen = false;
     this.engShift = 0;
     this.independentMemoryM = 0;
+    this._fracIdCounter = 0;
+    this.calcInputState = {
+      tokens: [],
+      cursor: { inFrac: false, index: 0 }
+    };
 
     this.visible = false;
     this.shiftActive = false;
@@ -3647,8 +3827,8 @@ export class ScientificCalculatorFeature {
         main: `<span class="cg-ico-frac"><span>■</span><span>□</span></span>`,
         sLbl: '■ □/□',
         aLbl: 'G',
-        act: 'ins:/',
-        shiftAct: 'ins:_',
+        act: 'frac',
+        shiftAct: 'mixed-frac',
         alphaAct: 'var:G'
       },
       { main: 'S↔D', sLbl: '𝑎 b/c↔d/c', aLbl: 'H', act: 'toggle-sd', shiftAct: 'toggle-mixed', alphaAct: 'var:H' },
@@ -3670,7 +3850,7 @@ export class ScientificCalculatorFeature {
       { main: '5', sLbl: 'FORMAT', aLbl: 'Q', cls: 'white-num', act: 'ins:5', shiftAct: 'format', alphaAct: 'var:Q' },
       { main: '6', sLbl: 'd/dx', aLbl: 'R', cls: 'white-num', act: 'ins:6', shiftAct: 'ins:deriv(', alphaAct: 'var:R' },
       { main: '×', sLbl: '{', aLbl: 'S', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:nPr(', alphaAct: 'var:S' },
-      { main: '÷', sLbl: '}', aLbl: 'T', cls: 'white-num', act: 'ins:/', shiftAct: 'ins:nCr(', alphaAct: 'var:T' },
+      { main: '÷', sLbl: '}', aLbl: 'T', cls: 'white-num', act: 'ins:÷', shiftAct: 'ins:nCr(', alphaAct: 'var:T' },
 
       { main: '1', sLbl: 'List', aLbl: 'U', cls: 'white-num', act: 'ins:1', shiftAct: 'app:2', alphaAct: 'var:U' },
       { main: '2', sLbl: 'Mat', aLbl: 'V', cls: 'white-num', act: 'ins:2', shiftAct: 'app:A', alphaAct: 'var:V' },
@@ -4066,6 +4246,16 @@ export class ScientificCalculatorFeature {
           return;
         }
 
+        // Shift + 7 (or SHIFT then 7, or '&') opens Authentic Casio Scientific Constants (CONST) menu!
+        if ((e.code === 'Digit7' || e.key === '7' || e.key === '&') && (e.shiftKey || this.shiftActive)) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.shiftActive = false;
+          this.syncStatusIndicators();
+          this.dispatchCalculatorAction('const');
+          return;
+        }
+
         // Function keys F1–F6
         if (/^F[1-6]$/.test(e.key)) {
           e.preventDefault();
@@ -4114,6 +4304,13 @@ export class ScientificCalculatorFeature {
           e.preventDefault();
           e.stopPropagation();
           this.dispatchCalculatorAction('dpad:right');
+          return;
+        }
+
+        if (e.key === '/') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.dispatchCalculatorAction('frac');
           return;
         }
 
@@ -4983,7 +5180,11 @@ export class ScientificCalculatorFeature {
     if (this.activeAppId !== 'runmat') {
       this.launchAppByKey('1');
     }
-    this.currentInput = `${this.currentInput}${tk}`;
+    if (tk === '/') {
+      this.insertFractionToken(false);
+    } else {
+      this.appendTokenToInput(tk);
+    }
     this.renderOSDisplay();
   }
 
@@ -5012,6 +5213,25 @@ export class ScientificCalculatorFeature {
     this.shiftActive = false;
     this.alphaActive = false;
     this.syncStatusIndicators();
+
+    if (act === 'frac') {
+      if (this.activeModel === 'fx-991ex') {
+        this.handleClassWizAction('frac');
+      } else {
+        this.insertFractionToken(false);
+        this.renderOSDisplay();
+      }
+      return;
+    }
+    if (act === 'mixed-frac') {
+      if (this.activeModel === 'fx-991ex') {
+        this.handleClassWizAction('mixed-frac');
+      } else {
+        this.insertFractionToken(true);
+        this.renderOSDisplay();
+      }
+      return;
+    }
 
     if (this.confirmDialog) {
       if (act === 'exit' || act === 'ac') {
@@ -5452,6 +5672,7 @@ export class ScientificCalculatorFeature {
           return;
         }
         this.cwHistoryIndex = -1;
+        this.resetInputTokens();
         if (this.currentInput) {
           this.currentInput = '';
         } else {
@@ -5530,8 +5751,9 @@ export class ScientificCalculatorFeature {
         let valToAdd = this.lastNumericResult;
         if (this.currentInput.trim()) {
           try {
-            valToAdd = evaluateCasioMath(this.currentInput, this);
+            valToAdd = this.evaluateMathString(this.currentInput);
             this.currentInput = '';
+            this.resetInputTokens();
           } catch (_) {}
         }
         this.independentMemoryM = (this.independentMemoryM || 0) + (Number(valToAdd) || 0);
@@ -5544,8 +5766,9 @@ export class ScientificCalculatorFeature {
         let valToSub = this.lastNumericResult;
         if (this.currentInput.trim()) {
           try {
-            valToSub = evaluateCasioMath(this.currentInput, this);
+            valToSub = this.evaluateMathString(this.currentInput);
             this.currentInput = '';
+            this.resetInputTokens();
           } catch (_) {}
         }
         this.independentMemoryM = (this.independentMemoryM || 0) - (Number(valToSub) || 0);
@@ -5555,7 +5778,11 @@ export class ScientificCalculatorFeature {
         break;
       }
       case 'const':
-        this.appendInputToken('c');
+        if (this.activeModel === 'fx-991ex') {
+          this.handleClassWizAction('const');
+        } else {
+          this.appendInputToken('c');
+        }
         break;
       case 'conv':
         this.appendInputToken('▶');
@@ -5567,7 +5794,9 @@ export class ScientificCalculatorFeature {
         this.toggleCalculator(false);
         break;
       case 'del':
-        if (this.currentInput.length > 0) {
+        if (this.calcInputState?.cursor?.inFrac || (this.calcInputState?.tokens && this.calcInputState.tokens.length > 0)) {
+          this.handleFracDel();
+        } else if (this.currentInput.length > 0) {
           this.currentInput = this.currentInput.slice(0, -1);
         } else {
           this.runMatSubbar = 'del';
@@ -6822,6 +7051,12 @@ export class ScientificCalculatorFeature {
       return;
     }
 
+    // 6. Overlay: Scientific Constants Menu (SHIFT 7) (Pages 38–39)
+    if (this.cwConstState?.open) {
+      this.renderClassWizConst(bodyEl);
+      return;
+    }
+
     // 6. Dedicated Authentic Display Engines for All 12 Modes
     bodyEl.onwheel = null;
     switch (this.activeAppId) {
@@ -6867,6 +7102,7 @@ export class ScientificCalculatorFeature {
 
 
   initClassWizState() {
+    this.cwConstState = { open: false, category: null, cursorIdx: 0, scrollOffset: 0 };
     this.cwState = {
       runmat: { optnOpen: false },
       cplx: { input: '', result: null, format: 'rect', optnOpen: false },
@@ -7017,7 +7253,7 @@ export class ScientificCalculatorFeature {
       exprHtml = formatClassWizTextbookInputHTML(entry.expr);
       resHtml = formatClassWizResultHTML(entry, this.fracDisplayMode === 'ab/c', this.engShift);
     } else {
-      exprHtml = formatClassWizTextbookInputHTML(this.currentInput) + `<span class="cw-cursor"></span>`;
+      exprHtml = this.renderClassWizLiveInputHTML();
       if (this.historyEntries.length > 0) {
         const lastEntry = this.historyEntries[this.historyEntries.length - 1];
         resHtml = formatClassWizResultHTML(lastEntry, this.fracDisplayMode === 'ab/c', this.engShift);
@@ -7032,6 +7268,20 @@ export class ScientificCalculatorFeature {
         ${resHtml}
       </div>
     `;
+
+    bodyEl.querySelectorAll('[data-cw-frac-part]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const fracEl = el.closest('[data-cw-frac-id]');
+        if (!fracEl) return;
+        const fracId = Number(fracEl.getAttribute('data-cw-frac-id'));
+        const part = el.getAttribute('data-cw-frac-part');
+        if (this.calcInputState) {
+          this.calcInputState.cursor = { inFrac: true, fracId, part };
+          this.renderOSDisplay();
+        }
+      });
+    });
 
     bodyEl.querySelector('[data-cw-res]')?.addEventListener('click', () => {
       this.dispatchCalculatorAction('toggle-sd');
@@ -8027,6 +8277,19 @@ export class ScientificCalculatorFeature {
       this.menuOpen = false;
       this.activeAppId = 'runmat';
       this.currentInput = '';
+      if (this.cwConstState) this.cwConstState.open = false;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    if (this.cwConstState?.open) {
+      return this.handleCwConstAction(act);
+    }
+
+    if (act === 'const') {
+      this.cwConstState.open = true;
+      this.cwConstState.category = null;
+      this.cwConstState.cursorIdx = 0;
       this.renderOSDisplay();
       return true;
     }
@@ -8060,6 +8323,104 @@ export class ScientificCalculatorFeature {
     }
   }
 
+  handleCwConstAction(act) {
+    if (act === 'ac' || act === 'exit') {
+      if (this.cwConstState.category !== null) {
+        this.cwConstState.category = null;
+        this.cwConstState.cursorIdx = 0;
+        this.renderOSDisplay();
+        return true;
+      } else {
+        this.cwConstState.open = false;
+        this.renderOSDisplay();
+        return true;
+      }
+    }
+
+    if (act === 'const') {
+      this.cwConstState.category = null;
+      this.cwConstState.cursorIdx = 0;
+      this.renderOSDisplay();
+      return true;
+    }
+
+    // Category Selection Menu
+    if (this.cwConstState.category === null) {
+      if (act.startsWith('ins:')) {
+        const num = parseInt(act.slice(4), 10);
+        if (num >= 1 && num <= CASIO_CONSTANTS_CATEGORIES.length) {
+          this.cwConstState.category = num;
+          this.cwConstState.cursorIdx = 0;
+          this.renderOSDisplay();
+          return true;
+        }
+      }
+      if (act === 'dpad:up') {
+        const total = CASIO_CONSTANTS_CATEGORIES.length;
+        this.cwConstState.cursorIdx = (this.cwConstState.cursorIdx - 1 + total) % total;
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act === 'dpad:down') {
+        const total = CASIO_CONSTANTS_CATEGORIES.length;
+        this.cwConstState.cursorIdx = (this.cwConstState.cursorIdx + 1) % total;
+        this.renderOSDisplay();
+        return true;
+      }
+      if (act === 'exe') {
+        this.cwConstState.category = this.cwConstState.cursorIdx + 1;
+        this.cwConstState.cursorIdx = 0;
+        this.renderOSDisplay();
+        return true;
+      }
+      return true;
+    }
+
+    // Constant List for Selected Category
+    const catConstants = CASIO_CONSTANTS.filter((c) => c.cat === this.cwConstState.category);
+    if (act.startsWith('ins:')) {
+      const num = parseInt(act.slice(4), 10);
+      if (num >= 1 && num <= catConstants.length) {
+        this.insertConstant(catConstants[num - 1].sym);
+        return true;
+      }
+    }
+    if (act === 'dpad:up') {
+      if (this.cwConstState.cursorIdx > 0) {
+        this.cwConstState.cursorIdx -= 1;
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'dpad:down') {
+      if (this.cwConstState.cursorIdx < catConstants.length - 1) {
+        this.cwConstState.cursorIdx += 1;
+        this.renderOSDisplay();
+      }
+      return true;
+    }
+    if (act === 'exe') {
+      const target = catConstants[this.cwConstState.cursorIdx];
+      if (target) {
+        this.insertConstant(target.sym);
+      }
+      return true;
+    }
+
+    return true;
+  }
+
+  insertConstant(sym) {
+    this.cwConstState.open = false;
+    this.appendTokenToInput(sym);
+    this.renderOSDisplay();
+    if (this.onToast) {
+      const c = CASIO_CONSTANTS.find((item) => item.sym === sym);
+      const displaySym = c?.displaySym || sym;
+      this.onToast(`Constant: ${displaySym} ${c ? `(${c.name})` : ''}`);
+    }
+  }
+
   handleCwCalculateAction(act) {
     const st = this.cwState.runmat;
     if (act === 'optn') {
@@ -8068,15 +8429,32 @@ export class ScientificCalculatorFeature {
       return true;
     }
     if (st.optnOpen) {
-      if (act === 'ins:1') { this.currentInput += 'sinh('; st.optnOpen = false; }
-      else if (act === 'ins:2') { this.currentInput += '°'; st.optnOpen = false; }
-      else if (act === 'ins:3') { this.currentInput += 'k'; st.optnOpen = false; }
+      if (act === 'ins:1') { this.appendTokenToInput('sinh('); st.optnOpen = false; }
+      else if (act === 'ins:2') { this.appendTokenToInput('°'); st.optnOpen = false; }
+      else if (act === 'ins:3') { this.appendTokenToInput('k'); st.optnOpen = false; }
       else if (act === 'ac' || act === 'exit') { st.optnOpen = false; }
       this.renderOSDisplay();
       return true;
     }
 
+    if (act === 'frac') {
+      this.insertFractionToken(false);
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'mixed-frac') {
+      this.insertFractionToken(true);
+      this.renderOSDisplay();
+      return true;
+    }
+
     if (act === 'dpad:up') {
+      if (this.calcInputState?.cursor?.inFrac) {
+        if (this.handleFracDpad('up')) {
+          this.renderOSDisplay();
+          return true;
+        }
+      }
       if (this.historyEntries.length > 0) {
         if (this.cwHistoryIndex === -1) this.cwHistoryIndex = this.historyEntries.length - 1;
         else if (this.cwHistoryIndex > 0) this.cwHistoryIndex -= 1;
@@ -8085,6 +8463,12 @@ export class ScientificCalculatorFeature {
       return true;
     }
     if (act === 'dpad:down') {
+      if (this.calcInputState?.cursor?.inFrac) {
+        if (this.handleFracDpad('down')) {
+          this.renderOSDisplay();
+          return true;
+        }
+      }
       if (this.cwHistoryIndex >= 0) {
         if (this.cwHistoryIndex < this.historyEntries.length - 1) this.cwHistoryIndex += 1;
         else this.cwHistoryIndex = -1;
@@ -8096,21 +8480,29 @@ export class ScientificCalculatorFeature {
       if (this.cwHistoryIndex >= 0 && this.historyEntries[this.cwHistoryIndex]) {
         this.currentInput = this.historyEntries[this.cwHistoryIndex].expr;
         this.cwHistoryIndex = -1;
+        this.calcInputState = this.parseInputStringToTokens(this.currentInput);
         this.renderOSDisplay();
+        return true;
+      }
+      if (this.handleFracDpad(act === 'dpad:left' ? 'left' : 'right')) {
+        this.renderOSDisplay();
+        return true;
       }
       return true;
     }
     if (act === 'ac') {
+      this.resetInputTokens();
       this.currentInput = '';
       this.cwHistoryIndex = -1;
       this.renderOSDisplay();
       return true;
     }
     if (act === 'del') {
-      if (this.currentInput.length > 0) {
-        this.currentInput = this.currentInput.slice(0, -1);
-        this.renderOSDisplay();
+      if (this.cwHistoryIndex >= 0) {
+        this.cwHistoryIndex = -1;
       }
+      this.handleFracDel();
+      this.renderOSDisplay();
       return true;
     }
     if (act === 'toggle-sd') {
@@ -8122,6 +8514,7 @@ export class ScientificCalculatorFeature {
       return true;
     }
     if (act === 'exe') {
+      this.syncTokensToCurrentInput();
       if (!this.currentInput.trim()) return true;
       try {
         const val = this.evaluateExpression(this.currentInput);
@@ -8133,6 +8526,7 @@ export class ScientificCalculatorFeature {
           displayMode: 'dec'
         });
         this.currentInput = '';
+        this.resetInputTokens();
         this.cwHistoryIndex = -1;
       } catch (err) {
         this.historyEntries.push({
@@ -8140,17 +8534,543 @@ export class ScientificCalculatorFeature {
           val: 0,
           err: 'Syntax ERROR'
         });
+        this.currentInput = '';
+        this.resetInputTokens();
+        this.cwHistoryIndex = -1;
       }
       this.renderOSDisplay();
       return true;
     }
     if (act.startsWith('ins:') || act.startsWith('var:')) {
       const tk = act.slice(4);
-      this.currentInput += tk;
+      this.appendTokenToInput(tk);
       this.renderOSDisplay();
       return true;
     }
     return false;
+  }
+
+  /* -------------------------------------------------------------------------
+   * Universal Structured Fraction Input & Cursor Engine
+   * ------------------------------------------------------------------------- */
+  resetInputTokens() {
+    this.calcInputState = {
+      tokens: [],
+      cursor: { inFrac: false, index: 0 }
+    };
+  }
+
+  insertFractionToken(isMixed = false) {
+    if (!this.calcInputState) {
+      this.resetInputTokens();
+    }
+    const { tokens, cursor } = this.calcInputState;
+    this._fracIdCounter = (this._fracIdCounter || 0) + 1;
+    const newId = this._fracIdCounter;
+
+    if (cursor.inFrac) {
+      const curFrac = tokens.find(t => typeof t === 'object' && t && t.id === cursor.fracId);
+      if (curFrac) {
+        if (curFrac.type === 'mixed' && cursor.part === 'whole') {
+          cursor.part = 'num';
+        } else if (cursor.part === 'num') {
+          cursor.part = 'den';
+        }
+        this.syncTokensToCurrentInput();
+        return;
+      }
+    }
+
+    let absorbedNumber = null;
+    if (cursor.index > 0) {
+      const prevTok = tokens[cursor.index - 1];
+      if (typeof prevTok === 'string') {
+        const numMatch = prevTok.match(/(?:^|[^\d.])(\d+(?:\.\d+)?)$/) || prevTok.match(/^(\d+(?:\.\d+)?)$/);
+        if (numMatch) {
+          absorbedNumber = numMatch[1];
+          const remaining = prevTok.slice(0, prevTok.length - absorbedNumber.length);
+          if (remaining.length > 0) {
+            tokens[cursor.index - 1] = remaining;
+          } else {
+            tokens.splice(cursor.index - 1, 1);
+            cursor.index -= 1;
+          }
+        }
+      }
+    }
+
+    if (isMixed) {
+      const fracToken = {
+        type: 'mixed',
+        id: newId,
+        whole: absorbedNumber || '',
+        num: '',
+        den: ''
+      };
+      tokens.splice(cursor.index, 0, fracToken);
+      cursor.inFrac = true;
+      cursor.fracId = newId;
+      cursor.part = absorbedNumber ? 'num' : 'whole';
+    } else {
+      const fracToken = {
+        type: 'frac',
+        id: newId,
+        num: absorbedNumber || '',
+        den: ''
+      };
+      tokens.splice(cursor.index, 0, fracToken);
+      cursor.inFrac = true;
+      cursor.fracId = newId;
+      cursor.part = absorbedNumber ? 'den' : 'num';
+    }
+
+    this.syncTokensToCurrentInput();
+  }
+
+  appendTokenToInput(tk) {
+    if (!this.calcInputState) {
+      this.resetInputTokens();
+    }
+    const { tokens, cursor } = this.calcInputState;
+
+    if (cursor.inFrac) {
+      const frac = tokens.find(t => typeof t === 'object' && t && t.id === cursor.fracId);
+      if (frac && cursor.part && frac[cursor.part] !== undefined) {
+        frac[cursor.part] += tk;
+        this.syncTokensToCurrentInput();
+        return;
+      }
+      cursor.inFrac = false;
+    }
+
+    if (cursor.index >= tokens.length) {
+      if (tokens.length > 0 && typeof tokens[tokens.length - 1] === 'string') {
+        tokens[tokens.length - 1] += tk;
+      } else {
+        tokens.push(tk);
+      }
+      cursor.index = tokens.length;
+    } else {
+      const targetTok = tokens[cursor.index];
+      if (typeof targetTok === 'string') {
+        tokens[cursor.index] = tk + targetTok;
+      } else {
+        tokens.splice(cursor.index, 0, tk);
+        cursor.index += 1;
+      }
+    }
+
+    this.syncTokensToCurrentInput();
+  }
+
+  handleFracDpad(dir) {
+    if (!this.calcInputState) return false;
+    const { tokens, cursor } = this.calcInputState;
+
+    if (cursor.inFrac) {
+      const frac = tokens.find(t => typeof t === 'object' && t && t.id === cursor.fracId);
+      if (!frac) {
+        cursor.inFrac = false;
+        return false;
+      }
+      const isMixed = frac.type === 'mixed';
+
+      if (dir === 'down') {
+        if (cursor.part === 'whole' || cursor.part === 'num') {
+          cursor.part = 'den';
+          return true;
+        }
+        return false;
+      }
+
+      if (dir === 'up') {
+        if (cursor.part === 'den') {
+          cursor.part = 'num';
+          return true;
+        }
+        return false;
+      }
+
+      if (dir === 'right') {
+        if (isMixed && cursor.part === 'whole') {
+          cursor.part = 'num';
+          return true;
+        }
+        if (cursor.part === 'num') {
+          cursor.part = 'den';
+          return true;
+        }
+        if (cursor.part === 'den') {
+          const idx = tokens.indexOf(frac);
+          cursor.inFrac = false;
+          cursor.index = idx !== -1 ? idx + 1 : tokens.length;
+          return true;
+        }
+        return false;
+      }
+
+      if (dir === 'left') {
+        if (cursor.part === 'den') {
+          cursor.part = 'num';
+          return true;
+        }
+        if (cursor.part === 'num') {
+          if (isMixed) {
+            cursor.part = 'whole';
+            return true;
+          } else {
+            const idx = tokens.indexOf(frac);
+            cursor.inFrac = false;
+            cursor.index = idx !== -1 ? idx : 0;
+            return true;
+          }
+        }
+        if (isMixed && cursor.part === 'whole') {
+          const idx = tokens.indexOf(frac);
+          cursor.inFrac = false;
+          cursor.index = idx !== -1 ? idx : 0;
+          return true;
+        }
+        return false;
+      }
+    } else {
+      if (dir === 'left') {
+        if (cursor.index > 0) {
+          const prevTok = tokens[cursor.index - 1];
+          if (typeof prevTok === 'object' && prevTok !== null) {
+            cursor.inFrac = true;
+            cursor.fracId = prevTok.id;
+            cursor.part = 'den';
+            return true;
+          }
+          cursor.index -= 1;
+          return true;
+        }
+      }
+      if (dir === 'right') {
+        if (cursor.index < tokens.length) {
+          const nextTok = tokens[cursor.index];
+          if (typeof nextTok === 'object' && nextTok !== null) {
+            cursor.inFrac = true;
+            cursor.fracId = nextTok.id;
+            cursor.part = nextTok.type === 'mixed' ? 'whole' : 'num';
+            return true;
+          }
+          cursor.index += 1;
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  handleFracDel() {
+    if (!this.calcInputState) return;
+    const { tokens, cursor } = this.calcInputState;
+
+    if (cursor.inFrac) {
+      const frac = tokens.find(t => typeof t === 'object' && t && t.id === cursor.fracId);
+      if (!frac) {
+        cursor.inFrac = false;
+        return;
+      }
+      const isMixed = frac.type === 'mixed';
+
+      if (frac[cursor.part] && frac[cursor.part].length > 0) {
+        frac[cursor.part] = frac[cursor.part].slice(0, -1);
+      } else {
+        if (cursor.part === 'den') {
+          cursor.part = 'num';
+        } else if (cursor.part === 'num') {
+          if (isMixed) {
+            cursor.part = 'whole';
+          } else {
+            const idx = tokens.indexOf(frac);
+            if (idx !== -1) tokens.splice(idx, 1);
+            cursor.inFrac = false;
+            cursor.index = idx !== -1 ? idx : 0;
+          }
+        } else if (isMixed && cursor.part === 'whole') {
+          const idx = tokens.indexOf(frac);
+          if (idx !== -1) tokens.splice(idx, 1);
+          cursor.inFrac = false;
+          cursor.index = idx !== -1 ? idx : 0;
+        }
+      }
+      this.syncTokensToCurrentInput();
+      return;
+    }
+
+    if (cursor.index > 0) {
+      const prev = tokens[cursor.index - 1];
+      if (typeof prev === 'object' && prev !== null) {
+        tokens.splice(cursor.index - 1, 1);
+        cursor.index -= 1;
+      } else if (typeof prev === 'string') {
+        if (prev.length > 1) {
+          tokens[cursor.index - 1] = prev.slice(0, -1);
+        } else {
+          tokens.splice(cursor.index - 1, 1);
+          cursor.index -= 1;
+        }
+      }
+      this.syncTokensToCurrentInput();
+    }
+  }
+
+  syncTokensToCurrentInput() {
+    const { tokens } = this.calcInputState;
+    if (!tokens || tokens.length === 0) {
+      this.currentInput = '';
+      return;
+    }
+    let res = '';
+    for (const tok of tokens) {
+      if (typeof tok === 'string') {
+        res += tok;
+      } else if (tok && tok.type === 'frac') {
+        res += `\\frac{${tok.num || ''}}{${tok.den || ''}}`;
+      } else if (tok && tok.type === 'mixed') {
+        res += `\\mixed{${tok.whole || ''}}{${tok.num || ''}}{${tok.den || ''}}`;
+      }
+    }
+    this.currentInput = res;
+  }
+
+  parseInputStringToTokens(str) {
+    if (!str) {
+      return { tokens: [], cursor: { inFrac: false, index: 0 } };
+    }
+    const tokens = [];
+    let rest = str;
+    while (rest.length > 0) {
+      const fracMatch = rest.match(/\\frac\{([^{}]*)\}\{([^{}]*)\}/);
+      const mixedMatch = rest.match(/\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/);
+      let match = null;
+      let isMixed = false;
+      if (mixedMatch && (!fracMatch || mixedMatch.index < fracMatch.index)) {
+        match = mixedMatch;
+        isMixed = true;
+      } else if (fracMatch) {
+        match = fracMatch;
+        isMixed = false;
+      }
+
+      if (match) {
+        if (match.index > 0) {
+          tokens.push(rest.slice(0, match.index));
+        }
+        if (isMixed) {
+          tokens.push({
+            type: 'mixed',
+            id: ++this._fracIdCounter,
+            whole: match[1],
+            num: match[2],
+            den: match[3]
+          });
+        } else {
+          tokens.push({
+            type: 'frac',
+            id: ++this._fracIdCounter,
+            num: match[1],
+            den: match[2]
+          });
+        }
+        rest = rest.slice(match.index + match[0].length);
+      } else {
+        tokens.push(rest);
+        break;
+      }
+    }
+    return { tokens, cursor: { inFrac: false, index: tokens.length } };
+  }
+
+  renderClassWizLiveInputHTML() {
+    const { tokens, cursor } = this.calcInputState;
+    if (!tokens || tokens.length === 0) {
+      return `<span class="cw-cursor"></span>`;
+    }
+
+    let html = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (typeof tok === 'string') {
+        const strHtml = this.formatClassWizTokenString(tok);
+        html += strHtml;
+        if (!cursor.inFrac && cursor.index === i + 1) {
+          html += `<span class="cw-cursor"></span>`;
+        }
+      } else if (tok && tok.type === 'frac') {
+        const isNumActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'num';
+        const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
+
+        const numContent = tok.num
+          ? `${this.formatClassWizTokenString(tok.num)}${isNumActive ? '<span class="cw-cursor"></span>' : ''}`
+          : `<span class="cw-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? '<span class="cw-cursor"></span>' : ''}</span>`;
+
+        const denContent = tok.den
+          ? `${this.formatClassWizTokenString(tok.den)}${isDenActive ? '<span class="cw-cursor"></span>' : ''}`
+          : `<span class="cw-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? '<span class="cw-cursor"></span>' : ''}</span>`;
+
+        html += `<span class="cw-math-frac" data-cw-frac-id="${tok.id}">`
+              + `<span class="cw-num" data-cw-frac-part="num">${numContent}</span>`
+              + `<span class="cw-bar"></span>`
+              + `<span class="cw-den" data-cw-frac-part="den">${denContent}</span>`
+              + `</span>`;
+
+        if (!cursor.inFrac && cursor.index === i + 1) {
+          html += `<span class="cw-cursor"></span>`;
+        }
+      } else if (tok && tok.type === 'mixed') {
+        const isWholeActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'whole';
+        const isNumActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'num';
+        const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
+
+        const wholeContent = tok.whole
+          ? `${this.formatClassWizTokenString(tok.whole)}${isWholeActive ? '<span class="cw-cursor"></span>' : ''}`
+          : `<span class="cw-frac-box ${isWholeActive ? 'active' : ''}">${isWholeActive ? '<span class="cw-cursor"></span>' : ''}</span>`;
+
+        const numContent = tok.num
+          ? `${this.formatClassWizTokenString(tok.num)}${isNumActive ? '<span class="cw-cursor"></span>' : ''}`
+          : `<span class="cw-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? '<span class="cw-cursor"></span>' : ''}</span>`;
+
+        const denContent = tok.den
+          ? `${this.formatClassWizTokenString(tok.den)}${isDenActive ? '<span class="cw-cursor"></span>' : ''}`
+          : `<span class="cw-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? '<span class="cw-cursor"></span>' : ''}</span>`;
+
+        html += `<span class="cw-res-mixed" data-cw-frac-id="${tok.id}">`
+              + `<span class="cw-res-whole" data-cw-frac-part="whole">${wholeContent}</span>`
+              + `<span class="cw-math-frac">`
+              + `<span class="cw-num" data-cw-frac-part="num">${numContent}</span>`
+              + `<span class="cw-bar"></span>`
+              + `<span class="cw-den" data-cw-frac-part="den">${denContent}</span>`
+              + `</span></span>`;
+
+        if (!cursor.inFrac && cursor.index === i + 1) {
+          html += `<span class="cw-cursor"></span>`;
+        }
+      }
+    }
+
+    if (!cursor.inFrac && cursor.index === 0 && !html.includes('cw-cursor')) {
+      html = `<span class="cw-cursor"></span>` + html;
+    }
+
+    return html;
+  }
+
+  renderCasioLiveInputHTML() {
+    const { tokens, cursor } = this.calcInputState;
+    if (!tokens || tokens.length === 0) {
+      return '';
+    }
+
+    let html = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (typeof tok === 'string') {
+        const strHtml = this.formatCasioTokenString(tok);
+        html += strHtml;
+        if (!cursor.inFrac && cursor.index === i + 1) {
+          html += `<span class="cg-cursor-box"></span>`;
+        }
+      } else if (tok && tok.type === 'frac') {
+        const isNumActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'num';
+        const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
+
+        const numContent = tok.num
+          ? `${this.formatCasioTokenString(tok.num)}${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          : `<span class="cg-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
+
+        const denContent = tok.den
+          ? `${this.formatCasioTokenString(tok.den)}${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          : `<span class="cg-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
+
+        html += `<span class="cg-frac" data-cg-frac-id="${tok.id}">`
+              + `<span class="cg-num" data-cg-frac-part="num">${numContent}</span>`
+              + `<span class="cg-den" data-cg-frac-part="den">${denContent}</span>`
+              + `</span>`;
+
+        if (!cursor.inFrac && cursor.index === i + 1) {
+          html += `<span class="cg-cursor-box"></span>`;
+        }
+      } else if (tok && tok.type === 'mixed') {
+        const isWholeActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'whole';
+        const isNumActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'num';
+        const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
+
+        const wholeContent = tok.whole
+          ? `${this.formatCasioTokenString(tok.whole)}${isWholeActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          : `<span class="cg-frac-box ${isWholeActive ? 'active' : ''}">${isWholeActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
+
+        const numContent = tok.num
+          ? `${this.formatCasioTokenString(tok.num)}${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          : `<span class="cg-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
+
+        const denContent = tok.den
+          ? `${this.formatCasioTokenString(tok.den)}${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          : `<span class="cg-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
+
+        html += `<span>${wholeContent}</span>`
+              + `<span class="cg-frac" data-cg-frac-id="${tok.id}">`
+              + `<span class="cg-num" data-cg-frac-part="num">${numContent}</span>`
+              + `<span class="cg-den" data-cg-frac-part="den">${denContent}</span>`
+              + `</span>`;
+
+        if (!cursor.inFrac && cursor.index === i + 1) {
+          html += `<span class="cg-cursor-box"></span>`;
+        }
+      }
+    }
+
+    return html;
+  }
+
+  formatClassWizTokenString(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\*/g, '×')
+      .replace(/\//g, '÷')
+      .replace(/-/g, '−')
+      .replace(/\bpi\b/g, 'π')
+      .replace(/\bAns\b/g, 'Ans')
+      .replace(/sqrt\(([^()]+)\)/g, '<span class="cw-math-rad"><span class="cw-rad-sym">√</span><span class="cw-rad-line">$1</span></span>')
+      .replace(/sqrt\(/g, '√(')
+      .replace(/\^2\b/g, '²')
+      .replace(/\^3\b/g, '³')
+      .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>')
+      .replace(/\be_const\b/g, 'e')
+      .replace(/\bF_const\b/g, 'F')
+      .replace(/([a-zA-Z\u0370-\u03FF\u2100-\u214F]+)_([0-9a-zA-Z\u0370-\u03FF\u221E-]+)/g, '$1<sub>$2</sub>');
+  }
+
+  formatCasioTokenString(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\*/g, '×')
+      .replace(/\//g, '÷')
+      .replace(/-/g, '−')
+      .replace(/\bpi\b/g, 'π')
+      .replace(/\bAns\b/g, 'Ans')
+      .replace(/sqrt\(([^()]+)\)/g, '<span class="cg-sqrt">√<span class="cg-rad">$1</span></span>')
+      .replace(/sqrt\(/g, '√(')
+      .replace(/\^2\b/g, '²')
+      .replace(/\^3\b/g, '³')
+      .replace(/\^\((-?\d+)\)/g, '<sup>$1</sup>')
+      .replace(/\be_const\b/g, 'e')
+      .replace(/\bF_const\b/g, 'F')
+      .replace(/([a-zA-Z\u0370-\u03FF\u2100-\u214F]+)_([0-9a-zA-Z\u0370-\u03FF\u221E-]+)/g, '$1<sub>$2</sub>');
+  }
+
+  evaluateExpression(rawExpr) {
+    return this.evaluateMathString(rawExpr);
   }
 
   handleCwComplexAction(act) {
@@ -9285,6 +10205,115 @@ export class ScientificCalculatorFeature {
     if (this.onToast) this.onToast(opt === '3' ? 'ClassWiz Initialized All' : (opt === '1' ? 'Setup Data Reset' : 'Memory Reset'));
   }
 
+  formatConstantSymbolHtml(sym) {
+    if (!sym) return '';
+    if (sym === 'e_const') return 'e';
+    if (sym === 'F_const') return 'F';
+    return String(sym)
+      .replace(/([a-zA-Z\u0370-\u03FF\u2100-\u214F]+)_([0-9a-zA-Z\u0370-\u03FF\u221E-]+)/g, '$1<sub>$2</sub>');
+  }
+
+  renderClassWizConst(bodyEl) {
+    if (this.cwConstState.category === null) {
+      // 1. Category Selection View
+      const cats = CASIO_CONSTANTS_CATEGORIES;
+      const rowsHtml = cats.map((cat, idx) => `
+        <div class="cw-opt-item ${idx === this.cwConstState.cursorIdx ? 'selected' : ''}" data-cw-const-cat="${cat.id}">
+          <span class="cw-opt-key">${cat.id}:</span>
+          <span>${cat.name}</span>
+        </div>
+      `).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">Scientific Constants</span>
+            <span class="cw-mode-tag">CONST</span>
+          </div>
+          <div class="cw-opt-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:2px 0;">
+            ${rowsHtml}
+          </div>
+          <div style="font-size:8px;opacity:0.8;display:flex;justify-content:space-between;padding-top:2px;border-top:1px dotted rgba(20,28,20,0.35);">
+            <span>[1-6] Select Category</span>
+            <span class="cw-const-exit-btn" style="cursor:pointer;font-weight:900;">[AC] : Cancel</span>
+          </div>
+        </div>
+      `;
+
+      bodyEl.querySelectorAll('[data-cw-const-cat]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const catId = Number(el.getAttribute('data-cw-const-cat'));
+          this.cwConstState.category = catId;
+          this.cwConstState.cursorIdx = 0;
+          this.renderOSDisplay();
+        });
+      });
+
+      bodyEl.querySelector('.cw-const-exit-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cwConstState.open = false;
+        this.renderOSDisplay();
+      });
+
+      const selectedEl = bodyEl.querySelector('.cw-opt-item.selected');
+      if (selectedEl) selectedEl.scrollIntoView({ block: 'nearest' });
+    } else {
+      // 2. Constants List View for Selected Category
+      const catObj = CASIO_CONSTANTS_CATEGORIES.find((c) => c.id === this.cwConstState.category);
+      const catConstants = CASIO_CONSTANTS.filter((c) => c.cat === this.cwConstState.category);
+
+      const rowsHtml = catConstants.map((c, idx) => {
+        const isSelected = idx === this.cwConstState.cursorIdx;
+        const symHtml = this.formatConstantSymbolHtml(c.sym);
+        return `
+          <div class="cw-opt-item ${isSelected ? 'selected' : ''}" data-cw-const-sym="${c.sym}" style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="cw-opt-key">${idx + 1}:</span>
+              <span style="font-weight:900;min-width:32px;">${symHtml}</span>
+              <span style="font-size:11px;opacity:0.85;">${c.name}</span>
+            </div>
+            <span style="font-size:9.5px;opacity:0.75;font-family:monospace;">${c.valStr}</span>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="cw-mode-view">
+          <div class="cw-mode-header">
+            <span class="cw-mode-title">${catObj ? catObj.name : 'CONST'}</span>
+            <span class="cw-mode-tag">▲▼ ${this.cwConstState.cursorIdx + 1}/${catConstants.length}</span>
+          </div>
+          <div class="cw-opt-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:2px 0;">
+            ${rowsHtml}
+          </div>
+          <div style="font-size:8px;opacity:0.8;display:flex;justify-content:space-between;padding-top:2px;border-top:1px dotted rgba(20,28,20,0.35);">
+            <span>[1-${Math.min(9, catConstants.length)}] / [EXE] Insert</span>
+            <span class="cw-const-back-btn" style="cursor:pointer;font-weight:900;">[AC] : Back</span>
+          </div>
+        </div>
+      `;
+
+      bodyEl.querySelectorAll('[data-cw-const-sym]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const sym = el.getAttribute('data-cw-const-sym');
+          this.insertConstant(sym);
+        });
+      });
+
+      bodyEl.querySelector('.cw-const-back-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cwConstState.category = null;
+        this.cwConstState.cursorIdx = 0;
+        this.renderOSDisplay();
+      });
+
+      const selectedEl = bodyEl.querySelector('.cw-opt-item.selected');
+      if (selectedEl) selectedEl.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   /**
    * Renders the active Casio fx-CG50 OS Screen inside `#cg-os-viewport` or ClassWiz LCD inside `#cw-lcd-body`
    */
@@ -9474,17 +10503,32 @@ export class ScientificCalculatorFeature {
         })
         .join('');
 
-      const liveHtml = formatCasioTextbookHTML(this.currentInput);
+      const liveHtml = this.renderCasioLiveInputHTML();
+      const showEndCursor = !this.calcInputState?.cursor?.inFrac && (!this.calcInputState?.tokens || this.calcInputState.tokens.length === 0 || this.calcInputState.cursor.index === this.calcInputState.tokens.length);
       vp.innerHTML = `
         <div class="cg-runmat-lines" id="cg-runmat-scroll">
           ${historyHtml}
           <div class="cg-active-input-line">
-            <span>${liveHtml}</span><span class="cg-cursor-box"></span>
+            <span>${liveHtml}</span>${showEndCursor ? '<span class="cg-cursor-box"></span>' : ''}
           </div>
         </div>
       `;
       const scrollEl = vp.querySelector('#cg-runmat-scroll');
       if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+
+      vp.querySelectorAll('[data-cg-frac-part]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fracEl = el.closest('[data-cg-frac-id]');
+          if (!fracEl) return;
+          const fracId = Number(fracEl.getAttribute('data-cg-frac-id'));
+          const part = el.getAttribute('data-cg-frac-part');
+          if (this.calcInputState) {
+            this.calcInputState.cursor = { inFrac: true, fracId, part };
+            this.renderOSDisplay();
+          }
+        });
+      });
 
       if (this.optnMenu) {
         this.renderOptnSoftKeys();
@@ -12466,8 +13510,30 @@ export class ScientificCalculatorFeature {
       .replace(/×/g, '*')
       .replace(/÷/g, '/')
       .replace(/−/g, '-')
-      .replace(/π/g, 'pi')
-      // Convert Casio mixed fractions `2_3/8` into `(2 + (3)/(8))`
+      .replace(/π/g, 'pi');
+
+    // Convert \mixed{w}{n}{d} into (w + (n)/(d))
+    while (expr.includes('\\mixed{')) {
+      const prev = expr;
+      expr = expr.replace(/\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (match, w, n, d) => {
+        if (!n.trim() || !d.trim()) throw new Error('Syntax ERROR');
+        return `(${w || 0} + (${n})/(${d}))`;
+      });
+      if (expr === prev) break;
+    }
+
+    // Convert \frac{n}{d} into ((n)/(d))
+    while (expr.includes('\\frac{')) {
+      const prev = expr;
+      expr = expr.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, (match, n, d) => {
+        if (!n.trim() || !d.trim()) throw new Error('Syntax ERROR');
+        return `((${n})/(${d}))`;
+      });
+      if (expr === prev) break;
+    }
+
+    // Convert Casio mixed fractions `2_3/8` into `(2 + (3)/(8))`
+    expr = expr
       .replace(/(\d+)_(\d+)\/(\d+)/g, '($1 + ($2)/($3))')
       .replace(/(\d+|\([^()]+\))!/g, '__fact($1)')
       .replace(/(\d+(?:\.\d+)?)%/g, '($1*0.01)')
@@ -12476,6 +13542,29 @@ export class ScientificCalculatorFeature {
       .replace(/\bintegrate\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__integrate((X)=>$1, $2, $3)')
       .replace(/\bsum\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__sum((X)=>$1, $2, $3)')
       .replace(/\^/g, '**');
+
+    // Substitute Casio Scientific Constants (sorted descending by length to prevent partial replacement)
+    const sortedConstants = [
+      ...CASIO_CONSTANTS,
+      { sym: 'c₀', val: 299792458 },
+      { sym: 'ε₀', val: 8.8541878128e-12 },
+      { sym: 'μ₀', val: 1.25663706212e-6 },
+      { sym: 'Z₀', val: 376.730313668 },
+      { sym: 'Φ₀', val: 2.067833848e-15 },
+      { sym: 'G₀', val: 7.748091729e-5 },
+      { sym: 'a₀', val: 5.29177210903e-11 },
+      { sym: 'c₁', val: 3.741771852e-16 },
+      { sym: 'c₂', val: 0.01438776877 }
+    ].sort((a, b) => b.sym.length - a.sym.length);
+
+    // Auto-insert multiplication before constants/variables if preceded by digit or closing parenthesis
+    expr = expr.replace(/(\d|\))(?=\s*(?:[a-zA-Z\u0370-\u03FF\u2100-\u214F_]+))/g, '$1*');
+
+    for (const c of sortedConstants) {
+      const esc = c.sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(?<![a-zA-Z0-9_\\u0370-\\u03FF\\u2100-\\u214F])${esc}(?![a-zA-Z0-9_\\u0370-\\u03FF\\u2100-\\u214F])`, 'g');
+      expr = expr.replace(regex, `(${c.val})`);
+    }
 
     // Auto-wrap bare function calls like sin45 -> sin(45), sqrt2 -> sqrt(2), ln10 -> ln(10)
     expr = expr.replace(

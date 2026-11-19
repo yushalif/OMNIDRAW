@@ -297,73 +297,77 @@ export function configureFabricDefaults() {
   if (fabric.Canvas && !fabric.Canvas.prototype.__omniTargetingPatched) {
     const origCheckTarget = fabric.Canvas.prototype._checkTarget;
     fabric.Canvas.prototype._checkTarget = function (pointer, obj, globalPointer) {
-      if (!obj || !obj.visible || !obj.evented) return false;
+      try {
+        if (!obj || !obj.visible || !obj.evented) return false;
 
-      // 1. If obj is the active object (or member of current activeSelection):
-      // The user has selected this item/group and is interacting with its bounding box!
-      // Clicking/touching anywhere inside its bounding box MUST target it without per-pixel transparency rejection!
-      const activeObj = this._activeObject;
-      if (
-        activeObj &&
-        (obj === activeObj ||
-          (activeObj.type === 'activeSelection' && typeof activeObj.contains === 'function' && activeObj.contains(obj)) ||
-          (activeObj.type === 'activeSelection' && Array.isArray(activeObj._objects) && activeObj._objects.includes(obj)))
-      ) {
-        if (typeof activeObj.containsPoint === 'function' && activeObj.containsPoint(pointer)) {
-          return true;
-        }
-        if (activeObj.getBoundingRect) {
-          const abr = activeObj.getBoundingRect(true, true);
-          if (
-            pointer.x >= abr.left - 6 &&
-            pointer.x <= abr.left + abr.width + 6 &&
-            pointer.y >= abr.top - 6 &&
-            pointer.y <= abr.top + abr.height + 6
-          ) {
+        // 1. If obj is the active object (or member of current activeSelection):
+        // The user has selected this item/group and is interacting with its bounding box!
+        // Clicking/touching anywhere inside its bounding box MUST target it without per-pixel transparency rejection!
+        const activeObj = this._activeObject;
+        if (
+          activeObj &&
+          (obj === activeObj ||
+            (activeObj.type === 'activeSelection' && typeof activeObj.contains === 'function' && activeObj.contains(obj)) ||
+            (activeObj.type === 'activeSelection' && Array.isArray(activeObj._objects) && activeObj._objects.includes(obj)))
+        ) {
+          if (typeof activeObj.containsPoint === 'function' && activeObj.containsPoint(pointer)) {
             return true;
           }
-        }
-        if (typeof obj.containsPoint === 'function') {
-          let pt = pointer;
-          if (obj.group) {
-            const m = obj.calcTransformMatrix();
-            const inv = fabric.util.invertTransform(m);
-            pt = fabric.util.transformPoint(pointer, inv);
-          }
-          if (obj.containsPoint(pt)) {
-            return true;
-          }
-        }
-      }
-
-      // 2. If Ctrl/Cmd is held with select tool, allow targeting ink strokes inside their bounds without transparent pixel rejection
-      const state = store.getState();
-      if (state && state.activeTool === 'select') {
-        const isCtrlHeld = Boolean(
-          window.__OMNIBOARD__?.isCtrlHeld ||
-            window.__OMNIBOARD__?.boardManager?.isCtrlHeld ||
-            window.event?.ctrlKey ||
-            window.event?.metaKey
-        );
-        if (isCtrlHeld) {
-          if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
-            return true;
-          }
-          if (obj.getBoundingRect) {
-            const obr = obj.getBoundingRect(true, true);
+          if (typeof activeObj.getBoundingRect === 'function') {
+            const abr = activeObj.getBoundingRect(true, true);
             if (
-              pointer.x >= obr.left - 8 &&
-              pointer.x <= obr.left + obr.width + 8 &&
-              pointer.y >= obr.top - 8 &&
-              pointer.y <= obr.top + obr.height + 8
+              pointer.x >= abr.left - 6 &&
+              pointer.x <= abr.left + abr.width + 6 &&
+              pointer.y >= abr.top - 6 &&
+              pointer.y <= abr.top + abr.height + 6
             ) {
               return true;
             }
           }
+          if (typeof obj.containsPoint === 'function') {
+            let pt = pointer;
+            if (obj.group && typeof obj.calcTransformMatrix === 'function') {
+              const m = obj.calcTransformMatrix();
+              const inv = fabric.util.invertTransform(m);
+              pt = fabric.util.transformPoint(pointer, inv);
+            }
+            if (obj.containsPoint(pt)) {
+              return true;
+            }
+          }
         }
-      }
 
-      return origCheckTarget.call(this, pointer, obj, globalPointer);
+        // 2. If Ctrl/Cmd is held with select tool, allow targeting ink strokes inside their bounds without transparent pixel rejection
+        const state = store.getState();
+        if (state && state.activeTool === 'select') {
+          const isCtrlHeld = Boolean(
+            window.__OMNIBOARD__?.isCtrlHeld ||
+              window.__OMNIBOARD__?.boardManager?.isCtrlHeld ||
+              window.event?.ctrlKey ||
+              window.event?.metaKey
+          );
+          if (isCtrlHeld) {
+            if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
+              return true;
+            }
+            if (typeof obj.getBoundingRect === 'function') {
+              const obr = obj.getBoundingRect(true, true);
+              if (
+                pointer.x >= obr.left - 8 &&
+                pointer.x <= obr.left + obr.width + 8 &&
+                pointer.y >= obr.top - 8 &&
+                pointer.y <= obr.top + obr.height + 8
+              ) {
+                return true;
+              }
+            }
+          }
+        }
+
+        return origCheckTarget ? origCheckTarget.call(this, pointer, obj, globalPointer) : false;
+      } catch (_) {
+        return false;
+      }
     };
 
     const origIsClickForGroup = fabric.Canvas.prototype._isClickForGroup;
@@ -589,7 +593,47 @@ export function applyObjectInteractionState(obj) {
     return;
   }
 
-  if (isGraphObject(obj) || isTableObject(obj)) {
+  if (isGraphObject(obj)) {
+    if (isLocked) {
+      obj.__omniAllowSelect = false;
+      obj.set({
+        lockMovementX: true,
+        lockMovementY: true,
+        lockRotation: true,
+        lockScalingX: true,
+        lockScalingY: true,
+        lockSkewingX: true,
+        lockSkewingY: true,
+        hasControls: false,
+        hasBorders: false,
+        selectable: false,
+        evented: false,
+        borderColor: '#f59e0b',
+        borderDashArray: [6, 4]
+      });
+    } else {
+      const allowSelect = Boolean(obj.__omniAllowSelect);
+      obj.set({
+        lockMovementX: !allowSelect,
+        lockMovementY: !allowSelect,
+        lockRotation: true,
+        lockScalingX: true,
+        lockScalingY: true,
+        lockSkewingX: true,
+        lockSkewingY: true,
+        hasControls: allowSelect,
+        hasBorders: allowSelect,
+        selectable: allowSelect,
+        evented: allowSelect,
+        borderColor: '#3b82f6',
+        borderDashArray: null,
+        perPixelTargetFind: false
+      });
+    }
+    return;
+  }
+
+  if (isTableObject(obj)) {
     obj.set({
       lockMovementX: isLocked,
       lockMovementY: isLocked,
@@ -2133,16 +2177,28 @@ export function buildCartesianGraphGroup(rawMeta = {}) {
     const minGridY = oy - yMax * unitPx;
     const maxGridY = oy - yMin * unitPx;
 
-    for (let u = xMin; u <= xMax; u += 1) {
-      if (u === 0) continue;
+    // Standard 5x5 grid squares:
+    // If unitPx >= 28, add 5 subdivisions per integer unit (step 0.2) so each unit is a 5x5 grid!
+    // If unitPx < 28, integer lines with every 5th line as major line (5x5 units per major block).
+    const subDivs = unitPx >= 28 ? 5 : 1;
+    const totalStepX = Math.round((xMax - xMin) * subDivs);
+    const totalStepY = Math.round((yMax - yMin) * subDivs);
+
+    for (let i = 0; i <= totalStepX; i += 1) {
+      const u = xMin + i / subDivs;
+      if (Math.abs(u) < 1e-5) continue;
       const gx = (ox + u * unitPx).toFixed(2);
-      const targetArr = u % 5 === 0 ? majorCmds : minorCmds;
+      const isMajor = subDivs > 1 ? Math.abs(Math.round(u) - u) < 1e-4 : Math.round(u) % 5 === 0;
+      const targetArr = isMajor ? majorCmds : minorCmds;
       targetArr.push(`M ${gx} ${minGridY.toFixed(2)} L ${gx} ${maxGridY.toFixed(2)}`);
     }
-    for (let v = yMin; v <= yMax; v += 1) {
-      if (v === 0) continue;
+
+    for (let j = 0; j <= totalStepY; j += 1) {
+      const v = yMin + j / subDivs;
+      if (Math.abs(v) < 1e-5) continue;
       const gy = (oy - v * unitPx).toFixed(2);
-      const targetArr = v % 5 === 0 ? majorCmds : minorCmds;
+      const isMajor = subDivs > 1 ? Math.abs(Math.round(v) - v) < 1e-4 : Math.round(v) % 5 === 0;
+      const targetArr = isMajor ? majorCmds : minorCmds;
       targetArr.push(`M ${minGridX.toFixed(2)} ${gy} L ${maxGridX.toFixed(2)} ${gy}`);
     }
 
@@ -2296,66 +2352,99 @@ export function buildCartesianGraphGroup(rawMeta = {}) {
 
   items.push(axesPath, posXHead.headObj, negXHead.headObj, posYHead.headObj, negYHead.headObj);
 
-  if (typeof mathFormulaEvaluatorHook === 'function' && equations.length > 0) {
+  if (equations.length > 0) {
     equations.forEach((eqItem, eqIdx) => {
       if (!eqItem || !eqItem.expr) return;
       const curveColor = eqItem.color || '#ef4444';
-      const evalFn = mathFormulaEvaluatorHook(eqItem.expr);
-      if (!evalFn) return;
+      const parsed = parseAndCompileEquation(eqItem.expr);
+      if (!parsed) return;
 
-      const stepX = 0.04;
-      const subPaths = [];
-      let currentCmds = [];
-      let prevYVal = null;
-      const maxJumpY = (yMax - yMin) * 0.85;
-
-      for (let xVal = xMin; xVal <= xMax + 1e-6; xVal += stepX) {
-        let yVal;
-        try {
-          yVal = evalFn(xVal);
-        } catch (_) {
-          yVal = NaN;
-        }
-        if (
-          typeof yVal === 'number' &&
-          Number.isFinite(yVal) &&
-          yVal >= yMin - 0.65 &&
-          yVal <= yMax + 0.65
-        ) {
-          if (prevYVal !== null && Math.abs(yVal - prevYVal) > maxJumpY) {
-            if (currentCmds.length > 1) {
-              subPaths.push(currentCmds.join(' '));
-            }
-            currentCmds = [];
-          }
-          const px = (ox + xVal * unitPx).toFixed(2);
-          const py = (oy - yVal * unitPx).toFixed(2);
-          currentCmds.push(`${currentCmds.length === 0 ? 'M' : 'L'} ${px} ${py}`);
-          prevYVal = yVal;
-        } else {
-          if (currentCmds.length > 1) {
-            subPaths.push(currentCmds.join(' '));
-          }
-          currentCmds = [];
-          prevYVal = null;
-        }
-      }
-      if (currentCmds.length > 1) {
-        subPaths.push(currentCmds.join(' '));
-      }
-
-      if (subPaths.length > 0) {
+      if (parsed.type === 'point') {
+        // GeoGebra-style plotted coordinate point with halo ring, inner dot, and label
+        const px = ox + parsed.x * unitPx;
+        const py = oy - parsed.y * unitPx;
         items.push(
-          new fabric.Path(subPaths.join(' '), {
+          new fabric.Circle({
+            left: px,
+            top: py,
+            radius: 6.5,
+            originX: 'center',
+            originY: 'center',
+            fill: isDarkTheme ? '#0f172a' : '#ffffff',
+            stroke: curveColor,
+            strokeWidth: 2,
+            selectable: false,
+            evented: false
+          }),
+          new fabric.Circle({
+            left: px,
+            top: py,
+            radius: 4,
+            originX: 'center',
+            originY: 'center',
+            fill: curveColor,
+            selectable: false,
+            evented: false
+          }),
+          new fabric.Text(parsed.displayName, {
+            left: px + 9,
+            top: py - 9,
+            fontFamily: 'JetBrains Mono, Inter, monospace',
+            fontSize: 12,
+            fontWeight: '800',
+            fill: curveColor,
+            originX: 'left',
+            originY: 'bottom',
+            selectable: false,
+            evented: false
+          })
+        );
+      } else if (parsed.type === 'vertical') {
+        // Vertical line x = c
+        const vx = ox + parsed.x * unitPx;
+        const minGy = oy - yMax * unitPx;
+        const maxGy = oy - yMin * unitPx;
+        items.push(
+          new fabric.Path(`M ${vx.toFixed(2)} ${maxGy.toFixed(2)} L ${vx.toFixed(2)} ${minGy.toFixed(2)}`, {
             fill: 'transparent',
             stroke: curveColor,
             strokeWidth: 2.8,
             strokeLineCap: 'round',
-            strokeLineJoin: 'round'
+            selectable: false,
+            evented: false
+          }),
+          new fabric.Text(`x = ${parsed.x}`, {
+            left: vx + 6,
+            top: minGy + 14 + eqIdx * 14,
+            fontFamily: 'JetBrains Mono, Inter, monospace',
+            fontSize: 12,
+            fontWeight: '800',
+            fill: curveColor,
+            originX: 'left',
+            originY: 'center',
+            selectable: false,
+            evented: false
           })
         );
+      } else if (parsed.type === 'circle') {
+        // Circle / Ellipse
+        const cx = ox + parsed.h * unitPx;
+        const cy = oy - parsed.k * unitPx;
+        const cr = parsed.r * unitPx;
         items.push(
-          new fabric.Text(`y = ${eqItem.expr}`, {
+          new fabric.Circle({
+            left: cx,
+            top: cy,
+            radius: cr,
+            originX: 'center',
+            originY: 'center',
+            fill: 'transparent',
+            stroke: curveColor,
+            strokeWidth: 2.8,
+            selectable: false,
+            evented: false
+          }),
+          new fabric.Text(parsed.displayName, {
             left: ox + (xMax - 0.4) * unitPx,
             top: oy - (yMax - 0.6 - eqIdx * 1.1) * unitPx,
             fontFamily: 'JetBrains Mono, Inter, monospace',
@@ -2363,9 +2452,187 @@ export function buildCartesianGraphGroup(rawMeta = {}) {
             fontWeight: '800',
             fill: curveColor,
             originX: 'right',
-            originY: 'center'
+            originY: 'center',
+            selectable: false,
+            evented: false
           })
         );
+      } else if (parsed.type === 'polar') {
+        // Polar curve r = f(theta)
+        const polarCmds = [];
+        const maxTheta = Math.PI * 4;
+        const dTheta = 0.02;
+        for (let th = 0; th <= maxTheta + 1e-6; th += dTheta) {
+          let rVal;
+          try {
+            rVal = parsed.evalFn(th);
+          } catch (_) {
+            rVal = NaN;
+          }
+          if (typeof rVal === 'number' && Number.isFinite(rVal)) {
+            const xVal = rVal * Math.cos(th);
+            const yVal = rVal * Math.sin(th);
+            if (xVal >= xMin - 1 && xVal <= xMax + 1 && yVal >= yMin - 1 && yVal <= yMax + 1) {
+              const px = (ox + xVal * unitPx).toFixed(2);
+              const py = (oy - yVal * unitPx).toFixed(2);
+              polarCmds.push(`${polarCmds.length === 0 ? 'M' : 'L'} ${px} ${py}`);
+            }
+          }
+        }
+        if (polarCmds.length > 1) {
+          items.push(
+            new fabric.Path(polarCmds.join(' '), {
+              fill: 'transparent',
+              stroke: curveColor,
+              strokeWidth: 2.8,
+              strokeLineCap: 'round',
+              strokeLineJoin: 'round',
+              selectable: false,
+              evented: false
+            }),
+            new fabric.Text(parsed.displayName, {
+              left: ox + (xMax - 0.4) * unitPx,
+              top: oy - (yMax - 0.6 - eqIdx * 1.1) * unitPx,
+              fontFamily: 'JetBrains Mono, Inter, monospace',
+              fontSize: 12.5,
+              fontWeight: '800',
+              fill: curveColor,
+              originX: 'right',
+              originY: 'center',
+              selectable: false,
+              evented: false
+            })
+          );
+        }
+      } else if (parsed.type === 'x_of_y') {
+        // Function of y: x = g(y)
+        const stepY = 0.04;
+        const subPaths = [];
+        let currentCmds = [];
+        let prevXVal = null;
+        const maxJumpX = (xMax - xMin) * 0.85;
+
+        for (let yVal = yMin; yVal <= yMax + 1e-6; yVal += stepY) {
+          let xVal;
+          try {
+            xVal = parsed.evalFn(yVal);
+          } catch (_) {
+            xVal = NaN;
+          }
+          if (
+            typeof xVal === 'number' &&
+            Number.isFinite(xVal) &&
+            xVal >= xMin - 0.65 &&
+            xVal <= xMax + 0.65
+          ) {
+            if (prevXVal !== null && Math.abs(xVal - prevXVal) > maxJumpX) {
+              if (currentCmds.length > 1) subPaths.push(currentCmds.join(' '));
+              currentCmds = [];
+            }
+            const px = (ox + xVal * unitPx).toFixed(2);
+            const py = (oy - yVal * unitPx).toFixed(2);
+            currentCmds.push(`${currentCmds.length === 0 ? 'M' : 'L'} ${px} ${py}`);
+            prevXVal = xVal;
+          } else {
+            if (currentCmds.length > 1) subPaths.push(currentCmds.join(' '));
+            currentCmds = [];
+            prevXVal = null;
+          }
+        }
+        if (currentCmds.length > 1) subPaths.push(currentCmds.join(' '));
+        if (subPaths.length > 0) {
+          items.push(
+            new fabric.Path(subPaths.join(' '), {
+              fill: 'transparent',
+              stroke: curveColor,
+              strokeWidth: 2.8,
+              strokeLineCap: 'round',
+              strokeLineJoin: 'round',
+              selectable: false,
+              evented: false
+            }),
+            new fabric.Text(parsed.displayName, {
+              left: ox + (xMax - 0.4) * unitPx,
+              top: oy - (yMax - 0.6 - eqIdx * 1.1) * unitPx,
+              fontFamily: 'JetBrains Mono, Inter, monospace',
+              fontSize: 12.5,
+              fontWeight: '800',
+              fill: curveColor,
+              originX: 'right',
+              originY: 'center',
+              selectable: false,
+              evented: false
+            })
+          );
+        }
+      } else {
+        // Function of x: y = f(x)
+        const stepX = 0.04;
+        const subPaths = [];
+        let currentCmds = [];
+        let prevYVal = null;
+        const maxJumpY = (yMax - yMin) * 0.85;
+
+        for (let xVal = xMin; xVal <= xMax + 1e-6; xVal += stepX) {
+          let yVal;
+          try {
+            yVal = parsed.evalFn(xVal);
+          } catch (_) {
+            yVal = NaN;
+          }
+          if (
+            typeof yVal === 'number' &&
+            Number.isFinite(yVal) &&
+            yVal >= yMin - 0.65 &&
+            yVal <= yMax + 0.65
+          ) {
+            if (prevYVal !== null && Math.abs(yVal - prevYVal) > maxJumpY) {
+              if (currentCmds.length > 1) {
+                subPaths.push(currentCmds.join(' '));
+              }
+              currentCmds = [];
+            }
+            const px = (ox + xVal * unitPx).toFixed(2);
+            const py = (oy - yVal * unitPx).toFixed(2);
+            currentCmds.push(`${currentCmds.length === 0 ? 'M' : 'L'} ${px} ${py}`);
+            prevYVal = yVal;
+          } else {
+            if (currentCmds.length > 1) {
+              subPaths.push(currentCmds.join(' '));
+            }
+            currentCmds = [];
+            prevYVal = null;
+          }
+        }
+        if (currentCmds.length > 1) {
+          subPaths.push(currentCmds.join(' '));
+        }
+
+        if (subPaths.length > 0) {
+          items.push(
+            new fabric.Path(subPaths.join(' '), {
+              fill: 'transparent',
+              stroke: curveColor,
+              strokeWidth: 2.8,
+              strokeLineCap: 'round',
+              strokeLineJoin: 'round',
+              selectable: false,
+              evented: false
+            }),
+            new fabric.Text(parsed.displayName, {
+              left: ox + (xMax - 0.4) * unitPx,
+              top: oy - (yMax - 0.6 - eqIdx * 1.1) * unitPx,
+              fontFamily: 'JetBrains Mono, Inter, monospace',
+              fontSize: 12.5,
+              fontWeight: '800',
+              fill: curveColor,
+              originX: 'right',
+              originY: 'center',
+              selectable: false,
+              evented: false
+            })
+          );
+        }
       }
     });
   }
@@ -2567,13 +2834,11 @@ export function buildInteractiveTableGroup(rawMeta = {}) {
   return group;
 }
 
-export function compileMathEquation(rawExpr) {
+export function compileExpressionToJS(rawExpr, varNames = ['x']) {
   if (!rawExpr || typeof rawExpr !== 'string') return null;
 
   let expr = rawExpr
     .trim()
-    .replace(/^y\s*=\s*/i, '')
-    .replace(/^f\s*\(\s*x\s*\)\s*=\s*/i, '')
     .replace(/₀/g, '0')
     .replace(/₁/g, '1')
     .replace(/₂/g, '2')
@@ -2586,97 +2851,195 @@ export function compileMathEquation(rawExpr) {
     .replace(/₉/g, '9')
     .replace(/²/g, '^2')
     .replace(/³/g, '^3')
+    .replace(/⁴/g, '^4')
     .replace(/−/g, '-')
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
     .replace(/π/g, 'pi')
+    .replace(/θ/g, 'theta')
     .replace(/√\s*\(/g, 'sqrt(')
     .replace(/√\s*([a-zA-Z0-9.]+)/g, 'sqrt($1)')
-    // Convert log_b(expr) or log_{b}(expr) into two-argument log(b, expr)
+    .replace(/∛\s*\(/g, 'cbrt(')
+    .replace(/∛\s*([a-zA-Z0-9.]+)/g, 'cbrt($1)')
     .replace(/\blog_\{?\s*([a-zA-Z0-9.]+)\s*\}?\s*\(/gi, 'log($1, ')
-    // Convert shorthand log2(x), log3(x), log10(x) into log(2, x)
     .replace(/\blog([0-9.]+)\s*\(/gi, 'log($1, ');
 
   if (!expr) return null;
 
-  if (/[^a-zA-Z0-9_+\-*/^().\s,]/.test(expr)) {
-    return null;
-  }
-
-  const fnTokens = [
-    ['asin', '__ASIN__'],
-    ['acos', '__ACOS__'],
-    ['atan', '__ATAN__'],
-    ['sinh', '__SINH__'],
-    ['cosh', '__COSH__'],
-    ['tanh', '__TANH__'],
-    ['sqrt', '__SQRT__'],
-    ['cbrt', '__CBRT__'],
-    ['sin', '__SIN__'],
-    ['cos', '__COS__'],
-    ['tan', '__TAN__'],
-    ['sec', '__SEC__'],
-    ['csc', '__CSC__'],
-    ['cot', '__COT__'],
-    ['abs', '__ABS__'],
-    ['log', '__OMNILOG__'],
-    ['ln', '__LN__'],
-    ['exp', '__EXP__'],
-    ['pi', '__PI__']
-  ];
-
-  fnTokens.forEach(([word, token]) => {
-    const reg = new RegExp(`\\b${word}\\b`, 'gi');
-    expr = expr.replace(reg, token);
-  });
-
+  // Insert implicit multiplication before functions and variables
   expr = expr
-    .replace(/(\d|\))(?=\s*(x|e|__[A-Z0-9]+__|\())/gi, '$1*')
-    .replace(/(x|e|__PI__)(?=\s*(\d|\(|x|e|__[A-Z0-9]+__))/gi, '$1*');
+    .replace(/(\d)\s*([a-zA-Z_])/g, '$1*$2')
+    .replace(/(\))\s*(\()/g, '$1*$2')
+    .replace(/(\))\s*([a-zA-Z_])/g, '$1*$2')
+    .replace(/(\d)\s*(\()/g, '$1*$2')
+    .replace(/\b([xyte])\s*(\()/gi, '$1*$2')
+    .replace(/\b([xyte])\s+([xyte])\b/gi, '$1*$2');
 
   expr = expr.replace(/\^/g, '**');
 
-  const jsMap = {
-    __ASIN__: 'Math.asin',
-    __ACOS__: 'Math.acos',
-    __ATAN__: 'Math.atan',
-    __SINH__: 'Math.sinh',
-    __COSH__: 'Math.cosh',
-    __TANH__: 'Math.tanh',
-    __SQRT__: 'Math.sqrt',
-    __CBRT__: 'Math.cbrt',
-    __SIN__: 'Math.sin',
-    __COS__: 'Math.cos',
-    __TAN__: 'Math.tan',
-    __SEC__: '(v=>1/Math.cos(v))',
-    __CSC__: '(v=>1/Math.sin(v))',
-    __COT__: '(v=>1/Math.tan(v))',
-    __ABS__: 'Math.abs',
-    __OMNILOG__: '__omniLog',
-    __LN__: 'Math.log',
-    __EXP__: 'Math.exp',
-    __PI__: 'Math.PI'
+  const fnMap = {
+    asin: 'Math.asin',
+    acos: 'Math.acos',
+    atan: 'Math.atan',
+    sinh: 'Math.sinh',
+    cosh: 'Math.cosh',
+    tanh: 'Math.tanh',
+    sqrt: 'Math.sqrt',
+    cbrt: 'Math.cbrt',
+    sin: 'Math.sin',
+    cos: 'Math.cos',
+    tan: 'Math.tan',
+    sec: '(v=>1/Math.cos(v))',
+    csc: '(v=>1/Math.sin(v))',
+    cot: '(v=>1/Math.tan(v))',
+    abs: 'Math.abs',
+    log: '__omniLog',
+    ln: 'Math.log',
+    exp: 'Math.exp',
+    pi: 'Math.PI',
+    e: 'Math.E',
+    theta: varNames[0] || 'theta'
   };
 
-  Object.keys(jsMap).forEach((token) => {
-    expr = expr.split(token).join(jsMap[token]);
+  Object.keys(fnMap).forEach((word) => {
+    const reg = new RegExp(`\\b${word}\\b`, 'gi');
+    expr = expr.replace(reg, fnMap[word]);
   });
-
-  expr = expr.replace(/\be\b/g, 'Math.E');
 
   try {
     // eslint-disable-next-line no-new-func
     const fn = new Function(
-      'x',
+      ...varNames,
       `"use strict";
        const __omniLog = (a, b) => (b === undefined ? Math.log10(a) : Math.log(b) / Math.log(a));
        return (${expr});`
     );
-    fn(2);
+    fn(1);
     return fn;
   } catch (_) {
     return null;
   }
+}
+
+export function parseAndCompileEquation(rawInput) {
+  if (!rawInput || typeof rawInput !== 'string') return null;
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  // 1. Point: (x, y) or A = (x, y) or A(x, y)
+  const ptMatch = trimmed.match(
+    /^(?:([a-zA-Z][a-zA-Z0-9_]*)\s*=\s*)?(?:\(([-+]?[0-9]*\.?[0-9]+)\s*,\s*([-+]?[0-9]*\.?[0-9]+)\)|([a-zA-Z][a-zA-Z0-9_]*)\s*\(\s*([-+]?[0-9]*\.?[0-9]+)\s*,\s*([-+]?[0-9]*\.?[0-9]+)\s*\))$/
+  );
+  if (ptMatch) {
+    const label = ptMatch[1] || ptMatch[4] || '';
+    const xVal = parseFloat(ptMatch[2] !== undefined ? ptMatch[2] : ptMatch[5]);
+    const yVal = parseFloat(ptMatch[3] !== undefined ? ptMatch[3] : ptMatch[6]);
+    if (Number.isFinite(xVal) && Number.isFinite(yVal)) {
+      return {
+        type: 'point',
+        x: xVal,
+        y: yVal,
+        label,
+        displayName: label ? `${label}(${xVal}, ${yVal})` : `(${xVal}, ${yVal})`,
+        raw: trimmed
+      };
+    }
+  }
+
+  // 2. Circle: x^2 + y^2 = R^2 or (x-h)^2 + (y-k)^2 = R^2
+  const circleMatch = trimmed.match(
+    /^(?:\(?\s*x\s*(?:([+-])\s*([0-9.]+))?\s*\)?\s*\^?\s*2\s*\+\s*\(?\s*y\s*(?:([+-])\s*([0-9.]+))?\s*\)?\s*\^?\s*2\s*=\s*([0-9.]+)(?:\s*\^?\s*2)?)$/i
+  );
+  if (circleMatch) {
+    const hSign = circleMatch[1] === '+' ? -1 : 1;
+    const hVal = circleMatch[2] ? hSign * parseFloat(circleMatch[2]) : 0;
+    const kSign = circleMatch[3] === '+' ? -1 : 1;
+    const kVal = circleMatch[4] ? kSign * parseFloat(circleMatch[4]) : 0;
+    const rRaw = parseFloat(circleMatch[5]);
+    const rVal = trimmed.includes('^2') && !circleMatch[5].includes('^') ? Math.sqrt(rRaw) : rRaw;
+    if (Number.isFinite(rVal) && rVal > 0) {
+      return {
+        type: 'circle',
+        h: hVal,
+        k: kVal,
+        r: rVal,
+        displayName: trimmed,
+        raw: trimmed
+      };
+    }
+  }
+
+  // 3. Polar: r = f(theta) or r = f(θ)
+  const polarMatch = trimmed.match(/^r\s*=\s*(.+)$/i);
+  if (polarMatch) {
+    const polarExpr = polarMatch[1];
+    const evalFn = compileExpressionToJS(polarExpr, ['theta']);
+    if (evalFn) {
+      return {
+        type: 'polar',
+        evalFn,
+        displayName: trimmed,
+        raw: trimmed
+      };
+    }
+  }
+
+  // 4. Vertical line: x = constant (e.g. x = 3, x = -2.5)
+  const vertMatch = trimmed.match(/^x\s*=\s*([-+]?[0-9]*\.?[0-9]+)$/i);
+  if (vertMatch) {
+    const xConst = parseFloat(vertMatch[1]);
+    if (Number.isFinite(xConst)) {
+      return {
+        type: 'vertical',
+        x: xConst,
+        displayName: `x = ${xConst}`,
+        raw: trimmed
+      };
+    }
+  }
+
+  // 5. Function of y: x = g(y) or g(y) = ...
+  const xOfYMatch = trimmed.match(/^(?:x\s*=\s*|g\s*\(\s*y\s*\)\s*=\s*)(.+)$/i);
+  if (xOfYMatch) {
+    const yExpr = xOfYMatch[1];
+    const evalFn = compileExpressionToJS(yExpr, ['y']);
+    if (evalFn) {
+      return {
+        type: 'x_of_y',
+        evalFn,
+        displayName: `x = ${yExpr.trim()}`,
+        raw: trimmed
+      };
+    }
+  }
+
+  // 6. Function of x: y = f(x), f(x) = ..., or pure expression (e.g. x^2 - 4)
+  const xExpr = trimmed
+    .replace(/^y\s*=\s*/i, '')
+    .replace(/^f\s*\(\s*x\s*\)\s*=\s*/i, '');
+  const evalFn = compileExpressionToJS(xExpr, ['x']);
+  if (evalFn) {
+    return {
+      type: 'y_of_x',
+      evalFn,
+      displayName: trimmed.toLowerCase().startsWith('y') ? trimmed : `y = ${xExpr.trim()}`,
+      raw: trimmed
+    };
+  }
+
+  return null;
+}
+
+export function compileMathEquation(rawExpr) {
+  const parsed = parseAndCompileEquation(rawExpr);
+  if (!parsed) return null;
+  if (parsed.type === 'y_of_x') return parsed.evalFn;
+  return (x) => {
+    if (parsed.type === 'point') return parsed.y;
+    if (parsed.type === 'vertical') return 0;
+    if (parsed.evalFn) return parsed.evalFn(x);
+    return 0;
+  };
 }
 
 registerMathEvaluatorHook(compileMathEquation);

@@ -19,6 +19,7 @@ import {
   isGraphObject,
   isTableObject,
   compileMathEquation,
+  parseAndCompileEquation,
   rebuildCartesianGraph,
   rebuildArrowFromAnchors,
   buildInteractiveTableGroup
@@ -35,7 +36,7 @@ const TOOLBAR_SVGS = {
   eraser: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`,
   arrows: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg>`,
   shapes: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><circle cx="17.5" cy="6.5" r="3.5"/><polygon points="6.5 14 10 21 3 21"/><path d="M14 14h7v7h-7z"/></svg>`,
-  graph: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="21"/><path d="M4 17c3-8 5-8 8 0s5 8 8 0"/></svg>`,
+  graph: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="21"/><polyline points="19 10 21 12 19 14"/><polyline points="10 5 12 3 14 5"/><path d="M4 16c4 0 4-8 8-8s4 8 8 8"/></svg>`,
   table: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>`,
   text: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>`,
   bolt: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
@@ -829,10 +830,10 @@ export class ToolbarController {
     ).trim();
     if (!rawExpr) return;
 
-    const compiled = compileMathEquation(rawExpr);
-    if (!compiled) {
+    const parsed = parseAndCompileEquation(rawExpr);
+    if (!parsed) {
       if (this.onToast) {
-        this.onToast(`Invalid equation "${rawExpr}". Try e.g. x^2 - 4, 2x + 1, sin(x)`);
+        this.onToast(`Invalid input "${rawExpr}". Try e.g. y = x^2 - 4, (2, 3), A = (-1, 4), x = 3, r = 2cos(θ)`);
       }
       return;
     }
@@ -850,6 +851,8 @@ export class ToolbarController {
     existingEquations.push({
       id: `eq_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       expr: rawExpr,
+      type: parsed.type,
+      displayName: parsed.displayName,
       color: curveColor
     });
 
@@ -868,7 +871,8 @@ export class ToolbarController {
     this.renderActiveEquationsList();
 
     if (this.onToast) {
-      this.onToast(`Plotted y = ${rawExpr} on Cartesian Graph`);
+      const typeLabel = parsed.type === 'point' ? 'Point' : 'Equation';
+      this.onToast(`Plotted ${typeLabel} "${parsed.displayName}" on Cartesian Graph`);
     }
   }
 
@@ -883,7 +887,7 @@ export class ToolbarController {
       const emptyEl = document.createElement('div');
       emptyEl.style.fontSize = '11px';
       emptyEl.style.color = '#94a3b8';
-      emptyEl.textContent = 'No curves plotted yet. Enter an equation above and click + Plot.';
+      emptyEl.textContent = 'No curves or points plotted yet. Enter an equation or (x,y) point above and click + Plot.';
       this.equationActiveListEl.appendChild(emptyEl);
       return;
     }
@@ -895,12 +899,18 @@ export class ToolbarController {
       const labelWrap = document.createElement('span');
       labelWrap.className = 'equation-item-label';
       labelWrap.style.color = eq.color || '#ef4444';
-      labelWrap.innerHTML = `<span class="equation-color-dot" style="background:${eq.color || '#ef4444'}"></span><span>y = ${eq.expr}</span>`;
+
+      const parsed = parseAndCompileEquation(eq.expr);
+      const displayStr = eq.displayName || parsed?.displayName || eq.expr;
+      const isPoint = eq.type === 'point' || parsed?.type === 'point';
+      const typeBadge = isPoint ? '●' : 'ƒ';
+
+      labelWrap.innerHTML = `<span class="equation-color-dot" style="background:${eq.color || '#ef4444'}"></span><span style="font-size:10px;opacity:0.75;margin-right:3px;">${typeBadge}</span><span>${displayStr}</span>`;
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'page-mini-btn';
-      delBtn.title = 'Remove Curve';
+      delBtn.title = isPoint ? 'Remove Point' : 'Remove Curve';
       delBtn.textContent = '✕';
       delBtn.addEventListener('click', () => {
         const currentGraph = this.boardManager.getActiveOrLatestGraph();

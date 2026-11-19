@@ -808,6 +808,9 @@ export class BoardManager {
       this.canvas.selection = true;
       this.canvas.skipTargetFind = false;
     }
+    if (typeof this.syncBoardImagesSelectability === 'function') {
+      this.syncBoardImagesSelectability();
+    }
     this.updateSelectionTelemetry();
     this.canvas.requestRenderAll();
   }
@@ -976,6 +979,8 @@ export class BoardManager {
       equations: []
     });
 
+    graphObj.__omniAllowSelect = true;
+    applyObjectInteractionState(graphObj);
     this.canvas.add(graphObj);
     this.canvas.setActiveObject(graphObj);
     store.setState({ activeTool: 'select' }, 'tool:changed');
@@ -1092,8 +1097,12 @@ export class BoardManager {
       );
       let anyChanged = false;
       this.canvas.getObjects().forEach((obj) => {
-        if (isBoardImageObject(obj)) {
-          const shouldAllow = Boolean((forceShift || selectedSet.has(obj)) && !obj.omniLocked);
+        if (isBoardImageObject(obj) || isGraphObject(obj)) {
+          const isGraphTool = store.getState()?.activeTool === 'graph';
+          const shouldAllow = Boolean(
+            (forceShift || (isGraphObject(obj) && isGraphTool) || selectedSet.has(obj)) &&
+              !obj.omniLocked
+          );
           if (Boolean(obj.__omniAllowSelect) !== shouldAllow) {
             obj.__omniAllowSelect = shouldAllow;
             applyObjectInteractionState(obj);

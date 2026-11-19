@@ -19,6 +19,7 @@ class HistoryManager {
     this.canvas = null;
     this.stacks = new Map(); // pageId -> { undo: string[], redo: string[] }
     this.isRestoring = false;
+    this.pendingRestore = null;
     this.isMuted = false;
     this.assetPool = new Map(); // assetKey -> dataUrl (shared pool preventing duplicate multi-MB base64 strings)
   }
@@ -182,15 +183,131 @@ class HistoryManager {
     };
   }
 
+  tryFastDifferentialUndo(page, targetSnapshot, onComplete) {
+    if (!this.canvas || !targetSnapshot) return false;
+    let targetParsed = null;
+    try {
+      targetParsed = JSON.parse(targetSnapshot);
+    } catch (_) {
+      return false;
+    }
+    if (!targetParsed || !Array.isArray(targetParsed.objects)) return false;
+
+    const currentObjects = this.canvas.getObjects().filter((o) => !o.disappearingInk);
+    const targetObjects = targetParsed.objects.filter((o) => !o.disappearingInk);
+
+    // Case 1: Exactly 1 object was added (most frequent operation during inking, stamping, or drawing)
+    if (currentObjects.length === targetObjects.length + 1 && targetObjects.length >= 0) {
+      const lastObj = currentObjects[currentObjects.length - 1];
+      let allMatch = true;
+      for (let i = 0; i < targetObjects.length; i += 1) {
+        const cur = currentObjects[i];
+        const tgt = targetObjects[i];
+        if (cur.omniId && tgt.omniId) {
+          if (cur.omniId !== tgt.omniId) {
+            allMatch = false;
+            break;
+          }
+        } else if (cur.type !== tgt.type) {
+          allMatch = false;
+          break;
+        }
+      }
+
+      if (allMatch) {
+        this.isRestoring = true;
+        store.setState({ isRestoringHistory: true }, 'history:restoring');
+        this.canvas.discardActiveObject();
+        this.canvas.remove(lastObj);
+        this.canvas.requestRenderAll();
+        page.fabricJSON = targetSnapshot;
+        this.isRestoring = false;
+        store.setState({ isRestoringHistory: false }, 'history:restored');
+        this.emitHistoryChange(page.id, 'restore');
+        if (typeof onComplete === 'function') onComplete();
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  tryFastDifferentialRedo(page, nextSnapshot, onComplete) {
+    if (!this.canvas || !nextSnapshot) return false;
+    let nextParsed = null;
+    try {
+      nextParsed = JSON.parse(nextSnapshot);
+    } catch (_) {
+      return false;
+    }
+    if (!nextParsed || !Array.isArray(nextParsed.objects)) return false;
+
+    const currentObjects = this.canvas.getObjects().filter((o) => !o.disappearingInk);
+    const targetObjects = nextParsed.objects.filter((o) => !o.disappearingInk);
+
+    // Case 1: Exactly 1 object was re-added
+    if (targetObjects.length === currentObjects.length + 1 && currentObjects.length >= 0) {
+      let allMatch = true;
+      for (let i = 0; i < currentObjects.length; i += 1) {
+        const cur = currentObjects[i];
+        const tgt = targetObjects[i];
+        if (cur.omniId && tgt.omniId) {
+          if (cur.omniId !== tgt.omniId) {
+            allMatch = false;
+            break;
+          }
+        } else if (cur.type !== tgt.type) {
+          allMatch = false;
+          break;
+        }
+      }
+
+      if (allMatch) {
+        this.isRestoring = true;
+        store.setState({ isRestoringHistory: true }, 'history:restoring');
+        const rawNewObj = targetObjects[targetObjects.length - 1];
+        if (rawNewObj.src && typeof rawNewObj.src === 'string' && rawNewObj.src.startsWith('__asset:')) {
+          this.detokenizeAssets(rawNewObj);
+        }
+        window.fabric.util.enlivenObjects([rawNewObj], (enlivened) => {
+          if (enlivened && enlivened[0]) {
+            const newObj = enlivened[0];
+            applyObjectInteractionState(newObj);
+            this.canvas.add(newObj);
+            this.canvas.discardActiveObject();
+            this.canvas.requestRenderAll();
+            page.fabricJSON = nextSnapshot;
+          }
+          this.isRestoring = false;
+          store.setState({ isRestoringHistory: false }, 'history:restored');
+          this.emitHistoryChange(page.id, 'restore');
+          if (typeof onComplete === 'function') onComplete();
+        });
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   undo(onComplete) {
     const currentPage = store.getCurrentPage();
     if (!this.canvas || !currentPage) return;
     const stack = this.ensurePageStack(currentPage.id);
     if (stack.undo.length <= 1) return;
 
+    if (this.isRestoring) {
+      this.pendingRestore = () => this.undo(onComplete);
+      return;
+    }
+
     const currentSnapshot = stack.undo.pop();
     stack.redo.push(currentSnapshot);
     const targetSnapshot = stack.undo[stack.undo.length - 1];
+
+    if (this.tryFastDifferentialUndo(currentPage, targetSnapshot, onComplete)) {
+      return;
+    }
 
     this.restoreSnapshot(currentPage, targetSnapshot, onComplete);
   }
@@ -201,8 +318,17 @@ class HistoryManager {
     const stack = this.ensurePageStack(currentPage.id);
     if (stack.redo.length === 0) return;
 
+    if (this.isRestoring) {
+      this.pendingRestore = () => this.redo(onComplete);
+      return;
+    }
+
     const nextSnapshot = stack.redo.pop();
     stack.undo.push(nextSnapshot);
+
+    if (this.tryFastDifferentialRedo(currentPage, nextSnapshot, onComplete)) {
+      return;
+    }
 
     this.restoreSnapshot(currentPage, nextSnapshot, onComplete);
   }
@@ -227,20 +353,30 @@ class HistoryManager {
       ? [...this.canvas.viewportTransform]
       : [1, 0, 0, 1, 0, 0];
 
+    const prevRenderOnAdd = this.canvas.renderOnAddRemove;
+    this.canvas.renderOnAddRemove = false;
+
     this.canvas.loadFromJSON(payload, () => {
+      this.canvas.renderOnAddRemove = prevRenderOnAdd;
       this.canvas.setViewportTransform(savedVpt);
       this.canvas.getObjects().forEach((obj) => {
         applyObjectInteractionState(obj);
       });
-      applyThemeContrastToCanvas(this.canvas, store.getState().theme);
       this.canvas.discardActiveObject();
       this.canvas.requestRenderAll();
 
-      page.fabricJSON = this.serializeCleanCanvas(false);
+      // Instant O(1) assignment avoiding expensive re-serialization of hundreds of objects!
+      page.fabricJSON = jsonString;
       this.isRestoring = false;
       store.setState({ isRestoringHistory: false }, 'history:restored');
       this.emitHistoryChange(page.id, 'restore');
       if (typeof onComplete === 'function') onComplete();
+
+      if (this.pendingRestore) {
+        const next = this.pendingRestore;
+        this.pendingRestore = null;
+        next();
+      }
     });
   }
 
