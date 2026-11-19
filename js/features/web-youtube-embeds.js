@@ -153,24 +153,205 @@ function injectWebEmbedAndLassoStyles() {
       position: absolute;
       left: 0;
       top: 0;
-      background: #000000;
-      border: none !important;
-      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
       overflow: hidden;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
       pointer-events: none;
       transform-origin: top left;
+      display: flex;
+      flex-direction: column;
     }
     .omni-web-card.browsing-active {
-      pointer-events: auto !important;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 0 1.5px rgba(56, 189, 248, 0.45);
     }
-    .omni-web-card iframe {
+    .omni-web-card-header {
+      height: 34px;
+      min-height: 34px;
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 0 10px;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+      pointer-events: auto !important;
+      z-index: 25;
+      gap: 8px;
+      border-radius: 11px 11px 0 0;
+    }
+    .omni-web-card-header:active {
+      cursor: grabbing;
+    }
+    .omni-web-header-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .omni-web-drag-handle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      font-size: 14px;
+      cursor: grab;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+    .omni-web-favicon {
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .omni-web-card-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .omni-web-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      pointer-events: auto !important;
+    }
+    .omni-web-btn-header {
+      background: rgba(51, 65, 85, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 22px;
+      transition: all 0.12s ease;
+    }
+    .omni-web-btn-header:hover {
+      background: rgba(71, 85, 105, 0.95);
+      color: #ffffff;
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+    .omni-web-btn-header.danger:hover {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: #ffffff;
+    }
+    .omni-web-btn-header.mode-browse {
+      background: #10b981;
+      color: #ffffff;
+      border-color: #10b981;
+    }
+    .omni-web-btn-header.mode-draw {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+    }
+    .omni-web-body {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: calc(100% - 34px);
+      background: #000000;
+      overflow: hidden;
+      border-radius: 0 0 11px 11px;
+    }
+    .omni-web-card.browsing-active .omni-web-body {
+      pointer-events: auto !important;
+    }
+    .omni-web-card:not(.browsing-active) .omni-web-body {
+      pointer-events: none !important;
+    }
+    .omni-web-card iframe,
+    .omni-web-card video {
       width: 100%;
       height: 100%;
       border: none;
       display: block;
       background: #000000;
+    }
+    .omni-web-drag-shield {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      background: rgba(0, 0, 0, 0.01);
+      cursor: inherit;
+      pointer-events: auto !important;
+    }
+    .omni-web-window-frame {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      border-radius: 12px;
+      box-sizing: border-box;
+      z-index: 20;
+    }
+    .omni-web-resize-handle {
+      position: absolute;
+      z-index: 70;
+      pointer-events: auto !important;
+      touch-action: none;
+    }
+    .omni-web-resize-handle.handle-n {
+      top: -6px; left: 10px; right: 10px; height: 12px; cursor: ns-resize;
+    }
+    .omni-web-resize-handle.handle-s {
+      bottom: -6px; left: 10px; right: 10px; height: 12px; cursor: ns-resize;
+    }
+    .omni-web-resize-handle.handle-w {
+      left: -6px; top: 10px; bottom: 10px; width: 12px; cursor: ew-resize;
+    }
+    .omni-web-resize-handle.handle-e {
+      right: -6px; top: 10px; bottom: 10px; width: 12px; cursor: ew-resize;
+    }
+    .omni-web-resize-handle.handle-nw {
+      top: -7px; left: -7px; width: 18px; height: 18px; cursor: nwse-resize;
+    }
+    .omni-web-resize-handle.handle-ne {
+      top: -7px; right: -7px; width: 18px; height: 18px; cursor: nesw-resize;
+    }
+    .omni-web-resize-handle.handle-sw {
+      bottom: -7px; left: -7px; width: 18px; height: 18px; cursor: nesw-resize;
+    }
+    .omni-web-resize-handle.handle-se {
+      bottom: -7px; right: -7px; width: 22px; height: 22px; cursor: nwse-resize;
+    }
+    .omni-web-corner-grip {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: nwse-resize;
+      pointer-events: auto !important;
+      z-index: 75;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 5px;
+      transition: background 0.12s ease;
+      touch-action: none;
+    }
+    .omni-web-corner-grip:hover {
+      background: rgba(56, 189, 248, 0.45);
+      border-color: #38bdf8;
     }
     .omni-web-hud-layer {
       position: absolute;
@@ -184,13 +365,14 @@ function injectWebEmbedAndLassoStyles() {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 999px;
-      padding: 4px 7px;
-      pointer-events: auto;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-      backdrop-filter: blur(8px);
+      padding: 4px 8px;
+      pointer-events: auto !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(10px);
+      z-index: 80;
     }
     .omni-web-pill-btn {
       border: none;
@@ -663,8 +845,9 @@ export class WebYoutubeEmbedsFeature {
     }
 
     const { fabric } = window;
-    const w = 640;
-    const h = 360;
+    const isVideo = info.kind === 'youtube' || info.kind === 'direct-video';
+    const w = isVideo ? 960 : 1000;
+    const h = isVideo ? 540 : 640;
     const center = getViewportCenterWorld(this.canvas);
     const cx =
       typeof worldX === 'number'
@@ -686,10 +869,12 @@ export class WebYoutubeEmbedsFeature {
       stroke: 'transparent',
       strokeWidth: 0,
       opacity: 0,
-      hasBorders: false,
+      hasBorders: true,
+      borderColor: '#38bdf8',
+      borderDashArray: [4, 4],
       cornerColor: '#38bdf8',
       cornerStrokeColor: '#0f172a',
-      cornerSize: 9,
+      cornerSize: 10,
       transparentCorners: false,
       lockRotation: true,
       perPixelTargetFind: false
@@ -703,7 +888,12 @@ export class WebYoutubeEmbedsFeature {
 
     proxyRect.set({
       opacity: 0,
-      hasBorders: false,
+      hasBorders: true,
+      borderColor: '#38bdf8',
+      borderDashArray: [4, 4],
+      cornerColor: '#38bdf8',
+      cornerStrokeColor: '#0f172a',
+      cornerSize: 10,
       stroke: 'transparent',
       fill: 'transparent',
       strokeWidth: 0,
@@ -730,7 +920,7 @@ export class WebYoutubeEmbedsFeature {
 
     if (this.onToast) {
       this.onToast(
-        `Embedded ${info.title} — Click Play, then click Draw Over to annotate without resetting!`
+        `Embedded ${info.title} — Drag header to move, drag corners to resize, or click 🗖 to maximize!`
       );
     }
     return true;
@@ -748,16 +938,17 @@ export class WebYoutubeEmbedsFeature {
       fill: 'transparent',
       stroke: 'transparent',
       strokeWidth: 0,
-      hasBorders: false,
+      hasBorders: true,
+      borderColor: '#38bdf8',
+      borderDashArray: [4, 4],
+      cornerColor: '#38bdf8',
+      cornerStrokeColor: '#0f172a',
+      cornerSize: 10,
       lockRotation: true
     });
 
     let entry = this.embedDomMap.get(omniId);
     if (!entry) {
-      const cardEl = document.createElement('div');
-      cardEl.className = 'omni-web-card';
-      cardEl.dataset.omniId = omniId;
-
       // Security Guard: Only allow valid https:// URLs in synced embeds (blocks javascript:, data:, file:)
       let parsedSafeUrl = null;
       try {
@@ -771,6 +962,23 @@ export class WebYoutubeEmbedsFeature {
       const isDirectVideo = meta.kind === 'direct-video';
       const isYoutube =
         meta.kind === 'youtube' || /youtube(-nocookie)?\.com\/embed\//i.test(parsedSafeUrl);
+      const isVideo = isYoutube || isDirectVideo;
+
+      // 1. Content Card in embedLayer (behind canvas for Draw-Over mode)
+      const cardEl = document.createElement('div');
+      cardEl.className = 'omni-web-card';
+      cardEl.dataset.omniId = omniId;
+
+      const cardTopSpacer = document.createElement('div');
+      cardTopSpacer.style.cssText = 'height:34px;min-height:34px;background:#0f172a;width:100%;';
+      cardEl.appendChild(cardTopSpacer);
+
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'omni-web-body';
+
+      const dragShieldEl = document.createElement('div');
+      dragShieldEl.className = 'omni-web-drag-shield';
+      bodyEl.appendChild(dragShieldEl);
 
       let iframeEl = null;
       let videoEl = null;
@@ -783,7 +991,7 @@ export class WebYoutubeEmbedsFeature {
         videoEl.style.width = '100%';
         videoEl.style.height = '100%';
         videoEl.style.objectFit = 'contain';
-        cardEl.appendChild(videoEl);
+        bodyEl.appendChild(videoEl);
       } else {
         iframeEl = document.createElement('iframe');
         let srcUrl = parsedSafeUrl;
@@ -804,18 +1012,13 @@ export class WebYoutubeEmbedsFeature {
             if (!u.searchParams.has('enablejsapi')) {
               u.searchParams.set('enablejsapi', '1');
             }
-            // Normalize youtube-nocookie.com to standard youtube.com
             if (u.hostname === 'www.youtube-nocookie.com' || u.hostname === 'youtube-nocookie.com') {
               u.hostname = 'www.youtube.com';
             }
             srcUrl = u.href;
           } catch (_) {}
-
-          // YouTube iframe player requires strict-origin-when-cross-origin to verify the embedder origin.
-          // SOP already isolates cross-origin iframe execution; omitting sandbox avoids player configuration error 153.
           iframeEl.referrerPolicy = 'strict-origin-when-cross-origin';
         } else {
-          // Sandbox external 3rd-party websites so they can never access OmniBoard's window, cookies, or IndexedDB
           iframeEl.setAttribute(
             'sandbox',
             'allow-scripts allow-same-origin allow-presentation allow-popups'
@@ -826,10 +1029,62 @@ export class WebYoutubeEmbedsFeature {
         iframeEl.allow =
           'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
         iframeEl.allowFullscreen = true;
-        cardEl.appendChild(iframeEl);
+        bodyEl.appendChild(iframeEl);
       }
+      cardEl.appendChild(bodyEl);
       this.embedLayerEl.appendChild(cardEl);
 
+      // 2. Interactive Window Frame in hudLayer (above canvas for smooth dragging and resizing in all modes)
+      const frameEl = document.createElement('div');
+      frameEl.className = 'omni-web-window-frame';
+      frameEl.dataset.omniId = omniId;
+
+      const frameShieldEl = document.createElement('div');
+      frameShieldEl.className = 'omni-web-drag-shield';
+      frameEl.appendChild(frameShieldEl);
+
+      const headerEl = document.createElement('div');
+      headerEl.className = 'omni-web-card-header';
+      headerEl.innerHTML = `
+        <div class="omni-web-header-left">
+          <span class="omni-web-drag-handle" title="Drag header to move window">⠿</span>
+          <span class="omni-web-favicon">${isYoutube ? '▶' : (isDirectVideo ? '🎬' : '🌐')}</span>
+          <span class="omni-web-card-title">${meta.title || 'Embed'}</span>
+        </div>
+        <div class="omni-web-header-actions">
+          <button type="button" class="omni-web-btn-header btn-header-mode" title="Toggle Draw Over / Browse"></button>
+          <button type="button" class="omni-web-btn-header btn-header-size" title="Cycle preset sizes (Standard, Large, Widescreen, Compact)">⛶ Size</button>
+          <button type="button" class="omni-web-btn-header btn-header-max" title="Maximize / Restore window">🗖</button>
+          <button type="button" class="omni-web-btn-header btn-header-ext" title="Open in new browser tab">↗</button>
+          <button type="button" class="omni-web-btn-header btn-header-close danger" title="Close window">✕</button>
+        </div>
+      `;
+      frameEl.appendChild(headerEl);
+
+      // 8-way resize handles
+      ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach((dir) => {
+        const h = document.createElement('div');
+        h.className = `omni-web-resize-handle handle-${dir}`;
+        h.dataset.dir = dir;
+        frameEl.appendChild(h);
+      });
+
+      // Bottom-right corner grip icon
+      const cornerGripEl = document.createElement('div');
+      cornerGripEl.className = 'omni-web-corner-grip';
+      cornerGripEl.dataset.dir = 'se';
+      cornerGripEl.title = 'Drag to resize window';
+      cornerGripEl.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M13 1v12H1" stroke="rgba(255,255,255,0.7)" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M13 6v7H6" stroke="rgba(255,255,255,0.5)" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M13 11v2h-2" stroke="rgba(255,255,255,0.3)" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      `;
+      frameEl.appendChild(cornerGripEl);
+      this.hudLayerEl.appendChild(frameEl);
+
+      // 3. Floating HUD Bar in hudLayer
       const showMediaBtns = isYoutube || isDirectVideo;
       const hudBarEl = document.createElement('div');
       hudBarEl.className = 'omni-web-floating-bar';
@@ -842,20 +1097,27 @@ export class WebYoutubeEmbedsFeature {
             : ''
         }
         <button type="button" class="omni-web-pill-btn btn-toggle-mode"></button>
-        <button type="button" class="omni-web-pill-btn btn-select-frame" title="Select frame to move or resize corners" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.move}<span>Move</span></button>
+        <button type="button" class="omni-web-pill-btn btn-cycle-size" title="Cycle preset sizes (Standard, Large, Widescreen, Compact)" style="display:inline-flex;align-items:center;gap:3px;">⛶<span>Size</span></button>
+        <button type="button" class="omni-web-pill-btn btn-toggle-maximize" title="Maximize / Restore window" style="display:inline-flex;align-items:center;gap:3px;"><span class="icon-max">🗖</span><span class="label-max">Maximize</span></button>
+        <button type="button" class="omni-web-pill-btn btn-select-frame" title="Select frame in Canvas" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.move}<span>Move</span></button>
         <button type="button" class="omni-web-pill-btn btn-bookmark-this" title="Save this link to Bookmarks" style="display:inline-flex;align-items:center;gap:3px;">${VECTOR_ICONS.spark}<span>Bookmark</span></button>
         <button type="button" class="omni-web-pill-btn btn-open-ext" title="Open link in new browser tab">↗</button>
         <button type="button" class="omni-web-pill-btn danger btn-delete-embed" title="Remove Embed">✕</button>
       `;
       this.hudLayerEl.appendChild(hudBarEl);
 
-      const modeBtnEl = hudBarEl.querySelector('.btn-toggle-mode');
-
       entry = {
         omniId,
         cardEl,
+        frameEl,
+        headerEl,
+        dragShieldEl,
+        frameShieldEl,
         hudBarEl,
-        modeBtnEl,
+        modeBtnEl: hudBarEl.querySelector('.btn-toggle-mode'),
+        headerModeBtnEl: headerEl.querySelector('.btn-header-mode'),
+        headerMaxBtnEl: headerEl.querySelector('.btn-header-max'),
+        hudMaxBtnEl: hudBarEl.querySelector('.btn-toggle-maximize'),
         iframeEl,
         videoEl,
         isYoutube,
@@ -863,11 +1125,144 @@ export class WebYoutubeEmbedsFeature {
         ytPlaying: false,
         ytCurrentTime: 0,
         suppressSyncUntil: 0,
-        browseMode: Boolean(initialBrowseMode) && !document.body.classList.contains('omni-student-laser-locked')
+        browseMode: Boolean(initialBrowseMode) && !document.body.classList.contains('omni-student-laser-locked'),
+        isMaximized: false,
+        preMaximizedRect: null
       };
       this.embedDomMap.set(omniId, entry);
 
-      // Register YouTube IFrame API listener so native Play/Pause/Seek inside the YouTube player broadcasts to peers
+      // Header Drag-to-Move Controller
+      const startHeaderDrag = (e) => {
+        if (e.target.closest('button')) return;
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const startScreenX = e.clientX;
+        const startScreenY = e.clientY;
+        const startLeft = proxyObj.left || 0;
+        const startTop = proxyObj.top || 0;
+
+        entry.dragShieldEl.style.display = 'block';
+        entry.frameShieldEl.style.display = 'block';
+        document.body.style.cursor = 'grabbing';
+
+        const onPointerMove = (me) => {
+          const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+          const zoom = vpt[0] || 1;
+          const dx = (me.clientX - startScreenX) / zoom;
+          const dy = (me.clientY - startScreenY) / zoom;
+
+          proxyObj.left = Math.round(startLeft + dx);
+          proxyObj.top = Math.round(startTop + dy);
+          proxyObj.setCoords();
+          this.syncSingleCardTransform(proxyObj, entry);
+        };
+
+        const onPointerUp = () => {
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          entry.dragShieldEl.style.display = 'none';
+          entry.frameShieldEl.style.display = 'none';
+          document.body.style.cursor = '';
+          historyManager.saveState('web-embed:moved');
+          this.boardManager.scheduleThumbnailUpdate();
+        };
+
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+      };
+      headerEl.addEventListener('pointerdown', startHeaderDrag);
+
+      // 8-Way & Corner Grip Drag-to-Resize Controller
+      const startHandleResize = (e, dir) => {
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const isVideo = isYoutube || isDirectVideo;
+        const startScreenX = e.clientX;
+        const startScreenY = e.clientY;
+        const startLeft = proxyObj.left || 0;
+        const startTop = proxyObj.top || 0;
+        const startW = (proxyObj.width || (isVideo ? 960 : 1000)) * (proxyObj.scaleX || 1);
+        const startH = (proxyObj.height || (isVideo ? 540 : 640)) * (proxyObj.scaleY || 1);
+
+        const minW = isVideo ? 320 : 360;
+        const minH = isVideo ? 180 : 220;
+
+        entry.dragShieldEl.style.display = 'block';
+        entry.frameShieldEl.style.display = 'block';
+
+        const onPointerMove = (me) => {
+          const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+          const zoom = vpt[0] || 1;
+          const dx = (me.clientX - startScreenX) / zoom;
+          const dy = (me.clientY - startScreenY) / zoom;
+
+          let newLeft = startLeft;
+          let newTop = startTop;
+          let newW = startW;
+          let newH = startH;
+
+          if (dir.includes('e')) {
+            newW = Math.max(minW, startW + dx);
+          } else if (dir.includes('w')) {
+            const prospectW = startW - dx;
+            if (prospectW >= minW) {
+              newW = prospectW;
+              newLeft = startLeft + dx;
+            } else {
+              newW = minW;
+              newLeft = startLeft + (startW - minW);
+            }
+          }
+
+          if (dir.includes('s')) {
+            newH = Math.max(minH, startH + dy);
+          } else if (dir.includes('n')) {
+            const prospectH = startH - dy;
+            if (prospectH >= minH) {
+              newH = prospectH;
+              newTop = startTop + dy;
+            } else {
+              newH = minH;
+              newTop = startTop + (startH - minH);
+            }
+          }
+
+          proxyObj.set({
+            left: Math.round(newLeft),
+            top: Math.round(newTop),
+            width: Math.round(newW),
+            height: Math.round(newH),
+            scaleX: 1,
+            scaleY: 1
+          });
+          proxyObj.setCoords();
+          this.syncSingleCardTransform(proxyObj, entry);
+        };
+
+        const onPointerUp = () => {
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          entry.dragShieldEl.style.display = 'none';
+          entry.frameShieldEl.style.display = 'none';
+          entry.isMaximized = false;
+          this.updateMaximizeButtonIcons(entry, false);
+          historyManager.saveState('web-embed:resized');
+          this.boardManager.scheduleThumbnailUpdate();
+        };
+
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+      };
+
+      frameEl.querySelectorAll('.omni-web-resize-handle, .omni-web-corner-grip').forEach((el) => {
+        el.addEventListener('pointerdown', (e) => startHandleResize(e, el.dataset.dir || 'se'));
+      });
+
+      // Register YouTube IFrame API listener
       if (isYoutube && iframeEl) {
         const registerYtBridge = () => {
           try {
@@ -939,16 +1334,38 @@ export class WebYoutubeEmbedsFeature {
         this.emitPlaybackSyncEvent(omniId, act, targetT);
       });
 
-      modeBtnEl.addEventListener('click', (e) => {
+      // Mode toggles
+      const handleToggleMode = (e) => {
         e.stopPropagation();
         if (document.body.classList.contains('omni-student-laser-locked')) {
           if (this.onToast) this.onToast('Teacher locked video controls in Laser-Only Mode.');
           return;
         }
         this.setCardBrowseMode(omniId, !entry.browseMode);
-      });
+      };
+      entry.modeBtnEl?.addEventListener('click', handleToggleMode);
+      entry.headerModeBtnEl?.addEventListener('click', handleToggleMode);
 
-      hudBarEl.querySelector('.btn-select-frame').addEventListener('click', (e) => {
+      // Size preset buttons
+      const handleCycleSize = (e) => {
+        e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        this.cycleSizePreset(omniId);
+      };
+      hudBarEl.querySelector('.btn-cycle-size')?.addEventListener('click', handleCycleSize);
+      headerEl.querySelector('.btn-header-size')?.addEventListener('click', handleCycleSize);
+
+      // Maximize buttons
+      const handleToggleMaximize = (e) => {
+        e.stopPropagation();
+        if (document.body.classList.contains('omni-student-laser-locked')) return;
+        this.toggleMaximize(omniId);
+      };
+      hudBarEl.querySelector('.btn-toggle-maximize')?.addEventListener('click', handleToggleMaximize);
+      headerEl.querySelector('.btn-header-max')?.addEventListener('click', handleToggleMaximize);
+
+      // Canvas Select / Move button
+      hudBarEl.querySelector('.btn-select-frame')?.addEventListener('click', (e) => {
         e.stopPropagation();
         if (document.body.classList.contains('omni-student-laser-locked')) return;
         this.setCardBrowseMode(omniId, false);
@@ -960,7 +1377,8 @@ export class WebYoutubeEmbedsFeature {
         }
       });
 
-      hudBarEl.querySelector('.btn-bookmark-this').addEventListener('click', (e) => {
+      // Bookmark button
+      hudBarEl.querySelector('.btn-bookmark-this')?.addEventListener('click', (e) => {
         e.stopPropagation();
         const exists = this.bookmarks.some((b) => b.url === meta.originalUrl);
         if (!exists) {
@@ -974,16 +1392,22 @@ export class WebYoutubeEmbedsFeature {
         if (this.onToast) this.onToast(`Bookmarked: ${meta.title}`);
       });
 
-      hudBarEl.querySelector('.btn-open-ext').addEventListener('click', (e) => {
+      // External link buttons
+      const handleOpenExt = (e) => {
         e.stopPropagation();
         window.open(meta.originalUrl || meta.embedUrl, '_blank', 'noopener,noreferrer');
-      });
+      };
+      hudBarEl.querySelector('.btn-open-ext')?.addEventListener('click', handleOpenExt);
+      headerEl.querySelector('.btn-header-ext')?.addEventListener('click', handleOpenExt);
 
-      hudBarEl.querySelector('.btn-delete-embed').addEventListener('click', (e) => {
+      // Delete buttons
+      const handleDelete = (e) => {
         e.stopPropagation();
         if (document.body.classList.contains('omni-student-laser-locked')) return;
         this.removeEmbedById(omniId, true);
-      });
+      };
+      hudBarEl.querySelector('.btn-delete-embed')?.addEventListener('click', handleDelete);
+      headerEl.querySelector('.btn-header-close')?.addEventListener('click', handleDelete);
 
       this.setCardBrowseMode(omniId, entry.browseMode, false);
     }
@@ -991,70 +1415,178 @@ export class WebYoutubeEmbedsFeature {
     this.syncSingleCardTransform(proxyObj, entry);
   }
 
-  emitPlaybackSyncEvent(omniId, action, currentTime = 0) {
-    window.dispatchEvent(
-      new CustomEvent('omni:media-playback-sync', {
-        detail: {
-          omniId,
-          action,
-          currentTime: Number(Number(currentTime || 0).toFixed(2))
-        }
-      })
-    );
+  cycleSizePreset(omniId) {
+    const entry = this.embedDomMap.get(omniId);
+    if (!entry) return;
+    const proxyObj = this.canvas.getObjects().find((o) => o.omniId === omniId);
+    if (!proxyObj) return;
+
+    const isVideo = entry.isYoutube || entry.isDirectVideo;
+    const presets = isVideo
+      ? [
+          { label: 'Standard (960×540)', w: 960, h: 540 },
+          { label: '720p HD (1280×720)', w: 1280, h: 720 },
+          { label: '1080p FHD (1920×1080)', w: 1920, h: 1080 },
+          { label: 'Compact (640×360)', w: 640, h: 360 }
+        ]
+      : [
+          { label: 'Standard (1000×640)', w: 1000, h: 640 },
+          { label: 'Large (1280×820)', w: 1280, h: 820 },
+          { label: 'Widescreen (1560×960)', w: 1560, h: 960 },
+          { label: 'Compact (760×480)', w: 760, h: 480 }
+        ];
+
+    const currentW = (proxyObj.width || (isVideo ? 960 : 1000)) * (proxyObj.scaleX || 1);
+    const currentH = (proxyObj.height || (isVideo ? 540 : 640)) * (proxyObj.scaleY || 1);
+    const curCenterX = (proxyObj.left || 0) + currentW / 2;
+    const curCenterY = (proxyObj.top || 0) + currentH / 2;
+
+    let curIndex = presets.findIndex((p) => Math.abs(p.w - currentW) < 40 && Math.abs(p.h - currentH) < 40);
+    const nextIndex = (curIndex + 1) % presets.length;
+    const target = presets[nextIndex];
+
+    proxyObj.set({
+      left: Math.round(curCenterX - target.w / 2),
+      top: Math.round(curCenterY - target.h / 2),
+      width: target.w,
+      height: target.h,
+      scaleX: 1,
+      scaleY: 1
+    });
+    proxyObj.setCoords();
+    entry.isMaximized = false;
+    this.updateMaximizeButtonIcons(entry, false);
+    this.syncSingleCardTransform(proxyObj, entry);
+    historyManager.saveState('web-embed:resized-preset');
+    this.boardManager.scheduleThumbnailUpdate();
+    if (this.onToast) this.onToast(`Window resized: ${target.label}`);
   }
 
-  applyLocalOrRemotePlaybackCommand(entry, action, currentTime = 0, forceSeek = false) {
+  toggleMaximize(omniId) {
+    const entry = this.embedDomMap.get(omniId);
     if (!entry) return;
-    entry.suppressSyncUntil = performance.now() + 650;
+    const proxyObj = this.canvas.getObjects().find((o) => o.omniId === omniId);
+    if (!proxyObj) return;
 
-    if (entry.isDirectVideo && entry.videoEl) {
-      if (
-        forceSeek ||
-        (typeof currentTime === 'number' && Math.abs((entry.videoEl.currentTime || 0) - currentTime) > 1.2)
-      ) {
-        entry.videoEl.currentTime = currentTime;
-      }
-      if (action === 'play') {
-        entry.videoEl.play().catch(() => {});
-      } else if (action === 'pause') {
-        entry.videoEl.pause();
-      }
-      return;
-    }
+    if (entry.isMaximized && entry.preMaximizedRect) {
+      proxyObj.set({
+        left: entry.preMaximizedRect.left,
+        top: entry.preMaximizedRect.top,
+        width: entry.preMaximizedRect.width,
+        height: entry.preMaximizedRect.height,
+        scaleX: entry.preMaximizedRect.scaleX || 1,
+        scaleY: entry.preMaximizedRect.scaleY || 1
+      });
+      proxyObj.setCoords();
+      entry.isMaximized = false;
+      entry.preMaximizedRect = null;
+      this.updateMaximizeButtonIcons(entry, false);
+      this.syncSingleCardTransform(proxyObj, entry);
+      historyManager.saveState('web-embed:restored');
+      this.boardManager.scheduleThumbnailUpdate();
+      if (this.onToast) this.onToast('Restored window size');
+    } else {
+      entry.preMaximizedRect = {
+        left: proxyObj.left,
+        top: proxyObj.top,
+        width: proxyObj.width,
+        height: proxyObj.height,
+        scaleX: proxyObj.scaleX || 1,
+        scaleY: proxyObj.scaleY || 1
+      };
 
-    if (entry.isYoutube && entry.iframeEl?.contentWindow) {
-      const win = entry.iframeEl.contentWindow;
-      if (
-        forceSeek ||
-        (typeof currentTime === 'number' && Math.abs((entry.ytCurrentTime || 0) - currentTime) > 1.5)
-      ) {
-        entry.ytCurrentTime = currentTime;
-        win.postMessage(
-          JSON.stringify({ event: 'command', func: 'seekTo', args: [currentTime, true] }),
-          '*'
-        );
-      }
-      if (action === 'play') {
-        entry.ytPlaying = true;
-        win.postMessage(
-          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
-          '*'
-        );
-      } else if (action === 'pause') {
-        entry.ytPlaying = false;
-        win.postMessage(
-          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
-          '*'
-        );
-      }
+      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+      const zoom = vpt[0] || 1;
+      const panX = vpt[4] || 0;
+      const panY = vpt[5] || 0;
+
+      const viewW = this.workspaceEl?.clientWidth || window.innerWidth;
+      const viewH = this.workspaceEl?.clientHeight || window.innerHeight;
+
+      const screenTargetW = Math.max(480, viewW * 0.94);
+      const screenTargetH = Math.max(320, (viewH - 64) * 0.90);
+      const screenTargetLeft = (viewW - screenTargetW) / 2;
+      const screenTargetTop = 50 + (viewH - 64 - screenTargetH) / 2;
+
+      const targetWorldLeft = (screenTargetLeft - panX) / zoom;
+      const targetWorldTop = (screenTargetTop - panY) / zoom;
+      const targetWorldW = screenTargetW / zoom;
+      const targetWorldH = screenTargetH / zoom;
+
+      proxyObj.set({
+        left: Math.round(targetWorldLeft),
+        top: Math.round(targetWorldTop),
+        width: Math.round(targetWorldW),
+        height: Math.round(targetWorldH),
+        scaleX: 1,
+        scaleY: 1
+      });
+      proxyObj.setCoords();
+      entry.isMaximized = true;
+      this.updateMaximizeButtonIcons(entry, true);
+      this.syncSingleCardTransform(proxyObj, entry);
+      historyManager.saveState('web-embed:maximized');
+      this.boardManager.scheduleThumbnailUpdate();
+      if (this.onToast) this.onToast('Maximized window (click 🗗 to restore)');
     }
   }
 
-  applyRemotePlaybackSync(msg) {
-    if (!msg || !msg.omniId) return;
-    const entry = this.embedDomMap.get(msg.omniId);
+  updateMaximizeButtonIcons(entry, isMax) {
     if (!entry) return;
-    this.applyLocalOrRemotePlaybackCommand(entry, msg.action, msg.currentTime, true);
+    const maxIcon = isMax ? '🗗' : '🗖';
+    const maxText = isMax ? 'Restore' : 'Maximize';
+    if (entry.headerMaxBtnEl) {
+      entry.headerMaxBtnEl.innerHTML = maxIcon;
+      entry.headerMaxBtnEl.title = isMax ? 'Restore to original size' : 'Maximize to fill screen';
+    }
+    if (entry.hudMaxBtnEl) {
+      entry.hudMaxBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;"><span>${maxIcon}</span><span>${maxText}</span></span>`;
+      entry.hudMaxBtnEl.title = isMax ? 'Restore to original size' : 'Maximize to fill screen';
+    }
+  }
+
+  syncSingleCardTransform(proxyObj, entry) {
+    if (!proxyObj || !entry) return;
+    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+    const zoom = vpt[0] || 1;
+    const panX = vpt[4] || 0;
+    const panY = vpt[5] || 0;
+
+    const isVideo = entry.isYoutube || entry.isDirectVideo;
+    const worldW = (proxyObj.width || (isVideo ? 960 : 1000)) * (proxyObj.scaleX || 1);
+    const worldH = (proxyObj.height || (isVideo ? 540 : 640)) * (proxyObj.scaleY || 1);
+    const screenLeft = (proxyObj.left || 0) * zoom + panX;
+    const screenTop = (proxyObj.top || 0) * zoom + panY;
+    const screenW = Math.max(240, worldW * zoom);
+    const screenH = Math.max(160, worldH * zoom);
+
+    if (entry.cardEl) {
+      Object.assign(entry.cardEl.style, {
+        left: `${screenLeft.toFixed(1)}px`,
+        top: `${screenTop.toFixed(1)}px`,
+        width: `${screenW.toFixed(1)}px`,
+        height: `${screenH.toFixed(1)}px`
+      });
+    }
+
+    if (entry.frameEl) {
+      Object.assign(entry.frameEl.style, {
+        left: `${screenLeft.toFixed(1)}px`,
+        top: `${screenTop.toFixed(1)}px`,
+        width: `${screenW.toFixed(1)}px`,
+        height: `${screenH.toFixed(1)}px`
+      });
+    }
+
+    if (entry.hudBarEl) {
+      const hudW = entry.hudBarEl.offsetWidth || 380;
+      const barLeft = Math.max(8, screenLeft + screenW - hudW - 8);
+      const barTop = screenTop + screenH - 38;
+      Object.assign(entry.hudBarEl.style, {
+        left: `${barLeft.toFixed(1)}px`,
+        top: `${barTop.toFixed(1)}px`
+      });
+    }
   }
 
   setCardBrowseMode(omniId, browseMode, showNotification = true) {
@@ -1066,15 +1598,36 @@ export class WebYoutubeEmbedsFeature {
 
     entry.browseMode = Boolean(browseMode);
     entry.cardEl.classList.toggle('browsing-active', entry.browseMode);
+    if (entry.frameEl) {
+      entry.frameEl.classList.toggle('browsing-active', entry.browseMode);
+    }
+
+    const isVideo = entry.isYoutube || entry.isDirectVideo;
+    const browseLabel = isVideo ? 'Browsing Video (Click to Draw Over)' : 'Interactive Web (Click to Draw Over)';
+    const drawLabel = isVideo ? 'Draw Over (Click to Browse Video)' : 'Draw Over (Click to Interact)';
 
     if (entry.browseMode) {
-      entry.modeBtnEl.className = 'omni-web-pill-btn mode-browse';
-      entry.modeBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.cursor}<span>Browsing Video (Click to Draw Over)</span></span>`;
+      if (entry.modeBtnEl) {
+        entry.modeBtnEl.className = 'omni-web-pill-btn mode-browse';
+        entry.modeBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.cursor}<span>${browseLabel}</span></span>`;
+      }
+      if (entry.headerModeBtnEl) {
+        entry.headerModeBtnEl.className = 'omni-web-btn-header mode-browse';
+        entry.headerModeBtnEl.innerHTML = `${VECTOR_ICONS.cursor}<span>Browse</span>`;
+        entry.headerModeBtnEl.title = 'In Browse Mode: Click to switch to Draw Over mode';
+      }
       this.canvas.discardActiveObject();
       this.canvas.requestRenderAll();
     } else {
-      entry.modeBtnEl.className = 'omni-web-pill-btn mode-draw';
-      entry.modeBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.ballpoint}<span>Draw Over (Click to Browse)</span></span>`;
+      if (entry.modeBtnEl) {
+        entry.modeBtnEl.className = 'omni-web-pill-btn mode-draw';
+        entry.modeBtnEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${VECTOR_ICONS.ballpoint}<span>${drawLabel}</span></span>`;
+      }
+      if (entry.headerModeBtnEl) {
+        entry.headerModeBtnEl.className = 'omni-web-btn-header mode-draw';
+        entry.headerModeBtnEl.innerHTML = `${VECTOR_ICONS.ballpoint}<span>Draw Over</span>`;
+        entry.headerModeBtnEl.title = 'In Draw Over Mode: Click to switch to Browse / Interact mode';
+      }
     }
 
     const anyBrowsing = Array.from(this.embedDomMap.values()).some((item) => item.browseMode);
@@ -1083,8 +1636,8 @@ export class WebYoutubeEmbedsFeature {
     if (showNotification && this.onToast) {
       this.onToast(
         entry.browseMode
-          ? 'Browse Mode — Click Play/Pause or scrub video (annotations stay visible!)'
-          : 'Draw-Over Mode — Sketch with Pen, Marker, Laser, or Arrows right over the video!'
+          ? (isVideo ? 'Browse Mode — Play, scrub, or pause video.' : 'Interactive Mode — Scroll and click on website.')
+          : 'Draw-Over Mode — Sketch with Pen, Marker, or Shapes right over the embed!'
       );
     }
   }
@@ -1092,8 +1645,9 @@ export class WebYoutubeEmbedsFeature {
   removeEmbedById(omniId, recordHistory = true) {
     const entry = this.embedDomMap.get(omniId);
     if (entry) {
-      entry.cardEl.remove();
-      entry.hudBarEl.remove();
+      entry.cardEl?.remove();
+      entry.frameEl?.remove();
+      entry.hudBarEl?.remove();
       this.embedDomMap.delete(omniId);
     }
     const target = this.canvas.getObjects().find((o) => o.omniId === omniId);
@@ -1108,32 +1662,6 @@ export class WebYoutubeEmbedsFeature {
       historyManager.saveState('web-embed:removed');
       this.boardManager.scheduleThumbnailUpdate();
     }
-  }
-
-  syncSingleCardTransform(proxyObj, entry) {
-    const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-    const zoom = vpt[0] || 1;
-    const panX = vpt[4] || 0;
-    const panY = vpt[5] || 0;
-
-    const worldW = (proxyObj.width || 640) * (proxyObj.scaleX || 1);
-    const worldH = (proxyObj.height || 360) * (proxyObj.scaleY || 1);
-    const screenLeft = (proxyObj.left || 0) * zoom + panX;
-    const screenTop = (proxyObj.top || 0) * zoom + panY;
-    const screenW = Math.max(160, worldW * zoom);
-    const screenH = Math.max(90, worldH * zoom);
-
-    Object.assign(entry.cardEl.style, {
-      left: `${screenLeft.toFixed(1)}px`,
-      top: `${screenTop.toFixed(1)}px`,
-      width: `${screenW.toFixed(1)}px`,
-      height: `${screenH.toFixed(1)}px`
-    });
-
-    Object.assign(entry.hudBarEl.style, {
-      left: `${Math.max(8, screenLeft + screenW - entry.hudBarEl.offsetWidth - 8).toFixed(1)}px`,
-      top: `${(screenTop + screenH - 36).toFixed(1)}px`
-    });
   }
 
   reconcileAllDomCardsWithCanvas() {
@@ -1158,8 +1686,9 @@ export class WebYoutubeEmbedsFeature {
       if (!activeIds.has(id)) {
         const entry = this.embedDomMap.get(id);
         if (entry) {
-          entry.cardEl.remove();
-          entry.hudBarEl.remove();
+          entry.cardEl?.remove();
+          entry.frameEl?.remove();
+          entry.hudBarEl?.remove();
         }
         this.embedDomMap.delete(id);
       }
@@ -1174,6 +1703,39 @@ export class WebYoutubeEmbedsFeature {
       this.reconcileAllDomCardsWithCanvas();
       if (this.isLassoDrawing && this.lassoPointsScreen.length > 1) {
         this.drawLassoOverlay();
+      }
+    });
+
+    this.canvas.on('object:moving', (e) => {
+      if (isWebEmbedObject(e.target)) {
+        const entry = this.embedDomMap.get(e.target.omniId);
+        if (entry) this.syncSingleCardTransform(e.target, entry);
+      }
+    });
+
+    this.canvas.on('object:scaling', (e) => {
+      if (isWebEmbedObject(e.target)) {
+        const entry = this.embedDomMap.get(e.target.omniId);
+        if (entry) this.syncSingleCardTransform(e.target, entry);
+      }
+    });
+
+    this.canvas.on('object:modified', (e) => {
+      if (isWebEmbedObject(e.target)) {
+        const entry = this.embedDomMap.get(e.target.omniId);
+        if (entry) {
+          if (e.target.scaleX !== 1 || e.target.scaleY !== 1) {
+            e.target.set({
+              width: Math.round(e.target.width * e.target.scaleX),
+              height: Math.round(e.target.height * e.target.scaleY),
+              scaleX: 1,
+              scaleY: 1
+            });
+            e.target.setCoords();
+          }
+          this.syncSingleCardTransform(e.target, entry);
+          this.boardManager.scheduleThumbnailUpdate();
+        }
       }
     });
 
@@ -1290,8 +1852,9 @@ export class WebYoutubeEmbedsFeature {
     const origClearPage = this.boardManager.clearCurrentPage.bind(this.boardManager);
     this.boardManager.clearCurrentPage = () => {
       this.embedDomMap.forEach((entry) => {
-        entry.cardEl.remove();
-        entry.hudBarEl.remove();
+        entry.cardEl?.remove();
+        entry.frameEl?.remove();
+        entry.hudBarEl?.remove();
       });
       this.embedDomMap.clear();
       this.workspaceEl.classList.remove('web-browse-pass-through');

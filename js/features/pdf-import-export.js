@@ -317,6 +317,10 @@ export class PdfImportExportFeature {
    *    if a page contains complex canvas-only shading operators)
    * ============================================================================
    */
+  async importPDFFile(file) {
+    return this.importPdfDocument(file);
+  }
+
   async importPdfDocument(file) {
     if (!file || this.isBusy) return;
     this.isBusy = true;

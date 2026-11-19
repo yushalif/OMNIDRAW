@@ -422,8 +422,8 @@ export class MobilePerformanceFeature {
 
     if (window.fabric && window.fabric.Object) {
       window.fabric.Object.prototype.set({
-        touchCornerSize: this.perfBoostEnabled ? 36 : 24,
-        cornerSize: this.perfBoostEnabled ? 12 : 9
+        touchCornerSize: this.perfBoostEnabled ? 12 : 8,
+        cornerSize: this.perfBoostEnabled ? 7 : 6
       });
     }
 

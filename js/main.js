@@ -543,25 +543,25 @@ async function bootstrapOmniBoard() {
   // Stage 1 (Sequential): Foundational tools (1-4) and Vector UI (5) which initializes the dock & "+ More" tray.
   // Stage 2 (Concurrent): Extended feature plugins (6-19) load and mount in parallel without waterfall delays.
   const pluginRegistry = [
-    ['latex-math-and-fonts', './features/latex-math-and-fonts.js'],
-    ['zoom-magnifier', './features/zoom-magnifier.js'],
-    ['web-youtube-embeds', './features/web-youtube-embeds.js'],
-    ['pdf-import-export', './features/pdf-import-export.js'],
-    ['vector-ui-and-menus', './features/vector-ui-and-menus.js'],
-    ['chemical-equations', './features/chemical-equations.js'],
-    ['local-media-drop', './features/local-media-drop.js'],
-    ['mindmap-flowchart', './features/mindmap-flowchart.js'],
-    ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js'],
-    ['model-3d-viewer', './features/model-3d-viewer.js'],
-    ['geometry-tools', './features/geometry-tools.js'],
-    ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js'],
-    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.6'],
-    ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js'],
-    ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js'],
-    ['stem-formula-vault', './features/stem-formula-vault.js'],
-    ['atomic-orbital-studio', './features/atomic-orbital-studio.js'],
-    ['mobile-performance', './features/mobile-performance.js'],
-    ['theme-and-layout-studio', './features/theme-and-layout-studio.js']
+    ['latex-math-and-fonts', './features/latex-math-and-fonts.js?v=3.1.9'],
+    ['zoom-magnifier', './features/zoom-magnifier.js?v=3.1.9'],
+    ['web-youtube-embeds', './features/web-youtube-embeds.js?v=3.1.9'],
+    ['pdf-import-export', './features/pdf-import-export.js?v=3.1.9'],
+    ['vector-ui-and-menus', './features/vector-ui-and-menus.js?v=3.1.9'],
+    ['chemical-equations', './features/chemical-equations.js?v=3.1.9'],
+    ['local-media-drop', './features/local-media-drop.js?v=3.1.9'],
+    ['mindmap-flowchart', './features/mindmap-flowchart.js?v=3.1.9'],
+    ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js?v=3.1.9'],
+    ['model-3d-viewer', './features/model-3d-viewer.js?v=3.1.9'],
+    ['geometry-tools', './features/geometry-tools.js?v=3.1.9'],
+    ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js?v=3.1.9'],
+    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.9'],
+    ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js?v=3.1.9'],
+    ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js?v=3.1.9'],
+    ['stem-formula-vault', './features/stem-formula-vault.js?v=3.1.9'],
+    ['atomic-orbital-studio', './features/atomic-orbital-studio.js?v=3.1.9'],
+    ['mobile-performance', './features/mobile-performance.js?v=3.1.9'],
+    ['theme-and-layout-studio', './features/theme-and-layout-studio.js?v=3.1.9']
   ];
 
   // Stage 1: Load base plugins 1-5 sequentially

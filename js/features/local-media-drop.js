@@ -243,7 +243,13 @@ function injectLocalMediaAndCameraStyles() {
       color: #f8fafc;
       font-size: 22px;
       font-weight: 800;
-      pointer-events: none;
+      pointer-events: none !important;
+    }
+
+    body.is-dragging-files-active iframe,
+    body.is-dragging-files-active .omni-web-card,
+    body.is-dragging-files-active .omni-web-drag-shield {
+      pointer-events: none !important;
     }
   `;
   document.head.appendChild(style);
@@ -975,9 +981,9 @@ export class LocalMediaDropFeature {
       banner.id = 'omni-drop-overlay-banner';
       banner.className = 'omni-drop-overlay-banner hidden';
       banner.innerHTML = `
-        <span style="display:inline-flex;align-items:center;gap:8px;">${VECTOR_ICONS.media}<span>Drop Local Video or Image Files Onto OmniBoard</span></span>
+        <span style="display:inline-flex;align-items:center;gap:8px;">${VECTOR_ICONS.media}<span>Drop PDF Documents, Videos, or Images Onto OmniBoard</span></span>
         <span style="font-size:13.5px;font-weight:600;color:#93c5fd;">
-          Videos play inline with borderless Draw-Over inking • Images spawn as movable layers
+          PDF slides import cleanly as vector pages • Videos play inline with Draw-Over • Images spawn as movable layers
         </span>
       `;
       document.body.appendChild(banner);
@@ -991,6 +997,7 @@ export class LocalMediaDropFeature {
       }
       e.preventDefault();
       dragDepth += 1;
+      document.body.classList.add('is-dragging-files-active');
       banner.classList.remove('hidden');
     });
 
@@ -1010,37 +1017,71 @@ export class LocalMediaDropFeature {
       dragDepth -= 1;
       if (dragDepth <= 0) {
         dragDepth = 0;
+        document.body.classList.remove('is-dragging-files-active');
         banner.classList.add('hidden');
       }
     });
 
+    window.addEventListener('dragend', () => {
+      dragDepth = 0;
+      document.body.classList.remove('is-dragging-files-active');
+      banner.classList.add('hidden');
+    });
+
     window.addEventListener('drop', async (e) => {
+      dragDepth = 0;
+      document.body.classList.remove('is-dragging-files-active');
+      banner.classList.add('hidden');
+
       if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) {
         return;
       }
       const files = Array.from(e.dataTransfer.files);
+      const pdfFiles = files.filter(
+        (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+      );
       const mediaFiles = files.filter(
         (f) =>
           f.type.startsWith('video/') ||
           f.type.startsWith('image/') ||
           /\.(mp4|webm|ogg|mov|mkv|png|jpe?g|webp|svg|gif)$/i.test(f.name)
       );
-      dragDepth = 0;
-      banner.classList.add('hidden');
 
-      if (mediaFiles.length === 0) return;
-      e.preventDefault();
-      e.stopPropagation();
+      if (pdfFiles.length > 0 || mediaFiles.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
 
-      const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
-      const zoom = vpt[0] || 1;
-      const worldX = (sx - vpt[4]) / zoom;
-      const worldY = (sy - vpt[5]) / zoom;
+      // Handle PDF drops directly and reliably
+      if (pdfFiles.length > 0) {
+        const pdfFeature = this.boardManager?.features?.get('pdf-import-export');
+        if (pdfFeature && typeof pdfFeature.importPdfDocument === 'function') {
+          for (const pdfFile of pdfFiles) {
+            await pdfFeature.importPdfDocument(pdfFile);
+          }
+        } else {
+          const pdfInput = document.getElementById('input-import-pdf-file');
+          if (pdfInput) {
+            const dt = new DataTransfer();
+            pdfFiles.forEach((f) => dt.items.add(f));
+            pdfInput.files = dt.files;
+            pdfInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+      }
 
-      await this.handleMediaFilesList(mediaFiles, worldX, worldY);
+      // Handle Media drops
+      if (mediaFiles.length > 0) {
+        const rect = this.boardManager.boardCanvasEl.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 47, 62];
+        const zoom = vpt[0] || 1;
+        const worldX = (sx - vpt[4]) / zoom;
+        const worldY = (sy - vpt[5]) / zoom;
+
+        await this.handleMediaFilesList(mediaFiles, worldX, worldY);
+      }
     });
 
     window.addEventListener('paste', async (e) => {

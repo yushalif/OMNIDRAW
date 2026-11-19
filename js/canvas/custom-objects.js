@@ -122,6 +122,9 @@ export function parseColorLuminance(colorStr) {
 
 export function getImageAverageLuminance(imgObj) {
   if (!imgObj) return 240;
+  if (typeof imgObj.__omniAvgLum === 'number') {
+    return imgObj.omniInverted ? 255 - imgObj.__omniAvgLum : imgObj.__omniAvgLum;
+  }
   if (imgObj.__omniLuminanceGrid && typeof imgObj.__omniLuminanceGrid.__avgLum === 'number') {
     const avg = imgObj.__omniLuminanceGrid.__avgLum;
     return imgObj.omniInverted ? 255 - avg : avg;
@@ -147,9 +150,8 @@ export function getImageAverageLuminance(imgObj) {
       sumLum += a < 25 ? 128 : Math.round(0.299 * r + 0.587 * g + 0.114 * b);
     }
     const avg = Math.round(sumLum / totalPixels);
-    if (!imgObj.__omniLuminanceGrid) {
-      imgObj.__omniLuminanceGrid = { __avgLum: avg };
-    } else {
+    imgObj.__omniAvgLum = avg;
+    if (imgObj.__omniLuminanceGrid && typeof imgObj.__omniLuminanceGrid.__avgLum !== 'number') {
       imgObj.__omniLuminanceGrid.__avgLum = avg;
     }
     return imgObj.omniInverted ? 255 - avg : avg;
@@ -197,9 +199,24 @@ export function configureFabricDefaults() {
         return;
       }
 
+      // If stroke is currently selected (or in an ActiveSelection), never invert its colors!
       const canvas = this.canvas;
+      if (
+        this.group ||
+        (canvas._activeObject &&
+          (canvas._activeObject === this ||
+            (canvas._activeObject.type === 'activeSelection' &&
+              typeof canvas._activeObject.contains === 'function' &&
+              canvas._activeObject.contains(this))))
+      ) {
+        return;
+      }
+
       const allObjects = canvas.getObjects();
       if (!allObjects || allObjects.length === 0) return;
+
+      const myIndex = allObjects.indexOf(this);
+      if (myIndex < 0) return;
 
       const pathBBox = this.getBoundingRect(true, true);
       if (!pathBBox || isNaN(pathBBox.left)) return;
@@ -209,8 +226,6 @@ export function configureFabricDefaults() {
 
       const pathMatrix = this.calcTransformMatrix();
       const invPathMatrix = fabric.util.invertTransform(pathMatrix);
-
-      const myIndex = allObjects.indexOf(this);
 
       for (let i = 0; i < allObjects.length; i += 1) {
         if (myIndex >= 0 && i > myIndex) break;
@@ -337,28 +352,32 @@ export function configureFabricDefaults() {
           }
         }
 
-        // 2. If Ctrl/Cmd is held with select tool, allow targeting ink strokes inside their bounds without transparent pixel rejection
+        // 2. In select tool mode, allow targeting ink strokes, shapes, and objects inside their bounds with comfortable tolerance without requiring pixel-perfect clicks!
         const state = store.getState();
         if (state && state.activeTool === 'select') {
-          const isCtrlHeld = Boolean(
-            window.__OMNIBOARD__?.isCtrlHeld ||
-              window.__OMNIBOARD__?.boardManager?.isCtrlHeld ||
-              window.event?.ctrlKey ||
-              window.event?.metaKey
-          );
-          if (isCtrlHeld) {
-            if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
-              return true;
-            }
-            if (typeof obj.getBoundingRect === 'function') {
-              const obr = obj.getBoundingRect(true, true);
-              if (
-                pointer.x >= obr.left - 8 &&
-                pointer.x <= obr.left + obr.width + 8 &&
-                pointer.y >= obr.top - 8 &&
-                pointer.y <= obr.top + obr.height + 8
-              ) {
+          // Do not accidentally grab unselected background images or Cartesian graphs on loose clicks
+          if (!isBoardImageObject(obj) || obj.__omniAllowSelect) {
+            if (!isGraphObject(obj) || obj.__omniAllowSelect) {
+              if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
                 return true;
+              }
+              if (typeof obj.getBoundingRect === 'function') {
+                const obr = obj.getBoundingRect(true, true);
+                const tol =
+                  obj.type === 'path' ||
+                  obj.omniType === 'ink' ||
+                  obj.omniType === 'highlighter' ||
+                  (obr.width < 140 && obr.height < 140)
+                    ? 8
+                    : 4;
+                if (
+                  pointer.x >= obr.left - tol &&
+                  pointer.x <= obr.left + obr.width + tol &&
+                  pointer.y >= obr.top - tol &&
+                  pointer.y <= obr.top + obr.height + tol
+                ) {
+                  return true;
+                }
               }
             }
           }
@@ -391,6 +410,34 @@ export function configureFabricDefaults() {
     fabric.Canvas.prototype.__omniTargetingPatched = true;
   }
 
+  // Small Object Move Guard: When an object or stroke is small (< 60px),
+  // clicking inside its body should MOVE the stroke, never accidentally trigger corner resize!
+  if (fabric.Object && !fabric.Object.prototype.__omniSmallMoveGuardPatched) {
+    const origFindTargetCorner = fabric.Object.prototype._findTargetCorner;
+    fabric.Object.prototype._findTargetCorner = function (pointer, forTouch) {
+      if (!pointer) return false;
+      const w = (this.width || 0) * (this.scaleX || 1);
+      const h = (this.height || 0) * (this.scaleY || 1);
+      if (w < 60 || h < 60) {
+        const br = typeof this.getBoundingRect === 'function' ? this.getBoundingRect(true, true) : null;
+        if (br) {
+          const centerX = br.left + br.width / 2;
+          const centerY = br.top + br.height / 2;
+          const safeInnerX = Math.max(5, br.width * 0.38);
+          const safeInnerY = Math.max(5, br.height * 0.38);
+          if (
+            Math.abs(pointer.x - centerX) <= safeInnerX &&
+            Math.abs(pointer.y - centerY) <= safeInnerY
+          ) {
+            return false;
+          }
+        }
+      }
+      return origFindTargetCorner ? origFindTargetCorner.call(this, pointer, forTouch) : false;
+    };
+    fabric.Object.prototype.__omniSmallMoveGuardPatched = true;
+  }
+
   fabric.Object.prototype.set({
     objectCaching: false,
     noScaleCache: true,
@@ -399,12 +446,26 @@ export function configureFabricDefaults() {
     cornerColor: '#2563eb',
     cornerStrokeColor: '#ffffff',
     borderColor: '#2563eb',
-    cornerSize: 9,
-    touchCornerSize: 22,
-    padding: 5,
-    borderScaleFactor: 1.75,
-    rotatingPointOffset: 28
+    cornerSize: 6,
+    touchCornerSize: 8,
+    padding: 6,
+    borderScaleFactor: 1.5,
+    rotatingPointOffset: 24
   });
+
+  if (fabric.ActiveSelection) {
+    fabric.ActiveSelection.prototype.set({
+      cornerColor: '#2563eb',
+      cornerStrokeColor: '#ffffff',
+      borderColor: '#2563eb',
+      cornerSize: 6,
+      touchCornerSize: 8,
+      padding: 6,
+      borderScaleFactor: 1.5,
+      rotatingPointOffset: 24,
+      transparentCorners: false
+    });
+  }
 }
 
 export function stampOmniMetadata(obj, options = {}) {
@@ -732,6 +793,51 @@ export function applyObjectInteractionState(obj) {
       borderColor: '#2563eb',
       borderDashArray: null
     });
+  }
+
+  // Adaptive Corner Sizes: If the stroke or object is small, make control points smaller and hide midpoint crowding handles
+  if (!isLocked) {
+    const objW = (obj.width || 0) * (obj.scaleX || 1);
+    const objH = (obj.height || 0) * (obj.scaleY || 1);
+    if (objW < 55 || objH < 55) {
+      obj.set({
+        cornerSize: 5,
+        touchCornerSize: 7,
+        padding: 7
+      });
+      if (typeof obj.setControlsVisibility === 'function') {
+        obj.setControlsVisibility({
+          ml: false,
+          mr: false,
+          mt: false,
+          mb: false,
+          tl: true,
+          tr: true,
+          bl: true,
+          br: true,
+          mtr: true
+        });
+      }
+    } else {
+      obj.set({
+        cornerSize: 6,
+        touchCornerSize: 8,
+        padding: 6
+      });
+      if (typeof obj.setControlsVisibility === 'function') {
+        obj.setControlsVisibility({
+          ml: true,
+          mr: true,
+          mt: true,
+          mb: true,
+          tl: true,
+          tr: true,
+          bl: true,
+          br: true,
+          mtr: true
+        });
+      }
+    }
   }
 
   if (isTextObject(obj)) {

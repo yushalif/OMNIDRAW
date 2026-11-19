@@ -1190,13 +1190,19 @@ export class BoardManager {
         if (isPdf) {
           e.preventDefault();
           e.stopPropagation();
-          const pdfFeature = window.__OMNIBOARD__?.features?.get('pdf-engine');
-          if (pdfFeature && typeof pdfFeature.importPDFFile === 'function') {
+          const pdfFeature =
+            window.__OMNIBOARD__?.features?.get('pdf-import-export') ||
+            window.__OMNIBOARD__?.features?.get('pdf-engine');
+          if (pdfFeature && typeof pdfFeature.importPdfDocument === 'function') {
+            await pdfFeature.importPdfDocument(file);
+          } else if (pdfFeature && typeof pdfFeature.importPDFFile === 'function') {
             await pdfFeature.importPDFFile(file);
           } else if (typeof this.importVectorPDF === 'function') {
             await this.importVectorPDF(file);
           } else {
-            const pdfInput = document.getElementById('input-hidden-pdf-import');
+            const pdfInput =
+              document.getElementById('input-import-pdf-file') ||
+              document.getElementById('input-hidden-pdf-import');
             if (pdfInput) {
               const dt = new DataTransfer();
               dt.items.add(file);
@@ -1415,25 +1421,36 @@ export class BoardManager {
         }
       }
 
-      if (!target && state.activeTool === 'select' && isCtrlHeldNow) {
+      if (!target && state.activeTool === 'select') {
         const objs = this.canvas.getObjects();
         for (let i = objs.length - 1; i >= 0; i -= 1) {
           const cand = objs[i];
           if (!cand || !cand.visible || cand.omniLocked) continue;
+          if (isBoardImageObject(cand) && !cand.__omniAllowSelect && !evt.shiftKey) continue;
+          if (isGraphObject(cand) && !cand.__omniAllowSelect && !evt.shiftKey) continue;
           cand.setCoords();
           if (typeof cand.containsPoint === 'function' && cand.containsPoint(pointer)) {
             target = cand;
+            applyObjectInteractionState(cand);
             this.canvas.setActiveObject(cand);
             break;
           }
           const br = cand.getBoundingRect(true, true);
+          const tol =
+            cand.type === 'path' ||
+            cand.omniType === 'ink' ||
+            cand.omniType === 'highlighter' ||
+            (br.width < 140 && br.height < 140)
+              ? 8
+              : 4;
           if (
-            pointer.x >= br.left - 8 &&
-            pointer.x <= br.left + br.width + 8 &&
-            pointer.y >= br.top - 8 &&
-            pointer.y <= br.top + br.height + 8
+            pointer.x >= br.left - tol &&
+            pointer.x <= br.left + br.width + tol &&
+            pointer.y >= br.top - tol &&
+            pointer.y <= br.top + br.height + tol
           ) {
             target = cand;
+            applyObjectInteractionState(cand);
             this.canvas.setActiveObject(cand);
             break;
           }
@@ -1833,21 +1850,22 @@ export class BoardManager {
               if (!obj || !obj.visible || obj.omniLocked) {
                 return false;
               }
+              // Cartesian graphs must remain Shift-only selectable (user requirement)
+              if (isGraphObject(obj) && !isShiftMarquee) {
+                return false;
+              }
+              // Large unselected board images should only be selected if shift is held
+              if (isBoardImageObject(obj) && !obj.__omniAllowSelect && !isShiftMarquee) {
+                return false;
+              }
               obj.setCoords();
               const br = obj.getBoundingRect(true, true);
-              if (isShiftMarquee) {
-                return !(
-                  br.left > boxRight ||
-                  br.left + br.width < boxLeft ||
-                  br.top > boxBottom ||
-                  br.top + br.height < boxTop
-                );
-              }
-              return (
-                br.left >= boxLeft - 4 &&
-                br.top >= boxTop - 4 &&
-                br.left + br.width <= boxRight + 4 &&
-                br.top + br.height <= boxBottom + 4
+              // AABB intersection check: any stroke, shape, or object touched or crossed by the marquee box is captured!
+              return !(
+                br.left > boxRight ||
+                br.left + br.width < boxLeft ||
+                br.top > boxBottom ||
+                br.top + br.height < boxTop
               );
             });
 
@@ -1863,6 +1881,7 @@ export class BoardManager {
                 this.canvas.setActiveObject(enclosedItems[0]);
               } else {
                 const sel = new fabric.ActiveSelection(enclosedItems, { canvas: this.canvas });
+                applyObjectInteractionState(sel);
                 this.canvas.setActiveObject(sel);
               }
               this.updateSelectionTelemetry();
