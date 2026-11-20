@@ -2,7 +2,7 @@
  * OmniBoard PWA — Elastic Board Manager, Interactive Arrow Anchor Controller & File Persistence Engine (js/canvas/board-manager.js)
  * Allowed imports: state.js, history.js, custom-objects.js, grid-renderer.js, ink-engine.js
  */
-import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK } from '../core/state.js';
+import { store, resolveAutoContrastColor, NEUTRAL_DARK_INK, NEUTRAL_LIGHT_INK } from '../core/state.js';
 import { historyManager } from '../core/history.js';
 import {
   CUSTOM_FABRIC_PROPS,
@@ -1216,6 +1216,7 @@ export class BoardManager {
 
     const onSelectionChange = () => {
       syncBoardImagesSelectability();
+      this.healSelectedStrokesContrast();
       this.updateSelectionTelemetry();
     };
     this.canvas.on('selection:created', onSelectionChange);
@@ -1906,6 +1907,7 @@ export class BoardManager {
       this.clearHoldTimer();
       const target = opt.target;
       if (!target) return;
+      this.healSelectedStrokesContrast();
 
       if (isArrowObject(target) && target.shapeMeta) {
         const initL =
@@ -3000,6 +3002,48 @@ export class BoardManager {
     const panY = h / 2 - worldY * zoom;
     this.canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
     this.syncViewportToStore();
+  }
+
+  healSelectedStrokesContrast() {
+    if (!this.canvas) return;
+    const active = this.canvas.getActiveObject();
+    if (!active) return;
+    const state = store.getState();
+    const targetNeutral = resolveAutoContrastColor(state.theme, state.customBgColor);
+    const isDark = targetNeutral === NEUTRAL_LIGHT_INK;
+    if (!isDark) return;
+
+    const items =
+      active.type === 'activeSelection' && typeof active.getObjects === 'function'
+        ? active.getObjects()
+        : [active];
+
+    let mutated = false;
+    items.forEach((item) => {
+      if (!item) return;
+      const isInk =
+        item.omniType === 'ink' ||
+        item.omniType === 'highlighter' ||
+        item.smartAwarenessInking ||
+        item.type === 'path';
+
+      if (!isInk) return;
+
+      if (item.autoContrast !== false) {
+        if (item.stroke && (item.stroke === '#000000' || item.stroke === '#1e293b' || item.stroke === 'black')) {
+          item.set('stroke', targetNeutral);
+          mutated = true;
+        }
+        if (typeof item.fill === 'string' && (item.fill === '#000000' || item.fill === '#1e293b' || item.fill === 'black')) {
+          item.set('fill', targetNeutral);
+          mutated = true;
+        }
+      }
+    });
+
+    if (mutated) {
+      this.canvas.requestRenderAll();
+    }
   }
 
   updateSelectionTelemetry() {

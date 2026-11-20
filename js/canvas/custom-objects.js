@@ -203,11 +203,14 @@ export function configureFabricDefaults() {
       const canvas = this.canvas;
       if (
         this.group ||
-        (canvas._activeObject &&
-          (canvas._activeObject === this ||
-            (canvas._activeObject.type === 'activeSelection' &&
-              typeof canvas._activeObject.contains === 'function' &&
-              canvas._activeObject.contains(this))))
+        this.isMoving ||
+        (canvas && (
+          canvas._activeObject === this ||
+          (canvas._activeObject && canvas._activeObject.type === 'activeSelection' &&
+            (canvas._activeObject._objects?.includes(this) ||
+              (typeof canvas._activeObject.getObjects === 'function' && canvas._activeObject.getObjects().includes(this)))) ||
+          (typeof canvas.getActiveObjects === 'function' && canvas.getActiveObjects().includes(this))
+        ))
       ) {
         return;
       }
@@ -264,16 +267,20 @@ export function configureFabricDefaults() {
 
         if (!invColor) continue;
 
-        if (!obj.aCoords) {
-          obj.setCoords();
-        }
-        const coords = obj.aCoords;
-        if (!coords || !coords.tl || !coords.tr || !coords.br || !coords.bl) continue;
+        const objMatrix = obj.calcTransformMatrix();
+        const objW = obj.width || 0;
+        const objH = obj.height || 0;
+        const halfW = objW / 2;
+        const halfH = objH / 2;
+        const p0World = fabric.util.transformPoint({ x: -halfW, y: -halfH }, objMatrix);
+        const p1World = fabric.util.transformPoint({ x: halfW, y: -halfH }, objMatrix);
+        const p2World = fabric.util.transformPoint({ x: halfW, y: halfH }, objMatrix);
+        const p3World = fabric.util.transformPoint({ x: -halfW, y: halfH }, objMatrix);
 
-        const p0 = fabric.util.transformPoint(coords.tl, invPathMatrix);
-        const p1 = fabric.util.transformPoint(coords.tr, invPathMatrix);
-        const p2 = fabric.util.transformPoint(coords.br, invPathMatrix);
-        const p3 = fabric.util.transformPoint(coords.bl, invPathMatrix);
+        const p0 = fabric.util.transformPoint(p0World, invPathMatrix);
+        const p1 = fabric.util.transformPoint(p1World, invPathMatrix);
+        const p2 = fabric.util.transformPoint(p2World, invPathMatrix);
+        const p3 = fabric.util.transformPoint(p3World, invPathMatrix);
 
         ctx.save();
         ctx.beginPath();
@@ -560,8 +567,18 @@ export function stampOmniMetadata(obj, options = {}) {
     if (isTextObject(obj) && (!baseFillColor || isNeutralInk(baseFillColor))) {
       baseFillColor = NEUTRAL_DARK_INK;
       obj.set('fill', neutral);
-    } else if (obj.stroke && isNeutralInk(obj.stroke)) {
-      obj.set('stroke', neutral);
+    } else {
+      if (obj.stroke && isNeutralInk(obj.stroke)) {
+        obj.set('stroke', neutral);
+      }
+      if (
+        typeof obj.fill === 'string' &&
+        obj.fill !== 'transparent' &&
+        obj.fill !== 'none' &&
+        (isNeutralInk(obj.fill) || isNeutralInk(baseFillColor))
+      ) {
+        obj.set('fill', neutral);
+      }
     }
   }
 

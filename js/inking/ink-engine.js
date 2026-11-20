@@ -273,11 +273,38 @@ export class InkEngine {
       target.set('globalCompositeOperation', 'source-over');
       target.dirty = true;
     }
+
+    const state = store.getState();
+    const targetNeutral = resolveAutoContrastColor(state.theme, state.customBgColor);
+    const isDark = targetNeutral === NEUTRAL_LIGHT_INK;
+
+    // Self-healing: if an auto-contrast stroke was previously stamped with dark/black ink on a dark board, heal it to clean white
+    if (isDark && target.autoContrast !== false) {
+      if (target.stroke && (target.stroke === '#000000' || target.stroke === '#1e293b' || target.stroke === 'black')) {
+        target.set('stroke', targetNeutral);
+        target.dirty = true;
+      }
+      if (typeof target.fill === 'string' && (target.fill === '#000000' || target.fill === '#1e293b' || target.fill === 'black')) {
+        target.set('fill', targetNeutral);
+        target.dirty = true;
+      }
+    }
+
     if (target.type === 'group' && typeof target.getObjects === 'function') {
       target.getObjects().forEach((child) => {
         if (child.globalCompositeOperation === 'difference') {
           child.set('globalCompositeOperation', 'source-over');
           child.dirty = true;
+        }
+        if (isDark && child.autoContrast !== false) {
+          if (child.stroke && (child.stroke === '#000000' || child.stroke === '#1e293b' || child.stroke === 'black')) {
+            child.set('stroke', targetNeutral);
+            child.dirty = true;
+          }
+          if (typeof child.fill === 'string' && (child.fill === '#000000' || child.fill === '#1e293b' || child.fill === 'black')) {
+            child.set('fill', targetNeutral);
+            child.dirty = true;
+          }
         }
       });
     }
@@ -755,8 +782,9 @@ export class InkEngine {
 
       if (
         isBoardImageObject(obj) ||
-        (obj._element && (obj.type === 'image' || obj.omniType === 'local-image')) ||
-        (typeof obj.getElement === 'function' && obj.getElement())
+        (obj.type === 'image' && obj._element) ||
+        (obj.omniType === 'local-image' && obj._element) ||
+        (obj.omniType === 'pdf-slide')
       ) {
         return { type: 'image', obj, u: hit.u, v: hit.v };
       }
@@ -3328,11 +3356,6 @@ export class InkEngine {
   commitStrokeToFabric() {
     if (this.points.length === 0) return;
     const style = this.resolveActiveInkStyle();
-    const firstPointSmart = this.points[0]?.smartColor;
-    if (firstPointSmart && this.points[0]?.isOverImage) {
-      style.color = firstPointSmart;
-      style.baseStrokeColor = firstPointSmart;
-    }
     const usePressure = Boolean(store.getState().usePressure);
     const { fabric } = window;
     if (!fabric) return;
