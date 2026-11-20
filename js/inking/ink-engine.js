@@ -7,7 +7,8 @@ import {
   store,
   BOARD_THEMES,
   resolveAutoContrastColor,
-  NEUTRAL_DARK_INK
+  NEUTRAL_DARK_INK,
+  NEUTRAL_LIGHT_INK
 } from '../core/state.js';
 import {
   stampOmniMetadata,
