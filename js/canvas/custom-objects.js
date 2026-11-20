@@ -322,71 +322,19 @@ export function configureFabricDefaults() {
       try {
         if (!obj || !obj.visible || !obj.evented) return false;
 
-        // 1. If obj is the active object (or member of current activeSelection):
-        // The user has selected this item/group and is interacting with its bounding box!
-        // Clicking/touching anywhere inside its bounding box MUST target it without per-pixel transparency rejection!
+        // If obj is the active object (or member of current activeSelection):
+        // Clicking/touching anywhere inside its bounding box allows moving it without per-pixel transparency rejection
         const activeObj = this._activeObject;
         if (
           activeObj &&
           (obj === activeObj ||
-            (activeObj.type === 'activeSelection' && typeof activeObj.contains === 'function' && activeObj.contains(obj)) ||
             (activeObj.type === 'activeSelection' && Array.isArray(activeObj._objects) && activeObj._objects.includes(obj)))
         ) {
-          if (typeof activeObj.containsPoint === 'function' && activeObj.containsPoint(pointer)) {
+          const pt = obj.group && typeof obj.calcTransformMatrix === 'function'
+            ? fabric.util.transformPoint(pointer, fabric.util.invertTransform(obj.calcTransformMatrix()))
+            : pointer;
+          if (typeof obj.containsPoint === 'function' && obj.containsPoint(pt)) {
             return true;
-          }
-          if (typeof activeObj.getBoundingRect === 'function') {
-            const abr = activeObj.getBoundingRect(true, true);
-            if (
-              pointer.x >= abr.left - 6 &&
-              pointer.x <= abr.left + abr.width + 6 &&
-              pointer.y >= abr.top - 6 &&
-              pointer.y <= abr.top + abr.height + 6
-            ) {
-              return true;
-            }
-          }
-          if (typeof obj.containsPoint === 'function') {
-            let pt = pointer;
-            if (obj.group && typeof obj.calcTransformMatrix === 'function') {
-              const m = obj.calcTransformMatrix();
-              const inv = fabric.util.invertTransform(m);
-              pt = fabric.util.transformPoint(pointer, inv);
-            }
-            if (obj.containsPoint(pt)) {
-              return true;
-            }
-          }
-        }
-
-        // 2. In select tool mode, allow targeting ink strokes, shapes, and objects inside their bounds with comfortable tolerance without requiring pixel-perfect clicks!
-        const state = store.getState();
-        if (state && state.activeTool === 'select') {
-          // Do not accidentally grab unselected background images or Cartesian graphs on loose clicks
-          if (!isBoardImageObject(obj) || obj.__omniAllowSelect) {
-            if (!isGraphObject(obj) || obj.__omniAllowSelect) {
-              if (typeof obj.containsPoint === 'function' && obj.containsPoint(pointer)) {
-                return true;
-              }
-              if (typeof obj.getBoundingRect === 'function') {
-                const obr = obj.getBoundingRect(true, true);
-                const tol =
-                  obj.type === 'path' ||
-                  obj.omniType === 'ink' ||
-                  obj.omniType === 'highlighter' ||
-                  (obr.width < 140 && obr.height < 140)
-                    ? 8
-                    : 4;
-                if (
-                  pointer.x >= obr.left - tol &&
-                  pointer.x <= obr.left + obr.width + tol &&
-                  pointer.y >= obr.top - tol &&
-                  pointer.y <= obr.top + obr.height + tol
-                ) {
-                  return true;
-                }
-              }
-            }
           }
         }
 

@@ -1403,14 +1403,14 @@ export class BoardManager {
 
       // If Fabric didn't resolve a target, check if clicking inside the currently active object or selection:
       if (!target && currentActive && state.activeTool === 'select') {
-        const br = currentActive.getBoundingRect ? currentActive.getBoundingRect(true, true) : null;
+        const ptWorld = this.inkEngine.clientToWorld(clientX, clientY);
+        const wbr = currentActive.getBoundingRect ? currentActive.getBoundingRect(true, true) : null;
         const isInside =
-          (typeof currentActive.containsPoint === 'function' && currentActive.containsPoint(pointer)) ||
-          (br &&
-            pointer.x >= br.left - 8 &&
-            pointer.x <= br.left + br.width + 8 &&
-            pointer.y >= br.top - 8 &&
-            pointer.y <= br.top + br.height + 8);
+          wbr &&
+          ptWorld.x >= wbr.left - 4 &&
+          ptWorld.x <= wbr.left + wbr.width + 4 &&
+          ptWorld.y >= wbr.top - 4 &&
+          ptWorld.y <= wbr.top + wbr.height + 4;
 
         if (isInside) {
           target = currentActive;
@@ -1419,42 +1419,6 @@ export class BoardManager {
           // Clicked outside active selection without modifier keys — discard active selection
           this.canvas.discardActiveObject();
           this.canvas.requestRenderAll();
-        }
-      }
-
-      if (!target && state.activeTool === 'select') {
-        const objs = this.canvas.getObjects();
-        for (let i = objs.length - 1; i >= 0; i -= 1) {
-          const cand = objs[i];
-          if (!cand || !cand.visible || cand.omniLocked) continue;
-          if (isBoardImageObject(cand) && !cand.__omniAllowSelect && !evt.shiftKey) continue;
-          if (isGraphObject(cand) && !cand.__omniAllowSelect && !evt.shiftKey) continue;
-          cand.setCoords();
-          if (typeof cand.containsPoint === 'function' && cand.containsPoint(pointer)) {
-            target = cand;
-            applyObjectInteractionState(cand);
-            this.canvas.setActiveObject(cand);
-            break;
-          }
-          const br = cand.getBoundingRect(true, true);
-          const tol =
-            cand.type === 'path' ||
-            cand.omniType === 'ink' ||
-            cand.omniType === 'highlighter' ||
-            (br.width < 140 && br.height < 140)
-              ? 8
-              : 4;
-          if (
-            pointer.x >= br.left - tol &&
-            pointer.x <= br.left + br.width + tol &&
-            pointer.y >= br.top - tol &&
-            pointer.y <= br.top + br.height + tol
-          ) {
-            target = cand;
-            applyObjectInteractionState(cand);
-            this.canvas.setActiveObject(cand);
-            break;
-          }
         }
       }
 
