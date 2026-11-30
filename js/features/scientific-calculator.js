@@ -3543,22 +3543,25 @@ export class ScientificCalculatorFeature {
   }
 
   injectCalculatorTriggers() {
-    const moreTray = document.getElementById('omni-more-tools-tray');
-    if (moreTray && !document.getElementById('btn-more-sci-calc')) {
+    document.getElementById('btn-more-sci-calc')?.remove();
+
+    const topBarRight = document.querySelector('#top-bar .top-bar-right');
+    if (topBarRight && !document.getElementById('btn-top-sci-calc')) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.id = 'btn-more-sci-calc';
-      btn.className = 'omni-more-tray-item';
-      btn.innerHTML = `
-        <span class="omni-more-item-left">${CALC_SVG}<span>fx-CG50 PRIZM</span></span>
-        <span class="omni-more-shortcut">Alt+K</span>
-      `;
+      btn.id = 'btn-top-sci-calc';
+      btn.className = 'top-pill-btn';
+      btn.title = 'Scientific & Graphing Calculator (Alt+K)';
+      btn.innerHTML = `<span class="pill-btn-icon">${CALC_SVG}</span><span>Calculator</span>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        moreTray.classList.add('hidden');
         this.toggleCalculator();
       });
-      moreTray.insertBefore(btn, moreTray.firstChild);
+      const anchorEl =
+        document.getElementById('btn-presentation-mode') ||
+        document.getElementById('btn-top-hamburger') ||
+        null;
+      topBarRight.insertBefore(btn, anchorEl);
     }
 
     window.addEventListener('keydown', (e) => {
@@ -3572,6 +3575,7 @@ export class ScientificCalculatorFeature {
   toggleCalculator(forceState = null) {
     this.visible = typeof forceState === 'boolean' ? forceState : !this.visible;
     this.winEl?.classList.toggle('hidden', !this.visible);
+    document.getElementById('btn-top-sci-calc')?.classList.toggle('active', Boolean(this.visible));
     if (this.visible) {
       this.renderOSDisplay();
     }
