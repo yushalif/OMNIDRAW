@@ -353,7 +353,7 @@ export class StickyNotesAndTextBarFeature {
   removeDockStickyButtonAndKeepInMoreTray() {
     document
       .querySelectorAll(
-        '#main-dock [data-tool="sticky"], #main-dock #btn-dock-sticky, #main-dock [title*="Sticky"]'
+        '#main-dock [data-tool="sticky"], #main-dock #btn-dock-sticky'
       )
       .forEach((btn) => btn.remove());
 

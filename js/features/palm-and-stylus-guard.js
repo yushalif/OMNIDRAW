@@ -161,11 +161,8 @@ export class PalmAndStylusGuardFeature {
       const baseStyle = origResolveStyle();
       if (this.activePenPointerId !== null && this.currentStylusPressure > 0) {
         const p = Math.max(0.05, Math.min(1.0, this.currentStylusPressure));
-        // Non-linear gamma response curve for natural pen control
-        const pressureFactor = 0.35 + 1.15 * Math.pow(p, 0.85);
         return {
           ...baseStyle,
-          width: Math.max(1, Number((baseStyle.width * pressureFactor).toFixed(2))),
           stylusPressure: p,
           stylusTiltX: this.currentStylusTilt.x,
           stylusTiltY: this.currentStylusTilt.y

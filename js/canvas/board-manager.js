@@ -103,6 +103,7 @@ export class BoardManager {
     // Interactive Arrow Anchor dragging state ('tail' | 'head' | 'curve' | 'curvePoint:idx' | null)
     this.activeArrowAnchor = null;
     this.activeArrowObject = null;
+    this.activeMagneticSnapPoint = null;
     this.arrowMoveStartLeft = null;
     this.arrowMoveStartTop = null;
     this.hoverLineCurveCandidate = null; // { arrowObj, x, y, insertIndex }
@@ -815,10 +816,208 @@ export class BoardManager {
     this.canvas.requestRenderAll();
   }
 
+  syncArrowMetaWithPosition(arrowObj) {
+    if (!arrowObj || !arrowObj.shapeMeta) return;
+    const meta = arrowObj.shapeMeta;
+    const curLeft = arrowObj.left || 0;
+    const curTop = arrowObj.top || 0;
+    const sx = arrowObj.scaleX || 1;
+    const sy = arrowObj.scaleY || 1;
+
+    if (typeof meta.initLeft !== 'number' || typeof meta.initTop !== 'number') {
+      meta.initLeft = curLeft;
+      meta.initTop = curTop;
+      return;
+    }
+
+    const needsScale = Math.abs(sx - 1) > 0.001 || Math.abs(sy - 1) > 0.001;
+    const dx = curLeft - meta.initLeft;
+    const dy = curTop - meta.initTop;
+
+    if (needsScale) {
+      meta.x1 = curLeft + (meta.x1 - meta.initLeft) * sx;
+      meta.y1 = curTop + (meta.y1 - meta.initTop) * sy;
+      meta.x2 = curLeft + (meta.x2 - meta.initLeft) * sx;
+      meta.y2 = curTop + (meta.y2 - meta.initTop) * sy;
+      if (typeof meta.cx === 'number') {
+        meta.cx = curLeft + (meta.cx - meta.initLeft) * sx;
+        meta.cy = curTop + (meta.cy - meta.initTop) * sy;
+      }
+      if (Array.isArray(meta.curvePoints)) {
+        meta.curvePoints = meta.curvePoints.map((pt) => ({
+          x: curLeft + (pt.x - meta.initLeft) * sx,
+          y: curTop + (pt.y - meta.initTop) * sy
+        }));
+      }
+      meta.initLeft = curLeft;
+      meta.initTop = curTop;
+      arrowObj.scaleX = 1;
+      arrowObj.scaleY = 1;
+      return rebuildArrowFromAnchors(this.canvas, arrowObj, meta);
+    }
+
+    if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+      meta.x1 += dx;
+      meta.y1 += dy;
+      meta.x2 += dx;
+      meta.y2 += dy;
+      if (typeof meta.cx === 'number') meta.cx += dx;
+      if (typeof meta.cy === 'number') meta.cy += dy;
+      if (Array.isArray(meta.curvePoints)) {
+        meta.curvePoints = meta.curvePoints.map((pt) => ({ x: pt.x + dx, y: pt.y + dy }));
+      }
+      meta.initLeft = curLeft;
+      meta.initTop = curTop;
+    }
+  }
+
+  findMagneticArrowEndpoint(worldX, worldY, excludeArrowObj = null) {
+    const zoom = this.canvas.getZoom() || 1;
+    const snapRadius = 22 / zoom;
+    let best = null;
+    const objects = this.canvas.getObjects();
+
+    for (let i = objects.length - 1; i >= 0; i -= 1) {
+      const obj = objects[i];
+      if (!obj || obj === excludeArrowObj || !obj.visible || !isArrowObject(obj) || !obj.shapeMeta) {
+        continue;
+      }
+      this.syncArrowMetaWithPosition(obj);
+      const m = obj.shapeMeta;
+      const candidates = [
+        { x: m.x1, y: m.y1, anchor: 'tail' },
+        { x: m.x2, y: m.y2, anchor: 'head' }
+      ];
+      for (let c = 0; c < candidates.length; c += 1) {
+        const pt = candidates[c];
+        if (typeof pt.x !== 'number' || typeof pt.y !== 'number') continue;
+        const d = Math.hypot(worldX - pt.x, worldY - pt.y);
+        if (d <= snapRadius && (!best || d < best.dist)) {
+          best = {
+            x: pt.x,
+            y: pt.y,
+            anchor: pt.anchor,
+            targetObj: obj,
+            dist: d
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  applyArrowAnchorDrag(wx, wy, shiftKey = false) {
+    if (!this.activeArrowAnchor || !this.activeArrowObject) return;
+    const meta = { ...this.activeArrowObject.shapeMeta };
+    const oldDx = meta.x2 - meta.x1;
+    const oldDy = meta.y2 - meta.y1;
+
+    if (this.activeArrowAnchor === 'head') {
+      if (shiftKey) {
+        const angle = Math.atan2(wy - meta.y1, wx - meta.x1);
+        const snap = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+        const d = Math.hypot(wx - meta.x1, wy - meta.y1);
+        wx = meta.x1 + Math.cos(snap) * d;
+        wy = meta.y1 + Math.sin(snap) * d;
+      }
+      const magSnap = this.findMagneticArrowEndpoint(wx, wy, this.activeArrowObject);
+      if (magSnap) {
+        wx = magSnap.x;
+        wy = magSnap.y;
+        this.activeMagneticSnapPoint = { x: magSnap.x, y: magSnap.y };
+      } else {
+        this.activeMagneticSnapPoint = null;
+      }
+
+      const newDx = wx - meta.x1;
+      const newDy = wy - meta.y1;
+      if (meta.shapeType === 'curved-arrow' && Math.hypot(oldDx, oldDy) > 8) {
+        const oldAngle = Math.atan2(oldDy, oldDx);
+        const newAngle = Math.atan2(newDy, newDx);
+        const scaleRatio = Math.hypot(newDx, newDy) / Math.hypot(oldDx, oldDy);
+        const relX = meta.cx - meta.x1;
+        const relY = meta.cy - meta.y1;
+        const rot = newAngle - oldAngle;
+        meta.cx = meta.x1 + (relX * Math.cos(rot) - relY * Math.sin(rot)) * scaleRatio;
+        meta.cy = meta.y1 + (relX * Math.sin(rot) + relY * Math.cos(rot)) * scaleRatio;
+      } else {
+        const oldMidX = (meta.x1 + meta.x2) / 2;
+        const oldMidY = (meta.y1 + meta.y2) / 2;
+        const offsetCx = (typeof meta.cx === 'number' ? meta.cx : oldMidX) - oldMidX;
+        const offsetCy = (typeof meta.cy === 'number' ? meta.cy : oldMidY) - oldMidY;
+        meta.cx = (meta.x1 + wx) / 2 + offsetCx;
+        meta.cy = (meta.y1 + wy) / 2 + offsetCy;
+      }
+      meta.x2 = wx;
+      meta.y2 = wy;
+    } else if (this.activeArrowAnchor === 'tail') {
+      if (shiftKey) {
+        const angle = Math.atan2(wy - meta.y2, wx - meta.x2);
+        const snap = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+        const d = Math.hypot(wx - meta.x2, wy - meta.y2);
+        wx = meta.x2 + Math.cos(snap) * d;
+        wy = meta.y2 + Math.sin(snap) * d;
+      }
+      const magSnap = this.findMagneticArrowEndpoint(wx, wy, this.activeArrowObject);
+      if (magSnap) {
+        wx = magSnap.x;
+        wy = magSnap.y;
+        this.activeMagneticSnapPoint = { x: magSnap.x, y: magSnap.y };
+      } else {
+        this.activeMagneticSnapPoint = null;
+      }
+
+      const newDx = meta.x2 - wx;
+      const newDy = meta.y2 - wy;
+      if (meta.shapeType === 'curved-arrow' && Math.hypot(oldDx, oldDy) > 8) {
+        const oldAngle = Math.atan2(oldDy, oldDx);
+        const newAngle = Math.atan2(newDy, newDx);
+        const scaleRatio = Math.hypot(newDx, newDy) / Math.hypot(oldDx, oldDy);
+        const relX = meta.cx - meta.x2;
+        const relY = meta.cy - meta.y2;
+        const rot = newAngle - oldAngle;
+        meta.cx = meta.x2 + (relX * Math.cos(rot) - relY * Math.sin(rot)) * scaleRatio;
+        meta.cy = meta.y2 + (relX * Math.sin(rot) + relY * Math.cos(rot)) * scaleRatio;
+      } else {
+        const oldMidX = (meta.x1 + meta.x2) / 2;
+        const oldMidY = (meta.y1 + meta.y2) / 2;
+        const offsetCx = (typeof meta.cx === 'number' ? meta.cx : oldMidX) - oldMidX;
+        const offsetCy = (typeof meta.cy === 'number' ? meta.cy : oldMidY) - oldMidY;
+        meta.cx = (wx + meta.x2) / 2 + offsetCx;
+        meta.cy = (wy + meta.y2) / 2 + offsetCy;
+      }
+      meta.x1 = wx;
+      meta.y1 = wy;
+    } else if (this.activeArrowAnchor === 'curve') {
+      this.activeMagneticSnapPoint = null;
+      if (meta.shapeType === 'arrow') {
+        meta.shapeType = 'curved-arrow';
+      }
+      meta.cx = wx;
+      meta.cy = wy;
+    } else if (this.activeArrowAnchor.startsWith('curvePoint:')) {
+      this.activeMagneticSnapPoint = null;
+      const cpIdx = Number(this.activeArrowAnchor.split(':')[1]);
+      const nextCurvePts = Array.isArray(meta.curvePoints) ? [...meta.curvePoints] : [];
+      if (nextCurvePts[cpIdx]) {
+        nextCurvePts[cpIdx] = { x: wx, y: wy };
+        meta.curvePoints = nextCurvePts;
+      }
+    }
+
+    this.activeArrowObject = rebuildArrowFromAnchors(
+      this.canvas,
+      this.activeArrowObject,
+      meta
+    );
+    this.canvas.requestRenderAll();
+  }
+
   hitTestArrowAnchor(arrowObj, clientX, clientY) {
     if (!arrowObj || !isArrowObject(arrowObj) || arrowObj.omniLocked || !arrowObj.shapeMeta) {
       return null;
     }
+    this.syncArrowMetaWithPosition(arrowObj);
     const rect = this.boardCanvasEl.getBoundingClientRect();
     const screenX = clientX - rect.left;
     const screenY = clientY - rect.top;
@@ -896,6 +1095,7 @@ export class BoardManager {
     for (let i = objects.length - 1; i >= 0; i -= 1) {
       const obj = objects[i];
       if (!isArrowObject(obj) || obj.omniLocked || !obj.shapeMeta) continue;
+      this.syncArrowMetaWithPosition(obj);
       const meta = obj.shapeMeta;
       const chain = [
         { x: meta.x1, y: meta.y1 },
@@ -1221,7 +1421,12 @@ export class BoardManager {
     };
     this.canvas.on('selection:created', onSelectionChange);
     this.canvas.on('selection:updated', onSelectionChange);
-    this.canvas.on('selection:cleared', onSelectionChange);
+    this.canvas.on('selection:cleared', () => {
+      this.canvas.getObjects().forEach((obj) => {
+        if (isArrowObject(obj)) this.syncArrowMetaWithPosition(obj);
+      });
+      onSelectionChange();
+    });
 
     this.canvas.on('mouse:dblclick', (opt) => {
       const target = opt.target;
@@ -1646,70 +1851,9 @@ export class BoardManager {
         const rect = this.boardCanvasEl.getBoundingClientRect();
         const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
         const zoom = vpt[0] || 1;
-        let wx = (evt.clientX - rect.left - vpt[4]) / zoom;
-        let wy = (evt.clientY - rect.top - vpt[5]) / zoom;
-
-        const meta = { ...this.activeArrowObject.shapeMeta };
-        const oldDx = meta.x2 - meta.x1;
-        const oldDy = meta.y2 - meta.y1;
-
-        if (this.activeArrowAnchor === 'head') {
-          if (evt.shiftKey) {
-            const angle = Math.atan2(wy - meta.y1, wx - meta.x1);
-            const snap = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
-            const d = Math.hypot(wx - meta.x1, wy - meta.y1);
-            wx = meta.x1 + Math.cos(snap) * d;
-            wy = meta.y1 + Math.sin(snap) * d;
-          }
-          const newDx = wx - meta.x1;
-          const newDy = wy - meta.y1;
-          if (meta.shapeType === 'curved-arrow' && Math.hypot(oldDx, oldDy) > 8) {
-            const oldAngle = Math.atan2(oldDy, oldDx);
-            const newAngle = Math.atan2(newDy, newDx);
-            const scaleRatio = Math.hypot(newDx, newDy) / Math.hypot(oldDx, oldDy);
-            const relX = meta.cx - meta.x1;
-            const relY = meta.cy - meta.y1;
-            const rot = newAngle - oldAngle;
-            meta.cx =
-              meta.x1 + (relX * Math.cos(rot) - relY * Math.sin(rot)) * scaleRatio;
-            meta.cy =
-              meta.y1 + (relX * Math.sin(rot) + relY * Math.cos(rot)) * scaleRatio;
-          } else {
-            meta.cx = (meta.x1 + wx) / 2;
-            meta.cy = (meta.y1 + wy) / 2;
-          }
-          meta.x2 = wx;
-          meta.y2 = wy;
-        } else if (this.activeArrowAnchor === 'tail') {
-          meta.x1 = wx;
-          meta.y1 = wy;
-          if (meta.shapeType !== 'curved-arrow') {
-            meta.cx = (wx + meta.x2) / 2;
-            meta.cy = (wy + meta.y2) / 2;
-          }
-        } else if (this.activeArrowAnchor === 'curve') {
-          if (meta.shapeType === 'arrow') {
-            meta.shapeType = 'curved-arrow';
-          }
-          meta.cx = wx;
-          meta.cy = wy;
-        } else if (this.activeArrowAnchor.startsWith('curvePoint:')) {
-          const cpIdx = Number(this.activeArrowAnchor.split(':')[1]);
-          const nextCurvePts = Array.isArray(meta.curvePoints)
-            ? [...meta.curvePoints]
-            : [];
-          if (nextCurvePts[cpIdx]) {
-            nextCurvePts[cpIdx] = { x: wx, y: wy };
-            meta.curvePoints = nextCurvePts;
-          }
-        }
-
-        this.activeArrowObject = rebuildArrowFromAnchors(
-          this.canvas,
-          this.activeArrowObject,
-          meta
-        );
-        this.canvas.requestRenderAll();
+        const wx = (evt.clientX - rect.left - vpt[4]) / zoom;
+        const wy = (evt.clientY - rect.top - vpt[5]) / zoom;
+        this.applyArrowAnchorDrag(wx, wy, Boolean(evt.shiftKey));
         return;
       }
 
@@ -1789,6 +1933,7 @@ export class BoardManager {
         const modifiedArrow = this.activeArrowObject;
         this.activeArrowAnchor = null;
         this.activeArrowObject = null;
+        this.activeMagneticSnapPoint = null;
         if (store.getState().activeTool === 'select') {
           this.canvas.selection = true;
         }
@@ -1796,6 +1941,7 @@ export class BoardManager {
         this.updateSelectionTelemetry();
         historyManager.saveState('arrow:anchor-modified');
         this.scheduleThumbnailUpdate();
+        this.canvas.requestRenderAll();
       }
       if (this.marqueeStartWorld && store.getState().activeTool === 'select') {
         const isShiftMarquee = Boolean((evt && evt.shiftKey) || this.isShiftSelectHeld);
@@ -1873,39 +2019,35 @@ export class BoardManager {
       if (!target) return;
       this.healSelectedStrokesContrast();
 
-      if (isArrowObject(target) && target.shapeMeta) {
-        const initL =
-          typeof target.shapeMeta.initLeft === 'number'
-            ? target.shapeMeta.initLeft
-            : this.arrowMoveStartLeft ?? target.left;
-        const initT =
-          typeof target.shapeMeta.initTop === 'number'
-            ? target.shapeMeta.initTop
-            : this.arrowMoveStartTop ?? target.top;
-        const dx = (target.left || 0) - initL;
-        const dy = (target.top || 0) - initT;
-
-        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
-          target.shapeMeta = {
-            ...target.shapeMeta,
-            x1: target.shapeMeta.x1 + dx,
-            y1: target.shapeMeta.y1 + dy,
-            x2: target.shapeMeta.x2 + dx,
-            y2: target.shapeMeta.y2 + dy,
-            cx: target.shapeMeta.cx !== undefined ? target.shapeMeta.cx + dx : undefined,
-            cy: target.shapeMeta.cy !== undefined ? target.shapeMeta.cy + dy : undefined,
-            curvePoints: Array.isArray(target.shapeMeta.curvePoints)
-              ? target.shapeMeta.curvePoints.map((pt) => ({
-                  x: pt.x + dx,
-                  y: pt.y + dy
-                }))
-              : [],
-            initLeft: target.left,
-            initTop: target.top
-          };
-          this.arrowMoveStartLeft = target.left;
-          this.arrowMoveStartTop = target.top;
+      if (target.type === 'activeSelection' && typeof target.getObjects === 'function') {
+        const dx = (target.left || 0) - (target._lastLeft ?? target.left);
+        const dy = (target.top || 0) - (target._lastTop ?? target.top);
+        target._lastLeft = target.left;
+        target._lastTop = target.top;
+        if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) {
+          target.getObjects().forEach((child) => {
+            if (isArrowObject(child) && child.shapeMeta) {
+              if (typeof child.shapeMeta.initLeft === 'number') {
+                child.shapeMeta.x1 += dx;
+                child.shapeMeta.y1 += dy;
+                child.shapeMeta.x2 += dx;
+                child.shapeMeta.y2 += dy;
+                if (typeof child.shapeMeta.cx === 'number') child.shapeMeta.cx += dx;
+                if (typeof child.shapeMeta.cy === 'number') child.shapeMeta.cy += dy;
+                if (Array.isArray(child.shapeMeta.curvePoints)) {
+                  child.shapeMeta.curvePoints = child.shapeMeta.curvePoints.map((pt) => ({
+                    x: pt.x + dx,
+                    y: pt.y + dy
+                  }));
+                }
+                child.shapeMeta.initLeft += dx;
+                child.shapeMeta.initTop += dy;
+              }
+            }
+          });
         }
+      } else if (isArrowObject(target) && target.shapeMeta) {
+        this.syncArrowMetaWithPosition(target);
       }
 
       if (isGraphObject(target) && target.graphMeta) {
@@ -2145,6 +2287,15 @@ export class BoardManager {
 
     this.canvas.on('object:modified', (opt) => {
       let target = opt.target;
+      if (target) {
+        if (target.type === 'activeSelection' && typeof target.getObjects === 'function') {
+          target.getObjects().forEach((child) => {
+            if (isArrowObject(child)) this.syncArrowMetaWithPosition(child);
+          });
+        } else if (isArrowObject(target)) {
+          this.syncArrowMetaWithPosition(target);
+        }
+      }
       if (target && target.shapeMeta && target.fixedStrokeWidth && !isArrowObject(target)) {
         target = rebakeScaledShapeGroup(this.canvas, target);
       }
@@ -2194,7 +2345,26 @@ export class BoardManager {
         ? this.hoveredArrowObject
         : null;
     if (arrowToHighlight) {
+      this.syncArrowMetaWithPosition(arrowToHighlight);
       this.drawArrowAnchorsOverlay(ctx, arrowToHighlight.shapeMeta, vpt);
+    }
+    if (this.activeMagneticSnapPoint) {
+      const zoom = vpt[0] || 1;
+      const sx = this.activeMagneticSnapPoint.x * zoom + vpt[4];
+      const sy = this.activeMagneticSnapPoint.y * zoom + vpt[5];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#10b981';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#10b981';
+      ctx.fill();
+      ctx.restore();
     }
     if (activeObj && isGraphObject(activeObj) && activeObj.graphMeta && !activeObj.omniLocked) {
       this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
@@ -2629,7 +2799,14 @@ export class BoardManager {
           (curState.activeTool === 'select' || curState.activeTool === 'arrows')
         ) {
           const nearHit = this.findArrowAndAnchorNearClient(e.clientX, e.clientY);
-          if (nearHit && nearHit.anchor && nearHit.arrowObj) {
+          const allowAnchorDrag =
+            nearHit &&
+            nearHit.anchor &&
+            nearHit.arrowObj &&
+            (curState.activeTool === 'select' ||
+              nearHit.anchor === 'curve' ||
+              nearHit.anchor.startsWith('curvePoint:'));
+          if (allowAnchorDrag) {
             e.preventDefault();
             e.stopPropagation();
             const targetArrow = nearHit.arrowObj;
@@ -2662,58 +2839,9 @@ export class BoardManager {
               const rect = this.boardCanvasEl.getBoundingClientRect();
               const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
               const zoom = vpt[0] || 1;
-              let wx = (moveEvt.clientX - rect.left - vpt[4]) / zoom;
-              let wy = (moveEvt.clientY - rect.top - vpt[5]) / zoom;
-
-              const meta = { ...this.activeArrowObject.shapeMeta };
-              if (this.activeArrowAnchor === 'head') {
-                if (moveEvt.shiftKey) {
-                  const angle = Math.atan2(wy - meta.y1, wx - meta.x1);
-                  const snap = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
-                  const d = Math.hypot(wx - meta.x1, wy - meta.y1);
-                  wx = meta.x1 + Math.cos(snap) * d;
-                  wy = meta.y1 + Math.sin(snap) * d;
-                }
-                const oldMidX = (meta.x1 + meta.x2) / 2;
-                const oldMidY = (meta.y1 + meta.y2) / 2;
-                const offsetCx = (typeof meta.cx === 'number' ? meta.cx : oldMidX) - oldMidX;
-                const offsetCy = (typeof meta.cy === 'number' ? meta.cy : oldMidY) - oldMidY;
-                meta.x2 = wx;
-                meta.y2 = wy;
-                meta.cx = (meta.x1 + meta.x2) / 2 + offsetCx;
-                meta.cy = (meta.y1 + meta.y2) / 2 + offsetCy;
-              } else if (this.activeArrowAnchor === 'tail') {
-                const oldMidX = (meta.x1 + meta.x2) / 2;
-                const oldMidY = (meta.y1 + meta.y2) / 2;
-                const offsetCx = (typeof meta.cx === 'number' ? meta.cx : oldMidX) - oldMidX;
-                const offsetCy = (typeof meta.cy === 'number' ? meta.cy : oldMidY) - oldMidY;
-                meta.x1 = wx;
-                meta.y1 = wy;
-                meta.cx = (meta.x1 + meta.x2) / 2 + offsetCx;
-                meta.cy = (meta.y1 + meta.y2) / 2 + offsetCy;
-              } else if (this.activeArrowAnchor === 'curve') {
-                if (meta.shapeType === 'arrow') {
-                  meta.shapeType = 'curved-arrow';
-                }
-                meta.cx = wx;
-                meta.cy = wy;
-              } else if (this.activeArrowAnchor.startsWith('curvePoint:')) {
-                const cpIdx = Number(this.activeArrowAnchor.split(':')[1]);
-                const nextCurvePts = Array.isArray(meta.curvePoints)
-                  ? [...meta.curvePoints]
-                  : [];
-                if (nextCurvePts[cpIdx]) {
-                  nextCurvePts[cpIdx] = { x: wx, y: wy };
-                  meta.curvePoints = nextCurvePts;
-                }
-              }
-
-              this.activeArrowObject = rebuildArrowFromAnchors(
-                this.canvas,
-                this.activeArrowObject,
-                meta
-              );
-              this.canvas.requestRenderAll();
+              const wx = (moveEvt.clientX - rect.left - vpt[4]) / zoom;
+              const wy = (moveEvt.clientY - rect.top - vpt[5]) / zoom;
+              this.applyArrowAnchorDrag(wx, wy, Boolean(moveEvt.shiftKey));
             };
 
             const onWinUp = () => {
@@ -2730,6 +2858,7 @@ export class BoardManager {
               }
               this.activeArrowAnchor = null;
               this.activeArrowObject = null;
+              this.activeMagneticSnapPoint = null;
               if (store.getState().activeTool === 'select') {
                 this.canvas.selection = true;
               }
@@ -3560,6 +3689,13 @@ export class BoardManager {
     }
 
     this.closeTableCellEditor(true);
+    this.hoveredArrowObject = null;
+    this.hoveredArrowAnchorName = null;
+    this.activeArrowObject = null;
+    this.activeArrowAnchor = null;
+    this.activeMagneticSnapPoint = null;
+    this.hoverLineCurveCandidate = null;
+    this.activeDeleteBtnScreenPos = null;
 
     if (!forceReload) {
       this.captureCurrentPageSnapshot(true);
@@ -3620,6 +3756,7 @@ export class BoardManager {
       historyManager.recordInitialState(targetPage.id);
       this.updateSelectionTelemetry();
       this.canvas.requestRenderAll();
+      this.renderScreenSpaceOverlay(vpt);
       this.gridRenderer?.render?.();
     };
 
@@ -3635,13 +3772,19 @@ export class BoardManager {
     }
   }
 
-  addNewPage() {
+  addNewPage(afterIndex = null) {
     this.captureCurrentPageSnapshot();
     const state = store.getState();
+    const baseIdx =
+      typeof afterIndex === 'number' && !Number.isNaN(afterIndex)
+        ? afterIndex
+        : (state.currentPageIndex ?? 0);
+    const insertIdx = Math.max(0, Math.min(state.pages.length, baseIdx + 1));
     const newPage = store.createPageDescriptor(state.pages.length + 1);
-    const updatedPages = [...state.pages, newPage];
+    const updatedPages = [...state.pages];
+    updatedPages.splice(insertIdx, 0, newPage);
     store.setState({ pages: updatedPages }, 'pages:updated');
-    this.switchToPage(updatedPages.length - 1, true);
+    this.switchToPage(insertIdx, true);
   }
 
   duplicatePage(index = store.getState().currentPageIndex) {

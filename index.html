@@ -518,6 +518,11 @@
               <button id="btn-add-curve-point" type="button" class="pressure-pill-btn" title="Toggle Add Curvature Point Mode: Hover over any drawn line and click along it to insert draggable curve nodes (Shift+Click node to remove)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px;"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Add Curve Point
               </button>
+
+              <!-- Post-Draw Mode Toggle (Select After Draw vs. Keep Drawing) -->
+              <button id="btn-toggle-continuous-arrow" type="button" class="pressure-pill-btn" title="Toggle between switching to Select/Move mode right after drawing a line/arrow vs. staying in Arrows mode to draw continuously">
+                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px;"><path d="m3 3 7 18 3.5-7.5L21 10z"/></svg>Select After Draw</span>
+              </button>
             </div>
 
             <!-- Categorized 2D vs 3D Shapes Group (Shown ONLY in Shapes Mode) -->
@@ -723,7 +728,7 @@
               <span class="tool-name">Graph</span>
             </button>
 
-            <button type="button" class="dock-tool-btn" data-tool="text" title="Rich Text Editor &amp; Sticky Notes (T)">
+            <button type="button" class="dock-tool-btn" data-tool="text" title="Rich Text Editor (T)">
               <span class="tool-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></span>
               <span class="tool-name">Text</span>
             </button>
@@ -794,6 +799,6 @@
   </div>
 
   <!-- Zero-Build ES6 Entry Module -->
-  <script type="module" src="./js/main.js?v=3.1.14"></script>
+  <script type="module" src="./js/main.js?v=3.1.18"></script>
 </body>
 </html> 

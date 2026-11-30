@@ -895,7 +895,12 @@ export class InkEngine {
     if (state.activeTool === 'arrows' && e.button === 0) {
       const bm = window.__OMNIBOARD__?.boardManager;
       const nearHit = bm?.findArrowAndAnchorNearClient?.(e.clientX, e.clientY);
-      if (nearHit && nearHit.anchor && nearHit.arrowObj) {
+      if (
+        nearHit &&
+        nearHit.anchor &&
+        nearHit.arrowObj &&
+        (nearHit.anchor === 'curve' || nearHit.anchor.startsWith('curvePoint:'))
+      ) {
         this.canvas.setActiveObject(nearHit.arrowObj);
         bm.activeArrowAnchor = nearHit.anchor;
         bm.activeArrowObject = nearHit.arrowObj;
@@ -997,9 +1002,23 @@ export class InkEngine {
       activeInkStyle.baseStrokeColor = smartColor;
     }
 
+    let startX = worldPt.x;
+    let startY = worldPt.y;
+    if (state.activeTool === 'arrows') {
+      const bm = window.__OMNIBOARD__?.boardManager;
+      const magSnap = bm?.findMagneticArrowEndpoint?.(startX, startY, null);
+      if (magSnap) {
+        startX = magSnap.x;
+        startY = magSnap.y;
+        bm.activeMagneticSnapPoint = { x: magSnap.x, y: magSnap.y };
+      } else if (bm) {
+        bm.activeMagneticSnapPoint = null;
+      }
+    }
+
     const firstPt = {
-      x: worldPt.x,
-      y: worldPt.y,
+      x: startX,
+      y: startY,
       pressure,
       isHardwarePen: e.pointerType === 'pen',
       time: now,
@@ -1210,6 +1229,17 @@ export class InkEngine {
         endX = start.x + Math.cos(snapAngle) * dist;
         endY = start.y + Math.sin(snapAngle) * dist;
       }
+      if (state.activeTool === 'arrows') {
+        const bm = window.__OMNIBOARD__?.boardManager;
+        const magSnap = bm?.findMagneticArrowEndpoint?.(endX, endY, null);
+        if (magSnap) {
+          endX = magSnap.x;
+          endY = magSnap.y;
+          bm.activeMagneticSnapPoint = { x: magSnap.x, y: magSnap.y };
+        } else if (bm) {
+          bm.activeMagneticSnapPoint = null;
+        }
+      }
       this.points[1] = {
         x: endX,
         y: endY,
@@ -1300,8 +1330,18 @@ export class InkEngine {
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
 
     if (e && typeof e.clientX === 'number' && this.points.length >= 1) {
-      const endWorld = this.clientToWorld(e.clientX, e.clientY);
+      let endWorld = this.clientToWorld(e.clientX, e.clientY);
       const last = this.points[this.points.length - 1];
+      if (store.getState().activeTool === 'arrows' && this.points.length === 1) {
+        const bmSnap = window.__OMNIBOARD__?.boardManager?.findMagneticArrowEndpoint?.(
+          endWorld.x,
+          endWorld.y,
+          null
+        );
+        if (bmSnap) {
+          endWorld = { x: bmSnap.x, y: bmSnap.y };
+        }
+      }
       if (Math.hypot(endWorld.x - last.x, endWorld.y - last.y) > 0.4) {
         const style = this.resolveActiveInkStyle();
         const surfEnd = this.findSurfaceUnderWorldPoint(endWorld);
@@ -1348,6 +1388,8 @@ export class InkEngine {
       this.commitShapeOrArrowToFabric(tool);
     }
 
+    const bm = window.__OMNIBOARD__?.boardManager;
+    if (bm) bm.activeMagneticSnapPoint = null;
     this.rawInputPoints = [];
     this.points = [];
     this.clearWetInk();
@@ -1357,6 +1399,8 @@ export class InkEngine {
   handlePointerCancel() {
     this.clearShapeHoldTimer();
     if (!this.isDrawing) return;
+    const bm = window.__OMNIBOARD__?.boardManager;
+    if (bm) bm.activeMagneticSnapPoint = null;
     this.emitLiveInkFrame('end', true);
     this.isDrawing = false;
     this.activePointerId = null;
@@ -1461,8 +1505,10 @@ export class InkEngine {
 
     const totalLength = strokePoints[strokePoints.length - 1].runningLength;
     const disableTaper = Boolean(options.disableTaper);
-    const taperStartDist = !disableTaper ? Math.min(16, totalLength * 0.14) : 0;
-    const taperEndDist = !disableTaper ? Math.min(20, totalLength * 0.16) : 0;
+    const disableStartTaper = disableTaper || Boolean(options.disableStartTaper);
+    const disableEndTaper = disableTaper || Boolean(options.disableEndTaper);
+    const taperStartDist = !disableStartTaper ? Math.min(16, totalLength * 0.14) : 0;
+    const taperEndDist = !disableEndTaper ? Math.min(20, totalLength * 0.16) : 0;
 
     const rawRadii = new Array(strokePoints.length);
 
@@ -1618,7 +1664,8 @@ export class InkEngine {
       const subSvg = this.buildVariableWidthOutlineSVG(slice, style, usePressure, {
         ...options,
         skipRDP: true,
-        disableTaper: !isFirst && !isLast
+        disableStartTaper: !isFirst,
+        disableEndTaper: !isLast
       });
       if (subSvg) subPaths.push(subSvg);
     }
@@ -1715,7 +1762,8 @@ export class InkEngine {
         if (sr.points.length < 2) return;
         const geom = this.computeVariableWidthRibbonRing(sr.points, { ...style, color: sr.color }, usePressure, {
           skipRDP: true,
-          disableTaper: sliceStart > 0 || idx > 0
+          disableStartTaper: sliceStart > 0 || idx > 0,
+          disableEndTaper: true
         });
         if (geom && geom.ring && geom.ring.length >= 3) {
           const { ring } = geom;
@@ -2657,6 +2705,8 @@ export class InkEngine {
     this.canvas.setActiveObject(shapeGroup);
     if (tool === 'shapes' && !state.continuousShapeDraw) {
       store.setState({ activeTool: 'select' }, 'tool:changed');
+    } else if (tool === 'arrows' && !state.continuousArrowDraw) {
+      store.setState({ activeTool: 'select' }, 'tool:changed');
     }
     this.canvas.requestRenderAll();
 
@@ -3237,7 +3287,8 @@ export class InkEngine {
       subRuns.forEach((sr, idx) => {
         const geom = this.computeVariableWidthRibbonRing(sr.points, { ...style, color: sr.color }, usePressure, {
           skipRDP: true,
-          disableTaper: tailStart > 0 || idx > 0
+          disableStartTaper: tailStart > 0 || idx > 0,
+          disableEndTaper: false
         });
         if (geom) {
           ctx.fillStyle = sr.color;
@@ -3290,8 +3341,8 @@ export class InkEngine {
       fabricObj = new fabric.Path(outlineSvg, {
         fill: style.color,
         fillRule: 'nonzero',
-        stroke: style.color,
-        strokeWidth: 0.4,
+        stroke: null,
+        strokeWidth: 0,
         strokeLineCap: 'round',
         strokeLineJoin: 'round',
         opacity: style.opacity,

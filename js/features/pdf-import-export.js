@@ -21,8 +21,6 @@ import {
 const PDFJS_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const PDFLIB_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
-const JSPDF_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
-const SVG2PDF_CDN_URL = 'https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js';
 
 const EXPORT_WIDTH = 1920;
 const EXPORT_HEIGHT = 1080;
@@ -161,12 +159,10 @@ export class PdfImportExportFeature {
   }
 
   async ensureVectorExportLibsLoaded() {
-    await Promise.all([
-      window.PDFLib ? Promise.resolve(true) : loadScriptOnce('omni-pdflib-cdn', PDFLIB_CDN_URL),
-      window.jspdf ? Promise.resolve(true) : loadScriptOnce('omni-jspdf-cdn', JSPDF_CDN_URL),
-      window.svg2pdf ? Promise.resolve(true) : loadScriptOnce('omni-svg2pdf-cdn', SVG2PDF_CDN_URL)
-    ]);
-    return Boolean(window.PDFLib || (window.jspdf && window.jspdf.jsPDF));
+    if (!window.PDFLib) {
+      await loadScriptOnce('omni-pdflib-cdn', PDFLIB_CDN_URL);
+    }
+    return Boolean(window.PDFLib);
   }
 
   createHiddenFileInputAndModal() {

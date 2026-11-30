@@ -199,12 +199,14 @@ export function configureFabricDefaults() {
         return;
       }
 
-      // If stroke is currently selected (or in an ActiveSelection), never invert its colors!
+      // If stroke is currently selected, in a group/selection, moving, or canvas is transforming (scaling/resizing/zooming), NEVER invert!
       const canvas = this.canvas;
       if (
         this.group ||
         this.isMoving ||
+        this.selected ||
         (canvas && (
+          Boolean(canvas._currentTransform) ||
           canvas._activeObject === this ||
           (canvas._activeObject && canvas._activeObject.type === 'activeSelection' &&
             (canvas._activeObject._objects?.includes(this) ||
@@ -215,18 +217,23 @@ export function configureFabricDefaults() {
         return;
       }
 
+      // Inversion only applies to auto-contrast / neutral ink (black/white), NEVER to colored inks (red, blue, yellow, etc.)
+      const baseColor = this.stroke || this.fill;
+      if (!isNeutralInk(baseColor)) {
+        return;
+      }
+
       const allObjects = canvas.getObjects();
       if (!allObjects || allObjects.length === 0) return;
 
       const myIndex = allObjects.indexOf(this);
       if (myIndex < 0) return;
 
-      const pathBBox = this.getBoundingRect(true, true);
+      // Use canvas world coordinates (absolute=false, calculate=false) so zoom & pan never distort intersection checks!
+      const pathBBox = this.getBoundingRect(false, false);
       if (!pathBBox || isNaN(pathBBox.left)) return;
 
-      const baseColor = this.stroke || this.fill || '#ffffff';
       const baseLum = parseColorLuminance(baseColor);
-
       const pathMatrix = this.calcTransformMatrix();
       const invPathMatrix = fabric.util.invertTransform(pathMatrix);
 
@@ -239,10 +246,10 @@ export function configureFabricDefaults() {
         // Strictly pixel-based images trigger inversion; vector shapes, strokes, and text are ignored
         if (!isBoardImageObject(obj)) continue;
 
-        const imgBBox = obj.getBoundingRect(true, true);
+        const imgBBox = obj.getBoundingRect(false, false);
         if (!imgBBox || isNaN(imgBBox.left)) continue;
 
-        // Fast AABB intersection check
+        // Exact canvas world AABB intersection check
         if (
           pathBBox.left > imgBBox.left + imgBBox.width ||
           pathBBox.left + pathBBox.width < imgBBox.left ||
@@ -267,20 +274,14 @@ export function configureFabricDefaults() {
 
         if (!invColor) continue;
 
-        const objMatrix = obj.calcTransformMatrix();
-        const objW = obj.width || 0;
-        const objH = obj.height || 0;
-        const halfW = objW / 2;
-        const halfH = objH / 2;
-        const p0World = fabric.util.transformPoint({ x: -halfW, y: -halfH }, objMatrix);
-        const p1World = fabric.util.transformPoint({ x: halfW, y: -halfH }, objMatrix);
-        const p2World = fabric.util.transformPoint({ x: halfW, y: halfH }, objMatrix);
-        const p3World = fabric.util.transformPoint({ x: -halfW, y: halfH }, objMatrix);
+        // Get exact world coordinate corners of the image (respects originX, originY, scale, rotation)
+        const coords = typeof obj.getCoords === 'function' ? obj.getCoords(false, false) : null;
+        if (!coords || coords.length < 4) continue;
 
-        const p0 = fabric.util.transformPoint(p0World, invPathMatrix);
-        const p1 = fabric.util.transformPoint(p1World, invPathMatrix);
-        const p2 = fabric.util.transformPoint(p2World, invPathMatrix);
-        const p3 = fabric.util.transformPoint(p3World, invPathMatrix);
+        const p0 = fabric.util.transformPoint(coords[0], invPathMatrix);
+        const p1 = fabric.util.transformPoint(coords[1], invPathMatrix);
+        const p2 = fabric.util.transformPoint(coords[2], invPathMatrix);
+        const p3 = fabric.util.transformPoint(coords[3], invPathMatrix);
 
         ctx.save();
         ctx.beginPath();

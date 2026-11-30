@@ -1554,6 +1554,13 @@ export class VectorUIAndMenusFeature {
 
       lineDockBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        const curSt = store.getState();
+        const wasAlreadyLine =
+          curSt.activeTool === 'arrows' && curSt.arrowType === 'straight-line';
+        const tb = window.__OMNIBOARD__?.toolbar;
+        if (tb) {
+          tb.popoverDismissed = wasAlreadyLine ? !tb.popoverDismissed : false;
+        }
         store.setState(
           {
             activeTool: 'arrows',
@@ -1564,6 +1571,7 @@ export class VectorUIAndMenusFeature {
           'tool:changed'
         );
         store.emit('ink:config', store.getState());
+        tb?.syncToolbarUI?.();
       });
 
       dockArrowsBtn.addEventListener('click', () => {

@@ -294,6 +294,7 @@ class Store {
       arrowEndHeadStyle: 'stealth', // 'none' | 'triangle' | 'stealth' | 'open' | 'circle' | 'diamond'
       lineDashMode: 'solid', // 'solid' | 'dashed' | 'dotted'
       addCurvaturePointMode: false,
+      continuousArrowDraw: false, // false = switch to Select/Move after drawing; true = keep drawing lines/arrows
       arrowColor: 'AUTO',
       arrowAutoContrast: true,
       arrowStrokeWidth: 4,

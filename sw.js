@@ -3,7 +3,7 @@
  * Offline-first precaching and stale-while-revalidate caching for CDN & local ES6 modules.
  */
 
-const CACHE_NAME = 'omniboard-cache-v3.1.14';
+const CACHE_NAME = 'omniboard-cache-v3.1.18';
 
 const PRECACHE_URLS = [
   './',
@@ -30,11 +30,13 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return Promise.allSettled(
-        PRECACHE_URLS.map((url) =>
-          cache.add(url).catch((err) => {
+        PRECACHE_URLS.map((url) => {
+          const isSameOrigin = url.startsWith('./') || url.startsWith('/');
+          const req = isSameOrigin ? new Request(url, { cache: 'reload' }) : url;
+          return cache.add(req).catch((err) => {
             console.warn('[OmniBoard SW] Precache skipped for:', url, err);
-          })
-        )
+          });
+        })
       );
     })
   );
@@ -57,6 +59,27 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  const isSameOrigin = url.origin === self.location.origin;
+
+  if (isSameOrigin) {
+    // Network-first for local app modules/HTML/CSS so updates always take effect immediately when online
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const cloned = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, cloned);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {

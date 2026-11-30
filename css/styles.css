@@ -931,6 +931,10 @@ body.theme-blueprint {
   color: var(--text-secondary);
 }
 
+.pressure-pill-btn > * {
+  pointer-events: none;
+}
+
 .pressure-inline-track {
   width: 34px;
   height: 6px;

@@ -139,6 +139,7 @@ export class ToolbarController {
     this.arrowStartSelect = document.getElementById('select-arrow-start');
     this.arrowEndSelect = document.getElementById('select-arrow-end');
     this.addCurvePointBtn = document.getElementById('btn-add-curve-point');
+    this.continuousArrowBtn = document.getElementById('btn-toggle-continuous-arrow');
 
     this.shapeModeGroup = document.getElementById('shape-mode-group');
     this.shapes2DPalette = document.getElementById('shapes-2d-palette');
@@ -1042,6 +1043,22 @@ export class ToolbarController {
           );
         }
         this.syncToolbarUI();
+      });
+    }
+
+    if (this.continuousArrowBtn) {
+      this.continuousArrowBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextCont = !store.getState().continuousArrowDraw;
+        store.setState({ continuousArrowDraw: nextCont }, 'ink:config');
+        this.syncToolbarUI();
+        if (this.onToast) {
+          this.onToast(
+            nextCont
+              ? 'Keep Drawing ON: Stay in Arrows/Lines tool to draw multiple lines & arrows in a row'
+              : 'Select After Draw ON: Automatically switch to Select/Move tool after drawing a line/arrow'
+          );
+        }
       });
     }
 
@@ -2058,10 +2075,24 @@ export class ToolbarController {
         btn.classList.toggle('active', btn.getAttribute('data-line-dash') === state.lineDashMode);
       });
       if (this.addCurvePointBtn) {
-        this.addCurvePointBtn.classList.toggle('active', Boolean(state.addCurvaturePointMode));
-        this.addCurvePointBtn.innerHTML = `${TOOLBAR_SVGS.plusNode}<span>${
-          state.addCurvaturePointMode ? 'Curve Point: ON' : 'Add Curve Point'
-        }</span>`;
+        const isCurveOn = Boolean(state.addCurvaturePointMode);
+        this.addCurvePointBtn.classList.toggle('active', isCurveOn);
+        if (this.addCurvePointBtn.dataset.uiState !== String(isCurveOn)) {
+          this.addCurvePointBtn.dataset.uiState = String(isCurveOn);
+          this.addCurvePointBtn.innerHTML = `${TOOLBAR_SVGS.plusNode}<span>${
+            isCurveOn ? 'Curve Point: ON' : 'Add Curve Point'
+          }</span>`;
+        }
+      }
+      if (this.continuousArrowBtn) {
+        const isContArrow = Boolean(state.continuousArrowDraw);
+        this.continuousArrowBtn.classList.toggle('active', isContArrow);
+        if (this.continuousArrowBtn.dataset.uiState !== String(isContArrow)) {
+          this.continuousArrowBtn.dataset.uiState = String(isContArrow);
+          this.continuousArrowBtn.innerHTML = isContArrow
+            ? `${TOOLBAR_SVGS.arrows}<span>Keep Drawing</span>`
+            : `<span>↖ Select After Draw</span>`;
+        }
       }
       document.querySelectorAll('.seg-pill-btn[data-shape-cat]').forEach((btn) => {
         btn.classList.toggle('active', btn.getAttribute('data-shape-cat') === state.shapeCategory);
@@ -2087,9 +2118,12 @@ export class ToolbarController {
       if (this.continuousShapeBtn) {
         const isCont = Boolean(state.continuousShapeDraw);
         this.continuousShapeBtn.classList.toggle('active', isCont);
-        this.continuousShapeBtn.innerHTML = isCont
-          ? `${TOOLBAR_SVGS.shapes}<span>Keep Drawing</span>`
-          : `<span>↖ Select After Draw</span>`;
+        if (this.continuousShapeBtn.dataset.uiState !== String(isCont)) {
+          this.continuousShapeBtn.dataset.uiState = String(isCont);
+          this.continuousShapeBtn.innerHTML = isCont
+            ? `${TOOLBAR_SVGS.shapes}<span>Keep Drawing</span>`
+            : `<span>↖ Select After Draw</span>`;
+        }
       }
       if (this.finishPolygonBtn) {
         const polyPts = this.boardManager.inkEngine?.polygonVertices?.length || 0;
@@ -2097,26 +2131,39 @@ export class ToolbarController {
       }
 
       if (this.fixedWidthToggleBtn) {
-        this.fixedWidthToggleBtn.classList.toggle('active', state.fixedStrokeWidth);
-        this.fixedWidthToggleBtn.innerHTML = state.fixedStrokeWidth
-          ? `${TOOLBAR_SVGS.lock}<span>Fixed Width</span>`
-          : `${TOOLBAR_SVGS.ruler}<span>Scale Width</span>`;
+        const isFixedW = Boolean(state.fixedStrokeWidth);
+        this.fixedWidthToggleBtn.classList.toggle('active', isFixedW);
+        if (this.fixedWidthToggleBtn.dataset.uiState !== String(isFixedW)) {
+          this.fixedWidthToggleBtn.dataset.uiState = String(isFixedW);
+          this.fixedWidthToggleBtn.innerHTML = isFixedW
+            ? `${TOOLBAR_SVGS.lock}<span>Fixed Width</span>`
+            : `${TOOLBAR_SVGS.ruler}<span>Scale Width</span>`;
+        }
       }
 
       this.pressureToggleBtn.classList.toggle('active', state.usePressure);
       if (this.pressurePillLabel) {
-        this.pressurePillLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.bolt}<span>Pressure: ${
-          state.usePressure ? 'ON' : 'OFF'
-        }</span></span>`;
+        const isPressOn = Boolean(state.usePressure);
+        if (this.pressurePillLabel.dataset.uiState !== String(isPressOn)) {
+          this.pressurePillLabel.dataset.uiState = String(isPressOn);
+          this.pressurePillLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.bolt}<span>Pressure: ${
+            isPressOn ? 'ON' : 'OFF'
+          }</span></span>`;
+        }
       }
       if (this.penZoomScaleBtn) {
-        this.penZoomScaleBtn.classList.toggle('active', state.penZoomScaling);
-        this.penZoomScaleBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${state.penZoomScaling ? TOOLBAR_SVGS.expand : TOOLBAR_SVGS.ruler}<span>${state.penZoomScaling ? 'Scale with Zoom' : 'Constant Size'}</span></span>`;
+        const isZoomScale = Boolean(state.penZoomScaling);
+        this.penZoomScaleBtn.classList.toggle('active', isZoomScale);
+        if (this.penZoomScaleBtn.dataset.uiState !== String(isZoomScale)) {
+          this.penZoomScaleBtn.dataset.uiState = String(isZoomScale);
+          this.penZoomScaleBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${isZoomScale ? TOOLBAR_SVGS.expand : TOOLBAR_SVGS.ruler}<span>${isZoomScale ? 'Scale with Zoom' : 'Constant Size'}</span></span>`;
+        }
       }
       if (this.smartInkingBtn) {
         const isSmart = Boolean(state.smartAwarenessInking);
         this.smartInkingBtn.classList.toggle('active', isSmart);
-        if (this.smartInkingLabel) {
+        if (this.smartInkingLabel && this.smartInkingLabel.dataset.uiState !== String(isSmart)) {
+          this.smartInkingLabel.dataset.uiState = String(isSmart);
           this.smartInkingLabel.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.brain}<span>Smart Inking: ${isSmart ? 'ON' : 'OFF'}</span></span>`;
         }
       }
@@ -2262,11 +2309,11 @@ export class ToolbarController {
       if (page.thumbnail) {
         const img = document.createElement('img');
         img.src = page.thumbnail;
-        img.alt = `Page ${idx + 1}`;
+        img.alt = page.name || `Page ${idx + 1}`;
         img.className = 'page-thumb-img';
         thumbWrap.appendChild(img);
       } else {
-        thumbWrap.textContent = `Page ${idx + 1}`;
+        thumbWrap.textContent = page.name || `Page ${idx + 1}`;
       }
 
       const footer = document.createElement('div');
@@ -2331,6 +2378,11 @@ export class ToolbarController {
 
       this.pageListEl.appendChild(card);
     });
+
+    const activeCard = this.pageListEl.querySelector('.page-card.active');
+    if (activeCard && typeof activeCard.scrollIntoView === 'function') {
+      activeCard.scrollIntoView({ block: 'nearest' });
+    }
   }
 }
 
