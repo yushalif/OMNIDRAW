@@ -230,6 +230,8 @@ export class GridRenderer {
   }
 
   drawBoundaries(ctx, state, zoom, theme) {
+    if (!state.showCanvasFrame) return;
+    
     const invZoom = 1 / zoom;
     const refW = state.referenceFrame.width;
     const refH = state.referenceFrame.height;

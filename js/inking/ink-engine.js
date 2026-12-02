@@ -48,6 +48,41 @@ function isNeutralAutoColor(color) {
   return norm === neutralNorm;
 }
 
+function adjustColorForBackground(color, bgLuminance) {
+  if (!color || typeof color !== 'string') return color;
+  const isDarkBg = bgLuminance < 128;
+  let r = 0, g = 0, b = 0;
+  const norm = color.trim().toLowerCase();
+  if (norm.startsWith('#')) {
+    const hex = norm.slice(1);
+    if (hex.length === 3) {
+      r = parseInt(hex[0] + hex[0], 16);
+      g = parseInt(hex[1] + hex[1], 16);
+      b = parseInt(hex[2] + hex[2], 16);
+    } else if (hex.length >= 6) {
+      r = parseInt(hex.slice(0, 2), 16);
+      g = parseInt(hex.slice(2, 4), 16);
+      b = parseInt(hex.slice(4, 6), 16);
+    }
+  } else if (norm.startsWith('rgb')) {
+    const match = norm.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    if (match) {
+      r = parseInt(match[1], 10);
+      g = parseInt(match[2], 10);
+      b = parseInt(match[3], 10);
+    }
+  }
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  if ((isDarkBg && lum < 100) || (!isDarkBg && lum > 155)) {
+    const targetLum = isDarkBg ? 230 : 25;
+    const factor = targetLum / Math.max(1, lum);
+    r = Math.min(255, Math.round(r * factor));
+    g = Math.min(255, Math.round(g * factor));
+    b = Math.min(255, Math.round(b * factor));
+  }
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
 function evalQuadBezier(p0x, p0y, cx, cy, p1x, p1y, t) {
   const mt = 1 - t;
   return {
@@ -802,6 +837,17 @@ export class InkEngine {
       return baseStyle.color;
     }
     if (baseStyle && !baseStyle.autoContrast && !isNeutralAutoColor(baseStyle.color)) {
+      const surface = this.findSurfaceUnderWorldPoint(pt);
+      if (surface && surface.type === 'image') {
+        const lum = this.getImageLuminanceAtWorldPoint(surface.obj, pt, surface);
+        if (typeof lum === 'number' && !isNaN(lum)) {
+          return adjustColorForBackground(baseStyle.color, lum);
+        }
+        const avg = typeof getImageAverageLuminance === 'function'
+          ? getImageAverageLuminance(surface.obj)
+          : 240;
+        return adjustColorForBackground(baseStyle.color, avg);
+      }
       return baseStyle.color;
     }
 

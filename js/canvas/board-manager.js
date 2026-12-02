@@ -185,6 +185,23 @@ export class BoardManager {
     }
   }
 
+  writeLocalStorageFolders(foldersArray) {
+    try {
+      const serialized = JSON.stringify(foldersArray);
+      localStorage.setItem(LOCAL_STORAGE_BACKUP_KEY + '_folders', serialized);
+    } catch (_) {
+    }
+  }
+
+  readLocalStorageFolders() {
+    try {
+      const data = localStorage.getItem(LOCAL_STORAGE_BACKUP_KEY + '_folders');
+      return data ? JSON.parse(data) : ['Root'];
+    } catch (_) {
+      return ['Root'];
+    }
+  }
+
   async tryRestoreMostRecentFile() {
     try {
       let allFiles = [];
@@ -194,6 +211,11 @@ export class BoardManager {
       if (!allFiles || allFiles.length === 0) {
         allFiles = this.readLocalStorageFiles();
       }
+      
+      // Load folders from localStorage
+      let foldersList = this.readLocalStorageFolders();
+      store.setState({ foldersList }, 'library:updated');
+      
       if (allFiles && allFiles.length > 0) {
         store.setState({ filesList: allFiles }, 'library:updated');
         const latest = allFiles[0];
@@ -273,6 +295,24 @@ export class BoardManager {
     }
     this.writeLocalStorageFiles(all);
     store.setState({ filesList: all }, 'library:updated');
+    
+    // Build foldersList from files' courseFolder paths
+    const foldersSet = new Set(['Root']);
+    all.forEach(f => {
+      const path = f.courseFolder || 'Root';
+      foldersSet.add(path);
+      // Add parent paths
+      const parts = path.split(' / ');
+      let current = '';
+      for (let i = 0; i < parts.length; i++) {
+        current = parts.slice(0, i + 1).join(' / ');
+        foldersSet.add(current);
+      }
+    });
+    const foldersList = Array.from(foldersSet);
+    this.writeLocalStorageFolders(foldersList);
+    store.setState({ foldersList }, 'library:updated');
+    
     return all;
   }
 
@@ -309,7 +349,7 @@ export class BoardManager {
       {
         currentFileId: rec.id || rec.fileId || rec.sessionId || `file_${Date.now()}`,
         currentFileTitle: rec.title || 'Untitled File',
-        currentCourseFolder: rec.courseFolder || 'STEM Classroom',
+        currentCourseFolder: rec.courseFolder || 'Root',
         pages: normalizedPages,
         currentPageIndex: targetPageIdx
       },
@@ -344,7 +384,7 @@ export class BoardManager {
       {
         currentFileId: newId,
         currentFileTitle: cleanTitle,
-        currentCourseFolder: courseFolder || 'STEM Classroom',
+        currentCourseFolder: courseFolder || 'Root',
         pages: [firstPage],
         currentPageIndex: 0
       },
@@ -356,6 +396,39 @@ export class BoardManager {
     if (this.onToast) {
       this.onToast(`Created New File: ${cleanTitle}`);
     }
+  }
+
+async createFolder(folderName, parentFolder) {
+    const newFolderPath = parentFolder
+      ? `${parentFolder} / ${folderName}`
+      : folderName;
+    
+    // Add folder to foldersList in state
+    const state = store.getState();
+    const foldersList = state.foldersList || ['Root'];
+    if (!foldersList.includes(newFolderPath)) {
+      foldersList.push(newFolderPath);
+      store.setState({ foldersList }, 'library:updated');
+    }
+    
+    // Persist folders to localStorage
+    this.writeLocalStorageFolders(foldersList);
+    
+    // Also ensure parent folders exist in the list
+    const parentParts = newFolderPath.split(' / ');
+    let currentPath = '';
+    for (let i = 0; i < parentParts.length; i++) {
+      currentPath = parentParts.slice(0, i + 1).join(' / ');
+      if (!foldersList.includes(currentPath)) {
+        foldersList.push(currentPath);
+      }
+    }
+    this.writeLocalStorageFolders(foldersList);
+    
+    if (this.onToast) {
+      this.onToast(`Created Folder: ${newFolderPath}`);
+    }
+    return newFolderPath;
   }
 
   async deleteFileFromDB(fileId) {
@@ -419,7 +492,7 @@ export class BoardManager {
   }
 
   async renameFolderInDB(oldFolderName, newFolderName) {
-    const cleanOld = String(oldFolderName || '').trim() || 'STEM Classroom';
+    const cleanOld = String(oldFolderName || '').trim() || 'Root';
     const cleanNew = String(newFolderName || '').trim();
     if (!cleanNew || cleanNew === cleanOld) return false;
 
@@ -427,7 +500,7 @@ export class BoardManager {
     const updatedRecords = [];
 
     all.forEach((fileRec) => {
-      const folder = (fileRec.courseFolder || 'STEM Classroom').trim();
+      const folder = (fileRec.courseFolder || 'Root').trim();
       if (folder === cleanOld) {
         fileRec.courseFolder = cleanNew;
         updatedRecords.push(fileRec);
@@ -446,9 +519,22 @@ export class BoardManager {
 
     const state = store.getState();
     const patch = { filesList: all };
-    if ((state.currentCourseFolder || 'STEM Classroom').trim() === cleanOld) {
+    if ((state.currentCourseFolder || 'Root').trim() === cleanOld) {
       patch.currentCourseFolder = cleanNew;
     }
+    
+    // Update foldersList
+    const foldersList = state.foldersList || ['Root'];
+    const updatedFolders = foldersList.map(f => {
+      if (f === cleanOld) return cleanNew;
+      if (f.startsWith(cleanOld + ' / ')) return cleanNew + f.slice(cleanOld.length);
+      return f;
+    });
+    // Deduplicate
+    const uniqueFolders = Array.from(new Set(updatedFolders));
+    this.writeLocalStorageFolders(uniqueFolders);
+    patch.foldersList = uniqueFolders;
+    
     store.setState(patch, 'library:updated');
 
     if (this.onToast) {

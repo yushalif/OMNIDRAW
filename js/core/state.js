@@ -330,17 +330,19 @@ class Store {
       // OpenBoard Zero-Dialog Autosave & File Library
       currentFileId: 'file_default_1',
       currentFileTitle: 'Geometry & Mechanics Board',
-      currentCourseFolder: 'STEM Classroom',
+      currentCourseFolder: 'Root',
       autosaveStatus: 'Saved',
       lastSavedAt: Date.now(),
       libraryModalOpen: false,
       filesList: [],
+      foldersList: ['Root'],
 
       // Viewport & Elastic World Bounds
       zoom: 1,
       panX: 47,
       panY: 62,
       viewportLocked: false,
+      showCanvasFrame: true,
       referenceFrame: { width: 1920, height: 1080 },
       worldBounds: { ...firstPage.worldBounds },
 

@@ -94,15 +94,15 @@ export class ToolbarController {
     this.toggleHudBtn = document.getElementById('btn-toggle-hud');
     this.magneticSnapBtn = document.getElementById('btn-toggle-magnetic-snap');
     this.canvasLockBtn = document.getElementById('btn-toggle-canvas-lock');
+    this.canvasFrameBtn = document.getElementById('btn-toggle-canvas-frame');
 
     // Phase 4 File Library Modal elements
     this.libraryModal = document.getElementById('library-modal');
     this.closeLibraryBtn = document.getElementById('btn-close-library');
-    this.courseFolderInput = document.getElementById('input-course-folder');
-    this.sessionTitleInput = document.getElementById('input-session-title');
-    this.createSessionBtn = document.getElementById('btn-create-session');
     this.exportSessionBtn = document.getElementById('btn-export-session');
     this.importSessionInput = document.getElementById('input-import-session');
+    this.libExportPdfBtn = document.getElementById('btn-lib-export-pdf');
+    this.libImportPdfBtn = document.getElementById('btn-lib-import-pdf');
     this.librarySessionList = document.getElementById('library-session-list');
 
     // Section C Equation Plotter Modal elements
@@ -171,6 +171,7 @@ export class ToolbarController {
     this.swatchesSection = document.getElementById('swatches-section');
     this.swatchListEl = document.getElementById('ink-swatch-list');
     this.customColorInput = document.getElementById('input-custom-color');
+    this.customColorBtn = document.getElementById('custom-color-btn');
 
     this.sliderDivider = document.getElementById('slider-divider');
     this.sliderSection = document.getElementById('slider-section');
@@ -263,6 +264,7 @@ export class ToolbarController {
           e.target.closest('#bottom-dock-container') ||
           e.target.closest('#omni-select-mode-pillbar') ||
           e.target.closest('#zoom-tool-options-bar') ||
+          e.target.closest('#tool-options-bar') ||
           e.target.closest('#context-menu') ||
           e.target.closest('#debug-hud') ||
           e.target.closest('#minimap-panel') ||
@@ -461,17 +463,6 @@ export class ToolbarController {
       });
     }
 
-    if (this.createSessionBtn) {
-      this.createSessionBtn.addEventListener('click', async () => {
-        const title = this.sessionTitleInput.value.trim();
-        const folder = this.courseFolderInput.value.trim() || 'STEM Classroom';
-        await this.boardManager.createNewFile(title, folder);
-        this.sessionTitleInput.value = '';
-        this.renderLibraryModal();
-        this.libraryModal.classList.add('hidden');
-      });
-    }
-
     if (this.exportSessionBtn) {
       this.exportSessionBtn.addEventListener('click', () => {
         this.boardManager.exportCurrentFileJSON();
@@ -488,236 +479,789 @@ export class ToolbarController {
         }
       });
     }
+
+    if (this.libExportPdfBtn) {
+      this.libExportPdfBtn.addEventListener('click', () => {
+        const pdfFeature = window.__OMNIBOARD__?.features?.get('pdf-import-export');
+        if (pdfFeature && typeof pdfFeature.exportBoardToUniformPdf === 'function') {
+          pdfFeature.exportBoardToUniformPdf();
+        }
+        this.libraryModal.classList.add('hidden');
+      });
+    }
+
+    if (this.libImportPdfBtn) {
+      this.libImportPdfBtn.addEventListener('click', () => {
+        const pdfFeature = window.__OMNIBOARD__?.features?.get('pdf-import-export');
+        if (pdfFeature && typeof pdfFeature.importPdfDocument === 'function') {
+          // Trigger the hidden file input
+          if (pdfFeature.pdfFileInput) {
+            pdfFeature.pdfFileInput.click();
+          }
+        }
+        this.libraryModal.classList.add('hidden');
+      });
+    }
+  }
+
+  getFolderPath(courseFolder) {
+    if (!courseFolder) return ['Root'];
+    return courseFolder.split('/').map(f => f.trim()).filter(f => f);
+  }
+
+  getParentFolder(courseFolder) {
+    const parts = this.getFolderPath(courseFolder);
+    if (parts.length <= 1) return null;
+    return parts.slice(0, -1).join(' / ');
+  }
+
+  getFolderDisplayName(courseFolder) {
+    const parts = this.getFolderPath(courseFolder);
+    return parts[parts.length - 1] || 'Root';
+  }
+
+  buildFolderTree(files) {
+    const state = store.getState();
+    const foldersList = state.foldersList || ['Root'];
+    
+    const root = { name: 'Root', folders: new Map(), files: [] };
+    const folderNodes = new Map();
+    folderNodes.set('Root', root);
+
+    // First, create folder nodes from foldersList (for empty folders)
+    foldersList.forEach(folderPath => {
+      const parts = this.getFolderPath(folderPath);
+      let currentNode = root;
+      let currentPath = 'Root';
+
+      for (let i = 1; i < parts.length; i++) {
+        const part = parts[i];
+        const newPath = currentPath + ' / ' + part;
+        if (!currentNode.folders.has(part)) {
+          const newNode = { name: part, folders: new Map(), files: [], path: newPath };
+          currentNode.folders.set(part, newNode);
+          folderNodes.set(newPath, newNode);
+        }
+        currentNode = currentNode.folders.get(part);
+        currentPath = newPath;
+      }
+    });
+
+    // Then add files to their respective folders
+    files.forEach(fileRec => {
+      const folderPath = fileRec.courseFolder || 'Root';
+      const parts = this.getFolderPath(folderPath);
+      let currentNode = root;
+      let currentPath = 'Root';
+
+      for (let i = 1; i < parts.length; i++) {
+        const part = parts[i];
+        const newPath = currentPath + ' / ' + part;
+        if (!currentNode.folders.has(part)) {
+          const newNode = { name: part, folders: new Map(), files: [], path: newPath };
+          currentNode.folders.set(part, newNode);
+          folderNodes.set(newPath, newNode);
+        }
+        currentNode = currentNode.folders.get(part);
+        currentPath = newPath;
+      }
+      currentNode.files.push(fileRec);
+    });
+
+    return { root, folderNodes };
   }
 
   renderLibraryModal() {
+    console.log('[renderLibraryModal] START - currentLibraryPath:', this.currentLibraryPath);
     if (!this.librarySessionList) return;
-    if (!this.collapsedFolders) {
-      this.collapsedFolders = new Set();
+
+    if (!this.currentLibraryPath) {
+      this.currentLibraryPath = 'Root';
     }
 
     const state = store.getState();
     const files = state.filesList || [];
+    const listToRender = files.length > 0 ? files : [{
+      id: state.currentFileId,
+      title: state.currentFileTitle,
+      courseFolder: state.currentCourseFolder || 'Root',
+      pages: state.pages,
+      updatedAt: Date.now()
+    }];
+
+    const { root, folderNodes } = this.buildFolderTree(listToRender);
+    const currentNode = folderNodes.get(this.currentLibraryPath) || root;
+
+    const folderSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+    const fileDocSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+    const penSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
+    const newFileSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`;
+    const deleteSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+    const backSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>`;
+    const forwardSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/></svg>`;
+
+    // Navigation history - initialize if needed
+    if (!this.libraryNavHistory || this.libraryNavHistory.length === 0) {
+      const parts = this.getFolderPath(this.currentLibraryPath || 'Root');
+      const newHistory = ['Root'];
+      for (let i = 1; i < parts.length; i++) {
+        newHistory.push(parts.slice(0, i + 1).join(' / '));
+      }
+      this.libraryNavHistory = newHistory;
+      this.libraryNavIndex = newHistory.length - 1;
+    }
+
     this.librarySessionList.innerHTML = '';
 
-    const listToRender =
-      files.length > 0
-        ? files
-        : [
-            {
-              id: state.currentFileId,
-              title: state.currentFileTitle,
-              courseFolder: state.currentCourseFolder || 'STEM Classroom',
-              pages: state.pages,
-              updatedAt: Date.now()
-            }
-          ];
+    // Address bar
+    const addressBar = document.createElement('div');
+    addressBar.className = 'library-address-bar';
 
-    const folderMap = new Map();
-    listToRender.forEach((fileRec) => {
-      const folderName = (fileRec.courseFolder || 'STEM Classroom').trim() || 'STEM Classroom';
-      if (!folderMap.has(folderName)) {
-        folderMap.set(folderName, []);
+    // Back button
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'library-address-btn';
+    backBtn.innerHTML = backSvg;
+    backBtn.title = 'Go back';
+    backBtn.disabled = this.libraryNavIndex <= 0;
+    backBtn.addEventListener('click', () => {
+      if (this.libraryNavIndex > 0) {
+        this.libraryNavIndex--;
+        this.currentLibraryPath = this.libraryNavHistory[this.libraryNavIndex];
+        this.renderLibraryModal();
       }
-      folderMap.get(folderName).push(fileRec);
+    });
+    addressBar.appendChild(backBtn);
+
+    // Forward button
+    const forwardBtn = document.createElement('button');
+    forwardBtn.type = 'button';
+    forwardBtn.className = 'library-address-btn';
+    forwardBtn.innerHTML = forwardSvg;
+    forwardBtn.title = 'Go forward';
+    forwardBtn.disabled = this.libraryNavIndex >= this.libraryNavHistory.length - 1;
+    forwardBtn.addEventListener('click', () => {
+      if (this.libraryNavIndex < this.libraryNavHistory.length - 1) {
+        this.libraryNavIndex++;
+        this.currentLibraryPath = this.libraryNavHistory[this.libraryNavIndex];
+        this.renderLibraryModal();
+      }
+    });
+    addressBar.appendChild(forwardBtn);
+
+    // Address path
+    const addressPath = document.createElement('div');
+    addressPath.className = 'library-address-path';
+
+    const parts = this.getFolderPath(this.currentLibraryPath);
+    let accumulatedPath = '';
+
+    parts.forEach((part, idx) => {
+      if (idx === 0) {
+        // Root
+        const rootBtn = document.createElement('button');
+        rootBtn.type = 'button';
+        rootBtn.className = 'library-address-segment';
+        rootBtn.textContent = part;
+        rootBtn.title = 'Go to root folder';
+        rootBtn.style.pointerEvents = 'auto';
+        rootBtn.addEventListener('click', (e) => {
+          console.log('[address bar] Root clicked, currentLibraryPath:', this.currentLibraryPath, 'stack:', new Error().stack);
+          e.stopPropagation();
+          this.navigateToFolder('Root');
+        });
+        addressPath.appendChild(rootBtn);
+        accumulatedPath = part;
+        return;
+      }
+      accumulatedPath += ' / ' + part;
+
+      // Separator
+      const sep = document.createElement('span');
+      sep.className = 'library-address-separator';
+      sep.textContent = '/';
+      addressPath.appendChild(sep);
+
+      // Folder segment button
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'library-address-segment';
+      btn.textContent = part;
+      btn.title = `Go to ${accumulatedPath}`;
+      btn.style.pointerEvents = 'auto';
+      btn.addEventListener('click', (e) => {
+        console.log('[address bar] Segment clicked:', part, 'accumulatedPath:', accumulatedPath, 'currentLibraryPath:', this.currentLibraryPath, 'stack:', new Error().stack);
+        e.stopPropagation();
+        this.navigateToFolder(accumulatedPath);
+      });
+      addressPath.appendChild(btn);
     });
 
-    const penSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`;
-    const folderSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
-    const fileDocSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+    addressBar.appendChild(addressPath);
 
-    const attachInlineRename = (labelEl, penBtn, currentValue, onCommit) => {
-      penBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (labelEl.querySelector('input')) return;
+    // New File button
+    const newFileBtn = document.createElement('button');
+    newFileBtn.type = 'button';
+    newFileBtn.className = 'library-new-file-btn-inline';
+    newFileBtn.innerHTML = `${newFileSvg}<span>New File</span>`;
+    newFileBtn.addEventListener('click', async () => {
+      await this.boardManager.createNewFile('', this.currentLibraryPath);
+      this.renderLibraryModal();
+      this.libraryModal.classList.add('hidden');
+    });
+    addressBar.appendChild(newFileBtn);
 
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'library-inline-rename-input';
-        input.value = currentValue;
+    this.librarySessionList.appendChild(addressBar);
 
-        const originalText = labelEl.textContent;
-        labelEl.textContent = '';
-        labelEl.appendChild(input);
-        penBtn.classList.add('hidden');
+    const contentWrapper = document.createElement('div');
+    contentWrapper.className = 'library-content-wrapper';
 
-        let finished = false;
-        const finish = async (save) => {
-          if (finished) return;
-          finished = true;
-          const nextVal = input.value.trim();
-          if (save && nextVal && nextVal !== currentValue) {
-            await onCommit(nextVal);
-            this.renderLibraryModal();
-          } else {
-            labelEl.textContent = originalText;
-            penBtn.classList.remove('hidden');
-          }
-        };
+    const foldersGrid = document.createElement('div');
+    foldersGrid.className = 'library-folders-grid';
 
-        input.addEventListener('click', (ev) => ev.stopPropagation());
-        input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-        input.addEventListener('keydown', (ev) => {
-          ev.stopPropagation();
-          if (ev.key === 'Enter') {
-            ev.preventDefault();
-            finish(true);
-          } else if (ev.key === 'Escape') {
-            ev.preventDefault();
-            finish(false);
-          }
-        });
-        input.addEventListener('blur', () => finish(true));
+    currentNode.folders.forEach((folderNode, folderName) => {
+      const folderCard = document.createElement('div');
+      folderCard.className = 'library-folder-card';
+      folderCard.title = `Open folder: ${folderNode.path}`;
 
-        input.focus();
-        input.select();
-      });
-    };
-
-    folderMap.forEach((folderFiles, folderName) => {
-      const isCollapsed = this.collapsedFolders.has(folderName);
-      const sectionEl = document.createElement('div');
-      sectionEl.className = 'library-folder-section';
-
-      const folderHeader = document.createElement('div');
-      folderHeader.className = 'library-folder-header';
-
-      const leftGroup = document.createElement('div');
-      leftGroup.className = 'library-folder-left';
-
-      const chevronEl = document.createElement('span');
-      chevronEl.className = 'library-folder-chevron';
-      chevronEl.textContent = isCollapsed ? '▸' : '▾';
-
-      const iconWrap = document.createElement('span');
-      iconWrap.className = 'library-folder-icon';
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'library-folder-card-icon';
       iconWrap.innerHTML = folderSvg;
 
-      const folderNameEl = document.createElement('span');
-      folderNameEl.className = 'library-folder-title';
-      folderNameEl.textContent = folderName;
+      const nameEl = document.createElement('div');
+      nameEl.className = 'library-folder-card-name';
+      nameEl.textContent = folderName;
 
-      const renameFolderBtn = document.createElement('button');
-      renameFolderBtn.type = 'button';
-      renameFolderBtn.className = 'library-rename-pen-btn';
-      renameFolderBtn.title = 'Rename Folder';
-      renameFolderBtn.innerHTML = penSvg;
+      const countEl = document.createElement('div');
+      countEl.className = 'library-folder-card-count';
+      const totalFiles = this.countFilesInFolder(folderNode);
+      countEl.textContent = `${totalFiles} ${totalFiles === 1 ? 'file' : 'files'}`;
 
-      attachInlineRename(folderNameEl, renameFolderBtn, folderName, async (nextFolderName) => {
-        if (this.collapsedFolders.has(folderName)) {
-          this.collapsedFolders.delete(folderName);
-          this.collapsedFolders.add(nextFolderName);
-        }
-        if (this.courseFolderInput && this.courseFolderInput.value.trim() === folderName) {
-          this.courseFolderInput.value = nextFolderName;
-        }
-        await this.boardManager.renameFolderInDB(folderName, nextFolderName);
+      folderCard.append(iconWrap, nameEl, countEl);
+
+      folderCard.addEventListener('click', () => {
+        this.navigateToFolder(folderNode.path);
       });
 
-      const countBadge = document.createElement('span');
-      countBadge.className = 'library-folder-count';
-      countBadge.textContent = `${folderFiles.length} ${folderFiles.length === 1 ? 'file' : 'files'}`;
-
-      leftGroup.append(chevronEl, iconWrap, folderNameEl, renameFolderBtn, countBadge);
-
-      const rightGroup = document.createElement('div');
-      rightGroup.className = 'library-folder-actions';
-
-      const addInFolderBtn = document.createElement('button');
-      addInFolderBtn.type = 'button';
-      addInFolderBtn.className = 'library-folder-add-btn';
-      addInFolderBtn.title = `Create a new board file inside "${folderName}"`;
-      addInFolderBtn.textContent = '+ New File Here';
-      addInFolderBtn.addEventListener('click', async (e) => {
+      folderCard.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        const customTitle = this.sessionTitleInput ? this.sessionTitleInput.value.trim() : '';
-        await this.boardManager.createNewFile(customTitle, folderName);
-        if (this.sessionTitleInput) this.sessionTitleInput.value = '';
-        this.renderLibraryModal();
+        this.showFolderContextMenu(folderNode, e.clientX, e.clientY);
+      });
+
+      // Drag and drop: folder as drop target
+      folderCard.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        folderCard.classList.add('drag-over');
+      });
+      folderCard.addEventListener('dragleave', () => {
+        folderCard.classList.remove('drag-over');
+      });
+      folderCard.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        folderCard.classList.remove('drag-over');
+        const fileId = e.dataTransfer.getData('text/plain');
+        if (fileId) {
+          await this.moveFileToFolder(fileId, folderNode.path);
+          this.renderLibraryModal();
+        }
+      });
+
+      foldersGrid.appendChild(folderCard);
+    });
+
+    contentWrapper.appendChild(foldersGrid);
+
+    const filesGrid = document.createElement('div');
+    filesGrid.className = 'library-files-grid';
+
+    currentNode.files.forEach(fileRec => {
+      const card = document.createElement('div');
+      card.className = `library-file-card ${fileRec.id === state.currentFileId ? 'active' : ''}`;
+      card.draggable = true;
+      card.dataset.fileId = fileRec.id;
+
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'library-file-card-icon';
+      iconWrap.innerHTML = fileDocSvg;
+
+      const infoEl = document.createElement('div');
+      infoEl.className = 'library-file-card-info';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'library-file-card-title';
+      titleEl.textContent = fileRec.title || 'Untitled File';
+
+      const renameFileBtn = document.createElement('button');
+      renameFileBtn.type = 'button';
+      renameFileBtn.className = 'library-file-rename-btn';
+      renameFileBtn.title = 'Rename File';
+      renameFileBtn.innerHTML = penSvg;
+      renameFileBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.inlineRename(titleEl, fileRec.title || 'Untitled File', async (nextFileTitle) => {
+          await this.boardManager.renameFileInDB(fileRec.id, nextFileTitle);
+        });
+      });
+
+      titleEl.appendChild(renameFileBtn);
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'library-file-card-meta';
+      const pageCount = Array.isArray(fileRec.pages) ? fileRec.pages.length : 1;
+      const timeStr = new Date(fileRec.updatedAt || Date.now()).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      metaEl.innerHTML = `<span>${pageCount} Page(s)</span><span>${timeStr}</span>`;
+
+      infoEl.append(titleEl, metaEl);
+
+      const actionsEl = document.createElement('div');
+      actionsEl.className = 'library-file-card-actions';
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'library-file-action-btn';
+      openBtn.title = 'Open File';
+      openBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`;
+      openBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await this.boardManager.loadFileFromDB(fileRec.id);
         this.libraryModal.classList.add('hidden');
       });
 
-      rightGroup.appendChild(addInFolderBtn);
-      folderHeader.append(leftGroup, rightGroup);
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'library-file-action-btn danger';
+      delBtn.title = 'Delete File';
+      delBtn.innerHTML = deleteSvg;
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // Replace with inline confirmation
+        const cardEl = delBtn.closest('.library-file-card');
+        if (!cardEl) return;
+        cardEl.innerHTML = '';
+        cardEl.style.minHeight = '120px';
+        cardEl.style.display = 'flex';
+        cardEl.style.flexDirection = 'column';
+        cardEl.style.alignItems = 'center';
+        cardEl.style.justifyContent = 'center';
+        cardEl.style.padding = '20px';
+        cardEl.style.textAlign = 'center';
 
-      folderHeader.addEventListener('click', () => {
-        if (this.collapsedFolders.has(folderName)) {
-          this.collapsedFolders.delete(folderName);
-        } else {
-          this.collapsedFolders.add(folderName);
-        }
-        this.renderLibraryModal();
-      });
+        const iconWrap = document.createElement('div');
+        iconWrap.innerHTML = `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+        iconWrap.style.marginBottom = '12px';
 
-      const filesGrid = document.createElement('div');
-      filesGrid.className = `library-folder-grid ${isCollapsed ? 'hidden' : ''}`;
+        const title = document.createElement('div');
+        title.textContent = 'Delete File';
+        title.style.fontSize = '16px';
+        title.style.fontWeight = '700';
+        title.style.color = '#f8fafc';
+        title.style.marginBottom = '6px';
 
-      folderFiles.forEach((fileRec) => {
-        const card = document.createElement('div');
-        card.className = `session-card ${fileRec.id === state.currentFileId ? 'active' : ''}`;
-        const timeStr = new Date(fileRec.updatedAt || Date.now()).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit'
+        const msg = document.createElement('div');
+        msg.textContent = `Delete "${fileRec.title || 'Untitled File'}"?`;
+        msg.style.fontSize = '13px';
+        msg.style.color = '#94a3b8';
+        msg.style.marginBottom = '16px';
+
+        const btnContainer = document.createElement('div');
+        btnContainer.style.display = 'flex';
+        btnContainer.style.gap = '8px';
+        btnContainer.style.justifyContent = 'center';
+
+        const noBtn = document.createElement('button');
+        noBtn.className = 'library-context-menu-item';
+        noBtn.style.flex = '1';
+        noBtn.style.maxWidth = '100px';
+        noBtn.style.padding = '10px 16px';
+        noBtn.style.fontSize = '13px';
+        noBtn.style.fontWeight = '600';
+        noBtn.textContent = 'Cancel';
+        noBtn.addEventListener('click', () => {
+          this.renderLibraryModal();
         });
 
-        const titleRow = document.createElement('div');
-        titleRow.className = 'session-card-title-row';
-
-        const titleLeft = document.createElement('div');
-        titleLeft.className = 'session-card-title-wrap';
-
-        const titleEl = document.createElement('span');
-        titleEl.className = 'session-card-title';
-        titleEl.textContent = fileRec.title || 'Untitled File';
-
-        const renameFileBtn = document.createElement('button');
-        renameFileBtn.type = 'button';
-        renameFileBtn.className = 'library-rename-pen-btn';
-        renameFileBtn.title = 'Rename File';
-        renameFileBtn.innerHTML = penSvg;
-
-        attachInlineRename(
-          titleEl,
-          renameFileBtn,
-          fileRec.title || 'Untitled File',
-          async (nextFileTitle) => {
-            await this.boardManager.renameFileInDB(fileRec.id, nextFileTitle);
-          }
-        );
-
-        titleLeft.append(titleEl, renameFileBtn);
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'page-mini-btn';
-        delBtn.title = 'Delete File';
-        delBtn.textContent = '✕';
-        delBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
+        const yesBtn = document.createElement('button');
+        yesBtn.className = 'library-context-menu-item danger';
+        yesBtn.style.flex = '1';
+        yesBtn.style.maxWidth = '100px';
+        yesBtn.style.padding = '10px 16px';
+        yesBtn.style.fontSize = '13px';
+        yesBtn.style.fontWeight = '600';
+        yesBtn.style.background = '#ef4444';
+        yesBtn.style.borderColor = '#ef4444';
+        yesBtn.textContent = 'Delete';
+        yesBtn.addEventListener('click', async () => {
           await this.boardManager.deleteFileFromDB(fileRec.id);
           this.renderLibraryModal();
         });
 
-        titleRow.append(titleLeft, delBtn);
-
-        const metaEl = document.createElement('div');
-        metaEl.className = 'session-card-meta';
-        const pageCount = Array.isArray(fileRec.pages) ? fileRec.pages.length : 1;
-        metaEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${fileDocSvg}<span>${pageCount} Page(s)</span></span><span>Saved ${timeStr}</span>`;
-
-        card.append(titleRow, metaEl);
-
-        card.addEventListener('click', async () => {
-          await this.boardManager.loadFileFromDB(fileRec.id);
-          this.libraryModal.classList.add('hidden');
-        });
-
-        filesGrid.appendChild(card);
+        btnContainer.append(noBtn, yesBtn);
+        cardEl.append(iconWrap, title, msg, btnContainer);
       });
 
-      sectionEl.append(folderHeader, filesGrid);
-      this.librarySessionList.appendChild(sectionEl);
+      actionsEl.append(openBtn, delBtn);
+      card.append(iconWrap, infoEl, actionsEl);
+
+      card.addEventListener('click', async () => {
+        await this.boardManager.loadFileFromDB(fileRec.id);
+        this.libraryModal.classList.add('hidden');
+      });
+
+      // Drag and drop: file as drag source
+      card.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', fileRec.id);
+        e.dataTransfer.effectAllowed = 'move';
+        card.classList.add('dragging');
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+      });
+
+      filesGrid.appendChild(card);
     });
+
+    contentWrapper.appendChild(filesGrid);
+    this.librarySessionList.appendChild(contentWrapper);
+
+    const newFolderSection = document.createElement('div');
+    newFolderSection.className = 'library-new-file-section';
+
+    const newFolderBtn = document.createElement('button');
+    newFolderBtn.type = 'button';
+    newFolderBtn.className = 'library-new-file-btn';
+    newFolderBtn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+    newFolderBtn.style.background = 'linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(5, 150, 105, 0.05))';
+    const newFolderBtnSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 5v14"/><path d="M5 12h14"/></svg>`;
+    newFolderBtn.innerHTML = `${newFolderBtnSvg}<span>New Folder</span>`;
+    newFolderBtn.addEventListener('click', () => {
+      if (newFolderSection.querySelector('.library-new-folder-input')) return;
+      newFolderBtn.classList.add('hidden');
+      
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'library-new-folder-input';
+      input.placeholder = 'Folder name...';
+      input.style.marginLeft = '8px';
+      input.style.padding = '8px 12px';
+      input.style.borderRadius = '8px';
+      input.style.border = '1px solid rgba(16, 185, 129, 0.5)';
+      input.style.background = '#1e293b';
+      input.style.color = '#f8fafc';
+      input.style.fontSize = '12.5px';
+      input.style.fontWeight = '700';
+      input.style.outline = 'none';
+      input.style.width = '200px';
+      
+      let finished = false;
+      const finish = async (save) => {
+        if (finished) return;
+        finished = true;
+        if (input.parentNode && input.isConnected) {
+          input.parentNode.removeChild(input);
+        }
+        newFolderBtn.classList.remove('hidden');
+        if (save) {
+          const folderName = input.value.trim();
+          if (folderName) {
+            await this.boardManager.createFolder(folderName, this.currentLibraryPath);
+            this.renderLibraryModal();
+          }
+        }
+      };
+      
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+        }
+      });
+      input.addEventListener('blur', () => finish(true));
+      
+      newFolderSection.appendChild(input);
+      input.focus();
+    });
+
+    newFolderSection.appendChild(newFolderBtn);
+    this.librarySessionList.appendChild(newFolderSection);
+  }
+
+  countFilesInFolder(node) {
+    let count = node.files.length;
+    node.folders.forEach(child => {
+      count += this.countFilesInFolder(child);
+    });
+    return count;
+  }
+
+  inlineRename(labelEl, currentValue, onCommit) {
+    if (labelEl.querySelector('input')) return;
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'library-inline-rename-input';
+    input.value = currentValue;
+
+    const originalText = labelEl.textContent;
+    labelEl.textContent = '';
+    labelEl.appendChild(input);
+
+    let finished = false;
+    const finish = async (save) => {
+      if (finished) return;
+      finished = true;
+      const nextVal = input.value.trim();
+      if (save && nextVal && nextVal !== currentValue) {
+        await onCommit(nextVal);
+        this.renderLibraryModal();
+      } else {
+        // Check if labelEl is still in the document before modifying
+        if (labelEl.isConnected) {
+          labelEl.textContent = originalText;
+        }
+      }
+    };
+
+    input.addEventListener('click', (ev) => ev.stopPropagation());
+    input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        finish(true);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', () => finish(true));
+
+    input.focus();
+    input.select();
+  }
+
+  showFolderContextMenu(folderNode, clientX, clientY) {
+    const existing = document.querySelector('.library-context-menu');
+    if (existing) existing.remove();
+
+    const menu = document.createElement('div');
+    menu.className = 'library-context-menu';
+    menu.style.left = `${clientX}px`;
+    menu.style.top = `${clientY}px`;
+
+    const newFolderBtn = document.createElement('button');
+    newFolderBtn.className = 'library-context-menu-item';
+    newFolderBtn.innerHTML = `${this.getSvgIcon('newFolder')}<span>New Folder Here</span>`;
+    newFolderBtn.addEventListener('click', () => {
+      if (menu.querySelector('.library-new-folder-input')) return;
+      newFolderBtn.classList.add('hidden');
+      
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'library-new-folder-input';
+      input.placeholder = 'Folder name...';
+      input.style.width = '100%';
+      input.style.padding = '8px 12px';
+      input.style.borderRadius = '4px';
+      input.style.border = '1px solid rgba(16, 185, 129, 0.5)';
+      input.style.background = '#1e293b';
+      input.style.color = '#f8fafc';
+      input.style.fontSize = '12px';
+      input.style.fontWeight = '700';
+      input.style.outline = 'none';
+      input.style.boxSizing = 'border-box';
+      input.style.marginBottom = '4px';
+      
+      let finished = false;
+      const finish = async (save) => {
+        if (finished) return;
+        finished = true;
+        if (input.parentNode && input.isConnected) {
+          input.parentNode.removeChild(input);
+        }
+        newFolderBtn.classList.remove('hidden');
+        if (save) {
+          const folderName = input.value.trim();
+          if (folderName) {
+            await this.boardManager.createFolder(folderName, folderNode.path);
+            this.renderLibraryModal();
+          }
+        }
+        menu.remove();
+      };
+      
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+        }
+      });
+      input.addEventListener('blur', () => finish(true));
+      
+      menu.insertBefore(input, newFolderBtn);
+      input.focus();
+    });
+
+    const renameBtn = document.createElement('button');
+    renameBtn.className = 'library-context-menu-item';
+    renameBtn.innerHTML = `${this.getSvgIcon('pen')}<span>Rename Folder</span>`;
+    renameBtn.addEventListener('click', () => {
+      const nameEl = document.querySelector(`.library-folder-card[title="Open folder: ${folderNode.path}"] .library-folder-card-name`);
+      if (nameEl) this.inlineRename(nameEl, folderNode.name, async (nextName) => {
+        await this.boardManager.renameFolderInDB(folderNode.path, nextName);
+      });
+      menu.remove();
+    });
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.className = 'library-context-menu-item danger';
+    deleteBtn.innerHTML = `${this.getSvgIcon('delete')}<span>Delete Folder</span>`;
+    deleteBtn.addEventListener('click', () => {
+      // Replace menu with confirmation dialog
+      menu.innerHTML = '';
+      menu.style.minWidth = '280px';
+      menu.style.padding = '12px';
+      menu.style.textAlign = 'center';
+
+      const iconWrap = document.createElement('div');
+      iconWrap.innerHTML = `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+      iconWrap.style.marginBottom = '12px';
+
+      const title = document.createElement('div');
+      title.textContent = 'Delete Folder';
+      title.style.fontSize = '16px';
+      title.style.fontWeight = '700';
+      title.style.color = '#f8fafc';
+      title.style.marginBottom = '6px';
+
+      const msg = document.createElement('div');
+      msg.textContent = `Delete "${folderNode.name}" and all its contents? This cannot be undone.`;
+      msg.style.fontSize = '13px';
+      msg.style.color = '#94a3b8';
+      msg.style.marginBottom = '16px';
+      msg.style.lineHeight = '1.4';
+
+      const btnContainer = document.createElement('div');
+      btnContainer.style.display = 'flex';
+      btnContainer.style.gap = '8px';
+      btnContainer.style.justifyContent = 'center';
+
+      const noBtn = document.createElement('button');
+      noBtn.className = 'library-context-menu-item';
+      noBtn.style.flex = '1';
+      noBtn.style.maxWidth = '100px';
+      noBtn.style.padding = '10px 16px';
+      noBtn.style.fontSize = '13px';
+      noBtn.style.fontWeight = '600';
+      noBtn.textContent = 'Cancel';
+      noBtn.addEventListener('click', () => {
+        menu.remove();
+      });
+
+      const yesBtn = document.createElement('button');
+      yesBtn.className = 'library-context-menu-item danger';
+      yesBtn.style.flex = '1';
+      yesBtn.style.maxWidth = '100px';
+      yesBtn.style.padding = '10px 16px';
+      yesBtn.style.fontSize = '13px';
+      yesBtn.style.fontWeight = '600';
+      yesBtn.style.background = '#ef4444';
+      yesBtn.style.borderColor = '#ef4444';
+      yesBtn.textContent = 'Delete';
+      yesBtn.addEventListener('click', async () => {
+        await this.deleteFolderRecursive(folderNode.path);
+        this.currentLibraryPath = this.getParentFolder(folderNode.path) || 'Root';
+        this.renderLibraryModal();
+        menu.remove();
+      });
+
+      btnContainer.append(noBtn, yesBtn);
+      menu.append(iconWrap, title, msg, btnContainer);
+    });
+
+    menu.append(newFolderBtn, renameBtn, deleteBtn);
+    document.body.appendChild(menu);
+
+    const closeMenu = (e) => {
+      if (!menu.contains(e.target)) {
+        menu.remove();
+        document.removeEventListener('click', closeMenu);
+      }
+    };
+    setTimeout(() => document.addEventListener('click', closeMenu), 0);
+  }
+
+  async deleteFolderRecursive(folderPath) {
+    const state = store.getState();
+    const files = state.filesList || [];
+    const toDelete = files.filter(f => {
+      const fPath = f.courseFolder || 'Root';
+      return fPath === folderPath || fPath.startsWith(folderPath + ' / ');
+    });
+    for (const file of toDelete) {
+      await this.boardManager.deleteFileFromDB(file.id);
+    }
+    
+    // Remove folder and its subfolders from foldersList
+    const foldersList = state.foldersList || ['Root'];
+    const updatedFolders = foldersList.filter(f => 
+      f !== folderPath && !f.startsWith(folderPath + ' / ')
+    );
+    store.setState({ foldersList: updatedFolders }, 'library:updated');
+    this.boardManager.writeLocalStorageFolders(updatedFolders);
+  }
+
+  navigateToFolder(targetPath) {
+    const currentPath = this.currentLibraryPath;
+    if (currentPath === targetPath) return;
+
+    // Build history from target path (like browser URL bar)
+    const targetParts = this.getFolderPath(targetPath);
+    const newHistory = ['Root'];
+    for (let i = 1; i < targetParts.length; i++) {
+      newHistory.push(targetParts.slice(0, i + 1).join(' / '));
+    }
+
+    this.currentLibraryPath = targetPath;
+    this.libraryNavHistory = newHistory;
+    this.libraryNavIndex = newHistory.length - 1;
+
+    this.renderLibraryModal();
+  }
+
+  async moveFileToFolder(fileId, targetFolderPath) {
+    const all = await this.boardManager.refreshFilesList();
+    const target = all.find(f => f.id === fileId);
+    if (target) {
+      target.courseFolder = targetFolderPath;
+      target.updatedAt = Date.now();
+      if (this.boardManager.db) {
+        await this.boardManager.db.files.put(target);
+      }
+      this.boardManager.writeLocalStorageFiles(all);
+      await this.boardManager.refreshFilesList();
+      if (this.onToast) {
+        this.onToast(`Moved file to "${targetFolderPath}"`);
+      }
+    }
+  }
+
+  getSvgIcon(name) {
+    const icons = {
+      pen: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
+      delete: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+      newFolder: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
+    };
+    return icons[name] || '';
   }
 
   bindEquationPadEvents() {
@@ -1394,6 +1938,19 @@ export class ToolbarController {
       });
     }
 
+    if (this.canvasFrameBtn) {
+      this.canvasFrameBtn.addEventListener('click', () => {
+        const nextShow = !store.getState().showCanvasFrame;
+        store.setState({ showCanvasFrame: nextShow }, 'viewport:frame');
+        this.canvasFrameBtn.classList.toggle('active', nextShow);
+        this.canvasFrameBtn.innerHTML = `<span>${TOOLBAR_SVGS.rectShape}</span><span>Frame: ${nextShow ? 'ON' : 'OFF'}</span>`;
+        if (this.onToast) {
+          this.onToast(nextShow ? 'Canvas Reference Frame: ON' : 'Canvas Reference Frame: OFF');
+        }
+        this.boardManager.gridRenderer.render(this.boardManager.canvas.viewportTransform);
+      });
+    }
+
     if (this.fixedWidthToggleBtn) {
       this.fixedWidthToggleBtn.addEventListener('click', () => {
         const nextFixed = !store.getState().fixedStrokeWidth;
@@ -1427,6 +1984,25 @@ export class ToolbarController {
       }
       this.syncToolbarUI();
     });
+
+    if (this.customColorBtn && this.customColorInput) {
+      const triggerPicker = () => {
+        this.customColorInput.click();
+      };
+      this.customColorBtn.addEventListener('click', triggerPicker);
+      this.customColorBtn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+          e.preventDefault();
+          triggerPicker();
+        }
+      }, { passive: false });
+      this.customColorBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerPicker();
+        }
+      });
+    }
 
     this.strokeWidthSlider.addEventListener('input', (e) => {
       const val = Number(e.target.value);
@@ -1699,6 +2275,23 @@ export class ToolbarController {
       swatches = LASER_SWATCHES;
     }
 
+    let currentColor = state.penColor;
+    let currentAutoContrast = state.penAutoContrast;
+    if (tool === 'highlighter') {
+      currentColor = state.highlighterColor;
+    } else if (tool === 'laser') {
+      currentColor = state.laserColor;
+    } else if (tool === 'arrows') {
+      currentColor = state.arrowColor;
+      currentAutoContrast = state.arrowAutoContrast;
+    } else if (tool === 'shapes') {
+      currentColor = state.shapeColor;
+      currentAutoContrast = state.shapeAutoContrast;
+    }
+
+    const isCustomColor = !currentAutoContrast && currentColor !== 'AUTO' &&
+      !swatches.some(sw => !sw.autoContrast && sw.color.toLowerCase() === currentColor.toLowerCase());
+
     this.swatchListEl.innerHTML = '';
     swatches.forEach((sw) => {
       const btn = document.createElement('button');
@@ -1799,6 +2392,18 @@ export class ToolbarController {
 
       this.swatchListEl.appendChild(btn);
     });
+
+    if (isCustomColor) {
+      const customBtn = document.createElement('button');
+      customBtn.type = 'button';
+      customBtn.className = 'ink-swatch active';
+      customBtn.title = `Custom: ${currentColor}`;
+      customBtn.style.backgroundColor = currentColor;
+      customBtn.style.borderColor = '#ffffff';
+      customBtn.style.boxShadow = '0 0 0 2px var(--accent-blue)';
+      customBtn.style.transform = 'scale(1.12)';
+      this.swatchListEl.appendChild(customBtn);
+    }
   }
 
   bindStoreListeners() {
@@ -1887,6 +2492,20 @@ export class ToolbarController {
       this.uiChromeColorInput.classList.toggle('hidden', state.uiTheme !== 'custom');
       if (this.uiChromeColorInput.value !== state.uiChromeColor) {
         this.uiChromeColorInput.value = state.uiChromeColor;
+      }
+    }
+    if (this.customColorInput) {
+      const tool = state.activeTool;
+      let currentColor = state.penColor;
+      if (tool === 'highlighter') currentColor = state.highlighterColor;
+      else if (tool === 'laser') currentColor = state.laserColor;
+      else if (tool === 'arrows') currentColor = state.arrowColor;
+      else if (tool === 'shapes') currentColor = state.shapeColor;
+      if (this.customColorInput.value !== currentColor) {
+        this.customColorInput.value = currentColor;
+      }
+      if (this.customColorBtn) {
+        this.customColorBtn.style.backgroundColor = currentColor;
       }
     }
     if (this.gridSelect.value !== state.grid) {
