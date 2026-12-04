@@ -1,0 +1,971 @@
+/* ============================================================================
+ * OmniBoard — Depth Layer (css/depth.css)
+ * ----------------------------------------------------------------------------
+ * A paint-only skin that sits on top of styles.css and the styles injected by
+ * the js/features modules. It never changes layout, sizes, ids, class names or
+ * behaviour — only gradients, layered shadows, inner highlights, focus rings,
+ * motion easing and scrollbars.
+ *
+ * Why it stays compatible with the Theme & Layout Studio:
+ *   - every tint is derived with color-mix() from the live --bg-panel /
+ *     --bg-pill / --accent-blue variables, so user colour choices still flow in;
+ *   - the Studio writes `background: … !important` on its panels, which would
+ *     erase a gradient, so panel gradients use `background-image … !important`
+ *     with `html body` selectors that out-rank the Studio's `#id` selectors;
+ *   - everything else uses `body .class` so it also out-ranks rules injected
+ *     later by feature modules at equal specificity.
+ *
+ * Load order: <link> after styles.css. Delete this file to get the old look back.
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 0. Depth tokens
+ * ------------------------------------------------------------------------- */
+:root {
+  /* light & shadow primitives */
+  --d-hi: rgba(255, 255, 255, 0.07);
+  --d-hi-2: rgba(255, 255, 255, 0.13);
+  --d-hi-3: rgba(255, 255, 255, 0.22);
+  --d-lo: rgba(0, 0, 0, 0.2);
+  --d-lo-2: rgba(0, 0, 0, 0.34);
+  --d-ring: rgba(0, 0, 0, 0.46);
+
+  /* accent family, always derived from the user's chosen accent */
+  --d-accent: var(--accent-blue, #2563eb);
+  --d-accent-hi: color-mix(in srgb, var(--d-accent) 68%, #ffffff);
+  --d-accent-lo: color-mix(in srgb, var(--d-accent) 76%, #000000);
+  --d-accent-wash: color-mix(in srgb, var(--d-accent) 14%, transparent);
+  --d-accent-wash-2: color-mix(in srgb, var(--d-accent) 26%, transparent);
+  --d-accent-glow: color-mix(in srgb, var(--d-accent) 48%, transparent);
+  --d-accent-line: color-mix(in srgb, var(--d-accent) 55%, #ffffff 10%);
+
+  /* radius scale (harmonised: 8 / 12 / 16 / 22 / 28) */
+  --d-r1: 8px;
+  --d-r2: 12px;
+  --d-r3: 16px;
+  --d-r4: 22px;
+  --d-r5: 28px;
+
+  /* motion */
+  --d-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --d-fast: 140ms;
+  --d-med: 220ms;
+
+  /* elevation ladder: 1 = control, 2 = bar / popover, 3 = modal */
+  --d-sh-1: 0 1px 1px rgba(0, 0, 0, 0.22), 0 2px 5px -1px rgba(0, 0, 0, 0.26);
+  --d-sh-2: 0 2px 4px rgba(0, 0, 0, 0.18), 0 10px 22px -6px rgba(0, 0, 0, 0.36),
+    0 26px 44px -16px rgba(0, 0, 0, 0.38);
+  --d-sh-3: 0 4px 8px rgba(0, 0, 0, 0.2), 0 18px 34px -8px rgba(0, 0, 0, 0.42),
+    0 44px 90px -24px rgba(0, 0, 0, 0.6);
+
+  /* reusable gradient layers (painted OVER whatever background-color is set) */
+  --d-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.02) 36%, rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.16) 100%);
+  --d-sheen-soft: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 60%, rgba(0, 0, 0, 0.1) 100%);
+  --d-tint: radial-gradient(130% 90% at 0% 0%, color-mix(in srgb, var(--d-accent) 7%, transparent) 0%, transparent 56%);
+  --d-tint-br: radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, var(--d-accent) 8%, transparent) 0%, transparent 60%);
+  --d-panel-img: var(--d-tint), var(--d-sheen);
+  --d-accent-img: linear-gradient(180deg, var(--d-accent-hi) 0%, var(--d-accent) 46%, var(--d-accent-lo) 100%);
+}
+
+/* ---------------------------------------------------------------------------
+ * 1. Global polish (paint / rendering only)
+ * ------------------------------------------------------------------------- */
+html body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'cv11', 'ss01', 'tnum' 0;
+}
+
+html body * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
+}
+
+html body *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+html body *::-webkit-scrollbar-track {
+  background: transparent;
+}
+html body *::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+html body *::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+  background-clip: content-box;
+}
+
+/* one consistent keyboard focus ring everywhere */
+html body :is(button, [role='button'], a, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--d-accent-line);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--d-accent-wash-2);
+}
+
+html body ::selection {
+  background: var(--d-accent-wash-2);
+}
+
+html body :is(input[type='range'], input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--d-accent);
+}
+
+/* numbers that change (zoom %, px readouts, page x/y) shouldn't jitter */
+html body :is(.dock-zoom-pill, .dock-page-readout, .stroke-px-readout, .hud-card-value, .hud-wide-value, .pill-count-badge, .sidebar-badge) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. Chrome — top bar, pages sidebar, workspace edges
+ * ------------------------------------------------------------------------- */
+html body #top-bar,
+html body .top-bar {
+  background-image: var(--d-tint), linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.015) 55%, rgba(0, 0, 0, 0.2) 100%) !important;
+  border-bottom-color: rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 0 rgba(0, 0, 0, 0.55), 0 10px 26px -10px rgba(0, 0, 0, 0.6);
+}
+
+html body .brand-title {
+  background-image: linear-gradient(100deg, var(--d-accent-hi) 0%, var(--accent-cyan, #38bdf8) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px var(--d-accent-wash-2));
+}
+
+/* sidebar: a recessed "shelf" the page cards sit on */
+html body .page-sidebar,
+html body #pages-sidebar,
+html body #page-drawer {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, 0.22) 100%), var(--d-tint-br);
+  border-right-color: rgba(0, 0, 0, 0.45);
+  box-shadow: inset -1px 0 0 var(--d-hi), 14px 0 30px -14px rgba(0, 0, 0, 0.55);
+}
+html body .app-body.sidebar-right .page-sidebar {
+  border-left-color: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 1px 0 0 var(--d-hi), -14px 0 30px -14px rgba(0, 0, 0, 0.55);
+}
+
+html body .sidebar-title {
+  color: var(--text-secondary);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+html body .sidebar-footer {
+  border-top-color: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* the board gets a whisper of vignette so the chrome feels like it floats above it */
+html body .workspace-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 14px 22px -16px rgba(0, 0, 0, 0.28), inset 0 0 90px rgba(0, 0, 0, 0.055);
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. Pills, buttons and small controls (raised → pressed)
+ * ------------------------------------------------------------------------- */
+html body :is(.top-pill-btn, .dock-ctrl-btn, .dock-sq-btn, .ctx-btn, .ctx-mini-btn, .eraser-mode-btn,
+  .minimap-btn, .hud-min-btn, .page-mini-btn, .eq-key-btn, .eq-preset-chip, .omni-m1-btn, .omni-vault-btn,
+  .omni-atom-btn, .omni-more-tray-item, .omni-hamburger-item, .omni-pop-chip, .omni-geom-pill, .omni-web-pill-btn,
+  .omni-3d-btn, .omni-vctrl-btn, .omni-live-atom-mini-btn, .omni-comms-min-btn, .omni-comms-tab-btn,
+  .moldraw-btn, .miro-tb-btn, .miro-sub-btn, .chem-footer-btn, .omni-pref-header-btn, .omni-vault-icon-btn,
+  .library-file-action-btn, .library-address-btn) {
+  background-image: var(--d-sheen-soft) !important;
+  box-shadow: inset 0 1px 0 var(--d-hi-2), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition: transform var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease),
+    border-color var(--d-fast) var(--d-ease), background-color var(--d-fast) var(--d-ease),
+    color var(--d-fast) var(--d-ease), filter var(--d-fast) var(--d-ease);
+}
+
+html body :is(.top-pill-btn, .dock-ctrl-btn, .dock-sq-btn, .ctx-btn, .ctx-mini-btn, .eraser-mode-btn, .minimap-btn,
+  .eq-key-btn, .eq-preset-chip, .omni-m1-btn, .omni-vault-btn, .omni-atom-btn, .omni-more-tray-item,
+  .omni-hamburger-item, .omni-geom-pill, .omni-3d-btn, .moldraw-btn, .library-file-action-btn):hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 4px 10px -2px rgba(0, 0, 0, 0.4);
+}
+
+html body :is(.top-pill-btn, .dock-ctrl-btn, .dock-sq-btn, .ctx-btn, .ctx-mini-btn, .eraser-mode-btn, .minimap-btn,
+  .eq-key-btn, .eq-preset-chip, .omni-m1-btn, .omni-vault-btn, .omni-atom-btn, .omni-more-tray-item,
+  .omni-hamburger-item, .omni-geom-pill, .omni-3d-btn, .moldraw-btn, .library-file-action-btn):active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  filter: brightness(0.94);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+/* primary / "on" state: a lit accent key */
+html body :is(.top-pill-btn.active, .eraser-mode-btn.active, .omni-more-tray-item.active,
+  .omni-atom-btn.active, .omni-m1-btn.primary, .omni-vault-btn.primary, .eq-key-var, .omni-pop-chip.active) {
+  background-image: var(--d-accent-img) !important;
+  border-color: var(--d-accent-line);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 var(--d-hi-3), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 6px 16px -4px var(--d-accent-glow);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+
+/* segmented pill groups: a recessed track with a raised thumb */
+html body .segmented-pill-group {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.02));
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.38), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html body .seg-pill-btn {
+  transition: background-color var(--d-fast) var(--d-ease), color var(--d-fast) var(--d-ease),
+    box-shadow var(--d-fast) var(--d-ease);
+}
+html body .seg-pill-btn:hover:not(.active) {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+html body .seg-pill-btn.active {
+  background-image: var(--d-accent-img);
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 3px 10px -3px var(--d-accent-glow), 0 1px 2px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+
+html body .pressure-pill-btn {
+  background-image: var(--d-sheen-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px -5px rgba(16, 185, 129, 0.5);
+}
+html body .pressure-pill-btn:not(.active) {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+html body .pressure-inline-track {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+html body .pressure-inline-fill {
+  background-image: linear-gradient(90deg, #059669, #34d399);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+
+html body .options-mode-badge {
+  background-image: linear-gradient(180deg, var(--d-accent-wash-2), var(--d-accent-wash));
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 4px 12px -6px var(--d-accent-glow);
+}
+
+/* wells: selects, inputs, search fields sink into the surface */
+html body :is(.top-pill-select-wrap, .stroke-preview-box, .dock-zoom-pill, .library-input, .equation-input-row,
+  .omni-vault-search-input, .omni-vault-select, .omni-chat-input, .omni-web-url-input, .omni-atom-select,
+  .omni-face-input, .omni-vec-num-input, .omni-vec-eq-input, .moldraw-linear-input, .msword-linear-input) {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.04));
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.055);
+}
+html body :is(.top-pill-select-wrap, .library-input, .equation-input-row, .omni-vault-search-input, .omni-chat-input,
+  .omni-web-url-input):focus-within,
+html body :is(.library-input, .omni-vault-search-input, .omni-chat-input, .omni-web-url-input):focus {
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.34), 0 0 0 3px var(--d-accent-wash-2);
+}
+html body .top-pill-select-wrap {
+  transition: border-color var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease);
+}
+html body .dock-zoom-pill {
+  text-shadow: 0 0 10px var(--d-accent-glow);
+}
+
+/* badges */
+html body :is(.pill-count-badge, .sidebar-badge, .pill-save-badge, .library-folder-card-count) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+/* ink colour swatches: little glass beads */
+html body .ink-swatch {
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.34), inset 0 -3px 5px rgba(0, 0, 0, 0.28), 0 2px 5px rgba(0, 0, 0, 0.4);
+}
+html body .ink-swatch:hover {
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.4), inset 0 -3px 5px rgba(0, 0, 0, 0.28), 0 5px 12px -2px rgba(0, 0, 0, 0.5);
+}
+html body .ink-swatch.active {
+  border-color: #ffffff;
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.34), inset 0 -3px 5px rgba(0, 0, 0, 0.28), 0 0 0 2px rgba(0, 0, 0, 0.45),
+    0 0 0 4px var(--d-accent), 0 6px 14px -2px var(--d-accent-glow);
+}
+html body .custom-color-swatch {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+html body .omni-sticky-swatch {
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), inset 0 -3px 5px rgba(0, 0, 0, 0.2), 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+html body .stroke-preview-indicator {
+  box-shadow: 0 0 10px var(--d-accent-glow);
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. Dock & floating tool bars
+ * ------------------------------------------------------------------------- */
+html body #main-dock,
+html body .main-dock {
+  background-image: var(--d-tint), linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.02) 38%, rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.22) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px var(--d-ring),
+    0 3px 6px rgba(0, 0, 0, 0.2), 0 18px 32px -10px rgba(0, 0, 0, 0.55), 0 40px 70px -22px rgba(0, 0, 0, 0.55);
+}
+
+html body .tool-options-bar,
+html body .contextual-toolbar {
+  background-image: var(--d-panel-img) !important;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2);
+}
+
+/* tool keys */
+html body .dock-tool-btn {
+  background-image: var(--d-sheen-soft) !important;
+  box-shadow: inset 0 1px 0 var(--d-hi-2), inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease),
+    filter var(--d-fast) var(--d-ease), border-color var(--d-fast) var(--d-ease);
+}
+html body .dock-tool-btn:hover:not(:disabled):not(.active) {
+  transform: translateY(-2px);
+  filter: brightness(1.14);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 8px 14px -4px rgba(0, 0, 0, 0.5);
+}
+html body .dock-tool-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+html body .dock-tool-btn.active {
+  background-image: var(--d-accent-img) !important;
+  border-color: var(--d-accent-line);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 8px 18px -4px var(--d-accent-glow), 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+html body .dock-tool-btn:disabled {
+  background-image: none !important;
+  box-shadow: none;
+}
+html body .dock-tool-btn .tool-icon svg {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+html body .dock-tool-btn.active .tool-icon svg {
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.55)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+html body .dock-tool-btn.active .tool-name {
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+html body .dock-tool-gold .tool-name {
+  text-shadow: 0 0 10px rgba(253, 224, 71, 0.45);
+}
+
+/* dividers become etched grooves instead of flat 1px lines */
+html body :is(.dock-divider, .options-divider, .vsep, .omni-hamburger-divider, .ctx-divider) {
+  background-image: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.16) 30%, rgba(255, 255, 255, 0.16) 70%, transparent);
+  background-color: rgba(0, 0, 0, 0.3);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+html body .ctx-divider,
+html body .bottom-dock-container.dock-vertical .dock-divider,
+html body .bottom-dock-container.dock-vertical .options-divider {
+  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14) 30%, rgba(255, 255, 255, 0.14) 70%, transparent);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+html body .dock-drag-handle.unlocked {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 12px var(--d-accent-wash-2);
+}
+
+html body .show-toolbar-pill,
+html body .status-toast,
+html body .zoom-hint-chip,
+html body .zoom-marquee-badge,
+html body .omni-select-mode-pillbar,
+html body .omni-drop-overlay-banner,
+html body .omni-student-lock-banner {
+  background-image: var(--d-panel-img);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2);
+}
+html body .status-toast {
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2), 0 0 28px -6px var(--d-accent-glow);
+}
+
+html body .exit-presentation-pill {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), var(--d-sh-2);
+}
+
+html body :is(.zoom-options-floating-bar, .omni-geom-floating-bar, .omni-sticky-options-bar, .omni-web-floating-bar,
+  .miro-mm-toolbar, .omni-voice-controls-bar, .omni-podcast-bar, .omni-3d-spatial-bar, .omni-3d-axis-bar,
+  .omni-3d-clip-bar, .omni-chem-floating-edit-bar) {
+  background-image: var(--d-panel-img);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2);
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. Floating panels, menus and popovers
+ * ------------------------------------------------------------------------- */
+html body :is(.debug-hud, .minimap-panel, .context-menu, .omni-comms-panel, .omni-comms-restore-pill) {
+  background-image: var(--d-panel-img);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2);
+}
+html body .context-menu {
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-3);
+}
+html body .context-menu-header {
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* Studio-managed panels (the Studio forces a flat background shorthand, so use !important) */
+html body :is(.omni-more-tools-tray, .omni-hamburger-dropdown, .omni-appearance-popover, .omni-custom-select-menu,
+  .omni-m1-card, .omni-vault-card, .omni-atom-modal-card, .omni-comms-dock) {
+  background-image: var(--d-panel-img) !important;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2);
+}
+html body :is(.omni-m1-card, .omni-vault-card, .omni-atom-modal-card) {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-3);
+}
+
+/* inner groups: low-relief inset cards, not boxes outlined in flat lines */
+html body :is(.omni-pref-group, .omni-tray-group, .hud-card, .hud-wide-card, .equation-item-pill, .omni-formula-tile,
+  .omni-bookmark-card, .omni-atom-section, .omni-chip-row) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 70%);
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+html body :is(.omni-tray-group-header, .omni-pref-header-btn) {
+  transition: background-color var(--d-fast) var(--d-ease);
+}
+
+html body :is(.omni-hamburger-item, .omni-more-tray-item, .omni-custom-select-option) {
+  transition: transform var(--d-fast) var(--d-ease), background-color var(--d-fast) var(--d-ease),
+    border-color var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease);
+}
+html body .omni-custom-select-option:hover {
+  background-image: linear-gradient(90deg, var(--d-accent-wash-2), transparent);
+}
+html body .omni-hamburger-badge {
+  box-shadow: 0 0 10px var(--d-accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. Sidebar page cards
+ * ------------------------------------------------------------------------- */
+html body :is(.page-card, .page-thumb-card, .page-thumbnail-item) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform var(--d-med) var(--d-ease), border-color var(--d-fast) var(--d-ease),
+    box-shadow var(--d-med) var(--d-ease);
+}
+html body .page-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 10px 18px -6px rgba(0, 0, 0, 0.5);
+}
+html body .page-card.active {
+  border-color: var(--d-accent-line);
+  background-image: linear-gradient(180deg, var(--d-accent-wash-2), var(--d-accent-wash));
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 0 3px var(--d-accent-wash-2),
+    0 10px 22px -8px var(--d-accent-glow);
+}
+html body .page-thumb-wrap {
+  border-color: rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 2px 8px rgba(0, 0, 0, 0.16), 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+html body .new-page-dashed-btn {
+  background-image: linear-gradient(180deg, var(--d-accent-wash-2), var(--d-accent-wash));
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 1px 0 var(--d-hi-2);
+  transition: transform var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease), background-color var(--d-fast);
+}
+html body .new-page-dashed-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 8px 16px -6px var(--d-accent-glow);
+}
+html body .minimap-canvas-wrap {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), inset 0 2px 8px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* ---------------------------------------------------------------------------
+ * 7. Modals — library, equation pad, vault, atoms, studio, shortcuts, PDF
+ * ------------------------------------------------------------------------- */
+html body :is(.library-modal, .omni-ts-backdrop, .omni-atom-backdrop, .omni-vault-modal-backdrop, .omni-m1-modal-backdrop,
+  .omni-shortcuts-modal-backdrop, .modal-backdrop, .pdf-progress-modal, .msword-ribbon-backdrop) {
+  background-image: radial-gradient(120% 95% at 50% 38%, rgba(15, 23, 42, 0.18) 0%, rgba(2, 6, 23, 0.55) 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  backdrop-filter: blur(10px) saturate(1.1);
+}
+
+html body :is(.library-modal-card, .equation-pad-modal, .omni-ts-card, .omni-shortcuts-card, .pdf-progress-card,
+  .omni-camera-modal, .omni-web-modal, .moldraw-studio-shell) {
+  background-image: var(--d-panel-img);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-3);
+}
+html body .equation-pad-modal {
+  border-color: var(--d-accent-line);
+}
+html body :is(.omni-ts-card, .library-modal-card) {
+  border-color: var(--d-accent-line);
+}
+
+html body :is(.library-header-bar, .omni-ts-header, .omni-shortcuts-header, .omni-vault-header, .omni-atom-header,
+  .omni-m1-header, .equation-pad-header) {
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+
+html body .library-address-bar {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.05));
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html body .library-address-segment:hover {
+  box-shadow: inset 0 1px 0 var(--d-hi);
+}
+
+/* file / folder cards: tiles that lift on hover */
+html body :is(.library-folder-card, .library-file-card, .omni-formula-tile, .miro-mm-tpl-card, .omni-bookmark-card) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.012));
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 2px 6px rgba(0, 0, 0, 0.32);
+  transition: transform var(--d-med) var(--d-ease), box-shadow var(--d-med) var(--d-ease),
+    border-color var(--d-fast) var(--d-ease), background-color var(--d-fast) var(--d-ease);
+}
+html body :is(.library-folder-card, .library-file-card, .omni-formula-tile, .miro-mm-tpl-card, .omni-bookmark-card):hover {
+  transform: translateY(-3px);
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 14px 26px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--d-accent-wash-2);
+}
+html body .library-file-card.active {
+  border-color: var(--d-accent-line);
+  background-image: linear-gradient(180deg, var(--d-accent-wash-2), var(--d-accent-wash));
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 0 0 1px rgba(0, 0, 0, 0.3), 0 10px 24px -8px var(--d-accent-glow);
+}
+html body :is(.library-file-card-icon, .library-folder-card-icon) {
+  filter: drop-shadow(0 2px 6px var(--d-accent-glow));
+}
+
+html body :is(.library-new-file-btn, .library-new-file-btn-inline) {
+  background-image: linear-gradient(180deg, var(--d-accent-wash-2), var(--d-accent-wash)) !important;
+  border-color: var(--d-accent-line);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 4px 12px -6px var(--d-accent-glow);
+  transition: transform var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease), filter var(--d-fast);
+}
+html body :is(.library-new-file-btn, .library-new-file-btn-inline):hover {
+  transform: translateY(-1px);
+  background-image: var(--d-accent-img) !important;
+  box-shadow: inset 0 1px 0 var(--d-hi-3), 0 10px 22px -8px var(--d-accent-glow);
+}
+
+html body :is(.library-context-menu) {
+  background-image: var(--d-panel-img);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-3);
+}
+html body .library-context-menu-item:hover {
+  background-image: linear-gradient(90deg, var(--d-accent-wash-2), transparent);
+}
+
+html body .pdf-progress-track {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+html body .pdf-progress-fill {
+  background-image: linear-gradient(90deg, var(--d-accent-lo), var(--d-accent-hi));
+  box-shadow: 0 0 12px var(--d-accent-glow);
+}
+
+/* equation keypad keys */
+html body .eq-key-btn {
+  background-image: var(--d-sheen-soft) !important;
+}
+html body .eq-key-op {
+  text-shadow: 0 0 8px var(--d-accent-glow);
+}
+html body .eq-key-danger {
+  background-image: linear-gradient(180deg, rgba(239, 68, 68, 0.26), rgba(239, 68, 68, 0.12)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+html body .equation-color-dot {
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.3), 0 0 8px currentColor;
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. Floating on-board windows (3D, atoms, web, video, camera, calculator)
+ *    Only shadows/borders — transparent "pass-through" states are untouched
+ *    because those rules carry !important and out-rank this file.
+ * ------------------------------------------------------------------------- */
+html body :is(.omni-web-card, .omni-local-video-card, .omni-live-camera-card, .omni-cg50-window) {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 0 0 1px var(--d-ring), var(--d-sh-2);
+}
+html body :is(.omni-web-card-header, .omni-3d-header, .omni-live-atom-header, .omni-3d-card-header, .omni-live-atom-header) {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.01));
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+html body :is(.omni-web-resize-handle, .omni-web-corner-grip) {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+html body :is(.omni-video-transport-bar) {
+  background-image: var(--d-panel-img);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), var(--d-sh-1);
+}
+html body .omni-video-scrubber {
+  accent-color: var(--d-accent);
+}
+html body .omni-rec-dot {
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+}
+html body :is(.omni-ping-good) { box-shadow: 0 0 8px rgba(16, 185, 129, 0.5); }
+html body :is(.omni-ping-med)  { box-shadow: 0 0 8px rgba(245, 158, 11, 0.45); }
+html body :is(.omni-ping-high) { box-shadow: 0 0 8px rgba(239, 68, 68, 0.5); }
+html body .omni-mic-meter {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+html body .omni-mic-meter-fill {
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+}
+html body .omni-voice-avatar {
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.28), inset 0 -3px 5px rgba(0, 0, 0, 0.25), 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. Ribbon-style studios (Word-like math ribbon, chemistry ribbon, MolDraw)
+ *    These are light, Office-style surfaces: keep them light, but unify the
+ *    corner radius, elevation and etched borders with the rest of the app.
+ * ------------------------------------------------------------------------- */
+html body :is(.msword-ribbon-modal, .chem-ribbon-modal) {
+  border-radius: var(--d-r3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 0 0 1px rgba(15, 23, 42, 0.35), var(--d-sh-3);
+}
+html body :is(.msword-titlebar, .chem-ribbon-topstrip, .chem-ribbon-tabs, .msword-sym-tabs, .msword-preset-cats) {
+  box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html body :is(.msword-ribbon-group, .chem-ribbon-group, .msword-struct-card, .msword-symbols-box) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+html body :is(.msword-rbtn, .chem-rbtn, .msword-conv-btn, .msword-preset-chip, .msword-sym-cell) {
+  transition: transform var(--d-fast) var(--d-ease), box-shadow var(--d-fast) var(--d-ease),
+    background-color var(--d-fast) var(--d-ease);
+}
+html body :is(.msword-rbtn, .chem-rbtn, .msword-sym-cell):hover {
+  box-shadow: 0 3px 8px -2px rgba(15, 23, 42, 0.28);
+}
+html body :is(.moldraw-left-bar, .moldraw-right-bar, .moldraw-bottom-bar, .moldraw-top-overlay, .moldraw-linear-bar,
+  .moldraw-ptable-popover, .moldraw-formula-pill, .moldraw-iupac-banner) {
+  box-shadow: inset 0 1px 0 var(--d-hi-2), var(--d-sh-1);
+}
+
+/* ---------------------------------------------------------------------------
+ * 10. Mind-map / flowchart controls, theme-studio internals, formula vault
+ * ------------------------------------------------------------------------- */
+html body :is(.miro-mm-templates-modal) {
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12), var(--d-sh-3);
+  border-radius: var(--d-r3);
+}
+html body :is(.miro-sub-popover) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 1px rgba(15, 23, 42, 0.12), var(--d-sh-2);
+}
+html body .miro-switch-pill {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+html body .miro-switch-knob {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+html body :is(.miro-node-plus-btn, .miro-branch-collapse-btn, .miro-branch-count-badge) {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+html body :is(.omni-ts-tabs) {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.04));
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.32);
+}
+html body :is(.omni-ts-field, .omni-ts-grid > *) {
+  transition: background-color var(--d-fast) var(--d-ease);
+}
+html body .omni-theme-dot {
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.3), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 2px 5px rgba(0, 0, 0, 0.4);
+}
+html body :is(.omni-formula-badge, .omni-formula-tier-badge, .omni-unread-badge) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+html body :is(.omni-formula-latex-box, .omni-custom-editor-box, .omni-m1-textarea) {
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.03));
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html body :is(.omni-chat-msg) {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+html body :is(.omni-remote-peer-badge) {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* ---------------------------------------------------------------------------
+ * 11. QA error banner (kept loud, just given real elevation)
+ * ------------------------------------------------------------------------- */
+html body .qa-error-banner {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.14));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.4), 0 26px 60px -14px rgba(0, 0, 0, 0.7);
+}
+html body .qa-btn {
+  transition: transform var(--d-fast) var(--d-ease), filter var(--d-fast) var(--d-ease);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+html body .qa-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+html body .qa-error-details {
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------------------------------------------------------------------------
+ * 13. OmniBoard Lite language
+ *     Ghost (borderless) controls that light up on hover, one accent for every
+ *     "on" state, neutral hairline borders instead of cyan outlines, and the
+ *     same soft-card geometry as OmniBoard Lite — all still driven by the live
+ *     --bg-pill / --accent-blue / --bg-panel variables of the Theme Studio.
+ * ------------------------------------------------------------------------- */
+:root {
+  --d-line: rgba(255, 255, 255, 0.075);
+  --d-ctl-r: 14px;
+  --d-pill-soft: color-mix(in srgb, var(--bg-pill, #383a40) 58%, transparent);
+  --d-pill-hover: color-mix(in srgb, var(--bg-pill, #383a40) 94%, #ffffff 5%);
+  --d-ink-accent: color-mix(in srgb, var(--d-accent) 55%, #ffffff);
+}
+
+/* --- top bar: ghost pills ------------------------------------------------ */
+html body #top-bar .top-pill-btn:not(.active),
+html body #top-bar .top-pill-select-wrap {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none;
+}
+html body #top-bar .top-pill-btn:not(.active):hover,
+html body #top-bar .top-pill-select-wrap:hover,
+html body #top-bar .top-pill-select-wrap:focus-within {
+  background-color: var(--d-pill-hover) !important;
+  background-image: var(--d-sheen-soft) !important;
+  border-color: var(--d-line) !important;
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 6px 14px -8px rgba(0, 0, 0, 0.6);
+  filter: none;
+}
+html body #top-bar .top-pill-btn.active {
+  border-color: transparent !important;
+}
+html body #top-bar .pill-count-badge,
+html body .pill-count-badge {
+  background-color: var(--d-accent-wash-2);
+  color: var(--d-ink-accent);
+}
+html body #top-bar .top-inline-color-input {
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* --- dock: borderless tool tiles, accent only when active ------------------ */
+html body .dock-tool-btn:not(.active),
+html body :is(.dock-ctrl-btn, .dock-sq-btn):not(.unlocked) {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none;
+}
+html body .dock-tool-btn:not(.active):not(:disabled):hover,
+html body :is(.dock-ctrl-btn, .dock-sq-btn):hover:not(:disabled) {
+  background-color: var(--d-pill-soft) !important;
+  background-image: var(--d-sheen-soft) !important;
+  border-color: var(--d-line) !important;
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 8px 14px -8px rgba(0, 0, 0, 0.6);
+}
+html body .dock-tool-btn.active {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+html body .dock-ctrl-btn.locked {
+  background-color: var(--d-accent-wash) !important;
+  border-color: var(--d-accent-wash-2) !important;
+}
+html body .dock-drag-handle.unlocked {
+  background-color: var(--d-accent-wash) !important;
+  border-color: var(--d-accent-line) !important;
+  color: var(--d-ink-accent);
+}
+html body .dock-zoom-pill {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--d-ink-accent);
+  box-shadow: none;
+  text-shadow: none;
+}
+html body .dock-zoom-pill:hover {
+  background-color: var(--d-pill-soft);
+  border-color: var(--d-line);
+}
+
+/* --- option bar: soft chips, accent for "on" ---------------------------------- */
+html body .eraser-mode-btn:not(.active) {
+  background-color: var(--d-pill-soft) !important;
+  border-color: transparent !important;
+  box-shadow: none;
+}
+html body .eraser-mode-btn:not(.active):hover {
+  background-color: var(--d-pill-hover) !important;
+}
+html body .pressure-pill-btn {
+  background-color: color-mix(in srgb, var(--bg-pill, #383a40) 70%, transparent);
+  background-image: linear-gradient(180deg, var(--d-accent-wash-2), var(--d-accent-wash));
+  border-color: var(--d-accent-wash-2);
+  color: var(--d-ink-accent);
+  box-shadow: inset 0 1px 0 var(--d-hi-2), 0 4px 12px -6px var(--d-accent-glow);
+}
+html body .pressure-pill-btn:not(.active) {
+  background-image: none;
+  background-color: var(--d-pill-soft);
+  border-color: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+html body .pressure-inline-fill {
+  background-image: linear-gradient(90deg, var(--d-accent-lo), var(--d-accent-hi));
+  box-shadow: 0 0 8px var(--d-accent-glow);
+}
+html body .options-mode-badge {
+  color: var(--d-ink-accent);
+}
+html body .stroke-px-readout,
+html body .hud-title,
+html body .hud-wide-value,
+html body .context-menu-header,
+html body .equation-pad-title,
+html body .equation-prefix,
+html body .eq-key-op {
+  color: var(--d-ink-accent);
+}
+
+/* --- neutral hairlines on every floating surface (no more cyan outlines) ------- */
+html body :is(.library-modal-card, .equation-pad-modal, .omni-ts-card, .context-menu, .omni-m1-card, .omni-vault-card,
+  .omni-atom-modal-card, .omni-shortcuts-card, .pdf-progress-card, .omni-web-card, .omni-3d-card.show-bg-box,
+  .omni-hamburger-dropdown, .omni-appearance-popover, .omni-more-tools-tray, .omni-custom-select-menu,
+  .omni-comms-panel, .omni-geom-floating-bar, .omni-sticky-options-bar, .minimap-panel, .debug-hud) {
+  border-color: var(--d-line) !important;
+}
+html body .status-toast,
+html body .show-toolbar-pill {
+  border-color: var(--d-accent-wash-2);
+  color: var(--text-primary);
+}
+html body .show-toolbar-pill {
+  color: var(--d-ink-accent);
+}
+html body .exit-presentation-pill {
+  border-color: var(--d-line);
+}
+
+/* --- Lite-style cards: 14px radius, soft pill fill, accent ring when current ------ */
+html body :is(.page-card, .library-file-card, .library-folder-card, .omni-formula-tile, .miro-mm-tpl-card) {
+  border-radius: var(--d-ctl-r);
+  border-width: 1px;
+  border-color: var(--d-line);
+}
+html body .page-card {
+  border-width: 2px;
+  border-color: transparent;
+  background-color: var(--d-pill-soft);
+}
+html body .page-card.active {
+  border-color: var(--d-accent);
+}
+html body .page-thumb-wrap {
+  border-radius: 10px;
+}
+html body :is(.new-page-dashed-btn, .library-new-file-btn, .library-new-file-btn-inline, .library-address-bar) {
+  border-radius: var(--d-ctl-r);
+}
+html body .library-folder-card-icon,
+html body .library-file-card-icon,
+html body .library-address-segment:hover {
+  color: var(--d-ink-accent);
+}
+html body .library-file-card {
+  background-color: var(--d-pill-soft);
+}
+html body .library-file-card.active {
+  border-color: var(--d-accent);
+}
+
+/* --- modal buttons keep a visible shape (the ghost rule is top-bar only) ------------ */
+html body .library-header-actions .top-pill-btn,
+html body .library-modal .top-pill-btn {
+  background-color: var(--d-pill-soft);
+  border-color: var(--d-line);
+}
+
+/* --- hard-coded slate/navy surfaces in feature modules follow the live panel & pill colours --- */
+html body :is(.library-modal-card, .omni-ts-card, .moldraw-studio-shell) {
+  background-color: var(--bg-panel);
+}
+html body :is(.library-folder-card, .library-file-card, .library-input, .omni-vault-search-input) {
+  background-color: var(--bg-pill);
+}
+html body .library-file-card.active {
+  background-color: color-mix(in srgb, var(--d-accent) 22%, var(--bg-pill));
+}
+html body :is(.library-address-bar, .equation-input-row, .equation-item-pill, .library-file-action-btn) {
+  background-color: color-mix(in srgb, #000000 24%, var(--bg-panel));
+}
+html body .library-inline-rename-input,
+html body .library-context-menu {
+  background-color: var(--bg-panel);
+}
+
+/* --- inputs --------------------------------------------------------------------- */
+html body :is(.library-input, .equation-input-row, .omni-vault-search-input) {
+  border-color: var(--d-line);
+  border-radius: 12px;
+}
+html body :is(.library-input, .omni-vault-search-input):focus,
+html body :is(.library-input, .equation-input-row, .omni-vault-search-input):focus-within {
+  border-color: var(--d-accent-line);
+}
+
+/* ---------------------------------------------------------------------------
+ * 12. Phones / coarse pointers — keep depth cheap and keep tap feedback crisp
+ * ------------------------------------------------------------------------- */
+@media (pointer: coarse), (max-width: 860px) {
+  /* hover-lift makes no sense under a finger and can "stick" on touch screens */
+  html body :is(.top-pill-btn, .dock-ctrl-btn, .dock-sq-btn, .dock-tool-btn, .ctx-btn, .ctx-mini-btn, .eraser-mode-btn,
+    .page-card, .library-file-card, .library-folder-card):hover:not(:disabled):not(.active) {
+    transform: none;
+    filter: none;
+  }
+  /* big blurred shadows are the expensive part on mobile GPUs — shrink them */
+  :root {
+    --d-sh-2: 0 2px 4px rgba(0, 0, 0, 0.2), 0 8px 16px -6px rgba(0, 0, 0, 0.4);
+    --d-sh-3: 0 3px 6px rgba(0, 0, 0, 0.22), 0 14px 28px -8px rgba(0, 0, 0, 0.5);
+  }
+  html body #main-dock,
+  html body .main-dock {
+    box-shadow: inset 0 1px 0 var(--d-hi-3), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px var(--d-ring),
+      0 10px 20px -8px rgba(0, 0, 0, 0.55);
+  }
+  html body .workspace-container::after {
+    box-shadow: inset 0 10px 16px -12px rgba(0, 0, 0, 0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body * {
+    transition-duration: 0.01ms !important;
+  }
+  html body :is(.dock-tool-btn, .top-pill-btn, .library-file-card, .page-card):hover {
+    transform: none !important;
+  }
+}
+
+/* presentation mode: nothing but the board */
+html body.presentation-mode .workspace-container::after {
+  display: none;
+}

@@ -3,13 +3,14 @@
  * Offline-first precaching and stale-while-revalidate caching for CDN & local ES6 modules.
  */
 
-const CACHE_NAME = 'omniboard-cache-v3.1.19';
+const CACHE_NAME = 'omniboard-cache-v3.1.19-depth1';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.json',
   './css/styles.css',
+  './css/depth.css',
   './js/main.js',
   './js/core/state.js',
   './js/core/history.js',

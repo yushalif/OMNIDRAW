@@ -17,7 +17,10 @@ import {
   buildCustomPolygonOrZigzag,
   buildCartesianGraphGroup,
   isBoardImageObject,
-  getImageAverageLuminance
+  getImageAverageLuminance,
+  collectFlatShapeSurfaces,
+  pointInFlatPoly,
+  getBoardBackdropLuminance
 } from '../canvas/custom-objects.js';
 import { segmentsIntersect, isPointInPolygon, dist } from '../core/utils.js';
 
@@ -764,6 +767,10 @@ export class InkEngine {
   }
 
   getImageLuminanceAtWorldPoint(imgObj, pt, surfaceHit = null) {
+    // Flat filled shapes (rect, ellipse, triangle, polygon, sticky notes…) carry a ready luminance
+    if (surfaceHit && surfaceHit.isFlatShape && typeof surfaceHit.lum === 'number') {
+      return surfaceHit.lum;
+    }
     const avgLum = typeof getImageAverageLuminance === 'function'
       ? getImageAverageLuminance(imgObj)
       : (imgObj.__omniAvgLum ?? imgObj.__omniLuminanceGrid?.__avgLum ?? 240);
@@ -824,6 +831,21 @@ export class InkEngine {
       ) {
         return { type: 'image', obj, u: hit.u, v: hit.v };
       }
+
+      // Opaque filled shapes also count as a surface, so ink inverts over them exactly like over images
+      const shapeLum = this.sampleFlatShapeLuminance(obj, pt);
+      if (typeof shapeLum === 'number') {
+        return { type: 'image', obj, u: hit.u, v: hit.v, lum: shapeLum, isFlatShape: true };
+      }
+    }
+    return null;
+  }
+
+  /** Effective luminance (0-255) of an opaque flat fill under a world point, or null when not over one. */
+  sampleFlatShapeLuminance(obj, pt) {
+    const surfaces = collectFlatShapeSurfaces(obj, [], getBoardBackdropLuminance());
+    for (let i = surfaces.length - 1; i >= 0; i -= 1) {
+      if (pointInFlatPoly(surfaces[i].poly, pt.x, pt.y)) return surfaces[i].lum;
     }
     return null;
   }

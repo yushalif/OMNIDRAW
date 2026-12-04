@@ -120,6 +120,128 @@ export function parseColorLuminance(colorStr) {
   return 128;
 }
 
+/* ---------------------------------------------------------------------------
+ * Flat-surface awareness (shared by the live ink engine and the Path renderer)
+ * Opaque filled shapes act as "paper" under auto-contrast ink, exactly like images do.
+ * ------------------------------------------------------------------------- */
+const FLAT_SKIP_TYPES = new Set(['text', 'i-text', 'textbox', 'path', 'line', 'image', 'activeSelection']);
+const FLAT_SKIP_OMNI = new Set(['ink', 'highlighter', 'laser']);
+let flatColorProbe = null;
+const flatColorCache = new Map();
+
+/** Parses any CSS colour into [r, g, b, a(0-1)], or null for none / transparent / gradients. */
+export function parseFillRgba(color) {
+  if (!color || typeof color !== 'string') return null;
+  if (flatColorCache.has(color)) return flatColorCache.get(color);
+  let out = null;
+  const norm = color.trim().toLowerCase();
+  if (norm && norm !== 'transparent' && norm !== 'none' && !norm.startsWith('url(')) {
+    try {
+      if (!flatColorProbe) {
+        const c = document.createElement('canvas');
+        c.width = 1;
+        c.height = 1;
+        flatColorProbe = c.getContext('2d', { willReadFrequently: true });
+      }
+      flatColorProbe.clearRect(0, 0, 1, 1);
+      flatColorProbe.fillStyle = '#010203';
+      flatColorProbe.fillStyle = norm;
+      flatColorProbe.fillRect(0, 0, 1, 1);
+      const d = flatColorProbe.getImageData(0, 0, 1, 1).data;
+      out = [d[0], d[1], d[2], d[3] / 255];
+    } catch (_) {
+      out = null;
+    }
+  }
+  flatColorCache.set(color, out);
+  return out;
+}
+
+/** Approximate luminance (0-255) of the board background currently behind everything. */
+export function getBoardBackdropLuminance() {
+  try {
+    const st = store.getState();
+    if (st.theme === 'custom' && st.customBgColor) return parseColorLuminance(st.customBgColor);
+    const th = BOARD_THEMES[st.theme] || BOARD_THEMES.daylight;
+    return th && th.background ? parseColorLuminance(th.background) : th && th.isDark ? 15 : 245;
+  } catch (_) {
+    return 245;
+  }
+}
+
+function flatLocalOutline(o) {
+  const w = o.width || 0;
+  const h = o.height || 0;
+  if (o.type === 'ellipse' || o.type === 'circle') {
+    const rx = o.rx || o.radius || w / 2;
+    const ry = o.ry || o.radius || h / 2;
+    const pts = [];
+    for (let i = 0; i < 40; i += 1) {
+      const a = (i / 40) * Math.PI * 2;
+      pts.push({ x: Math.cos(a) * rx, y: Math.sin(a) * ry });
+    }
+    return pts;
+  }
+  if (o.type === 'triangle') {
+    return [
+      { x: -w / 2, y: h / 2 },
+      { x: 0, y: -h / 2 },
+      { x: w / 2, y: h / 2 }
+    ];
+  }
+  if (o.type === 'polygon' && Array.isArray(o.points) && o.points.length >= 3) {
+    const off = o.pathOffset || { x: 0, y: 0 };
+    return o.points.map((p) => ({ x: p.x - off.x, y: p.y - off.y }));
+  }
+  return [
+    { x: -w / 2, y: -h / 2 },
+    { x: w / 2, y: -h / 2 },
+    { x: w / 2, y: h / 2 },
+    { x: -w / 2, y: h / 2 }
+  ];
+}
+
+/**
+ * Collects every opaque, flat-filled shape inside `obj` (recursing into groups) as
+ * { poly: [{x,y}] in world space, lum: effective luminance 0-255 as seen on the board }.
+ * Translucent fills are blended with the board backdrop, so a 65% light-grey card reads as mid-grey.
+ */
+export function collectFlatShapeSurfaces(obj, out = [], boardLum = getBoardBackdropLuminance()) {
+  const { fabric } = window;
+  if (!fabric || !obj || obj.visible === false || obj.disappearingInk) return out;
+  if (FLAT_SKIP_OMNI.has(obj.omniType)) return out;
+  if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+    obj.getObjects().forEach((child) => collectFlatShapeSurfaces(child, out, boardLum));
+    return out;
+  }
+  if (FLAT_SKIP_TYPES.has(obj.type) || isBoardImageObject(obj)) return out;
+  const rgba = parseFillRgba(obj.fill);
+  if (!rgba) return out;
+  const alpha = rgba[3] * (typeof obj.opacity === 'number' ? obj.opacity : 1);
+  if (alpha < 0.35) return out;
+  const lum = alpha * (0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]) + (1 - alpha) * boardLum;
+  try {
+    const m = obj.calcTransformMatrix();
+    const poly = flatLocalOutline(obj).map((pt) => fabric.util.transformPoint(new fabric.Point(pt.x, pt.y), m));
+    out.push({ poly, lum, obj });
+  } catch (_) {
+    /* object not laid out yet */
+  }
+  return out;
+}
+
+export function pointInFlatPoly(poly, x, y) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
 export function getImageAverageLuminance(imgObj) {
   if (!imgObj) return 240;
   if (typeof imgObj.__omniAvgLum === 'number') {
@@ -199,21 +321,11 @@ export function configureFabricDefaults() {
         return;
       }
 
-      // If stroke is currently selected, in a group/selection, moving, or canvas is transforming (scaling/resizing/zooming), NEVER invert!
+      // Keep the contrast live even while the stroke is selected, dragged or transformed,
+      // so the ink never "pops off" mid-edit. Only strokes rendered through a group /
+      // multi-selection are skipped because their coordinates are relative to the group.
       const canvas = this.canvas;
-      if (
-        this.group ||
-        this.isMoving ||
-        this.selected ||
-        (canvas && (
-          Boolean(canvas._currentTransform) ||
-          canvas._activeObject === this ||
-          (canvas._activeObject && canvas._activeObject.type === 'activeSelection' &&
-            (canvas._activeObject._objects?.includes(this) ||
-              (typeof canvas._activeObject.getObjects === 'function' && canvas._activeObject.getObjects().includes(this)))) ||
-          (typeof canvas.getActiveObjects === 'function' && canvas.getActiveObjects().includes(this))
-        ))
-      ) {
+      if (this.group) {
         return;
       }
 
@@ -229,27 +341,32 @@ export function configureFabricDefaults() {
       const myIndex = allObjects.indexOf(this);
       if (myIndex < 0) return;
 
-      // Use canvas world coordinates (absolute=false, calculate=false) so zoom & pan never distort intersection checks!
-      const pathBBox = this.getBoundingRect(false, false);
+      // Only objects being dragged/transformed need fresh coordinates; everything else
+      // can reuse its cached aCoords, keeping the per-frame cost low.
+      const liveTarget = canvas._currentTransform && canvas._currentTransform.target;
+      const liveGeometry = (o) => Boolean(o) && (
+        o === liveTarget || o.isMoving || (o.group && o.group === liveTarget)
+      );
+
+      // Use fresh world coordinates (absolute=true) so zoom, pan and live drags never
+      // distort the intersection checks or the inverted repaint.
+      const pathBBox = this.getBoundingRect(true, liveGeometry(this));
       if (!pathBBox || isNaN(pathBBox.left)) return;
 
       const baseLum = parseColorLuminance(baseColor);
+      const baseIsLight = baseLum > 128;
+      const boardLum = getBoardBackdropLuminance();
       const pathMatrix = this.calcTransformMatrix();
       const invPathMatrix = fabric.util.invertTransform(pathMatrix);
+      let painted = false;
 
-      for (let i = 0; i < allObjects.length; i += 1) {
-        if (myIndex >= 0 && i > myIndex) break;
-
+      for (let i = 0; i < myIndex; i += 1) {
         const obj = allObjects[i];
         if (!obj || obj === this || !obj.visible || obj.opacity === 0) continue;
 
-        // Strictly pixel-based images trigger inversion; vector shapes, strokes, and text are ignored
-        if (!isBoardImageObject(obj)) continue;
-
-        const imgBBox = obj.getBoundingRect(false, false);
+        // Everything beneath the stroke that behaves like "paper": pixel images AND opaque filled shapes
+        const imgBBox = obj.getBoundingRect(true, liveGeometry(obj));
         if (!imgBBox || isNaN(imgBBox.left)) continue;
-
-        // Exact canvas world AABB intersection check
         if (
           pathBBox.left > imgBBox.left + imgBBox.width ||
           pathBBox.left + pathBBox.width < imgBBox.left ||
@@ -259,58 +376,53 @@ export function configureFabricDefaults() {
           continue;
         }
 
-        const imgLum = getImageAverageLuminance(obj);
-        let invColor = null;
-
-        if (baseLum > 128) {
-          if (imgLum > 128) {
-            invColor = '#000000';
+        const surfaces = [];
+        if (isBoardImageObject(obj)) {
+          const coords = typeof obj.getCoords === 'function' ? obj.getCoords(true, liveGeometry(obj)) : null;
+          if (coords && coords.length >= 4) {
+            surfaces.push({ poly: coords, lum: getImageAverageLuminance(obj) });
           }
         } else {
-          if (imgLum <= 128) {
-            invColor = '#ffffff';
-          }
+          collectFlatShapeSurfaces(obj, surfaces, boardLum);
         }
 
-        if (!invColor) continue;
+        for (let s = 0; s < surfaces.length; s += 1) {
+          const surf = surfaces[s];
+          // light paper needs dark ink, dark paper needs light ink
+          const needLight = surf.lum <= 128;
+          // surfaces are visited bottom-to-top, so once something was repainted a later surface must repaint too
+          if (!painted && needLight === baseIsLight) continue;
+          painted = true;
+          const invColor = needLight ? '#ffffff' : '#000000';
 
-        // Get exact world coordinate corners of the image (respects originX, originY, scale, rotation)
-        const coords = typeof obj.getCoords === 'function' ? obj.getCoords(false, false) : null;
-        if (!coords || coords.length < 4) continue;
+          const local = surf.poly.map((pt) => fabric.util.transformPoint(new fabric.Point(pt.x, pt.y), invPathMatrix));
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(local[0].x, local[0].y);
+          for (let k = 1; k < local.length; k += 1) ctx.lineTo(local[k].x, local[k].y);
+          ctx.closePath();
+          ctx.clip();
 
-        const p0 = fabric.util.transformPoint(coords[0], invPathMatrix);
-        const p1 = fabric.util.transformPoint(coords[1], invPathMatrix);
-        const p2 = fabric.util.transformPoint(coords[2], invPathMatrix);
-        const p3 = fabric.util.transformPoint(coords[3], invPathMatrix);
+          const savedFill = this.fill;
+          const savedStroke = this.stroke;
+          const savedShadow = this.shadow;
+          const hasFill = Boolean(savedFill && savedFill !== 'none');
+          const hasStroke = Boolean(savedStroke && savedStroke !== 'none');
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.lineTo(p3.x, p3.y);
-        ctx.closePath();
-        ctx.clip();
+          if (hasFill) this.fill = invColor;
+          if (hasStroke) this.stroke = invColor;
+          if (savedShadow) this.shadow = null;
 
-        const savedFill = this.fill;
-        const savedStroke = this.stroke;
-        const savedShadow = this.shadow;
-        const hasFill = Boolean(savedFill && savedFill !== 'none');
-        const hasStroke = Boolean(savedStroke && savedStroke !== 'none');
-
-        if (hasFill) this.fill = invColor;
-        if (hasStroke) this.stroke = invColor;
-        if (savedShadow) this.shadow = null;
-
-        this.__isRenderingInversion = true;
-        try {
-          origPathRender.call(this, ctx);
-        } finally {
-          this.__isRenderingInversion = false;
-          this.fill = savedFill;
-          this.stroke = savedStroke;
-          if (savedShadow) this.shadow = savedShadow;
-          ctx.restore();
+          this.__isRenderingInversion = true;
+          try {
+            origPathRender.call(this, ctx);
+          } finally {
+            this.__isRenderingInversion = false;
+            this.fill = savedFill;
+            this.stroke = savedStroke;
+            if (savedShadow) this.shadow = savedShadow;
+            ctx.restore();
+          }
         }
       }
     };
