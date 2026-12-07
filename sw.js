@@ -3,7 +3,7 @@
  * Offline-first precaching and stale-while-revalidate caching for CDN & local ES6 modules.
  */
 
-const CACHE_NAME = 'omniboard-cache-v3.1.19-depth1';
+const CACHE_NAME = 'omniboard-cache-v3.1.28-depth1';
 
 const PRECACHE_URLS = [
   './',
@@ -65,9 +65,10 @@ self.addEventListener('fetch', (event) => {
   const isSameOrigin = url.origin === self.location.origin;
 
   if (isSameOrigin) {
-    // Network-first for local app modules/HTML/CSS so updates always take effect immediately when online
+    // Network-first for local app modules/HTML/CSS so updates always take effect immediately when online.
+    // `no-store` bypasses the browser's heuristic HTTP cache (important on plain static servers).
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const cloned = networkResponse.clone();

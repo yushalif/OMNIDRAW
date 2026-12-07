@@ -107,6 +107,13 @@ function injectVectorUIStyles() {
       display: none !important;
     }
 
+    /* Hide the standalone Snap / Frame / Expand Canvas buttons — now unified inside the View dropdown */
+    #top-bar #btn-toggle-magnetic-snap,
+    #top-bar #btn-toggle-canvas-frame,
+    #top-bar #btn-expand-canvas {
+      display: none !important;
+    }
+
     /* Hide #btn-seed-demo and the 3 items moved into the Top-Bar Hamburger Menu */
     #btn-seed-demo,
     #top-bar #btn-top-import-pdf,
@@ -282,6 +289,27 @@ function injectVectorUIStyles() {
 
     .omni-pop-grid-chips.cols-4 {
       grid-template-columns: repeat(4, 1fr);
+    }
+
+    .omni-pop-grid-chips.cols-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .omni-pop-view-chip {
+      justify-content: space-between;
+      padding: 7px 10px;
+    }
+
+    .omni-pop-view-chip .omni-pop-chip-state {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      opacity: 0.85;
+    }
+
+    .omni-pop-view-chip.active .omni-pop-chip-state {
+      opacity: 1;
     }
 
     .omni-pop-chip {
@@ -755,10 +783,10 @@ export class VectorUIAndMenusFeature {
     triggerBtn.type = 'button';
     triggerBtn.id = 'btn-top-appearance-menu';
     triggerBtn.className = 'top-pill-btn';
-    triggerBtn.title = 'Background Grid Settings & Pattern Options';
+    triggerBtn.title = 'View Options — Magnetic Snap, Canvas Frame, Grid & Canvas Expansion';
     triggerBtn.innerHTML = `
       <span>${SVG_ICONS.paletteGrid}</span>
-      <span id="label-appearance-summary">Grid Options</span>
+      <span id="label-appearance-summary">View</span>
       <span style="opacity:0.7;display:inline-flex;">${SVG_ICONS.chevronDown}</span>
     `;
 
@@ -769,6 +797,28 @@ export class VectorUIAndMenusFeature {
     popover.className = 'omni-appearance-popover hidden';
 
     popover.innerHTML = `
+      <!-- 0. Canvas View: Magnetic Snap, Reference Frame & Manual Expansion -->
+      <div class="omni-pop-section">
+        <div class="omni-pop-label-row">
+          <span>Canvas View</span>
+        </div>
+        <div class="omni-pop-grid-chips cols-2">
+          <button type="button" class="omni-pop-chip omni-pop-view-chip" id="pop-toggle-snap" aria-pressed="false">
+            <span>Magnetic Snap</span>
+            <span class="omni-pop-chip-state">OFF</span>
+          </button>
+          <button type="button" class="omni-pop-chip omni-pop-view-chip" id="pop-toggle-frame" aria-pressed="true">
+            <span>Reference Frame</span>
+            <span class="omni-pop-chip-state">ON</span>
+          </button>
+        </div>
+        <div class="omni-pop-grid-chips" style="margin-top:4px;">
+          <button type="button" class="omni-pop-chip" id="pop-expand-canvas" title="Manually expand elastic world bounds (+900px)">
+            <span style="display:inline-flex;align-items:center;gap:6px;">${SVG_ICONS.expand}<span>Expand Canvas (+)</span></span>
+          </button>
+        </div>
+      </div>
+
       <!-- 1. Procedural Background Grid Pattern -->
       <div class="omni-pop-section">
         <div class="omni-pop-label-row">
@@ -818,6 +868,23 @@ export class VectorUIAndMenusFeature {
       }
     });
 
+    popover.querySelector('#pop-toggle-snap')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('btn-toggle-magnetic-snap')?.click();
+      this.syncAppearancePopoverState();
+    });
+
+    popover.querySelector('#pop-toggle-frame')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('btn-toggle-canvas-frame')?.click();
+      this.syncAppearancePopoverState();
+    });
+
+    popover.querySelector('#pop-expand-canvas')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('btn-expand-canvas')?.click();
+    });
+
     popover.querySelectorAll('[data-grid-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const val = btn.getAttribute('data-grid-mode');
@@ -859,6 +926,24 @@ export class VectorUIAndMenusFeature {
 
   syncAppearancePopoverState() {
     const state = store.getState();
+
+    const snapChip = document.getElementById('pop-toggle-snap');
+    if (snapChip) {
+      const snapOn = Boolean(state.magneticSnapOn);
+      snapChip.classList.toggle('active', snapOn);
+      snapChip.setAttribute('aria-pressed', String(snapOn));
+      const snapState = snapChip.querySelector('.omni-pop-chip-state');
+      if (snapState) snapState.textContent = snapOn ? 'ON' : 'OFF';
+    }
+
+    const frameChip = document.getElementById('pop-toggle-frame');
+    if (frameChip) {
+      const frameOn = state.showCanvasFrame !== false;
+      frameChip.classList.toggle('active', frameOn);
+      frameChip.setAttribute('aria-pressed', String(frameOn));
+      const frameState = frameChip.querySelector('.omni-pop-chip-state');
+      if (frameState) frameState.textContent = frameOn ? 'ON' : 'OFF';
+    }
 
     document.querySelectorAll('[data-board-theme]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-board-theme') === state.theme);
@@ -905,7 +990,7 @@ export class VectorUIAndMenusFeature {
     hamBtn.type = 'button';
     hamBtn.id = 'btn-top-hamburger';
     hamBtn.className = 'top-pill-btn';
-    hamBtn.title = 'Menu (Preferences, Themes, Grid Options, PDF, QA Telemetry)';
+    hamBtn.title = 'Menu (Preferences, Themes, View Options, PDF, QA Telemetry)';
     hamBtn.innerHTML = `
       <span>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
@@ -977,8 +1062,8 @@ export class VectorUIAndMenusFeature {
       <div class="omni-dropdown-divider" style="height:1px;background:var(--border-subtle);margin:3px 0;"></div>
 
       <button type="button" class="omni-hamburger-item" id="ham-item-board-grid">
-        <span class="omni-hamburger-item-left">${SVG_ICONS.paletteGrid}<span>Grid Options</span></span>
-        <span class="omni-hamburger-badge">Grid</span>
+        <span class="omni-hamburger-item-left">${SVG_ICONS.paletteGrid}<span>View &amp; Grid Options</span></span>
+        <span class="omni-hamburger-badge">View</span>
       </button>
       <button type="button" class="omni-hamburger-item" id="ham-item-import-pdf">
         <span class="omni-hamburger-item-left">${SVG_ICONS.pdfImport}<span>Import PDF</span></span>

@@ -6,8 +6,8 @@ import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
 import * as utils from './core/utils.js';
 import { BoardManager } from './canvas/board-manager.js';
-import { ToolbarController } from './ui/toolbar.js';
-import { ContextMenu } from './ui/context-menu.js';
+import { ToolbarController } from './ui/toolbar.js?v=3.1.43';
+import { ContextMenu } from './ui/context-menu.js?v=3.1.44';
 import { MinimapRadar } from './ui/minimap.js';
 import { DebugHud } from './ui/debug-hud.js';
 
@@ -547,7 +547,7 @@ async function bootstrapOmniBoard() {
     ['zoom-magnifier', './features/zoom-magnifier.js?v=3.1.9'],
     ['web-youtube-embeds', './features/web-youtube-embeds.js?v=3.1.9'],
     ['pdf-import-export', './features/pdf-import-export.js?v=3.1.9'],
-    ['vector-ui-and-menus', './features/vector-ui-and-menus.js?v=3.1.9'],
+    ['vector-ui-and-menus', './features/vector-ui-and-menus.js?v=3.1.42'],
     ['chemical-equations', './features/chemical-equations.js?v=3.1.9'],
     ['local-media-drop', './features/local-media-drop.js?v=3.1.9'],
     ['mindmap-flowchart', './features/mindmap-flowchart.js?v=3.1.9'],
@@ -555,7 +555,7 @@ async function bootstrapOmniBoard() {
     ['model-3d-viewer', './features/model-3d-viewer.js?v=3.1.9'],
     ['geometry-tools', './features/geometry-tools.js?v=3.1.9'],
     ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js?v=3.1.9'],
-    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.19'],
+    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.41'],
     ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js?v=3.1.9'],
     ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js?v=3.1.11'],
     ['stem-formula-vault', './features/stem-formula-vault.js?v=3.1.9'],

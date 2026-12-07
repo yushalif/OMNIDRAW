@@ -3366,6 +3366,124 @@ async createFolder(folderName, parentFolder) {
     historyManager.saveState('object:contrast-toggled');
   }
 
+  /**
+   * Recolors the active selection (ink strokes, text, tables, arrows, shapes and groups)
+   * from the Note 3-style selection palette. Skips graphs, images, PDF slides and formulas.
+   */
+  recolorActiveSelection(rawColor, isAuto = false, saveHistory = true) {
+    const active = this.canvas.getActiveObject();
+    if (!active) return false;
+
+    const stateNow = store.getState();
+    const color = isAuto
+      ? resolveAutoContrastColor(stateNow.theme, stateNow.customBgColor)
+      : rawColor;
+    if (!color) return false;
+
+    const baseColor = isAuto ? NEUTRAL_DARK_INK : color;
+    const isMulti = active.type === 'activeSelection';
+    const items = isMulti ? active.getObjects() : [active];
+
+    const skipTypes = new Set([
+      'cartesian-graph',
+      'interactive-table',
+      'local-image',
+      'pdf-slide',
+      'latex-math',
+      'chemical-equation'
+    ]);
+
+    const recolorLeaf = (obj) => {
+      if (!obj) return false;
+      const omni = String(obj.omniType || '');
+      if (skipTypes.has(omni) || isGraphObject(obj) || obj.type === 'image') return false;
+
+      if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+        let any = false;
+        obj.getObjects().forEach((child) => {
+          if (recolorLeaf(child)) any = true;
+        });
+        if (any) {
+          obj.set({
+            autoContrast: Boolean(isAuto),
+            baseStrokeColor: baseColor,
+            baseFillColor: baseColor
+          });
+          obj.dirty = true;
+        }
+        return any;
+      }
+
+      if (obj.type === 'i-text' || obj.type === 'textbox') {
+        obj.set({
+          fill: color,
+          baseFillColor: baseColor,
+          autoContrast: Boolean(isAuto)
+        });
+        obj.dirty = true;
+        return true;
+      }
+
+      const hasFill =
+        typeof obj.fill === 'string' && obj.fill !== 'transparent' && obj.fill !== 'none';
+      const hasStroke =
+        typeof obj.stroke === 'string' && obj.stroke !== 'transparent' && obj.stroke !== 'none';
+      if (!hasFill && !hasStroke) return false;
+
+      const updates = {
+        autoContrast: Boolean(isAuto),
+        baseStrokeColor: baseColor,
+        baseFillColor: baseColor
+      };
+      if (hasStroke) updates.stroke = color;
+      if (hasFill) updates.fill = color;
+      obj.set(updates);
+      obj.dirty = true;
+      return true;
+    };
+
+    let changed = false;
+
+    items.forEach((obj) => {
+      if (!obj) return;
+
+      if (isTableObject(obj) && obj.tableMeta) {
+        // Rebuilding a table inside a multi-selection would break the group, so skip it there.
+        if (isMulti) return;
+        const rebuilt = buildInteractiveTableGroup({
+          ...obj.tableMeta,
+          autoContrast: Boolean(isAuto),
+          textColor: color
+        });
+        rebuilt.set({
+          left: obj.left,
+          top: obj.top,
+          scaleX: obj.scaleX,
+          scaleY: obj.scaleY,
+          angle: obj.angle || 0,
+          flipX: Boolean(obj.flipX),
+          flipY: Boolean(obj.flipY),
+          omniId: obj.omniId
+        });
+        const idx = this.canvas.getObjects().indexOf(obj);
+        this.canvas.remove(obj);
+        this.canvas.insertAt(rebuilt, idx, false);
+        this.canvas.setActiveObject(rebuilt);
+        changed = true;
+        return;
+      }
+
+      if (recolorLeaf(obj)) changed = true;
+    });
+
+    if (changed) {
+      this.canvas.requestRenderAll();
+      this.updateSelectionTelemetry();
+      if (saveHistory) historyManager.saveState('selection:color');
+    }
+    return changed;
+  }
+
   toggleFixedStrokeWidthActive() {
     const active = this.canvas.getActiveObject();
     if (!active) return;

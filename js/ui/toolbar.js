@@ -289,7 +289,8 @@ export class ToolbarController {
         active.type === 'textbox' ||
         isTableObject(active) ||
         isGraphObject(active);
-      if (isTextOrTableOrGraph) {
+      const hasInkSelection = this.selectionHasInk(active);
+      if (isTextOrTableOrGraph || hasInkSelection) {
         this.popoverDismissed = false;
         this.syncToolbarUI();
       }
@@ -1982,6 +1983,13 @@ export class ToolbarController {
       } else {
         store.setState({ penColor: picked, penAutoContrast: false }, 'ink:config');
       }
+      if (this.applyColorToSelectedInk(picked, false, false)) {
+        if (this._inkColorHistoryTimer) clearTimeout(this._inkColorHistoryTimer);
+        this._inkColorHistoryTimer = setTimeout(() => {
+          historyManager.saveState('ink:color');
+          this._inkColorHistoryTimer = null;
+        }, 350);
+      }
       this.syncToolbarUI();
     });
 
@@ -2264,6 +2272,111 @@ export class ToolbarController {
     }
   }
 
+  /**
+   * True when the object is a freehand pen/highlighter stroke (or an ink group),
+   * as opposed to a shape, arrow, graph, table, mindmap node or other composite object.
+   */
+  isInkStrokeObject(obj) {
+    if (!obj) return false;
+    const omni = String(obj.omniType || '');
+    if (obj.shapeMeta || omni.startsWith('shape-') || omni.startsWith('test-')) return false;
+    if (omni === 'ink' || omni === 'highlighter') return true;
+    if (obj.type === 'path') {
+      return Boolean(
+        obj.centerlinePoints ||
+        obj.baseStrokeColor ||
+        obj.autoContrast !== undefined
+      );
+    }
+    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+      if (omni !== 'user-group' && omni !== 'ink') return false;
+      return obj.getObjects().some((child) => this.isInkStrokeObject(child));
+    }
+    return false;
+  }
+
+  findFirstInkLeaf(obj) {
+    if (!obj) return null;
+    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+      const children = obj.getObjects();
+      for (let i = 0; i < children.length; i += 1) {
+        const found = this.findFirstInkLeaf(children[i]);
+        if (found) return found;
+      }
+      return null;
+    }
+    return this.isInkStrokeObject(obj) ? obj : null;
+  }
+
+  selectionHasInk(active) {
+    if (!active) return false;
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    return items.some((item) => this.isInkStrokeObject(item));
+  }
+
+  recolorInkObject(obj, color, isAuto, force = false) {
+    if (!obj) return false;
+
+    if (obj.type === 'group' && typeof obj.getObjects === 'function') {
+      const omni = String(obj.omniType || '');
+      if (omni !== 'ink' && omni !== 'user-group') return false;
+      let groupChanged = false;
+      obj.getObjects().forEach((child) => {
+        if (this.recolorInkObject(child, color, isAuto, true)) groupChanged = true;
+      });
+      if (groupChanged) {
+        obj.set({
+          autoContrast: Boolean(isAuto),
+          baseStrokeColor: isAuto ? '#1e293b' : color
+        });
+        obj.dirty = true;
+      }
+      return groupChanged;
+    }
+
+    if (!force && !this.isInkStrokeObject(obj)) return false;
+    if (force && obj.type !== 'path' && obj.omniType !== 'ink' && obj.omniType !== 'highlighter') {
+      return false;
+    }
+
+    const hasFill =
+      typeof obj.fill === 'string' && obj.fill !== 'transparent' && obj.fill !== 'none';
+    const updates = {
+      autoContrast: Boolean(isAuto),
+      baseStrokeColor: isAuto ? '#1e293b' : color,
+      baseFillColor: isAuto ? '#1e293b' : color
+    };
+    if (obj.stroke || !hasFill) updates.stroke = color;
+    if (hasFill) updates.fill = color;
+    obj.set(updates);
+    obj.dirty = true;
+    return true;
+  }
+
+  applyColorToSelectedInk(rawColor, isAuto = false, saveHistory = true) {
+    const canvas = this.boardManager?.canvas;
+    if (!canvas) return false;
+    const active = canvas.getActiveObject();
+    if (!active) return false;
+    const stateNow = store.getState();
+    const color = isAuto
+      ? resolveAutoContrastColor(stateNow.theme, stateNow.customBgColor)
+      : rawColor;
+    if (!color) return false;
+
+    const items = active.type === 'activeSelection' ? active.getObjects() : [active];
+    let changed = false;
+    items.forEach((item) => {
+      if (this.recolorInkObject(item, color, isAuto)) changed = true;
+    });
+
+    if (changed) {
+      canvas.requestRenderAll();
+      if (saveHistory) historyManager.saveState('ink:color');
+    }
+    return changed;
+  }
+
   renderSwatches() {
     const state = store.getState();
     const tool = state.activeTool;
@@ -2287,6 +2400,19 @@ export class ToolbarController {
     } else if (tool === 'shapes') {
       currentColor = state.shapeColor;
       currentAutoContrast = state.shapeAutoContrast;
+    }
+
+    // When one or more ink strokes are selected, mirror the selection's color in the palette.
+    const activeSel = this.boardManager.canvas.getActiveObject();
+    const sampleInk = this.selectionHasInk(activeSel) ? this.findFirstInkLeaf(activeSel) : null;
+    if (sampleInk) {
+      const sampleColor =
+        sampleInk.baseStrokeColor ||
+        (typeof sampleInk.stroke === 'string' ? sampleInk.stroke : null) ||
+        (typeof sampleInk.fill === 'string' ? sampleInk.fill : null) ||
+        state.penColor;
+      currentColor = sampleColor;
+      currentAutoContrast = Boolean(sampleInk.autoContrast);
     }
 
     const isCustomColor = !currentAutoContrast && currentColor !== 'AUTO' &&
@@ -2321,8 +2447,8 @@ export class ToolbarController {
           : !state.shapeAutoContrast && state.shapeColor.toLowerCase() === sw.color.toLowerCase();
       } else {
         isActive = sw.autoContrast
-          ? state.penAutoContrast
-          : !state.penAutoContrast && state.penColor.toLowerCase() === sw.color.toLowerCase();
+          ? currentAutoContrast
+          : !currentAutoContrast && String(currentColor).toLowerCase() === sw.color.toLowerCase();
       }
 
       if (isActive) {
@@ -2357,7 +2483,9 @@ export class ToolbarController {
           const resolvedCol = sw.autoContrast
             ? resolveAutoContrastColor(stateNow.theme, stateNow.customBgColor)
             : sw.color;
-          if (activeObj && (activeObj.type === 'i-text' || activeObj.type === 'textbox')) {
+          if (this.applyColorToSelectedInk(sw.autoContrast ? null : sw.color, Boolean(sw.autoContrast))) {
+            // Selected ink strokes were recolored from the palette.
+          } else if (activeObj && (activeObj.type === 'i-text' || activeObj.type === 'textbox')) {
             activeObj.set({
               fill: resolvedCol,
               autoContrast: Boolean(sw.autoContrast),
@@ -2501,6 +2629,13 @@ export class ToolbarController {
       else if (tool === 'laser') currentColor = state.laserColor;
       else if (tool === 'arrows') currentColor = state.arrowColor;
       else if (tool === 'shapes') currentColor = state.shapeColor;
+      const activeForColor = this.boardManager?.canvas?.getActiveObject();
+      const sampleInk = this.selectionHasInk(activeForColor)
+        ? this.findFirstInkLeaf(activeForColor)
+        : null;
+      if (sampleInk && sampleInk.baseStrokeColor) {
+        currentColor = sampleInk.baseStrokeColor;
+      }
       if (this.customColorInput.value !== currentColor) {
         this.customColorInput.value = currentColor;
       }
@@ -2553,6 +2688,8 @@ export class ToolbarController {
       activeCanvasObj && (activeCanvasObj.type === 'i-text' || activeCanvasObj.type === 'textbox')
     );
     const isTableSelected = Boolean(activeCanvasObj && isTableObject(activeCanvasObj));
+    const isInkSelectedMode =
+      tool === 'select' && Boolean(activeCanvasObj && this.selectionHasInk(activeCanvasObj));
     const isTextOrTableMode =
       tool === 'text' ||
       tool === 'table' ||
@@ -2566,7 +2703,8 @@ export class ToolbarController {
       tool === 'arrows' ||
       tool === 'shapes' ||
       isGraphMode ||
-      isTextOrTableMode;
+      isTextOrTableMode ||
+      isInkSelectedMode;
 
     // Respect `this.popoverDismissed` so the popover stays hidden once the user touches the board!
     const showPopover = canHavePopover && !this.popoverDismissed;
@@ -2593,6 +2731,14 @@ export class ToolbarController {
         this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.arrows}</span><span>Lines &amp; Arrows</span>`;
       } else if (isShapes) {
         this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.shapes}</span><span>2D / 3D Shapes</span>`;
+      } else if (isInkSelectedMode) {
+        const inkCount =
+          activeCanvasObj && activeCanvasObj.type === 'activeSelection'
+            ? activeCanvasObj.getObjects().length
+            : 1;
+        this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.ballpoint}</span><span>${
+          inkCount > 1 ? `${inkCount} Ink Strokes` : 'Ink Stroke'
+        }</span>`;
       } else if (isGraphMode) {
         this.optionsModeBadge.innerHTML = `<span>${TOOLBAR_SVGS.graph}</span><span>Cartesian Axes</span>`;
       } else if (isTextOrTableMode) {
@@ -2604,6 +2750,12 @@ export class ToolbarController {
 
       this.penBrushGroup.classList.toggle('hidden', !isPen);
       this.pressureToggleBtn.classList.toggle('hidden', !isPen);
+      if (this.penZoomScaleBtn) {
+        this.penZoomScaleBtn.classList.toggle('hidden', isInkSelectedMode);
+      }
+      if (this.smartInkingBtn) {
+        this.smartInkingBtn.classList.toggle('hidden', isInkSelectedMode);
+      }
       this.eraserModeGroup.classList.toggle('hidden', !isEraser);
       if (this.arrowsTypeGroup) {
         this.arrowsTypeGroup.classList.toggle('hidden', !isArrows);
@@ -2622,10 +2774,16 @@ export class ToolbarController {
         this.fixedWidthToggleBtn.classList.toggle('hidden', !(isArrows || isShapes));
       }
       if (this.sliderDivider) {
-        this.sliderDivider.classList.toggle('hidden', isGraphMode || isTextOrTableMode);
+        this.sliderDivider.classList.toggle(
+          'hidden',
+          isGraphMode || isTextOrTableMode || isInkSelectedMode
+        );
       }
       if (this.sliderSection) {
-        this.sliderSection.classList.toggle('hidden', isGraphMode || isTextOrTableMode);
+        this.sliderSection.classList.toggle(
+          'hidden',
+          isGraphMode || isTextOrTableMode || isInkSelectedMode
+        );
       }
 
       if (isShapes && this.shapes2DPalette && this.shapes3DPalette) {

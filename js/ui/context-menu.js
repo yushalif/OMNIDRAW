@@ -7,6 +7,8 @@
 import { store } from '../core/state.js';
 import { VECTOR_ICONS } from './vector-icons.js';
 
+const AUTO_SWATCH_COLOR = '#1e293b';
+
 export class ContextMenu {
   constructor(menuEl, boardManager) {
     this.menuEl = menuEl;
@@ -19,17 +21,36 @@ export class ContextMenu {
     this.fixedWidthBtn = document.getElementById('ctx-btn-fixed-width');
     this.groupBtn = document.getElementById('ctx-btn-group');
     this.groupLabelEl = document.getElementById('ctx-label-group');
+    this.paletteBtn = document.getElementById('ctx-btn-palette');
+    this.paletteTray = document.getElementById('ctx-palette-tray');
+    this.customColorInput = document.getElementById('ctx-custom-color');
 
     this.bindEvents();
   }
 
   bindEvents() {
     this.menuEl.addEventListener('click', (e) => {
+      const swatch = e.target.closest('.ctx-swatch[data-ctx-color]');
+      if (swatch) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.applyPaletteColor(swatch.getAttribute('data-ctx-color'), swatch.dataset.ctxAuto === 'true');
+        return;
+      }
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const action = btn.getAttribute('data-action');
       this.executeAction(action);
     });
+
+    if (this.customColorInput) {
+      this.customColorInput.addEventListener('input', (e) => {
+        this.applyPaletteColor(e.target.value, false, false);
+      });
+      this.customColorInput.addEventListener('change', (e) => {
+        this.applyPaletteColor(e.target.value, false, true);
+      });
+    }
 
     window.addEventListener('pointerdown', (e) => {
       if (!this.menuEl.classList.contains('hidden') && !this.menuEl.contains(e.target)) {
@@ -48,6 +69,7 @@ export class ContextMenu {
 
   open(targetObj, clientX, clientY) {
     if (!targetObj) return;
+    this.togglePalette(false);
     this.syncButtonStates();
     this.menuEl.classList.remove('hidden');
 
@@ -73,6 +95,7 @@ export class ContextMenu {
 
   hide() {
     this.menuEl.classList.add('hidden');
+    this.togglePalette(false);
   }
 
   syncButtonStates() {
@@ -93,6 +116,8 @@ export class ContextMenu {
     if (this.badgesEl) {
       this.badgesEl.innerHTML = badges.join(' ');
     }
+
+    this.syncPaletteState();
 
     if (this.lockBtn) {
       this.lockBtn.classList.toggle('active', omniLocked);
@@ -136,6 +161,85 @@ export class ContextMenu {
     }
   }
 
+  getActiveSelectionColor() {
+    const canvas = this.boardManager?.canvas;
+    const active = canvas?.getActiveObject();
+    if (!active) return { color: null, auto: false };
+
+    const findLeaf = (obj) => {
+      if (!obj) return null;
+      if (obj.type === 'activeSelection' && typeof obj.getObjects === 'function') {
+        const kids = obj.getObjects();
+        for (let i = 0; i < kids.length; i += 1) {
+          const found = findLeaf(kids[i]);
+          if (found) return found;
+        }
+        return null;
+      }
+      return obj;
+    };
+
+    const leaf = findLeaf(active);
+    if (!leaf) return { color: null, auto: false };
+
+    const auto = Boolean(leaf.autoContrast);
+    let color = leaf.baseStrokeColor || leaf.baseFillColor || null;
+    if (!color) {
+      if (leaf.type === 'i-text' || leaf.type === 'textbox') {
+        color = typeof leaf.fill === 'string' ? leaf.fill : null;
+      } else if (typeof leaf.stroke === 'string' && leaf.stroke !== 'none') {
+        color = leaf.stroke;
+      } else if (typeof leaf.fill === 'string' && leaf.fill !== 'none') {
+        color = leaf.fill;
+      }
+    }
+    return { color, auto };
+  }
+
+  syncPaletteState() {
+    if (!this.paletteTray || this.paletteTray.classList.contains('hidden')) return;
+    const { color, auto } = this.getActiveSelectionColor();
+    const normalized = String(color || '').toLowerCase();
+
+    this.paletteTray.querySelectorAll('.ctx-swatch[data-ctx-color]').forEach((swatch) => {
+      const isAuto = swatch.dataset.ctxAuto === 'true';
+      const swatchColor = String(swatch.getAttribute('data-ctx-color')).toLowerCase();
+      const isActive = isAuto
+        ? auto
+        : !auto && Boolean(normalized) && swatchColor === normalized;
+      swatch.classList.toggle('active', isActive);
+    });
+
+    if (this.customColorInput) {
+      const hex = /^#[0-9a-f]{6}$/i.test(color || '') ? color : AUTO_SWATCH_COLOR;
+      this.customColorInput.value = hex;
+    }
+  }
+
+  applyPaletteColor(rawColor, isAuto = false, saveHistory = true) {
+    if (!this.boardManager?.recolorActiveSelection) return;
+    const color = isAuto ? null : rawColor;
+    const changed = this.boardManager.recolorActiveSelection(color, Boolean(isAuto), saveHistory);
+    if (changed) this.syncPaletteState();
+  }
+
+  togglePalette(force) {
+    if (!this.paletteTray || !this.paletteBtn) return;
+    const shouldShow =
+      typeof force === 'boolean' ? force : this.paletteTray.classList.contains('hidden');
+    this.paletteTray.classList.toggle('hidden', !shouldShow);
+    this.paletteBtn.classList.toggle('active', shouldShow);
+    if (shouldShow) {
+      this.syncPaletteState();
+      // Keep the expanded menu inside the viewport when opened near the bottom edge.
+      const rect = this.menuEl.getBoundingClientRect();
+      const pad = 12;
+      if (rect.bottom > window.innerHeight - pad) {
+        this.menuEl.style.top = `${Math.max(60, window.innerHeight - rect.height - pad)}px`;
+      }
+    }
+  }
+
   executeAction(action) {
     switch (action) {
       case 'toggle-lock':
@@ -143,8 +247,12 @@ export class ContextMenu {
         this.syncButtonStates();
         break;
       case 'clone':
+      case 'copy':
         this.boardManager.cloneActiveSelection();
         this.hide();
+        break;
+      case 'toggle-palette':
+        this.togglePalette();
         break;
       case 'toggle-cloner':
         this.boardManager.toggleInfiniteClonerActive();
