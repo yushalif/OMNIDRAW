@@ -1469,13 +1469,17 @@ async createFolder(folderName, parentFolder) {
     this.workspaceEl.addEventListener('drop', async (e) => {
       const files = e.dataTransfer?.files;
       if (!files || files.length === 0) return;
+      // Always clear the "drop files" overlay, even if this handler swallows the event.
+      window.__OMNIBOARD__?.features?.get('local-media-drop')?.hideDropOverlay?.();
       for (const file of files) {
         const isPdf =
           file.type === 'application/pdf' ||
           (file.name && file.name.toLowerCase().endsWith('.pdf'));
         if (isPdf) {
           e.preventDefault();
-          e.stopPropagation();
+          // Mark the event instead of stopping propagation so the window-level drop
+          // engine can still clean up its overlay without importing the file twice.
+          e.__omniPdfHandled = true;
           const pdfFeature =
             window.__OMNIBOARD__?.features?.get('pdf-import-export') ||
             window.__OMNIBOARD__?.features?.get('pdf-engine');

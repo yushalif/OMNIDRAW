@@ -989,49 +989,70 @@ export class LocalMediaDropFeature {
       document.body.appendChild(banner);
     }
 
-    let dragDepth = 0;
+    let lastDragActivity = 0;
+    let dragWatchdog = null;
 
-    window.addEventListener('dragenter', (e) => {
-      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) {
-        return;
+    const hideDropOverlay = () => {
+      lastDragActivity = 0;
+      document.body.classList.remove('is-dragging-files-active');
+      banner.classList.add('hidden');
+      if (dragWatchdog) {
+        window.clearInterval(dragWatchdog);
+        dragWatchdog = null;
       }
-      e.preventDefault();
-      dragDepth += 1;
+    };
+
+    const showDropOverlay = () => {
+      lastDragActivity = Date.now();
       document.body.classList.add('is-dragging-files-active');
       banner.classList.remove('hidden');
+      // Safety net: `dragover` repeats continuously during a real drag. If it stops
+      // (drop landed on an iframe/inner handler that swallowed the event, drag was
+      // cancelled, or the pointer left the window), force the overlay away so it can
+      // never stay stuck on screen.
+      if (!dragWatchdog) {
+        dragWatchdog = window.setInterval(() => {
+          if (!lastDragActivity || Date.now() - lastDragActivity > 1200) {
+            hideDropOverlay();
+          }
+        }, 250);
+      }
+    };
+
+    // Exposed so other modules (board drop routing, PDF import) can clear the overlay.
+    this.hideDropOverlay = hideDropOverlay;
+    this.showDropOverlay = showDropOverlay;
+
+    const dragHasFiles = (e) =>
+      Boolean(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+
+    window.addEventListener('dragenter', (e) => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      showDropOverlay();
     });
 
     window.addEventListener('dragover', (e) => {
-      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) {
-        return;
-      }
+      if (!dragHasFiles(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
+      if (banner.classList.contains('hidden')) {
+        showDropOverlay();
+      } else {
+        lastDragActivity = Date.now();
+      }
     });
 
     window.addEventListener('dragleave', (e) => {
-      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) {
-        return;
-      }
-      e.preventDefault();
-      dragDepth -= 1;
-      if (dragDepth <= 0) {
-        dragDepth = 0;
-        document.body.classList.remove('is-dragging-files-active');
-        banner.classList.add('hidden');
-      }
+      if (!dragHasFiles(e)) return;
+      // relatedTarget is null when the pointer leaves the browser window entirely.
+      if (!e.relatedTarget) hideDropOverlay();
     });
 
-    window.addEventListener('dragend', () => {
-      dragDepth = 0;
-      document.body.classList.remove('is-dragging-files-active');
-      banner.classList.add('hidden');
-    });
+    window.addEventListener('dragend', hideDropOverlay);
 
     window.addEventListener('drop', async (e) => {
-      dragDepth = 0;
-      document.body.classList.remove('is-dragging-files-active');
-      banner.classList.add('hidden');
+      hideDropOverlay();
 
       if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) {
         return;
@@ -1052,8 +1073,8 @@ export class LocalMediaDropFeature {
         e.stopPropagation();
       }
 
-      // Handle PDF drops directly and reliably
-      if (pdfFiles.length > 0) {
+      // Handle PDF drops directly and reliably (unless the board drop router already did)
+      if (pdfFiles.length > 0 && !e.__omniPdfHandled) {
         const pdfFeature = this.boardManager?.features?.get('pdf-import-export');
         if (pdfFeature && typeof pdfFeature.importPdfDocument === 'function') {
           for (const pdfFile of pdfFiles) {

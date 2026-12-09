@@ -20,6 +20,8 @@ import {
 
 const PDFJS_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const PDFJS_STANDARD_FONTS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/';
+const PDFJS_CMAPS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/';
 const PDFLIB_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
 
 const EXPORT_WIDTH = 1920;
@@ -73,6 +75,45 @@ function parseCssColorToRgb(colorStr, fallback = { r: 0.97, g: 0.98, b: 0.99, al
 
 function loadScriptOnce(id, src) {
   return loadScript(src, { id });
+}
+
+/**
+ * Converts serialized SVG markup into a data URL that stays resolution-independent
+ * when Fabric draws it onto the board canvas at any zoom level.
+ */
+function svgMarkupToDataUrl(svgMarkup) {
+  const bytes = new TextEncoder().encode(svgMarkup);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return `data:image/svg+xml;base64,${window.btoa(binary)}`;
+}
+
+/** Draws a vector data URL into the 307×173 sidebar thumbnail canvas. Resolves null on decode failure. */
+function rasterizeDataUrlToThumbCanvas(dataUrl) {
+  return new Promise((resolve) => {
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 307;
+    thumbCanvas.height = 173;
+    const tCtx = thumbCanvas.getContext('2d');
+    tCtx.fillStyle = '#ffffff';
+    tCtx.fillRect(0, 0, thumbCanvas.width, thumbCanvas.height);
+
+    const img = new Image();
+    img.onload = () => {
+      try {
+        tCtx.drawImage(img, 0, 0, thumbCanvas.width, thumbCanvas.height);
+      } catch (err) {
+        resolve(null);
+        return;
+      }
+      resolve(thumbCanvas);
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
 }
 
 function injectPdfPluginStyles() {
@@ -318,6 +359,9 @@ export class PdfImportExportFeature {
   }
 
   async importPdfDocument(file) {
+    // Any PDF import means the drag gesture is over — never leave the drop overlay stuck.
+    document.body.classList.remove('is-dragging-files-active');
+    document.getElementById('omni-drop-overlay-banner')?.classList.add('hidden');
     if (!file || this.isBusy) return;
     this.isBusy = true;
 
@@ -337,7 +381,14 @@ export class PdfImportExportFeature {
       const pdfBase64 = arrayBufferToBase64(pdfBytesCopy);
       importedVectorPdfStore.set(pdfDocId, pdfBytesCopy);
 
-      const loadingTask = window.pdfjsLib.getDocument({ data: rawArrayBuffer });
+      const loadingTask = window.pdfjsLib.getDocument({
+        data: rawArrayBuffer,
+        // Font/file payloads are required so the SVG backend can embed real vector fonts.
+        fontExtraProperties: true,
+        standardFontDataUrl: PDFJS_STANDARD_FONTS_URL,
+        cMapUrl: PDFJS_CMAPS_URL,
+        cMapPacked: true
+      });
       const pdfDoc = await loadingTask.promise;
       const numPages = pdfDoc.numPages;
 
@@ -359,6 +410,7 @@ export class PdfImportExportFeature {
       }
 
       const cleanDocName = file.name.replace(/\.pdf$/i, '').slice(0, 28);
+      let rasterFallbackCount = 0;
 
       for (let pageNum = 1; pageNum <= numPages; pageNum += 1) {
         const pct = Math.round(((pageNum - 1) / numPages) * 88) + 8;
@@ -382,8 +434,9 @@ export class PdfImportExportFeature {
         const placedTop = Math.round((EXPORT_HEIGHT - placedH) / 2);
 
         // Render slide for the interactive Fabric board (attempts SVG vector first, then lossless 3x crisp PNG)
-        const { displayDataUrl, renderWidth, renderHeight, thumbCanvas } =
+        const { displayDataUrl, renderWidth, renderHeight, thumbCanvas, isVector } =
           await this.renderPdfPageForCanvasDisplay(pdfPage, origViewport);
+        if (!isVector) rasterFallbackCount += 1;
 
         const fabricScaleX = placedW / renderWidth;
         const fabricScaleY = placedH / renderHeight;
@@ -408,7 +461,8 @@ export class PdfImportExportFeature {
             placedLeft,
             placedTop,
             placedWidth: placedW,
-            placedHeight: placedH
+            placedHeight: placedH,
+            displayMode: isVector ? 'vector-svg' : 'raster-fallback'
           }
         });
 
@@ -447,9 +501,20 @@ export class PdfImportExportFeature {
       }, 60);
 
       if (this.onToast) {
-        this.onToast(
-          `Imported ${numPages} Vector PDF Slide(s) — Original vector text & paths preserved for PDF export!`
-        );
+        const vectorCount = numPages - rasterFallbackCount;
+        if (rasterFallbackCount === 0) {
+          this.onToast(
+            `Imported ${numPages} Vector PDF Slide(s) — text and paths stay razor-sharp at any zoom.`
+          );
+        } else if (vectorCount === 0) {
+          this.onToast(
+            `Imported ${numPages} PDF Slide(s). This document uses unsupported vector operators, so high-resolution raster pages were used.`
+          );
+        } else {
+          this.onToast(
+            `Imported ${numPages} PDF Slide(s) — ${vectorCount} vector, ${rasterFallbackCount} high-resolution raster fallback.`
+          );
+        }
       }
     } catch (err) {
       console.error('[OmniBoard PDF Import Error]:', err);
@@ -463,11 +528,79 @@ export class PdfImportExportFeature {
   }
 
   /**
-   * Renders a PDF page for on-screen Fabric display using SVGGraphics when supported
-   * (or lossless 2.75x PNG if embedded fonts/shadings require canvas rasterizer on screen),
-   * while the original PDF vector stream is kept in `importedVectorPdfStore` for 100% vector PDF export.
+   * Renders a PDF page for the interactive Fabric board.
+   * Tries the true-vector SVG backend first so slides stay perfectly sharp at any zoom,
+   * and falls back to a high-resolution lossless PNG only if the page uses operators
+   * the SVG backend cannot represent.
+   * The original PDF byte stream is always kept in `importedVectorPdfStore` for export.
    */
   async renderPdfPageForCanvasDisplay(pdfPage, origViewport) {
+    try {
+      const vectorResult = await this.renderPdfPageAsVectorSvg(pdfPage);
+      if (vectorResult) return vectorResult;
+    } catch (err) {
+      console.warn(
+        '[OmniBoard PDF] Vector SVG rendering was not possible for this page; using high-resolution raster fallback.',
+        err
+      );
+    }
+    return this.renderPdfPageAsRaster(pdfPage, origViewport);
+  }
+
+  /**
+   * Builds a resolution-independent SVG data URL from the PDF page's operator list.
+   * Text and paths remain vector; embedded fonts/images are inlined as data URLs so the
+   * SVG can be safely used as an `<img>` source inside Fabric.
+   */
+  async renderPdfPageAsVectorSvg(pdfPage) {
+    const pdfjsLib = window.pdfjsLib;
+    if (!pdfjsLib || typeof pdfjsLib.SVGGraphics !== 'function') return null;
+
+    const svgViewport = pdfPage.getViewport({ scale: 1.0 });
+    const operatorList = await pdfPage.getOperatorList();
+
+    // forceDataSchema = true inlines fonts and raster images as data: URLs, which is
+    // mandatory for SVG-as-image rendering (external/blob resources are blocked).
+    const svgGfx = new pdfjsLib.SVGGraphics(pdfPage.commonObjs, pdfPage.objs, true);
+    svgGfx.embedFonts = true;
+
+    const svgEl = await svgGfx.getSVG(operatorList, svgViewport);
+    if (!svgEl) return null;
+
+    let svgMarkup = new XMLSerializer().serializeToString(svgEl);
+    if (!svgMarkup || svgMarkup.length < 40) return null;
+
+    // Normalize pdf.js's prefixed `svg:` elements into a plain SVG document.
+    svgMarkup = svgMarkup
+      .replace(/<svg:([a-zA-Z0-9]+)/g, '<$1')
+      .replace(/<\/svg:([a-zA-Z0-9]+)/g, '</$1')
+      .replace(/\sxmlns:svg="[^"]*"/g, '');
+
+    if (!/<svg\b[^>]*\sxmlns=/.test(svgMarkup)) {
+      svgMarkup = svgMarkup.replace(/<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+
+    // PDF pages are transparent by default; give the slide a solid white paper background.
+    svgMarkup = svgMarkup.replace(
+      /(<svg\b[^>]*>)/,
+      '$1<rect width="100%" height="100%" fill="#ffffff"/>'
+    );
+
+    const displayDataUrl = svgMarkupToDataUrl(svgMarkup);
+    const thumbCanvas = await rasterizeDataUrlToThumbCanvas(displayDataUrl);
+    if (!thumbCanvas) return null;
+
+    return {
+      displayDataUrl,
+      renderWidth: Math.max(1, Math.ceil(svgViewport.width)),
+      renderHeight: Math.max(1, Math.ceil(svgViewport.height)),
+      thumbCanvas,
+      isVector: true
+    };
+  }
+
+  /** High-resolution PNG fallback used only for pages the SVG backend cannot handle. */
+  async renderPdfPageAsRaster(pdfPage, origViewport) {
     const hiDpiScale = Math.min(
       3.0,
       Math.max(2.2, Math.max(EXPORT_WIDTH / origViewport.width, EXPORT_HEIGHT / origViewport.height) * 1.65)
@@ -501,7 +634,8 @@ export class PdfImportExportFeature {
       displayDataUrl: offCanvas.toDataURL('image/png'),
       renderWidth: offCanvas.width,
       renderHeight: offCanvas.height,
-      thumbCanvas
+      thumbCanvas,
+      isVector: false
     };
   }
 

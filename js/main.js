@@ -5,7 +5,7 @@
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
 import * as utils from './core/utils.js';
-import { BoardManager } from './canvas/board-manager.js';
+import { BoardManager } from './canvas/board-manager.js?v=3.1.48';
 import { ToolbarController } from './ui/toolbar.js?v=3.1.43';
 import { ContextMenu } from './ui/context-menu.js?v=3.1.44';
 import { MinimapRadar } from './ui/minimap.js';
@@ -546,10 +546,10 @@ async function bootstrapOmniBoard() {
     ['latex-math-and-fonts', './features/latex-math-and-fonts.js?v=3.1.9'],
     ['zoom-magnifier', './features/zoom-magnifier.js?v=3.1.9'],
     ['web-youtube-embeds', './features/web-youtube-embeds.js?v=3.1.9'],
-    ['pdf-import-export', './features/pdf-import-export.js?v=3.1.9'],
+    ['pdf-import-export', './features/pdf-import-export.js?v=3.1.48'],
     ['vector-ui-and-menus', './features/vector-ui-and-menus.js?v=3.1.42'],
     ['chemical-equations', './features/chemical-equations.js?v=3.1.9'],
-    ['local-media-drop', './features/local-media-drop.js?v=3.1.9'],
+    ['local-media-drop', './features/local-media-drop.js?v=3.1.48'],
     ['mindmap-flowchart', './features/mindmap-flowchart.js?v=3.1.9'],
     ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js?v=3.1.9'],
     ['model-3d-viewer', './features/model-3d-viewer.js?v=3.1.9'],
