@@ -25,10 +25,80 @@ export class ContextMenu {
     this.paletteTray = document.getElementById('ctx-palette-tray');
     this.customColorInput = document.getElementById('ctx-custom-color');
 
+    this.quickbarEl = null;
+    this.buildQuickbar();
+
     this.bindEvents();
   }
 
+  /**
+   * Thin vertical quick-action sidebar that appears at the top-right of any selection.
+   * It mirrors the Note 3 menu actions but stays visible by default while an object is selected.
+   */
+  buildQuickbar() {
+    if (document.getElementById('omni-selection-quickbar')) {
+      this.quickbarEl = document.getElementById('omni-selection-quickbar');
+      return;
+    }
+    const bar = document.createElement('div');
+    bar.id = 'omni-selection-quickbar';
+    bar.className = 'selection-quickbar hidden';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', 'Selection Actions');
+    bar.innerHTML = `
+      <button type="button" class="quickbar-close" data-quick-action="dismiss" title="Dismiss selection toolbar">${VECTOR_ICONS.cross}</button>
+      <button type="button" data-quick-action="toggle-lock" title="Lock / Unlock">${VECTOR_ICONS.lock}</button>
+      <button type="button" data-quick-action="toggle-autocontrast" title="Auto-Contrast Ink">◑</button>
+      <button type="button" data-quick-action="toggle-fixed-width" title="Stroke Width: Scales on Resize">${VECTOR_ICONS.ruler}</button>
+      <span class="quickbar-sep"></span>
+      <button type="button" data-quick-action="bring-forward" title="Bring Forward">${VECTOR_ICONS.bringForward}</button>
+      <button type="button" data-quick-action="send-backward" title="Send Backward">${VECTOR_ICONS.sendBackward}</button>
+      <button type="button" data-quick-action="flip-h" title="Flip Horizontal">${VECTOR_ICONS.flipH}</button>
+      <span class="quickbar-sep"></span>
+      <button type="button" data-quick-action="copy" title="Copy / Duplicate">${VECTOR_ICONS.clipboard}</button>
+      <button type="button" data-quick-action="palette" title="Color Palette">${VECTOR_ICONS.palette}</button>
+      <span class="quickbar-sep"></span>
+      <button type="button" class="quickbar-danger" data-quick-action="delete" title="Delete">${VECTOR_ICONS.trash}</button>
+    `;
+    document.body.appendChild(bar);
+    this.quickbarEl = bar;
+  }
+
   bindEvents() {
+    if (this.quickbarEl) {
+      this.quickbarEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.quickbarEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-quick-action]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const action = btn.getAttribute('data-quick-action');
+        if (action === 'dismiss') {
+          this.hideQuickbar();
+          return;
+        }
+        if (action === 'palette') {
+          this.openMenuFromQuickbar();
+          return;
+        }
+        this.executeAction(action);
+        this.syncQuickbarState();
+      });
+    }
+
+    const canvas = this.boardManager?.canvas;
+    if (canvas) {
+      const refresh = () => {
+        if (this.menuEl.classList.contains('hidden')) this.scheduleQuickbarUpdate();
+      };
+      ['object:moving', 'object:scaling', 'object:rotating', 'selection:created', 'selection:updated', 'selection:cleared', 'after:render'].forEach(
+        (evt) => canvas.on(evt, refresh)
+      );
+      canvas.on('text:editing:entered', () => this.hideQuickbar());
+      canvas.on('text:editing:exited', () => this.showQuickbar());
+    }
+    window.addEventListener('resize', () => this.scheduleQuickbarUpdate());
+
     this.menuEl.addEventListener('click', (e) => {
       const swatch = e.target.closest('.ctx-swatch[data-ctx-color]');
       if (swatch) {
@@ -61,14 +131,23 @@ export class ContextMenu {
     store.on('selection:changed', (state) => {
       if (state.selectedCount === 0) {
         this.hide();
-      } else if (!this.menuEl.classList.contains('hidden')) {
-        this.syncButtonStates();
+        this.hideQuickbar();
+      } else {
+        if (!this.menuEl.classList.contains('hidden')) {
+          this.syncButtonStates();
+        }
+        this.showQuickbar();
       }
+    });
+
+    store.on('state:changed', (state) => {
+      if (state.presentationMode) this.hideQuickbar();
     });
   }
 
   open(targetObj, clientX, clientY) {
     if (!targetObj) return;
+    this.hideQuickbar();
     this.togglePalette(false);
     this.syncButtonStates();
     this.menuEl.classList.remove('hidden');
@@ -96,6 +175,105 @@ export class ContextMenu {
   hide() {
     this.menuEl.classList.add('hidden');
     this.togglePalette(false);
+    const active = this.boardManager?.canvas?.getActiveObject();
+    if (active && !active.isEditing) this.showQuickbar();
+  }
+
+  showQuickbar() {
+    if (!this.quickbarEl) return;
+    const active = this.boardManager?.canvas?.getActiveObject();
+    if (!active || active.isEditing || store.getState().presentationMode) {
+      this.hideQuickbar();
+      return;
+    }
+    this.syncQuickbarState();
+    this.quickbarEl.classList.remove('hidden');
+    this.updateQuickbarPosition();
+  }
+
+  hideQuickbar() {
+    if (this.quickbarEl) this.quickbarEl.classList.add('hidden');
+  }
+
+  scheduleQuickbarUpdate() {
+    if (!this.quickbarEl || this.quickbarEl.classList.contains('hidden')) return;
+    if (this._quickbarRaf) return;
+    this._quickbarRaf = window.requestAnimationFrame(() => {
+      this._quickbarRaf = null;
+      this.updateQuickbarPosition();
+      this.syncQuickbarState();
+    });
+  }
+
+  /**
+   * Docks the thin sidebar just outside the selection's top-right corner.
+   * Flips to the left side when there is no room on the right.
+   */
+  updateQuickbarPosition() {
+    const canvas = this.boardManager?.canvas;
+    const bar = this.quickbarEl;
+    if (!canvas || !bar || bar.classList.contains('hidden')) return;
+    const active = canvas.getActiveObject();
+    if (!active) {
+      this.hideQuickbar();
+      return;
+    }
+
+    const br = active.getBoundingRect(true, true);
+    const vpt = canvas.viewportTransform || [1, 0, 0, 1, 0, 0];
+    const zoom = vpt[0] || 1;
+    const canvasRect = canvas.getElement().getBoundingClientRect();
+    const leftPx = canvasRect.left + br.left * zoom + vpt[4];
+    const rightPx = canvasRect.left + (br.left + br.width) * zoom + vpt[4];
+    const topPx = canvasRect.top + br.top * zoom + vpt[5];
+
+    const barW = bar.offsetWidth || 42;
+    const barH = bar.offsetHeight || 360;
+    const gap = 12;
+
+    let left = rightPx + gap;
+    if (left + barW > window.innerWidth - 8) {
+      left = leftPx - barW - gap;
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - barW - 8));
+    const top = Math.max(64, Math.min(topPx, window.innerHeight - barH - 10));
+
+    bar.style.left = `${Math.round(left)}px`;
+    bar.style.top = `${Math.round(top)}px`;
+  }
+
+  syncQuickbarState() {
+    const bar = this.quickbarEl;
+    if (!bar) return;
+    const { omniLocked, autoContrast, fixedStrokeWidth } = store.getState().selectedFlags;
+
+    const lockBtn = bar.querySelector('[data-quick-action="toggle-lock"]');
+    if (lockBtn) {
+      lockBtn.classList.toggle('active', Boolean(omniLocked));
+      lockBtn.innerHTML = omniLocked ? VECTOR_ICONS.unlock : VECTOR_ICONS.lock;
+      lockBtn.title = omniLocked ? 'Unlock' : 'Lock';
+    }
+
+    const contrastBtn = bar.querySelector('[data-quick-action="toggle-autocontrast"]');
+    if (contrastBtn) contrastBtn.classList.toggle('active', Boolean(autoContrast));
+
+    const fixedBtn = bar.querySelector('[data-quick-action="toggle-fixed-width"]');
+    if (fixedBtn) {
+      fixedBtn.classList.toggle('active', Boolean(fixedStrokeWidth));
+      fixedBtn.title = fixedStrokeWidth
+        ? 'Stroke Width: Scales on Resize'
+        : 'Stroke Width: Fixed (No Scale)';
+    }
+  }
+
+  openMenuFromQuickbar() {
+    const active = this.boardManager?.canvas?.getActiveObject();
+    if (!active) return;
+    const rect = this.quickbarEl ? this.quickbarEl.getBoundingClientRect() : null;
+    const x = rect ? rect.left - 266 : Math.max(12, window.innerWidth / 2 - 128);
+    const y = rect ? rect.top : 90;
+    this.open(active, x, y);
+    this.togglePalette(true);
   }
 
   syncButtonStates() {
@@ -159,6 +337,8 @@ export class ContextMenu {
         ? 'Ungroup Items (Ctrl+Shift+G)'
         : 'Group Selection (Ctrl+G)';
     }
+
+    this.syncQuickbarState();
   }
 
   getActiveSelectionColor() {

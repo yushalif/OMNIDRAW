@@ -1525,8 +1525,14 @@ export class VectorUIAndMenusFeature {
         const selectedOpt =
           nativeSelect.options[nativeSelect.selectedIndex] || nativeSelect.options[0];
         const cleanText = (selectedOpt?.textContent || '').trim();
+        // Arrow selects keep their Start/End prefix; the font select already
+        // shows the chosen font name, so the extra "Font:" label is just noise.
+        const prefixHtml =
+          id === 'select-text-font-family' || !prefixText
+            ? ''
+            : `<span style="color:var(--text-secondary);font-weight:600;">${prefixText}:</span>`;
         btn.innerHTML = `
-          <span style="color:var(--text-secondary);font-weight:600;">${prefixText}:</span>
+          ${prefixHtml}
           <span>${cleanText}</span>
           <span style="opacity:0.7;display:inline-flex;">${SVG_ICONS.chevronDown}</span>
         `;

@@ -26,6 +26,8 @@ import {
 } from '../canvas/custom-objects.js';
 import { VECTOR_ICONS } from './vector-icons.js';
 
+const DEFAULT_STROKE_KEY = 'omniboard.defaultStrokeSizes.v1';
+
 const TOOLBAR_SVGS = {
   ...VECTOR_ICONS,
   ballpoint: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>`,
@@ -125,6 +127,7 @@ export class ToolbarController {
     // Contextual Tool Options Popover elements
     this.dockContainer = document.getElementById('bottom-dock-container');
     this.toolOptionsBar = document.getElementById('tool-options-bar');
+    this.optionsRowTop = document.getElementById('options-row-top');
     this.optionsModeBadge = document.getElementById('options-mode-badge');
     this.penBrushGroup = document.getElementById('pen-brush-group');
     this.pressureToggleBtn = document.getElementById('btn-toggle-pressure');
@@ -179,6 +182,10 @@ export class ToolbarController {
     this.strokeWidthSlider = document.getElementById('input-stroke-width');
     this.strokeWidthLabel = document.getElementById('label-stroke-width');
     this.strokePreviewIndicator = document.getElementById('stroke-preview-indicator');
+    this.strokeMinusBtn = document.getElementById('btn-stroke-minus');
+    this.strokePlusBtn = document.getElementById('btn-stroke-plus');
+    this.strokeDefaultBtn = document.getElementById('btn-stroke-default');
+    this.savedStrokeDefaults = this.readSavedStrokeDefaults();
 
     // Bottom Dock elements
     this.dockDragBtn = document.getElementById('btn-dock-drag');
@@ -212,6 +219,7 @@ export class ToolbarController {
     this.bindDockDragEvents();
     this.bindBoardAutoDismissEvents();
     this.bindStoreListeners();
+    window.addEventListener('resize', () => this.scheduleOptionsBarFit());
 
     this.pageDrawer.classList.toggle('hidden', !store.getState().pageDrawerOpen);
     this.togglePagesBtn.classList.toggle('active', Boolean(store.getState().pageDrawerOpen));
@@ -219,9 +227,123 @@ export class ToolbarController {
       this.toggleHudBtn.classList.toggle('active', Boolean(store.getState().hudVisible));
     }
 
+    this.applySavedStrokeDefaults();
+    this.lastSeenFileId = store.getState().currentFileId;
     this.syncToolbarUI();
     this.renderPageDrawer();
     setTimeout(() => this.boardManager.resizeAllCanvases(), 20);
+  }
+
+  readSavedStrokeDefaults() {
+    try {
+      const raw = localStorage.getItem(DEFAULT_STROKE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const pick = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
+      return {
+        penWidth: pick(parsed.penWidth),
+        shapeStrokeWidth: pick(parsed.shapeStrokeWidth),
+        arrowStrokeWidth: pick(parsed.arrowStrokeWidth)
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /** Applies the saved default stroke sizes to freshly loaded documents. */
+  applySavedStrokeDefaults() {
+    const saved = this.savedStrokeDefaults;
+    if (!saved) return;
+    const patch = {};
+    if (Number.isFinite(saved.penWidth)) patch.penWidth = saved.penWidth;
+    if (Number.isFinite(saved.shapeStrokeWidth)) patch.shapeStrokeWidth = saved.shapeStrokeWidth;
+    if (Number.isFinite(saved.arrowStrokeWidth)) patch.arrowStrokeWidth = saved.arrowStrokeWidth;
+    if (Object.keys(patch).length > 0) {
+      store.setState(patch, 'ink:config');
+    }
+  }
+
+  /** Central stroke-width setter used by the slider and the +/− fine-tune buttons. */
+  setStrokeWidthValue(rawValue) {
+    const min = Number(this.strokeWidthSlider.min) || 1;
+    const max = Number(this.strokeWidthSlider.max) || 48;
+    const val = Math.max(min, Math.min(max, Math.round(Number(rawValue) || min)));
+    const tool = store.getState().activeTool;
+    if (tool === 'highlighter') {
+      store.setState({ highlighterWidth: val }, 'ink:config');
+    } else if (tool === 'laser') {
+      store.setState({ laserWidth: val }, 'ink:config');
+    } else if (tool === 'eraser') {
+      store.setState({ eraserSize: val }, 'ink:config');
+    } else if (tool === 'arrows') {
+      store.setState({ arrowStrokeWidth: val }, 'ink:config');
+    } else if (tool === 'shapes') {
+      store.setState({ shapeStrokeWidth: val }, 'ink:config');
+    } else {
+      store.setState({ penWidth: val }, 'ink:config');
+    }
+    this.strokeWidthSlider.value = String(val);
+    this.syncToolbarUI();
+    return val;
+  }
+
+  nudgeStrokeWidth(delta) {
+    return this.setStrokeWidthValue(Number(this.strokeWidthSlider.value) + delta);
+  }
+
+  saveCurrentStrokeAsDefault() {
+    const state = store.getState();
+    const defaults = {
+      penWidth: state.penWidth,
+      shapeStrokeWidth: state.shapeStrokeWidth,
+      arrowStrokeWidth: state.arrowStrokeWidth
+    };
+    try {
+      localStorage.setItem(DEFAULT_STROKE_KEY, JSON.stringify(defaults));
+    } catch (err) {
+      // Storage may be unavailable (private mode); defaults still apply for this session.
+    }
+    this.savedStrokeDefaults = defaults;
+    this.syncToolbarUI();
+    if (this.onToast) {
+      this.onToast(
+        `Default stroke size saved: ${Number(this.strokeWidthSlider.value)}px — applied to new documents`
+      );
+    }
+  }
+
+  /**
+   * Re-applies the saved default sizes when a brand-new (blank) document is created,
+   * so the chosen "default size" is what new documents start with.
+   */
+  maybeApplyDefaultsForNewFile() {
+    const state = store.getState();
+    const fileId = state.currentFileId;
+    if (!fileId || fileId === this.lastSeenFileId) return;
+    this.lastSeenFileId = fileId;
+    if (!Array.isArray(state.pages) || state.pages.length !== 1) return;
+    let isBlank = true;
+    const json = state.pages[0]?.fabricJSON;
+    if (json) {
+      try {
+        isBlank = !((JSON.parse(json) || {}).objects || []).length;
+      } catch (err) {
+        isBlank = false;
+      }
+    }
+    if (isBlank) this.applySavedStrokeDefaults();
+  }
+
+  isCurrentStrokeMatchingDefault() {
+    const saved = this.savedStrokeDefaults;
+    if (!saved) return false;
+    const tool = store.getState().activeTool;
+    const val = Number(this.strokeWidthSlider.value);
+    if (tool === 'shapes') return saved.shapeStrokeWidth === val;
+    if (tool === 'arrows') return saved.arrowStrokeWidth === val;
+    if (tool === 'highlighter' || tool === 'laser' || tool === 'eraser') return false;
+    return saved.penWidth === val;
   }
 
   /**
@@ -2013,23 +2135,18 @@ export class ToolbarController {
     }
 
     this.strokeWidthSlider.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
-      const tool = store.getState().activeTool;
-      if (tool === 'highlighter') {
-        store.setState({ highlighterWidth: val }, 'ink:config');
-      } else if (tool === 'laser') {
-        store.setState({ laserWidth: val }, 'ink:config');
-      } else if (tool === 'eraser') {
-        store.setState({ eraserSize: val }, 'ink:config');
-      } else if (tool === 'arrows') {
-        store.setState({ arrowStrokeWidth: val }, 'ink:config');
-      } else if (tool === 'shapes') {
-        store.setState({ shapeStrokeWidth: val }, 'ink:config');
-      } else {
-        store.setState({ penWidth: val }, 'ink:config');
-      }
-      this.syncToolbarUI();
+      this.setStrokeWidthValue(e.target.value);
     });
+
+    if (this.strokeMinusBtn) {
+      this.strokeMinusBtn.addEventListener('click', () => this.nudgeStrokeWidth(-1));
+    }
+    if (this.strokePlusBtn) {
+      this.strokePlusBtn.addEventListener('click', () => this.nudgeStrokeWidth(1));
+    }
+    if (this.strokeDefaultBtn) {
+      this.strokeDefaultBtn.addEventListener('click', () => this.saveCurrentStrokeAsDefault());
+    }
 
     this.pressureToggleBtn.addEventListener('click', () => {
       const next = !store.getState().usePressure;
@@ -2548,7 +2665,10 @@ export class ToolbarController {
       }
       this.syncToolbarUI();
     });
-    store.on('state:changed', () => this.syncToolbarUI());
+    store.on('state:changed', () => {
+      this.maybeApplyDefaultsForNewFile();
+      this.syncToolbarUI();
+    });
     store.on('autosave:status', (state) => {
       if (this.badgeAutosave) {
         this.badgeAutosave.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;">${TOOLBAR_SVGS.saveCheck}<span>${state.autosaveStatus}</span></span>`;
@@ -2868,7 +2988,7 @@ export class ToolbarController {
           this.continuousArrowBtn.dataset.uiState = String(isContArrow);
           this.continuousArrowBtn.innerHTML = isContArrow
             ? `${TOOLBAR_SVGS.arrows}<span>Keep Drawing</span>`
-            : `<span>↖ Select After Draw</span>`;
+            : `${TOOLBAR_SVGS.cursor}<span>Select After Draw</span>`;
         }
       }
       document.querySelectorAll('.seg-pill-btn[data-shape-cat]').forEach((btn) => {
@@ -2899,7 +3019,7 @@ export class ToolbarController {
           this.continuousShapeBtn.dataset.uiState = String(isCont);
           this.continuousShapeBtn.innerHTML = isCont
             ? `${TOOLBAR_SVGS.shapes}<span>Keep Drawing</span>`
-            : `<span>↖ Select After Draw</span>`;
+            : `${TOOLBAR_SVGS.cursor}<span>Select After Draw</span>`;
         }
       }
       if (this.finishPolygonBtn) {
@@ -2993,6 +3113,9 @@ export class ToolbarController {
       this.sliderTitleLabel.textContent = sliderTitle;
       this.strokeWidthSlider.value = String(widthVal);
       this.strokeWidthLabel.textContent = `${widthVal}px`;
+      if (this.strokeDefaultBtn) {
+        this.strokeDefaultBtn.classList.toggle('active', this.isCurrentStrokeMatchingDefault());
+      }
 
       if (this.strokePreviewIndicator) {
         if (isHighlighter) {
@@ -3067,6 +3190,65 @@ export class ToolbarController {
 
     this.undoBtn.disabled = !historyManager.canUndo();
     this.redoBtn.disabled = !historyManager.canRedo();
+
+    this.scheduleOptionsBarFit();
+  }
+
+  /**
+   * A wrapping flex row reports the width of ALL its children as its max-content
+   * size, which is why the options card used to stay wide with big empty sides.
+   * This measures the real packing of the visible controls and sets the card
+   * width to the widest actually-used row.
+   */
+  fitToolOptionsBarWidth() {
+    const bar = this.toolOptionsBar;
+    const row = this.optionsRowTop;
+    if (!bar || !row) return;
+    if (bar.classList.contains('hidden')) return;
+    if (this.dockContainer && this.dockContainer.classList.contains('dock-vertical')) {
+      bar.style.width = '';
+      return;
+    }
+
+    const rowStyle = getComputedStyle(row);
+    const gap = parseFloat(rowStyle.columnGap) || parseFloat(rowStyle.gap) || 5;
+    const barStyle = getComputedStyle(bar);
+    const padX =
+      (parseFloat(barStyle.paddingLeft) || 0) + (parseFloat(barStyle.paddingRight) || 0);
+    const maxWidth = Math.min(window.innerWidth * 0.96, 1380);
+    const available = Math.max(120, maxWidth - padX);
+
+    const items = [...row.children].filter((el) => {
+      if (el.classList.contains('hidden')) return false;
+      if (getComputedStyle(el).display === 'none') return false;
+      return el.getBoundingClientRect().width > 0;
+    });
+
+    let used = 0;
+    let widest = 0;
+    items.forEach((el) => {
+      const w = el.getBoundingClientRect().width;
+      if (used > 0 && used + gap + w > available) {
+        widest = Math.max(widest, used);
+        used = w;
+      } else {
+        used += (used > 0 ? gap : 0) + w;
+      }
+    });
+    widest = Math.max(widest, used);
+    if (widest <= 0) {
+      bar.style.width = '';
+      return;
+    }
+    // A few px of slack absorbs sub-pixel rounding, otherwise a row that fits by
+    // 0.6px can still wrap and leave a short row centred inside a wide card.
+    bar.style.width = `${Math.min(maxWidth, Math.ceil(widest + padX + 6))}px`;
+  }
+
+  scheduleOptionsBarFit() {
+    // Measure synchronously: reading a rect forces layout, and relying on rAF
+    // makes the card keep a stale width when the tab is throttled/occluded.
+    this.fitToolOptionsBarWidth();
   }
 
   renderPageDrawer() {
