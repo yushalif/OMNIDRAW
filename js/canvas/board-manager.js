@@ -2460,9 +2460,12 @@ async createFolder(folderName, parentFolder) {
       this.drawGraphAxisHandlesOverlay(ctx, activeObj.graphMeta, vpt);
     }
 
-    // Minimalist Whitish '✕' Delete Button Anchored to the Right of the Top-Right Selection Corner
+    // Minimalist Whitish '✕' Delete Button Anchored to the Right of the Top-Right Selection Corner.
+    // Arrows are skipped: their head anchor lives at (or very near) that corner, so a click meant
+    // for the endpoint could land on the ✕ and silently delete the arrow. The thin selection
+    // quickbar already exposes Delete for arrows.
     this.activeDeleteBtnScreenPos = null;
-    if (activeObj && !activeObj.isEditing) {
+    if (activeObj && !activeObj.isEditing && !isArrowObject(activeObj)) {
       const selItems =
         activeObj.type === 'activeSelection' ? activeObj.getObjects() : [activeObj];
       const hasUnlocked = selItems.some((item) => !item.omniLocked);
@@ -2867,17 +2870,27 @@ async createFolder(folderName, parentFolder) {
     upperEl.addEventListener(
       'pointerdown',
       (e) => {
-        if (this.activeDeleteBtnScreenPos && (e.button === 0 || e.pointerType !== 'mouse')) {
-          const rect = this.boardCanvasEl.getBoundingClientRect();
-          const sx = e.clientX - rect.left;
-          const sy = e.clientY - rect.top;
-          const { x, y, r } = this.activeDeleteBtnScreenPos;
-          if (Math.hypot(sx - x, sy - y) <= r + 5) {
-            e.preventDefault();
-            e.stopPropagation();
-            this.activeDeleteBtnScreenPos = null;
-            this.deleteActiveSelection();
-            return;
+        if (
+          this.activeDeleteBtnScreenPos &&
+          (e.button === 0 || e.pointerType !== 'mouse')
+        ) {
+          // Never let the floating ✕ steal a press that is aimed at an arrow
+          // endpoint/curve anchor (they can overlap for up-right arrows).
+          const anchorUnderPress = this.findArrowAndAnchorNearClient(e.clientX, e.clientY);
+          if (anchorUnderPress && anchorUnderPress.anchor) {
+            // fall through to the anchor-drag handler below
+          } else {
+            const rect = this.boardCanvasEl.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const { x, y, r } = this.activeDeleteBtnScreenPos;
+            if (Math.hypot(sx - x, sy - y) <= r + 5) {
+              e.preventDefault();
+              e.stopPropagation();
+              this.activeDeleteBtnScreenPos = null;
+              this.deleteActiveSelection();
+              return;
+            }
           }
         }
 

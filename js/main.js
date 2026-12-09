@@ -5,7 +5,7 @@
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
 import * as utils from './core/utils.js';
-import { BoardManager } from './canvas/board-manager.js?v=3.1.48';
+import { BoardManager } from './canvas/board-manager.js?v=3.1.59';
 import { ToolbarController } from './ui/toolbar.js?v=3.1.57';
 import { ContextMenu } from './ui/context-menu.js?v=3.1.52';
 import { MinimapRadar } from './ui/minimap.js';
