@@ -40,10 +40,12 @@ OmniBoard runs entirely in the browser using static file hosting. Any static web
 # Navigate to the project directory
 cd OMNIDRAW-main
 
-# Start Python's built-in HTTP server
-python -m http.server 5500
+# Start the OmniBoard server (app + OBS camera endpoints)
+python serve.py
 ```
 Open **[http://localhost:5500](http://localhost:5500)** in your browser (Google Chrome, Microsoft Edge, or Chromium-based browsers recommended for full WebHID/PointerEvent hardware pressure support).
+
+`serve.py` also exposes the local "network camera" used for OBS: `http://localhost:5500/live.mjpg`. If you only need the whiteboard, `python -m http.server 5500` still works — the Camera pill hides itself when those endpoints are missing.
 
 ### Option 2: Node.js (`npx serve`)
 ```bash
@@ -53,6 +55,13 @@ npx serve -l 5500 .
 ### Option 3: VS Code Live Server
 1. Open the repository folder in **VS Code**.
 2. Right-click `index.html` and click **"Open with Live Server"**.
+
+### Hosting on GitHub Pages
+The whiteboard itself is fully static and deploys as-is: push the folder to a repository, then enable **Settings → Pages**. All paths are relative, so project pages (`https://<user>.github.io/<repo>/`) work out of the box, and `.nojekyll` is included.
+
+One feature cannot run there: **live camera streaming for OBS**, because GitHub Pages cannot run `serve.py` (it needs a server to accept frames and republish them as `/live.mjpg`). On a hosted copy the **Camera** pill hides itself automatically. To use the OBS camera, run the app locally with `python serve.py`.
+
+Note that browser storage is per-origin, so boards saved on `localhost` and boards saved on GitHub Pages are separate.
 
 ---
 

@@ -969,3 +969,8 @@ html body :is(.library-input, .equation-input-row, .omni-vault-search-input):foc
 html body.presentation-mode .workspace-container::after {
   display: none;
 }
+
+/* footage mode: no vignette either — the captured frame is pure board */
+html body.footage-mode .workspace-container::after {
+  display: none;
+}

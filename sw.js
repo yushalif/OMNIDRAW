@@ -3,7 +3,7 @@
  * Offline-first precaching and stale-while-revalidate caching for CDN & local ES6 modules.
  */
 
-const CACHE_NAME = 'omniboard-cache-v3.1.28-depth1';
+const CACHE_NAME = 'omniboard-cache-v3.2.0-camera';
 
 const PRECACHE_URLS = [
   './',
@@ -63,6 +63,16 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
   const isSameOrigin = url.origin === self.location.origin;
+
+  // Never route live camera traffic through the cache: the MJPEG response is an
+  // endless stream, and frame publishing is a POST that must reach the server.
+  if (
+    url.pathname.startsWith('/live.') ||
+    url.pathname === '/publish' ||
+    url.pathname === '/camera-status'
+  ) {
+    return;
+  }
 
   if (isSameOrigin) {
     // Network-first for local app modules/HTML/CSS so updates always take effect immediately when online.

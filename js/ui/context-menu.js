@@ -141,7 +141,7 @@ export class ContextMenu {
     });
 
     store.on('state:changed', (state) => {
-      if (state.presentationMode) this.hideQuickbar();
+      if (state.presentationMode || state.footageMode) this.hideQuickbar();
     });
   }
 
@@ -182,7 +182,12 @@ export class ContextMenu {
   showQuickbar() {
     if (!this.quickbarEl) return;
     const active = this.boardManager?.canvas?.getActiveObject();
-    if (!active || active.isEditing || store.getState().presentationMode) {
+    if (
+      !active ||
+      active.isEditing ||
+      store.getState().presentationMode ||
+      store.getState().footageMode
+    ) {
       this.hideQuickbar();
       return;
     }

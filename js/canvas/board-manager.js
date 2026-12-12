@@ -2465,7 +2465,12 @@ async createFolder(folderName, parentFolder) {
     // for the endpoint could land on the ✕ and silently delete the arrow. The thin selection
     // quickbar already exposes Delete for arrows.
     this.activeDeleteBtnScreenPos = null;
-    if (activeObj && !activeObj.isEditing && !isArrowObject(activeObj)) {
+    if (
+      activeObj &&
+      !activeObj.isEditing &&
+      !isArrowObject(activeObj) &&
+      !store.getState().footageMode
+    ) {
       const selItems =
         activeObj.type === 'activeSelection' ? activeObj.getObjects() : [activeObj];
       const hasUnlocked = selItems.some((item) => !item.omniLocked);

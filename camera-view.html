@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniBoard Camera</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0f17;
+    }
+    #wrap {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #feed {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    #msg {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 18px;
+      text-align: center;
+      color: #64748b;
+      font: 600 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap"><img id="feed" alt="OmniBoard live canvas" /></div>
+  <div id="msg">Connecting to the OmniBoard camera…</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var feed = document.getElementById('feed');
+      var msg = document.getElementById('msg');
+      var retryTimer = null;
+      var loadTimer = null;
+
+      // Ask the OmniBoard tab to start publishing (same origin, same browser).
+      var channel = null;
+      try { channel = new BroadcastChannel('omniboard-camera'); } catch (err) { channel = null; }
+
+      function requestStart() {
+        if (channel) {
+          try { channel.postMessage({ type: 'start' }); } catch (err) { /* ignored */ }
+        }
+      }
+
+      function connect() {
+        clearTimeout(loadTimer);
+        requestStart();
+        msg.style.opacity = '1';
+        msg.textContent = 'Waiting for OmniBoard — press F7 (or the Camera button) there.';
+        feed.src = '/live.mjpg?t=' + Date.now();
+
+        // If the stream never starts, retry (the board may still be opening).
+        loadTimer = setTimeout(function () {
+          if (!feed.naturalWidth) {
+            requestStart();
+            scheduleRetry();
+          }
+        }, 4000);
+      }
+
+      function scheduleRetry() {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(connect, 2500);
+      }
+
+      feed.addEventListener('load', function () {
+        clearTimeout(loadTimer);
+        msg.style.opacity = '0';
+      });
+
+      feed.addEventListener('error', function () {
+        msg.style.opacity = '1';
+        msg.textContent = 'Waiting for OmniBoard — press F7 (or the Camera button) there.';
+        requestStart();
+        scheduleRetry();
+      });
+
+      requestStart();
+      fetch('/camera-status', { cache: 'no-store' })
+        .then(function (response) {
+          if (response.status === 404 || response.status === 405) {
+            msg.style.opacity = '1';
+            msg.textContent =
+              'This hosted copy has no camera server. Run "python serve.py" locally to use the live camera.';
+            return;
+          }
+          connect();
+        })
+        .catch(function () {
+          connect();
+        });
+    })();
+  </script>
+</body>
+</html>

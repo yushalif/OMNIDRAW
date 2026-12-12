@@ -91,6 +91,12 @@ export class ToolbarController {
     this.expandCanvasBtn = document.getElementById('btn-expand-canvas');
     this.presentationModeBtn = document.getElementById('btn-presentation-mode');
     this.exitPresentationBtn = document.getElementById('btn-exit-presentation');
+    this.footageModeBtn = document.getElementById('btn-footage-mode');
+    this.cameraStreamBtn = document.getElementById('btn-camera-stream');
+    this.exitFootageBtn = document.getElementById('btn-exit-footage');
+    this._footagePillTimer = null;
+    this._footagePillHover = false;
+    this._footageEnteredFullscreen = false;
     this.seedDemoBtn = document.getElementById('btn-seed-demo');
     this.clearPageBtn = document.getElementById('btn-clear-page');
     this.toggleHudBtn = document.getElementById('btn-toggle-hud');
@@ -550,11 +556,34 @@ export class ToolbarController {
         this.togglePresentationMode(false);
       });
     }
+
+    if (this.footageModeBtn) {
+      this.footageModeBtn.addEventListener('click', () => {
+        this.openFootageOutput();
+      });
+    }
+
+    if (this.cameraStreamBtn) {
+      this.cameraStreamBtn.addEventListener('click', () => {
+        this.toggleCameraStream();
+      });
+    }
+
+    if (this.exitFootageBtn) {
+      this.exitFootageBtn.addEventListener('click', () => {
+        this.toggleFootageMode(false);
+      });
+    }
+
+    this.bindFootageExitHotspot();
   }
 
   togglePresentationMode(forceState = null) {
     const next =
       typeof forceState === 'boolean' ? forceState : !store.getState().presentationMode;
+    if (next && store.getState().footageMode) {
+      this.toggleFootageMode(false);
+    }
     store.setState({ presentationMode: next }, 'presentation:changed');
     document.body.classList.toggle('presentation-mode', next);
     if (this.exitPresentationBtn) {
@@ -570,6 +599,188 @@ export class ToolbarController {
       );
     }
   }
+
+  /**
+   * Opens the dedicated live-canvas footage window (for OBS Window Capture).
+   * The main window keeps all tools and menus fully usable. When the browser
+   * blocks the pop-up, fall back to the in-window clean-canvas view.
+   */
+  openFootageOutput() {
+    if (store.getState().footageMode) {
+      this.toggleFootageMode(false);
+      return;
+    }
+
+    const feature = window.__OMNIBOARD__ && window.__OMNIBOARD__.features
+      ? window.__OMNIBOARD__.features.get('canvas-footage-output')
+      : null;
+
+    const opened = feature && typeof feature.open === 'function' ? feature.open() : false;
+    if (!opened) {
+      this.toggleFootageMode(true);
+    }
+  }
+
+  /**
+   * Toggles the local MJPEG camera feed. While on, the board is republished at
+   * /live.mjpg so OBS can use it as a Media Source — no Window Capture needed,
+   * and it keeps streaming even when the OmniBoard window is minimized.
+   */
+  toggleCameraStream() {
+    const feature = window.__OMNIBOARD__ && window.__OMNIBOARD__.features
+      ? window.__OMNIBOARD__.features.get('canvas-camera-stream')
+      : null;
+
+    if (!feature || typeof feature.toggle !== 'function') {
+      if (this.onToast) this.onToast('Camera stream module is still loading — try again in a moment');
+      return;
+    }
+
+    feature.toggle();
+    this.syncCameraStreamButton();
+  }
+
+  syncCameraStreamButton() {
+    if (!this.cameraStreamBtn) return;
+    const feature = window.__OMNIBOARD__ && window.__OMNIBOARD__.features
+      ? window.__OMNIBOARD__.features.get('canvas-camera-stream')
+      : null;
+    const streaming = Boolean(feature && typeof feature.isStreaming === 'function' && feature.isStreaming());
+    const available = !(feature && feature.supported === false);
+    this.cameraStreamBtn.classList.toggle('hidden', !available);
+    this.cameraStreamBtn.classList.toggle('active', streaming);
+    this.cameraStreamBtn.title = !available
+      ? 'Live camera streaming requires the OmniBoard local server (python serve.py)'
+      : streaming
+        ? 'Camera stream is LIVE at /live.mjpg — click (or F7) to stop'
+        : 'Stream the canvas as a local network camera (MJPEG) for OBS Media Source — works minimized, no Window Capture — F7';
+  }
+
+  /**
+   * Fallback clean-canvas view, used only if the footage window cannot open.
+   * Hides every non-canvas UI element so an OBS capture is still clean.
+   * Context menus, palettes and tool popovers stay usable.
+   */
+  toggleFootageMode(forceState = null) {
+    const next =
+      typeof forceState === 'boolean' ? forceState : !store.getState().footageMode;
+
+    // Presentation mode and footage mode both hide the chrome; keep them exclusive.
+    if (next && store.getState().presentationMode) {
+      store.setState({ presentationMode: false }, 'presentation:changed');
+      document.body.classList.remove('presentation-mode');
+      if (this.exitPresentationBtn) this.exitPresentationBtn.classList.add('hidden');
+    }
+
+    store.setState({ footageMode: next }, 'footage:changed');
+    document.body.classList.toggle('footage-mode', next);
+    if (this.footageModeBtn) this.footageModeBtn.classList.toggle('active', next);
+
+    if (this.exitFootageBtn) {
+      this.exitFootageBtn.classList.toggle('hidden', !next);
+      if (next) {
+        // Show the exit handle just long enough to orient the presenter, then
+        // fade it out of the captured frame. It reappears near the top-right.
+        this.showFootageExitPill(true);
+        this.scheduleFootagePillHide(2800);
+      } else {
+        this.showFootageExitPill(false);
+      }
+    }
+
+    if (next) {
+      this.tryEnterFootageFullscreen();
+    } else if (this._footageEnteredFullscreen && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      this._footageEnteredFullscreen = false;
+      if (this.onToast) this.onToast('Exited Camera Footage Mode');
+    }
+
+    const resize = () => this.boardManager.resizeAllCanvases();
+    setTimeout(resize, 25);
+    setTimeout(resize, 260);
+  }
+
+  tryEnterFootageFullscreen() {
+    if (document.fullscreenElement) return;
+    if (!document.documentElement.requestFullscreen) return;
+    this._footageEnteredFullscreen = true;
+    document.documentElement
+      .requestFullscreen()
+      .then(() => {
+        // If the presenter left footage mode before the request resolved,
+        // do not leave the browser stuck in fullscreen.
+        if (!store.getState().footageMode && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      })
+      .catch(() => {
+        this._footageEnteredFullscreen = false;
+      });
+  }
+
+  showFootageExitPill(visible) {
+    if (!this.exitFootageBtn) return;
+    if (visible) {
+      this.exitFootageBtn.classList.remove('hidden');
+      this.exitFootageBtn.classList.add('visible');
+    } else {
+      this.exitFootageBtn.classList.remove('visible');
+      // Hard-hide immediately so the escape hatch can never linger in a capture,
+      // even if CSS transitions are throttled in a background/occluded window.
+      this.exitFootageBtn.classList.add('hidden');
+    }
+  }
+
+  scheduleFootagePillHide(delayMs = 1200) {
+    if (!this.exitFootageBtn) return;
+    if (this._footagePillTimer) clearTimeout(this._footagePillTimer);
+    this._footagePillTimer = window.setTimeout(() => {
+      this._footagePillTimer = null;
+      if (!this._footagePillHover) this.showFootageExitPill(false);
+    }, delayMs);
+  }
+
+  bindFootageExitHotspot() {
+    if (this.exitFootageBtn) {
+      this.exitFootageBtn.addEventListener('pointerenter', () => {
+        this._footagePillHover = true;
+        this.showFootageExitPill(true);
+      });
+      this.exitFootageBtn.addEventListener('pointerleave', () => {
+        this._footagePillHover = false;
+        this.scheduleFootagePillHide(900);
+      });
+    }
+
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!store.getState().footageMode || !this.exitFootageBtn) return;
+        const nearTopRight =
+          e.clientX >= window.innerWidth - 180 && e.clientY <= 112;
+        if (nearTopRight) {
+          this.showFootageExitPill(true);
+          if (this._footagePillTimer) {
+            clearTimeout(this._footagePillTimer);
+            this._footagePillTimer = null;
+          }
+        } else if (
+          !this._footagePillHover &&
+          !this._footagePillTimer &&
+          this.exitFootageBtn.classList.contains('visible')
+        ) {
+          this.scheduleFootagePillHide(900);
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener('fullscreenchange', () => {
+      setTimeout(() => this.boardManager.resizeAllCanvases(), 80);
+    });
+  }
+
 
   bindLibraryModalEvents() {
     if (this.openLibraryBtn) {

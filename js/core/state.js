@@ -356,6 +356,9 @@ class Store {
       // Full-Screen Presentation Mode (Hides all UI while keeping active tool)
       presentationMode: false,
 
+      // Camera Footage Mode (Clean canvas-only feed for OBS: hides chrome, keeps canvas & menus)
+      footageMode: false,
+
       // Moveable, Lockable, Dual-Orientation & Hideable Pill Dock
       dockLocked: true,
       dockHidden: false,

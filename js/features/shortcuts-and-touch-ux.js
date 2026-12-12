@@ -56,6 +56,8 @@ export const DEFAULT_SHORTCUT_DEFINITIONS = [
   // Category 4: File, Pages & Presentation
   { id: 'action:save-now', category: 'File, Pages & Presentation', label: 'Manual Save File & Thumbnails Now', combo: 'Ctrl+S' },
   { id: 'action:presentation', category: 'File, Pages & Presentation', label: 'Toggle Full-Screen Presentation Mode', combo: 'F9' },
+  { id: 'action:footage', category: 'File, Pages & Presentation', label: 'Open Live Canvas Footage Window for OBS', combo: 'F8' },
+  { id: 'action:camera-stream', category: 'File, Pages & Presentation', label: 'Toggle Local Network Camera Stream (OBS Media Source)', combo: 'F7' },
   { id: 'action:prev-page', category: 'File, Pages & Presentation', label: 'Go to Previous Document Page', combo: 'PageUp' },
   { id: 'action:next-page', category: 'File, Pages & Presentation', label: 'Go to Next Document Page', combo: 'PageDown' },
 
@@ -716,6 +718,12 @@ export class ShortcutsAndTouchUXFeature {
         return true;
       case 'action:presentation':
         document.getElementById('btn-presentation-mode')?.click();
+        return true;
+      case 'action:footage':
+        window.__OMNIBOARD__?.toolbar?.openFootageOutput?.();
+        return true;
+      case 'action:camera-stream':
+        window.__OMNIBOARD__?.toolbar?.toggleCameraStream?.();
         return true;
       case 'action:prev-page':
         document.getElementById('btn-prev-page')?.click();

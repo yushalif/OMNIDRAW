@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniBoard Footage — Live Canvas</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0f17;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+    }
+    .layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      background: transparent;
+    }
+    #empty {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+      font: 600 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      text-align: center;
+      padding: 24px;
+    }
+    #hotzone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 240px;
+      height: 120px;
+      z-index: 8;
+    }
+    #controls {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 9;
+      display: flex;
+      gap: 8px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+    }
+    #controls.visible {
+      opacity: 0.92;
+      visibility: visible;
+      transition: opacity 0.18s ease;
+    }
+    #controls button {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font: 700 11.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+    #controls button:hover {
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+  <div id="empty">Waiting for the OmniBoard canvas…</div>
+  <div id="stage"></div>
+  <div id="hotzone" aria-hidden="true"></div>
+  <div id="controls" role="toolbar" aria-label="Footage window controls">
+    <button id="btn-output-fullscreen" type="button" title="Toggle fullscreen (F)">Fullscreen</button>
+    <button id="btn-output-close" type="button" title="Close this footage window">Close</button>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var op = window.opener;
+      var openerDoc = op && !op.closed ? op.document : null;
+      var stage = document.getElementById('stage');
+      var empty = document.getElementById('empty');
+      var controls = document.getElementById('controls');
+      var hideTimer = null;
+      var layers = [];
+
+      function q(selector) {
+        try {
+          return op && !op.closed ? op.document.querySelector(selector) : null;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function stopLayers() {
+        layers.forEach(function (layer) {
+          try {
+            if (layer.stream) {
+              layer.stream.getTracks().forEach(function (track) { track.stop(); });
+            }
+          } catch (err) { /* ignored */ }
+          try { layer.video.remove(); } catch (err) { /* ignored */ }
+        });
+        layers = [];
+        stage.textContent = '';
+      }
+
+      function buildLayers() {
+        stopLayers();
+        if (!op || op.closed) {
+          empty.textContent = 'OmniBoard was closed. You can close this window.';
+          empty.style.display = 'flex';
+          return;
+        }
+
+        var definitions = [
+          ['grid', '#grid-canvas'],
+          ['board', '#board-canvas'],
+          ['overlay', '#overlay-canvas']
+        ];
+
+        definitions.forEach(function (def) {
+          var canvas = q(def[1]);
+          if (!canvas || typeof canvas.captureStream !== 'function') return;
+
+          var stream;
+          try { stream = canvas.captureStream(60); } catch (err) { return; }
+
+          var video = document.createElement('video');
+          video.className = 'layer layer-' + def[0];
+          video.muted = true;
+          video.autoplay = true;
+          video.playsInline = true;
+          video.setAttribute('playsinline', '');
+          video.setAttribute('aria-hidden', 'true');
+          video.srcObject = stream;
+          stage.appendChild(video);
+
+          var playPromise = video.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(function () { /* autoplay is muted; ignore */ });
+          }
+
+          layers.push({ canvas: canvas, video: video, stream: stream });
+        });
+
+        empty.style.display = layers.length ? 'none' : 'flex';
+        empty.textContent = 'Waiting for the OmniBoard canvas…';
+      }
+
+      function syncBackground() {
+        try {
+          var workspace = op && !op.closed ? op.document.getElementById('workspace-container') : null;
+          if (!workspace) return;
+          var cs = op.getComputedStyle(workspace);
+          document.body.style.backgroundColor = cs.backgroundColor || '#0b0f17';
+          document.body.style.backgroundImage =
+            cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : 'none';
+          document.body.style.backgroundSize = 'cover';
+          document.body.style.backgroundPosition = 'center';
+        } catch (err) { /* ignored */ }
+      }
+
+      function sameCanvasSet() {
+        var next = [
+          q('#grid-canvas'),
+          q('#board-canvas'),
+          q('#overlay-canvas')
+        ].filter(Boolean);
+        if (next.length !== layers.length) return false;
+        for (var i = 0; i < next.length; i += 1) {
+          if (layers[i].canvas !== next[i]) return false;
+        }
+        return true;
+      }
+
+      // Canvas capture streams only emit when the source canvas is painted.
+      // Ask the board to repaint once after the streams start, otherwise an
+      // idle board would look empty until the first pen stroke.
+      function nudgeOpener() {
+        try {
+          var app = op && !op.closed ? op.__OMNIBOARD__ : null;
+          if (app && app.canvas && typeof app.canvas.requestRenderAll === 'function') {
+            app.canvas.requestRenderAll();
+          }
+        } catch (err) { /* ignored */ }
+      }
+
+      buildLayers();
+      syncBackground();
+      nudgeOpener();
+      setTimeout(nudgeOpener, 120);
+      setTimeout(nudgeOpener, 420);
+      setTimeout(nudgeOpener, 1100);
+
+      var watchTimer = setInterval(function () {
+        if (!op || op.closed) {
+          clearInterval(watchTimer);
+          stopLayers();
+          empty.textContent = 'OmniBoard was closed. This footage window can be closed.';
+          empty.style.display = 'flex';
+          try { window.close(); } catch (err) { /* ignored */ }
+          return;
+        }
+        if (op.document !== openerDoc) {
+          clearInterval(watchTimer);
+          stopLayers();
+          empty.textContent = 'OmniBoard was reloaded. Close this window and reopen Footage.';
+          empty.style.display = 'flex';
+          try { window.close(); } catch (err) { /* ignored */ }
+          return;
+        }
+        if (!sameCanvasSet()) buildLayers();
+        syncBackground();
+      }, 800);
+
+      // ---- Controls: visible on open, then only near the top-right hotspot ----
+      function showControls(autoHideMs) {
+        controls.classList.add('visible');
+        if (hideTimer) clearTimeout(hideTimer);
+        hideTimer = null;
+        if (autoHideMs) {
+          hideTimer = setTimeout(function () {
+            if (!controls.matches(':hover')) controls.classList.remove('visible');
+          }, autoHideMs);
+        }
+      }
+
+      function hideControlsSoon(delayMs) {
+        if (hideTimer) clearTimeout(hideTimer);
+        hideTimer = setTimeout(function () {
+          if (!controls.matches(':hover')) controls.classList.remove('visible');
+        }, delayMs || 900);
+      }
+
+      window.addEventListener('pointermove', function (e) {
+        var nearTopRight = e.clientX >= window.innerWidth - 250 && e.clientY <= 125;
+        if (nearTopRight) {
+          showControls(0);
+          if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+        } else if (!controls.matches(':hover')) {
+          hideControlsSoon(700);
+        }
+      }, { passive: true });
+
+      controls.addEventListener('pointerenter', function () {
+        if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+        controls.classList.add('visible');
+      });
+
+      controls.addEventListener('pointerleave', function () {
+        hideControlsSoon(600);
+      });
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(function () {});
+          }
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen().catch(function () {});
+        }
+      }
+
+      document.getElementById('btn-output-fullscreen').addEventListener('click', toggleFullscreen);
+      document.getElementById('btn-output-close').addEventListener('click', function () { window.close(); });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+      });
+
+      showControls(3200);
+      try { window.focus(); } catch (err) { /* ignored */ }
+    })();
+  </script>
+</body>
+</html>

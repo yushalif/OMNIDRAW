@@ -5,9 +5,9 @@
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
 import * as utils from './core/utils.js';
-import { BoardManager } from './canvas/board-manager.js?v=3.1.59';
-import { ToolbarController } from './ui/toolbar.js?v=3.1.57';
-import { ContextMenu } from './ui/context-menu.js?v=3.1.52';
+import { BoardManager } from './canvas/board-manager.js?v=3.1.60';
+import { ToolbarController } from './ui/toolbar.js?v=3.1.66';
+import { ContextMenu } from './ui/context-menu.js?v=3.1.60';
 import { MinimapRadar } from './ui/minimap.js';
 import { DebugHud } from './ui/debug-hud.js';
 
@@ -350,6 +350,14 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         e.preventDefault();
         toolbar.togglePresentationMode();
         break;
+      case 'f8':
+        e.preventDefault();
+        toolbar.openFootageOutput();
+        break;
+      case 'f7':
+        e.preventDefault();
+        toolbar.toggleCameraStream();
+        break;
       case 'd':
         e.preventDefault();
         store.setState({ hudVisible: !store.getState().hudVisible }, 'hud:visibility');
@@ -375,6 +383,10 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
       case 'escape':
         if (boardManager.inkEngine && boardManager.inkEngine.cancelActivePolygon()) {
           e.preventDefault();
+          break;
+        }
+        if (store.getState().footageMode) {
+          toolbar.toggleFootageMode(false);
           break;
         }
         if (store.getState().presentationMode && !boardManager.canvas.getActiveObject()) {
@@ -554,14 +566,16 @@ async function bootstrapOmniBoard() {
     ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js?v=3.1.9'],
     ['model-3d-viewer', './features/model-3d-viewer.js?v=3.1.9'],
     ['geometry-tools', './features/geometry-tools.js?v=3.1.9'],
-    ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js?v=3.1.9'],
+    ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js?v=3.1.65'],
     ['scientific-calculator', './features/scientific-calculator.js?v=3.1.41'],
     ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js?v=3.1.9'],
     ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js?v=3.1.11'],
     ['stem-formula-vault', './features/stem-formula-vault.js?v=3.1.9'],
     ['atomic-orbital-studio', './features/atomic-orbital-studio.js?v=3.1.9'],
     ['mobile-performance', './features/mobile-performance.js?v=3.1.9'],
-    ['theme-and-layout-studio', './features/theme-and-layout-studio.js?v=3.1.9']
+    ['theme-and-layout-studio', './features/theme-and-layout-studio.js?v=3.1.9'],
+    ['canvas-footage-output', './features/canvas-footage-output.js?v=3.1.67'],
+    ['canvas-camera-stream', './features/canvas-camera-stream.js?v=3.2.5']
   ];
 
   // Stage 1: Load base plugins 1-5 sequentially

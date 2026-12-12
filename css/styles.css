@@ -2172,6 +2172,50 @@ body.presentation-mode .app-body {
   height: 100vh !important;
 }
 
+/* ============================================================================
+ * Camera Footage Mode — clean canvas-only feed for OBS / screen recording.
+ * Hides every piece of app chrome that is not drawn on the board itself.
+ * Context menus, color palettes and popovers stay available.
+ * ============================================================================ */
+body.footage-mode .top-bar,
+body.footage-mode .page-sidebar,
+body.footage-mode .debug-hud,
+body.footage-mode .minimap-panel,
+body.footage-mode .bottom-dock-container,
+body.footage-mode .show-toolbar-pill,
+body.footage-mode .status-toast,
+body.footage-mode #omni-selection-quickbar,
+body.footage-mode .qa-error-banner {
+  display: none !important;
+}
+
+body.footage-mode .app-body {
+  top: 0 !important;
+  height: 100vh !important;
+}
+
+body.footage-mode #btn-exit-presentation {
+  display: none !important;
+}
+
+/* Auto-fading exit handle: hidden from the feed until the pointer reaches the
+   top-right hotspot (or F8 / Esc is pressed). */
+.exit-presentation-pill.footage-exit-pill {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-3px);
+  transition: opacity 0.2s ease, transform 0.18s ease, visibility 0s linear 0.2s;
+}
+
+.exit-presentation-pill.footage-exit-pill.visible {
+  opacity: 0.9;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition: opacity 0.2s ease, transform 0.18s ease;
+}
+
 .exit-presentation-pill {
   position: fixed;
   top: 12px;
