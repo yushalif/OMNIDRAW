@@ -31,9 +31,10 @@
 23. [Mobile & Touch Performance Optimizations](#23-mobile--touch-performance-optimizations)
 24. [Zoom, Viewport & Radar Minimap Navigation](#24-zoom-viewport--radar-minimap-navigation)
 25. [Zero-Dialog Autosave & Course File Library (`.omniboard.json`)](#25-zero-dialog-autosave--course-file-library)
-26. [Global Visual QA Error Trap & Telemetry HUD](#26-global-visual-qa-error-trap--telemetry-hud)
-27. [Complete Keyboard Shortcuts & Touch Gestures Reference](#27-complete-keyboard-shortcuts--touch-gestures-reference)
-28. [Repository Directory & File Map](#28-repository-directory--file-map)
+26. [Physics Motion & Simulation Lab (`F6`)](#26-physics-motion--simulation-lab)
+27. [Global Visual QA Error Trap & Telemetry HUD](#27-global-visual-qa-error-trap--telemetry-hud)
+28. [Complete Keyboard Shortcuts & Touch Gestures Reference](#28-complete-keyboard-shortcuts--touch-gestures-reference)
+29. [Repository Directory & File Map](#29-repository-directory--file-map)
 
 ---
 
@@ -683,7 +684,49 @@ Implemented in `js/canvas/board-manager.js`:
 
 ---
 
-## 26. Global Visual QA Error Trap & Telemetry HUD
+## 26. Physics Motion & Simulation Lab (`F6`)
+
+Implemented in `js/physics/` (engine, `core/`, `presets/`, `renderers/`, `ui/`) and launched by the `js/features/physics-studio.js` plugin from the bottom dock's **More** tray (or `F6`). The simulation draws into OmniBoard's `#overlay-canvas` inside the `canvas:rendered` hook, so it follows pan/zoom and is captured by the OBS camera feed exactly like ink.
+
+### Deterministic Simulation Core:
+- **Fixed Timestep:** $dt = 1/60\,\text{s}$ accumulator with optional sub-stepping and a capped catch-up budget, so motion never depends on display refresh rate.
+- **Solvers:** Classical **RK4** for single-body continuous dynamics (drag, gravity, Lorentz, SHM), analytic parametric solutions where closed form exists, and a headless **Matter.js** world (`vendor/matter.min.js`) for collisions and multi-body contact.
+- **State Recorder:** Ring-capped history (4200 snapshots ≈ 70 s) stores `{t, bodies, metrics, state, finished}`; scrubbing calls `applySnapshot()` so every preset restores exactly, including sub-stepped integrator state.
+- **SI World Units:** Metres, seconds, kilograms and radians map to canvas pixels through `fitView()` (`ppm = k / zoom`), so bodies stay glued to board objects while panning and zooming.
+
+### 39 Teaching Presets in Thirteen Categories:
+| Category | Presets | Highlights |
+| :--- | :--- | :--- |
+| Kinematics | Free fall & drag; projectile; linear motion; river crossing | Drag vs. gravity, range/apex, uniform $v$ vs. uniform $a$, current drift and shortest-path heading |
+| Mechanics | Inclined plane; Atwood; push vs. pull; block & tackle; rolling bodies; lever; conical pendulum; banked curve | Friction and normal force, tension, $N=mg\mp F\sin\theta$ with a work–energy ledger, mechanical advantage, rolling race by moment of inertia, torque balance, $T\cos\theta=mg$, banked-turn design |
+| Momentum | 1D & 2D collisions; explosion | Momentum and energy budgets at several restitutions, plus a spring explosion with $p_\text{total}=0$ (Matter.js) |
+| Fields & Orbits | Circular motion & orbits; charged particle; Coulomb field | Centripetal force, orbital speed, Lorentz force, field lines and $qE$ |
+| Oscillations | Spring & pendulum SHM | Period, damping, phase, energy exchange and a live resonance curve $A/A_0(\omega)$ |
+| Waves | Transverse, longitudinal, ripples; sound & echo; standing waves; Doppler | Superposition, wavefronts, echo delay $2d/v$, media speed, nodes/harmonics, $f'=f(v\pm v_o)/(v\mp v_s)$ |
+| Fluids | Pascal press; buoyancy; Venturi pipe | Pascal's law, Archimedes, continuity $A_1v_1=A_2v_2$ and Bernoulli pressure drop |
+| Electricity | Series & parallel circuits; magnetic field; RC circuit; induction | Equivalent resistance, $V=IR$, dipole field lines, $\tau=RC$ charge/discharge, Faraday/Lenz EMF |
+| Thermal | Gas particles; piston & heat; conduction rod | Kinetic theory, pressure, isobaric/isochoric work and $\Delta U$, $P=kA\Delta T/L$ with a live temperature gradient |
+| Modern Physics | p–n junction; α/β/γ radiation; half-life decay | Depletion layer, Shockley diode curve, deflection and shielding, $N=N_0\,2^{-t/T_{1/2}}$ and activity $\lambda N$ |
+| Optics | Lenses & mirrors; Young's double slit & grating; total internal reflection; prism | Principal rays and real/virtual images, fringe spacing $\Delta y=\lambda L/d$, $N$-slit grating maxima, $\theta_c=\sin^{-1}(n_2/n_1)$, Fresnel reflectance, dispersion |
+| Astronomy | Kepler orbits & equal areas | Elliptical orbits, vis-viva speed and swept-area conservation |
+| Quantum | Photoelectric effect | Threshold frequency, work function, stopping potential and $K_{max}=hf-\phi$ |
+
+Every preset exposes 2–5 live sliders or mode selectors, its own initial state, and a curated set of active overlays. Changing a dial pauses the run, applies the new value in place, truncates any scrubbed future, and resumes from the current state and clock. Large, high-contrast labels and plaques keep text legible on projectors, recordings and the OBS camera feed.
+
+### Direct Manipulation, Render Modes & Grid:
+- **Draggable Handles:** Each preset publishes world-space handle points for its meaningful objects — release heights, projectiles, blocks, carts, orbiting bodies, pendulum bobs, ripple sources, charges, gas thermometers, pistons, compass, battery/resistors, walls, shields, lenses, slits and rays. Faint dashed rings mark them; hover or grab thickens the ring and shows its label.
+- **Physics-Preserving Drags:** `dragHandle()` mutates the preset's own state (angles, release heights, separations, piston volume, ray angle, obstacle distance…), calls `syncBodies()`, and the engine replaces the snapshot at the timeline cursor. The run pauses on grab and resumes from the same clock on release; the dashboard readouts and slider thumbs refresh live.
+- **Colour / White-Outline Themes:** The **Outline** button (persisted in `localStorage`) renders every preset as a white-on-black blueprint by folding fills to faint white and strokes, gradients and text to bright white. Colour mode remains the default.
+- **Grid & Scale Overlay:** An optional faint world-coordinate grid with a scale bar, toggled from the teaching-overlays panel, gives students a sense of distance without obscuring bodies or labels.
+
+### Overlays, Telemetry & Playback:
+- **Proportional Vectors:** $\vec{v}$, $\vec{a}$, $\vec{F}_{net}$, gravity, normal, friction, tension, drag, buoyancy and Lorentz force, each colour-coded with optional $x/y$ decomposition drawn as dashed component legs.
+- **Visual Aids:** Dotted trails, equal-time ghost snapshots, arc/hatching annotations, and a live telemetry HUD with $x(t)$, $v(t)$ and energy mini-plots.
+- **Timeline:** Play/pause, reset, single-frame step forward/back, $0.1\times$–$2\times$ speeds, and a scrubber over the full recorded history; preset switches tear down and recreate state cleanly with no leaked listeners or rAF loops.
+
+---
+
+## 27. Global Visual QA Error Trap & Telemetry HUD
 
 Implemented in `js/main.js` and `js/ui/debug-hud.js`:
 
@@ -706,7 +749,7 @@ Implemented in `js/main.js` and `js/ui/debug-hud.js`:
 
 ---
 
-## 27. Complete Keyboard Shortcuts & Touch Gestures Reference
+## 28. Complete Keyboard Shortcuts & Touch Gestures Reference
 
 All shortcuts can be viewed and rebound via the customizable shortcuts dialog (`(!)` button in page drawer footer):
 
@@ -728,6 +771,7 @@ All shortcuts can be viewed and rebound via the customizable shortcuts dialog (`
 | `Shift + Z` | Hold & drag up/down on blank canvas to Zoom In/Out |
 | `Alt + =` | Direct On-Canvas LaTeX Equation Editor |
 | `Alt + S` | Spawn STEM Sticky Note Card |
+| `F6` | Open / close the Physics Motion & Simulation Lab |
 
 ### Selection & Object Editing:
 | Shortcut | Action |
@@ -744,7 +788,7 @@ All shortcuts can be viewed and rebound via the customizable shortcuts dialog (`
 | `Ctrl + Shift + I` | Invert PDF slide / image colors for dark themes |
 | `Ctrl + 0` | Reset canvas zoom to 100% |
 | `Ctrl + +` / `Ctrl + -` | Zoom In / Zoom Out |
-| `Escape` | Deselect active object / Cancel polygon drawing / Exit fullscreen |
+| `Escape` | Close Physics Lab if open / Deselect active object / Cancel polygon drawing / Exit fullscreen |
 
 ### Document & View Navigation:
 | Shortcut | Action |
@@ -765,7 +809,7 @@ All shortcuts can be viewed and rebound via the customizable shortcuts dialog (`
 
 ---
 
-## 28. Repository Directory & File Map
+## 29. Repository Directory & File Map
 
 ```
 OMNIDRAW-main/
@@ -799,6 +843,13 @@ OMNIDRAW-main/
     │   ├── debug-hud.js                        # QA telemetry HUD & diagnostic report builder
     │   └── minimap.js                          # Interactive radar minimap
     │
+    ├── physics/                                # Motion & Simulation Lab (fixed-step engine)
+    │   ├── physics-engine.js                   # 60 Hz loop, timeline, view fitting, overlay draw hook
+    │   ├── core/                               # Vec2 math, RK4/integrators, recorder, sim base class
+    │   ├── presets/                            # 39 self-contained simulations + preset registry
+    │   ├── renderers/                          # Bodies, proportional vectors, trails, ghosts
+    │   └── ui/                                 # Floating panel, sliders, telemetry HUD, plots
+    │
     └── features/
         ├── scientific-calculator.js            # Authentic Casio fx-CG50 PRIZM calculator (264KB)
         ├── chemical-equations.js               # Smartboard chemistry ribbon, skeletal editor (234KB)
@@ -814,6 +865,7 @@ OMNIDRAW-main/
         ├── local-media-drop.js                 # Live camera feed studio & local video player (53KB)
         ├── stem-formula-vault.js               # Multi-tier formula vault with MathJax SVG (53KB)
         ├── pdf-import-export.js                # True-vector multi-page PDF import and export (52KB)
+        ├── physics-studio.js                   # Physics lab launcher, More-tray wiring (7KB)
         ├── shortcuts-and-touch-ux.js           # Rebindable shortcuts & mobile touch gestures (34KB)
         ├── sticky-notes-and-textbar.js         # STEM sticky notes & fast text editor (23KB)
         ├── zoom-magnifier.js                   # Dedicated zoom tool & marquee box zoom (17KB)

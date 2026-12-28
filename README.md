@@ -24,6 +24,7 @@
   - **Chemical Reaction Studio:** Skeletal structures, atomic bonds, balance checks, and chemistry notations.
   - **Atomic & Orbital Studio:** Interactive Aufbau electron configuration, Bohr diagrams, and 3D spherical harmonic orbital visualizers ($s, p, d, f$).
   - **3D Spatial Geometry:** Three.js-powered 3D surface plotters, parametric equations, and glTF/OBJ model viewers.
+  - **Physics Motion & Simulation Lab (`F6`):** Fixed-timestep (60 Hz) RK4/Matter.js simulations drawn straight onto the board overlay — **39 classroom presets across thirteen categories**, proportional vector overlays, dotted trails, equal-time ghost snapshots, live telemetry with $x(t)$/$v(t)$/energy plots, large high-contrast labels, and a scrubable recorded timeline. Launched from the bottom dock's **More** tray (or `F6`).
 - 🗺️ **Miro-Style Mind Mapping:** Nodes, branches, tree layouts, and auto-expanding mind maps for brainstorming.
 - 📄 **Multi-Page Vector Documents & True-Vector PDF:** Multi-page navigation, thumbnail sidebars, high-resolution PDF importing, and vector PDF export via `pdf-lib` and `svg2pdf.js`.
 - 🌐 **Zero-Reload Web & Media Embeds:** Paste web links, YouTube videos, local MP4/WebM videos, or live camera feeds with transparent, zero-flicker draw-over annotation overlays.
@@ -126,7 +127,7 @@ To ensure 60fps performance without re-rendering heavyweight vector objects on e
 | **`S`** | Switch to **Select Tool** |
 | **`V`** / **`Space + Drag`** | **Pan Canvas** |
 | **`Z`** | **Zoom Tool** (Click to zoom in, `Alt+Click` to zoom out) |
-| **`L`** | Switch to **Laser Pointer** |
+| **`L`** | Switch to **Laser Pointer** (hold while using **Pen** for a temporary laser that returns to Pen on release) |
 | **`R`** | Toggle **Ruler Tool** |
 | **`Ctrl + Z`** / **`Cmd + Z`** | **Undo** |
 | **`Ctrl + Y`** / **`Ctrl + Shift + Z`** | **Redo** |
@@ -134,6 +135,7 @@ To ensure 60fps performance without re-rendering heavyweight vector objects on e
 | **`PageUp` / `PageDown`** | Navigate Previous / Next Page |
 | **`Shift + Drag`** | Multi-select crossing strokes or select Cartesian Coordinate Graphs |
 | **`F11`** | Toggle **Fullscreen Presentation Mode** |
+| **`F6`** | Open / close the **Physics Motion & Simulation Lab** |
 | **`Ctrl + 0`** | Reset Zoom to 100% |
 
 ---
@@ -146,7 +148,8 @@ OMNIDRAW-main/
 ├── manifest.json              # Progressive Web App configuration & icons
 ├── sw.js                      # Service Worker offline asset cache
 ├── css/
-│   └── styles.css             # Main styling, responsive dock, toolbars & themes
+│   ├── styles.css             # Main styling, responsive dock, toolbars & themes
+│   └── physics-studio.css     # Physics lab panel, HUD & plot styling
 ├── js/
 │   ├── main.js                # App bootstrap, visual QA error trap, plugin registry
 │   ├── core/
@@ -178,6 +181,7 @@ OMNIDRAW-main/
 │       ├── model-3d-viewer.js          # Three.js 3D spatial models & equation plotter
 │       ├── palm-and-stylus-guard.js    # Hardware stylus rejection & palm filtering
 │       ├── pdf-import-export.js        # Multi-page PDF import & true-vector export
+│       ├── physics-studio.js           # Physics lab launcher, toolbar & tray wiring
 │       ├── scientific-calculator.js    # Casio ClassWiz & fx-CG50 scientific calculator
 │       ├── shortcuts-and-touch-ux.js   # Gesture bindings & keyboard shortcut engine
 │       ├── stem-formula-vault.js       # SSC / HSC / Bachelor formula library
@@ -185,6 +189,12 @@ OMNIDRAW-main/
 │       ├── theme-and-layout-studio.js  # Color palette editor & Figma tokens
 │       ├── web-youtube-embeds.js       # Web iframe & YouTube cards with draw-over
 │       └── zoom-magnifier.js           # Precision magnifying glass overlay
+│   └── physics/
+│       ├── physics-engine.js            # Fixed-step loop, board mapping & overlay draw hook
+│       ├── core/                        # Vec2 math, RK4/integrators, state recorder, sim base
+│       ├── presets/                     # 39 self-contained simulations + registry
+│       ├── renderers/                   # Bodies, vectors, trails, ghosts, markers
+│       └── ui/                          # Floating panel, sliders, telemetry HUD & plots
 ```
 
 ---
@@ -204,6 +214,27 @@ OMNIDRAW-main/
 ### 3. Scientific Computing & Graphing
 - **Casio fx-991EX ClassWiz & fx-CG50:** Authentic calculator emulation supporting Natural Textbook Display fractions ($\frac{a}{b}$), 40+ fundamental physical constants (speed of light $c_0$, Planck's $h$, gravitational constant $G$), calculation history, and trigonometric functions.
 - **Cartesian Graphing:** 5×5 sub-divided coordinate grids, explicit function plotting ($y = f(x)$), implicit plotting, square roots, Geogebra-style point coordinate snapping, and selection safeguards (`Shift`-only selection to prevent accidental moves during marquee selection).
+
+### 4. Physics Motion & Simulation Lab
+- **Deterministic Engine:** Fixed $1/60\,\text{s}$ timestep with optional sub-stepping, classical RK4 and analytic solvers for single bodies, and a headless Matter.js backend for collisions and multi-body contact. SI world units ($\text{m}, \text{s}, \text{kg}, \text{rad}$) map onto the canvas transform, so bodies pan and zoom with the board and appear in the OBS camera feed.
+- **39 Teaching Presets in Thirteen Categories:**
+  - **Kinematics:** free fall & air drag, projectile motion, linear motion ($x$, $v$, $a$), river crossing with current.
+  - **Mechanics:** inclined plane & friction, Atwood machine, push vs. pull at an angle with a live work–energy ledger, block & tackle pulleys, rolling-bodies race, lever & torque balance, conical pendulum, banked curves.
+  - **Momentum:** 1D & 2D collisions, plus an explosion mode with zero total momentum (Matter.js).
+  - **Fields & Orbits:** circular motion & orbits, charged particle in $\vec{E}/\vec{B}$, Coulomb field & electric force.
+  - **Oscillations:** SHM (spring/pendulum) with a live amplitude–frequency resonance curve.
+  - **Waves:** transverse, longitudinal & interference ripples; sound, echo & media; standing waves on a string; Doppler effect.
+  - **Fluids:** Pascal hydraulic press, buoyancy & Archimedes, Venturi/Bernoulli pipe.
+  - **Electricity:** series/parallel circuits, magnetic field & compass, RC charge/discharge, electromagnetic induction.
+  - **Thermal:** ideal-gas particles & pressure, piston/heat thermodynamics, steady-state heat conduction along a rod.
+  - **Modern Physics:** p–n junction semiconductors, α/β/γ nuclear radiation, half-life & radioactive decay.
+  - **Optics:** thin lenses & spherical mirrors, Young's double slit and diffraction grating, total internal reflection, prism dispersion.
+  - **Astronomy:** Kepler orbits, elliptical motion & equal areas.
+  - **Quantum:** photoelectric effect, threshold frequency & stopping potential.
+- **Overlay Toolkit:** Color-coded proportional vectors ($\vec{v}$, $\vec{a}$, $\vec{F}_{net}$, gravity, normal, friction, tension, drag, buoyancy, Lorentz force) with optional $x/y$ decomposition, dotted trails, equal-time ghost snapshots, a live telemetry HUD, and $x(t)$ / $v(t)$ / energy mini-plots. Labels use large, high-contrast tags that stay legible on projector and OBS output.
+- **Direct Manipulation:** Every preset exposes draggable handles on its simulated objects (masses, pistons, charges, slits, rays, walls, compass, cart…). Dashed rings mark each handle; grabbing one pauses the run, updates the preset's own physical state (not just the drawing), replaces the timeline snapshot at the cursor, and resumes playback from the same clock. The dashboard sliders follow the drag live.
+- **Render Modes:** A one-click **Outline** mode redraws the whole scene as a white-on-black blueprint — fills collapse to faint white, strokes and labels stay crisp — while the regular colour mode remains the default. A **Grid & scale** overlay adds a faint world-coordinate grid and scale bar without touching the simulation.
+- **Timeline Playback:** Play/pause/reset, single-frame step forward and back, $0.1\times$–$2\times$ speed, and a full scrubber over the recorded history (≈70 s at 60 Hz). Every preset exposes 2–5 live parameter sliders; changing a dial pauses, applies the new value in place, and continues from the current state and time instead of restarting the run.
 
 ---
 

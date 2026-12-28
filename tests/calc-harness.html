@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>OmniBoard Calculator Harness</title>
+</head>
+<body>
+  <script>
+    window.__calcHarnessError = '';
+    window.addEventListener('error', function (e) {
+      window.__calcHarnessError += (e.message || String(e.error || e)) + ' ';
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      window.__calcHarnessError += String((e.reason && e.reason.stack) || e.reason || e) + ' ';
+    });
+  </script>
+  <script type="module" src="./calc-harness.js"></script>
+</body>
+</html>
