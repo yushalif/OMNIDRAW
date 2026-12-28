@@ -1000,7 +1000,7 @@ export class InkEngine {
         ? activeObj
         : this.findDrawnShapeAtWorldPoint(worldPt);
 
-      if (hitShape && !hitShape.omniLocked) {
+      if (hitShape && !hitShape.omniLocked && !this.canvas.__omniPhysicsActive) {
         const startClientX = e.clientX;
         const startClientY = e.clientY;
         this.shapeHoldOrigin = { x: startClientX, y: startClientY };
@@ -1250,7 +1250,9 @@ export class InkEngine {
         const hitShape = overControl
           ? activeObj
           : this.findDrawnShapeAtWorldPoint(worldPt);
-        const shouldEnableSelect = Boolean(hitShape && !hitShape.omniLocked);
+        const shouldEnableSelect = Boolean(
+          !this.canvas.__omniPhysicsActive && hitShape && !hitShape.omniLocked
+        );
 
         if (shouldEnableSelect !== Boolean(this.isHoveringExistingShapeInShapeMode)) {
           this.isHoveringExistingShapeInShapeMode = shouldEnableSelect;

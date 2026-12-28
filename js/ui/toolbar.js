@@ -212,6 +212,7 @@ export class ToolbarController {
     this.prevPageBtn = document.getElementById('btn-prev-page');
     this.dockPageLabel = document.getElementById('dock-page-label');
     this.nextPageBtn = document.getElementById('btn-next-page');
+    this.addPageBtn = document.getElementById('btn-add-page');
     this.showToolbarPill = document.getElementById('btn-show-toolbar');
 
     this.isDraggingDock = false;
@@ -2435,6 +2436,12 @@ export class ToolbarController {
         this.boardManager.switchToPage(state.currentPageIndex + 1);
       }
     });
+    if (this.addPageBtn) {
+      this.addPageBtn.addEventListener('click', () => {
+        this.boardManager.addNewPage();
+        if (this.onToast) this.onToast('Added new page');
+      });
+    }
 
     this.dockLockBtn.addEventListener('click', (e) => {
       if (e.shiftKey) {

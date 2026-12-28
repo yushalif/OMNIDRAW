@@ -73,10 +73,53 @@ function injectZoomToolStyles() {
     }
     .bottom-dock-container.dock-vertical .zoom-options-floating-bar {
       bottom: auto;
-      left: calc(100% + 10px);
+      left: calc(100% + 8px);
       top: 50%;
       transform: translateY(-50%);
-      flex-direction: column;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      width: 232px;
+      max-width: min(232px, calc(100vw - 112px));
+      max-height: calc(100vh - 72px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      border-radius: 14px;
+      padding: 7px 8px;
+      gap: 4px;
+    }
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .options-mode-badge,
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .zoom-hint-chip {
+      display: none;
+    }
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .options-divider {
+      flex: 1 1 100%;
+      width: 100%;
+      height: 1px;
+      margin: 1px 0;
+    }
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .segmented-pill-group {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      padding: 2px;
+      gap: 2px;
+      border-radius: 8px;
+    }
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .seg-pill-btn,
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .eraser-mode-btn {
+      min-height: 26px;
+      height: 26px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      gap: 3px;
+      white-space: nowrap;
+    }
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .seg-pill-btn svg,
+    .bottom-dock-container.dock-vertical .zoom-options-floating-bar .eraser-mode-btn svg {
+      width: 14px;
+      height: 14px;
     }
     .zoom-hint-chip {
       font-size: 11px;

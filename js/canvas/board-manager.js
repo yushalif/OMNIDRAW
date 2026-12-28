@@ -151,7 +151,6 @@ export class BoardManager {
     if (!restored) {
       this.canvas.setViewportTransform([1, 0, 0, 1, 47, 62]);
       this.syncViewportToStore();
-      seedDemoObjects(this.canvas);
       historyManager.recordInitialState(store.getCurrentPage().id);
       this.updateSelectionTelemetry();
       this.captureCurrentPageSnapshot(true);
@@ -894,6 +893,14 @@ async createFolder(folderName, parentFolder) {
     } else {
       this.canvas.selection = true;
       this.canvas.skipTargetFind = false;
+    }
+
+    if (this.canvas.__omniPhysicsActive) {
+      // The Physics Motion Lab owns the canvas while it is open: never let a
+      // board selection marquee or object selection appear over the simulation.
+      this.canvas.selection = false;
+      this.canvas.skipTargetFind = true;
+      this.canvas.discardActiveObject();
     }
     if (typeof this.syncBoardImagesSelectability === 'function') {
       this.syncBoardImagesSelectability();
@@ -1717,7 +1724,13 @@ async createFolder(folderName, parentFolder) {
         }
       }
 
-      if (state.activeTool === 'select' && isPrimaryPress && !target && !isCtrlHeldNow) {
+      if (
+        state.activeTool === 'select' &&
+        isPrimaryPress &&
+        !target &&
+        !isCtrlHeldNow &&
+        !this.canvas.__omniPhysicsActive
+      ) {
         this.canvas.selection = true;
         this.marqueeStartWorld = this.inkEngine.clientToWorld(clientX, clientY);
         this.marqueeEndWorld = this.marqueeStartWorld;
@@ -2010,7 +2023,7 @@ async createFolder(folderName, parentFolder) {
         this.activeGraphAxisHandle = null;
         this.activeGraphObject = null;
         this.graphAxisWasDragged = false;
-        if (store.getState().activeTool === 'select') {
+        if (store.getState().activeTool === 'select' && !this.canvas.__omniPhysicsActive) {
           this.canvas.selection = true;
         }
         this.checkElasticBoundsForObject(modifiedGraph);
@@ -2024,7 +2037,7 @@ async createFolder(folderName, parentFolder) {
         this.activeArrowAnchor = null;
         this.activeArrowObject = null;
         this.activeMagneticSnapPoint = null;
-        if (store.getState().activeTool === 'select') {
+        if (store.getState().activeTool === 'select' && !this.canvas.__omniPhysicsActive) {
           this.canvas.selection = true;
         }
         this.checkElasticBoundsForObject(modifiedArrow);
@@ -2033,7 +2046,7 @@ async createFolder(folderName, parentFolder) {
         this.scheduleThumbnailUpdate();
         this.canvas.requestRenderAll();
       }
-      if (this.marqueeStartWorld && store.getState().activeTool === 'select') {
+      if (this.marqueeStartWorld && store.getState().activeTool === 'select' && !this.canvas.__omniPhysicsActive) {
         const isShiftMarquee = Boolean((evt && evt.shiftKey) || this.isShiftSelectHeld);
         const endPt =
           evt && typeof evt.clientX === 'number'
@@ -2592,7 +2605,7 @@ async createFolder(folderName, parentFolder) {
       }
     }
 
-    if (this.marqueeStartWorld && this.marqueeEndWorld) {
+    if (!this.canvas.__omniPhysicsActive && this.marqueeStartWorld && this.marqueeEndWorld) {
       const zoom = vpt[0] || 1;
       const x1 = this.marqueeStartWorld.x * zoom + vpt[4];
       const y1 = this.marqueeStartWorld.y * zoom + vpt[5];
@@ -2967,7 +2980,7 @@ async createFolder(folderName, parentFolder) {
               this.activeArrowAnchor = null;
               this.activeArrowObject = null;
               this.activeMagneticSnapPoint = null;
-              if (store.getState().activeTool === 'select') {
+              if (store.getState().activeTool === 'select' && !this.canvas.__omniPhysicsActive) {
                 this.canvas.selection = true;
               }
               this.canvas.requestRenderAll();

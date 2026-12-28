@@ -1982,7 +1982,7 @@ export class WebYoutubeEmbedsFeature {
     if (this.lassoRuleGroupEl) {
       this.lassoRuleGroupEl.classList.toggle('hidden', this.selectionSubMode !== 'lasso');
     }
-    if (store.getState().activeTool === 'select') {
+    if (store.getState().activeTool === 'select' && !this.canvas.__omniPhysicsActive) {
       this.canvas.selection = this.selectionSubMode === 'box';
       this.canvas.perPixelTargetFind = this.selectionSubMode === 'lasso';
     }
@@ -2007,7 +2007,7 @@ export class WebYoutubeEmbedsFeature {
     if (this.lassoRuleGroupEl) {
       this.lassoRuleGroupEl.classList.toggle('hidden', this.selectionSubMode !== 'lasso');
     }
-    if (state.activeTool === 'select') {
+    if (state.activeTool === 'select' && !this.canvas.__omniPhysicsActive) {
       this.canvas.selection = this.selectionSubMode === 'box';
       this.canvas.perPixelTargetFind = this.selectionSubMode === 'lasso';
     }
@@ -2015,6 +2015,7 @@ export class WebYoutubeEmbedsFeature {
 
   selectAllObjectsOnScreen() {
     const { fabric } = window;
+    if (this.canvas && this.canvas.__omniPhysicsActive) return;
     store.setState({ activeTool: 'select' }, 'tool:changed');
 
     const vpt = this.canvas.viewportTransform || [1, 0, 0, 1, 0, 0];

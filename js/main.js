@@ -5,8 +5,8 @@
 import { store } from './core/state.js';
 import { historyManager } from './core/history.js';
 import * as utils from './core/utils.js';
-import { BoardManager } from './canvas/board-manager.js?v=3.1.60';
-import { ToolbarController } from './ui/toolbar.js?v=3.1.66';
+import { BoardManager } from './canvas/board-manager.js?v=3.1.63';
+import { ToolbarController } from './ui/toolbar.js?v=3.1.67';
 import { ContextMenu } from './ui/context-menu.js?v=3.1.60';
 import { MinimapRadar } from './ui/minimap.js';
 import { DebugHud } from './ui/debug-hud.js';
@@ -122,6 +122,20 @@ function installVisualQAErrorTrap() {
 }
 
 function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
+  // Hold-to-laser: pressing and holding L while the Pen is active borrows
+  // the Laser temporarily; releasing L (or leaving the window) restores Pen.
+  let laserHoldActive = false;
+  let toolBeforeLaserHold = null;
+  const releaseLaserHold = () => {
+    if (!laserHoldActive) return;
+    laserHoldActive = false;
+    const restore = toolBeforeLaserHold || 'pen';
+    toolBeforeLaserHold = null;
+    if (store.getState().activeTool === 'laser') {
+      store.setState({ activeTool: restore }, 'tool:changed');
+    }
+  };
+
   window.addEventListener('keydown', (e) => {
     const mathModal = document.getElementById('latex-math-modal');
     const mathStage = document.getElementById('msword-editor-stage');
@@ -308,11 +322,21 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         e.preventDefault();
         store.setState({ activeTool: 'highlighter' }, 'tool:changed');
         break;
-      case 'l':
+      case 'l': {
         e.preventDefault();
-        store.setState({ activeTool: 'laser' }, 'tool:changed');
-        showStatusToast('Switched to Disappearing Blinking Laser Ink (L)');
+        const currentTool = store.getState().activeTool;
+        if (laserHoldActive) {
+          // Ignore auto-repeat while the temporary hold-to-laser is active.
+        } else if (currentTool === 'pen') {
+          laserHoldActive = true;
+          toolBeforeLaserHold = 'pen';
+          store.setState({ activeTool: 'laser' }, 'tool:changed');
+        } else {
+          store.setState({ activeTool: 'laser' }, 'tool:changed');
+          if (!e.repeat) showStatusToast('Switched to Disappearing Blinking Laser Ink (L)');
+        }
         break;
+      }
       case 'e':
         e.preventDefault();
         store.setState({ activeTool: 'eraser' }, 'tool:changed');
@@ -358,6 +382,14 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         e.preventDefault();
         toolbar.toggleCameraStream();
         break;
+      case 'f6': {
+        e.preventDefault();
+        const physicsFeature = window.__OMNIBOARD__.features?.get('physics-studio');
+        if (physicsFeature && typeof physicsFeature.toggle === 'function') {
+          physicsFeature.toggle();
+        }
+        break;
+      }
       case 'd':
         e.preventDefault();
         store.setState({ hudVisible: !store.getState().hudVisible }, 'hud:visibility');
@@ -384,6 +416,14 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
         if (boardManager.inkEngine && boardManager.inkEngine.cancelActivePolygon()) {
           e.preventDefault();
           break;
+        }
+        {
+          const physicsFeature = window.__OMNIBOARD__.features?.get('physics-studio');
+          if (physicsFeature && typeof physicsFeature.isOpen === 'function' && physicsFeature.isOpen()) {
+            physicsFeature.close();
+            e.preventDefault();
+            break;
+          }
         }
         if (store.getState().footageMode) {
           toolbar.toggleFootageMode(false);
@@ -412,6 +452,9 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
   });
 
   window.addEventListener('keyup', (e) => {
+    if (e.key && e.key.toLowerCase() === 'l') {
+      releaseLaserHold();
+    }
     if (e.key && e.key.toLowerCase() === 'z') {
       boardManager.isShiftZHeld = false;
       boardManager.shiftZZoomDrag = null;
@@ -438,6 +481,7 @@ function registerKeyboardShortcuts(boardManager, toolbar, contextMenu) {
   window.addEventListener('blur', () => {
     boardManager.isShiftZHeld = false;
     boardManager.shiftZZoomDrag = null;
+    releaseLaserHold();
   });
 }
 
@@ -556,18 +600,18 @@ async function bootstrapOmniBoard() {
   // Stage 2 (Concurrent): Extended feature plugins (6-19) load and mount in parallel without waterfall delays.
   const pluginRegistry = [
     ['latex-math-and-fonts', './features/latex-math-and-fonts.js?v=3.1.9'],
-    ['zoom-magnifier', './features/zoom-magnifier.js?v=3.1.9'],
-    ['web-youtube-embeds', './features/web-youtube-embeds.js?v=3.1.9'],
+    ['zoom-magnifier', './features/zoom-magnifier.js?v=3.1.10'],
+    ['web-youtube-embeds', './features/web-youtube-embeds.js?v=3.1.10'],
     ['pdf-import-export', './features/pdf-import-export.js?v=3.1.48'],
     ['vector-ui-and-menus', './features/vector-ui-and-menus.js?v=3.1.55'],
-    ['chemical-equations', './features/chemical-equations.js?v=3.1.9'],
+    ['chemical-equations', './features/chemical-equations.js?v=3.1.10'],
     ['local-media-drop', './features/local-media-drop.js?v=3.1.48'],
     ['mindmap-flowchart', './features/mindmap-flowchart.js?v=3.1.9'],
     ['sticky-notes-and-textbar', './features/sticky-notes-and-textbar.js?v=3.1.9'],
     ['model-3d-viewer', './features/model-3d-viewer.js?v=3.1.9'],
     ['geometry-tools', './features/geometry-tools.js?v=3.1.9'],
     ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js?v=3.1.65'],
-    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.41'],
+    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.50'],
     ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js?v=3.1.9'],
     ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js?v=3.1.11'],
     ['stem-formula-vault', './features/stem-formula-vault.js?v=3.1.9'],
@@ -575,7 +619,8 @@ async function bootstrapOmniBoard() {
     ['mobile-performance', './features/mobile-performance.js?v=3.1.9'],
     ['theme-and-layout-studio', './features/theme-and-layout-studio.js?v=3.1.9'],
     ['canvas-footage-output', './features/canvas-footage-output.js?v=3.1.67'],
-    ['canvas-camera-stream', './features/canvas-camera-stream.js?v=3.2.5']
+    ['canvas-camera-stream', './features/canvas-camera-stream.js?v=3.2.5'],
+    ['physics-studio', './features/physics-studio.js?v=1.0.38']
   ];
 
   // Stage 1: Load base plugins 1-5 sequentially

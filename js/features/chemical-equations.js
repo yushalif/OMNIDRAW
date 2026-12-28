@@ -137,16 +137,6 @@ function ensureChemPropsRegistered() {
   }
 }
 
-function loadLatinModernMathFontStylesheet() {
-  if (document.getElementById('omni-latin-modern-math-font')) return;
-  const link = document.createElement('link');
-  link.id = 'omni-latin-modern-math-font';
-  link.rel = 'stylesheet';
-  link.href = 'https://cdn.jsdelivr.net/npm/latin-modern-math@1.0.0/latinmodern-math.css';
-  link.crossOrigin = 'anonymous';
-  document.head.appendChild(link);
-}
-
 /**
  * Normalizes MathLive LaTeX output into clean chemical notation without residual braces like `450^{\circ}C`.
  */
@@ -2095,7 +2085,6 @@ export class ChemicalEquationsFeature {
     this.selectedSkeletalNodeIdx = 0;
 
     ensureChemPropsRegistered();
-    loadLatinModernMathFontStylesheet();
     injectChemicalRibbonStyles();
     this.injectDockAndTrayButtons();
     this.injectChemRibbonModal();

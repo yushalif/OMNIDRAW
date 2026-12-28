@@ -206,14 +206,14 @@ function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
   // e.g. sin(45°) = 1/√2, tan(30°) = 1/√3, sin(60°) = √3/2
   if (Math.abs(absVal - 1 / Math.SQRT2) < 1e-6 || Math.abs(absVal - Math.SQRT2 / 2) < 1e-6) {
     return {
-      html: `${sign}<span class="cg-frac"><span class="cg-num">1</span><span class="cg-den">√2</span></span>`,
-      latex: `${texSign}\\frac{1}{\\sqrt{2}}`
+      html: `${sign}<span class="cg-frac"><span class="cg-num">√2</span><span class="cg-den">2</span></span>`,
+      latex: `${texSign}\\frac{\\sqrt{2}}{2}`
     };
   }
   if (Math.abs(absVal - 1 / Math.sqrt(3)) < 1e-6 || Math.abs(absVal - Math.sqrt(3) / 3) < 1e-6) {
     return {
-      html: `${sign}<span class="cg-frac"><span class="cg-num">1</span><span class="cg-den">√3</span></span>`,
-      latex: `${texSign}\\frac{1}{\\sqrt{3}}`
+      html: `${sign}<span class="cg-frac"><span class="cg-num">√3</span><span class="cg-den">3</span></span>`,
+      latex: `${texSign}\\frac{\\sqrt{3}}{3}`
     };
   }
   if (Math.abs(absVal - Math.sqrt(3) / 2) < 1e-6) {
@@ -223,8 +223,11 @@ function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
     };
   }
 
-  // 2. Rational fraction conversion (including repeating decimals like 0.333333 -> 1/3)
-  const fracInfo = decimalToFractionInfo(numericVal, 10000);
+  // 2. Rational fraction conversion (including repeating decimals like 0.333333 -> 1/3).
+  // Irrational sources (π, roots, trig/log/exp) must not be approximated as fractions
+  // (e.g. π ≈ 355/113); they are handled by the surd / multiple-of-π rules below.
+  const hasIrrationalSource = /π|pi|sqrt|cbrt|sin|cos|tan|ln|log|exp|e_const|\be\b/.test(String(rawExpr || ''));
+  const fracInfo = hasIrrationalSource ? null : decimalToFractionInfo(numericVal, 10000);
   if (fracInfo && fracInfo.exact && fracInfo.den > 1) {
     if (mixedMode && Math.abs(fracInfo.num) > fracInfo.den) {
       const absN = Math.abs(fracInfo.num);
@@ -301,6 +304,52 @@ function trySymbolicSurdOrFractionHTML(rawExpr, numericVal, mixedMode = false) {
 }
 
 /**
+ * Natural Textbook Templates (log base, integral, derivative, summation).
+ * Shared markup is used by both live token rendering and history rendering.
+ */
+const CW_TPL_PLACEHOLDER = '\u25A1';
+
+function renderTplFieldStatic(part, content) {
+  const boundCls = part === 'upper' || part === 'lower' ? ' cw-tpl-bound' : '';
+  const inner = content && String(content).length
+    ? String(content)
+    : `<span class="cw-tpl-ph">${CW_TPL_PLACEHOLDER}</span>`;
+  return `<span class="cw-tpl-field cw-tpl-${part}${boundCls}" data-tpl-part="${part}">${inner}</span>`;
+}
+
+function renderTplHTML(kind, parts) {
+  const f = (p) => renderTplFieldStatic(p, parts[p] || '');
+  if (kind === 'logbase') {
+    return `<span class="cw-tpl cw-tpl-logbase" data-tpl-kind="logbase"><span class="cw-tpl-logword">log</span>${f('base')}${f('arg')}</span>`;
+  }
+  if (kind === 'integral') {
+    return `<span class="cw-tpl cw-tpl-integral" data-tpl-kind="integral"><span class="cw-tpl-bigop"><span class="cw-tpl-binds">${f('upper')}${f('lower')}</span><span class="cw-tpl-bigop-sym">\u222B</span></span>${f('body')}<span class="cw-tpl-dx">dx</span></span>`;
+  }
+  if (kind === 'deriv') {
+    return `<span class="cw-tpl cw-tpl-deriv" data-tpl-kind="deriv"><span class="cw-tpl-deriv-lbl">d/dx</span>${f('body')}<span class="cw-tpl-deriv-at"><span class="cw-tpl-bar">|</span><span class="cw-tpl-xeq">x=</span>${f('at')}</span></span>`;
+  }
+  return `<span class="cw-tpl cw-tpl-sum" data-tpl-kind="sum"><span class="cw-tpl-bigop"><span class="cw-tpl-binds">${f('upper')}${f('lower')}</span><span class="cw-tpl-bigop-sym">\u03A3</span></span>${f('body')}</span>`;
+}
+
+function expandTplMacrosToHTML(html) {
+  if (!html || !html.includes('\\')) return html;
+  let s = String(html);
+  s = s.replace(/\\logbase\{([^{}]*)\}\{([^{}]*)\}/g, (_m, base, arg) =>
+    renderTplHTML('logbase', { base, arg })
+  );
+  s = s.replace(/\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_m, lower, upper, body) =>
+    renderTplHTML('integral', { lower, upper, body })
+  );
+  s = s.replace(/\\deriv\{([^{}]*)\}\{([^{}]*)\}/g, (_m, at, body) =>
+    renderTplHTML('deriv', { at, body })
+  );
+  s = s.replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_m, lower, upper, body) =>
+    renderTplHTML('sum', { lower, upper, body })
+  );
+  return s;
+}
+
+/**
  * Formats Casio expressions (including mixed fractions like `2_3/8` or `1/4 + 2_3/8`)
  * into authentic Casio Natural Textbook 2D HTML!
  */
@@ -331,6 +380,9 @@ function formatCasioTextbookHTML(rawExpr) {
     );
     if (html === prev) break;
   }
+
+  // Natural textbook templates (log base, integral, derivative, sum)
+  html = expandTplMacrosToHTML(html);
 
   // Powers / superscripts first, so radical contents inherit the styling.
   html = html
@@ -664,6 +716,9 @@ function formatClassWizTextbookInputHTML(rawExpr) {
     if (html === prev) break;
   }
 
+  // Natural textbook templates (log base, integral, derivative, sum)
+  html = expandTplMacrosToHTML(html);
+
   // Mixed fraction: 3_1/2 -> 3 + stacked fraction 1/2
   html = html.replace(
     /(\d+)_(\d+)\/(\d+)/g,
@@ -699,6 +754,12 @@ function formatClassWizResultHTML(item, mixedMode = false, engShift = 0) {
   const sym = trySymbolicSurdOrFractionHTML(item.expr, item.val, mixedMode);
   if (sym) {
     let h = sym.html;
+    if (mixedMode) {
+      const mm = h.match(/^([−-]?\d+)(?=<span class="cg-frac">)/);
+      if (mm) {
+        h = `<span class="cw-res-mixed"><span class="cw-res-whole">${mm[1]}</span>${h.slice(mm[1].length)}</span>`;
+      }
+    }
     if (h.includes('class="cg-frac"')) {
       h = h.replace(/class="cg-frac"/g, 'class="cw-res-frac"')
            .replace(/class="cg-num"/g, 'class="cw-num"')
@@ -732,6 +793,96 @@ function formatClassWizNumeric(val) {
   if (Math.abs(val) < 1e-12) return '0';
   const str = Number(val.toPrecision(10)).toString();
   return str.replace(/-/g, '−');
+}
+
+// Implicit multiplication (e.g. 2(1+2), 2π) binds tighter than explicit × and ÷
+// on Casio calculators, so it is marked during normalization and grouped here.
+const IMPLICIT_MUL_MARK = '\u0005';
+function resolveImplicitProducts(src) {
+  if (!src || !src.includes(IMPLICIT_MUL_MARK)) return src;
+  const CALL_NAMES = new Set([
+    'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh',
+    'asinh', 'acosh', 'atanh', 'sqrt', 'cbrt', 'log', 'log10', 'ln', 'exp',
+    'abs', 'gcd', 'lcm', 'mod', 'int', 'intg', 'frac', 'rnd', 'ran', 'RanNum',
+    'nPr', 'nCr', '__fact', '__deriv', '__deriv2', '__integrate', '__sum'
+  ]);
+  const process = (seg) => {
+    const tokens = [];
+    let i = 0;
+    while (i < seg.length) {
+      const ch = seg[i];
+      if (/\s/.test(ch)) { i += 1; continue; }
+      if (ch === '(') {
+        let depth = 1;
+        let j = i + 1;
+        while (j < seg.length && depth > 0) {
+          if (seg[j] === '(') depth += 1;
+          else if (seg[j] === ')') depth -= 1;
+          j += 1;
+        }
+        const closed = depth === 0;
+        const inner = seg.slice(i + 1, closed ? j - 1 : j);
+        tokens.push({ type: 'group', text: '(' + process(inner) + (closed ? ')' : '') });
+        i = j;
+        continue;
+      }
+      if (ch === IMPLICIT_MUL_MARK) { tokens.push({ type: 'mark', text: '*' }); i += 1; continue; }
+      if (/[A-Za-z_$]/.test(ch)) {
+        let j = i + 1;
+        while (j < seg.length && /[A-Za-z0-9_$]/.test(seg[j])) j += 1;
+        const word = seg.slice(i, j);
+        if (j < seg.length && seg[j] === '(' && CALL_NAMES.has(word)) {
+          let depth = 1;
+          let k = j + 1;
+          while (k < seg.length && depth > 0) {
+            if (seg[k] === '(') depth += 1;
+            else if (seg[k] === ')') depth -= 1;
+            k += 1;
+          }
+          const closed = depth === 0;
+          const inner = seg.slice(j + 1, closed ? k - 1 : k);
+          tokens.push({ type: 'atom', text: word + '(' + process(inner) + (closed ? ')' : '') });
+          i = k;
+          continue;
+        }
+        tokens.push({ type: 'atom', text: word });
+        i = j;
+        continue;
+      }
+      if (/[0-9.]/.test(ch)) {
+        let j = i + 1;
+        while (j < seg.length && /[0-9.]/.test(seg[j])) j += 1;
+        tokens.push({ type: 'atom', text: seg.slice(i, j) });
+        i = j;
+        continue;
+      }
+      tokens.push({ type: 'op', text: ch });
+      i += 1;
+    }
+    let out = '';
+    let k = 0;
+    while (k < tokens.length) {
+      const tok = tokens[k];
+      if (tok.type !== 'mark' && k + 1 < tokens.length && tokens[k + 1].type === 'mark') {
+        const parts = [tok.text];
+        let m = k + 1;
+        while (m + 1 < tokens.length && tokens[m].type === 'mark') {
+          parts.push(tokens[m + 1].text);
+          m += 2;
+        }
+        out += `(${parts.join('*')})`;
+        k = m;
+      } else if (tok.type === 'mark') {
+        out += '*';
+        k += 1;
+      } else {
+        out += tok.text;
+        k += 1;
+      }
+    }
+    return out;
+  };
+  return process(src);
 }
 
 function factorial(n) {
@@ -1663,6 +1814,10 @@ function injectCalculatorStyles() {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-all;
     }
 
     .cg-hist-res {
@@ -1691,11 +1846,21 @@ function injectCalculatorStyles() {
       align-items: center;
       flex-wrap: wrap;
       min-height: 24px;
+      min-width: 0;
+      max-width: 100%;
       font-family: "STIX Two Text", "JetBrains Mono", serif;
       font-size: clamp(21px, 7.6cqw, 44px);
       font-weight: 700;
       color: #0f172a;
       cursor: text;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+    }
+    .cg-active-input-line > span:first-child {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-all;
     }
 
     .cg-cursor-box {
@@ -1758,6 +1923,28 @@ function injectCalculatorStyles() {
       height: 9px;
       width: 2px;
       margin: 0;
+    }
+    .cg-rad-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 12px;
+      min-height: 16px;
+      padding: 0 2px;
+      border: 1px dotted #0f172a;
+      background: rgba(15, 23, 42, 0.05);
+      box-sizing: border-box;
+    }
+    .cg-rad-box.active {
+      border: 1.5px solid #0284c7;
+      background: rgba(2, 132, 199, 0.15);
+    }
+    .cg-rad-box .cg-cursor-box {
+      height: 10px;
+      width: 1px;
+      margin: 0;
+      border: none;
+      background: #0f172a;
     }
     .cg-sqrt {
       display: inline-flex;
@@ -3157,6 +3344,128 @@ function injectCalculatorStyles() {
       height: 9px;
       margin: 0;
     }
+
+    /* =========================================================================
+     * Natural Textbook Function Templates (log base, integral, derivative, sum)
+     * ========================================================================= */
+    .cw-tpl {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 2px;
+      gap: 1px;
+      line-height: 1;
+    }
+    .cw-tpl-field {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.1em;
+      min-height: 1.1em;
+      padding: 0 2px;
+      box-sizing: border-box;
+      border: 1px dotted currentColor;
+      background: rgba(18, 24, 18, 0.05);
+      border-radius: 2px;
+      font-size: 0.86em;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .cw-tpl-field.active {
+      border: 1.5px solid #121812;
+      background: rgba(18, 24, 18, 0.14);
+    }
+    .cw-tpl-field .cw-cursor {
+      height: 0.72em;
+      width: 2px;
+      margin: 0;
+    }
+    .cw-tpl-field .cg-cursor-box {
+      height: 0.72em;
+      width: 2px;
+      margin: 0;
+      border: none;
+      background: #0284c7;
+      animation: none;
+    }
+    .cw-tpl-ph {
+      opacity: 0.5;
+      font-size: 0.8em;
+      line-height: 1;
+      pointer-events: none;
+      user-select: none;
+    }
+    .cw-tpl-logword {
+      font-weight: 800;
+    }
+    .cw-tpl-logbase .cw-tpl-base {
+      font-size: 0.58em;
+      min-width: 0.95em;
+      min-height: 0.95em;
+      align-self: flex-end;
+      margin-right: 1px;
+    }
+    .cw-tpl-logbase .cw-tpl-arg {
+      min-width: 1.2em;
+    }
+    .cw-tpl-bigop {
+      display: inline-flex;
+      align-items: center;
+      line-height: 1;
+    }
+    .cw-tpl-binds {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      line-height: 1;
+    }
+    .cw-tpl-bound {
+      font-size: 0.55em;
+      min-width: 1.35em;
+      min-height: 1.05em;
+      padding: 0 1px;
+    }
+    .cw-tpl-bigop-sym {
+      font-size: 1.55em;
+      font-weight: 700;
+      line-height: 0.9;
+      margin-left: 1px;
+    }
+    .cw-tpl-integral .cw-tpl-body {
+      min-width: 1.5em;
+      margin: 0 1px;
+    }
+    .cw-tpl-dx {
+      font-size: 0.82em;
+      margin-left: 2px;
+    }
+    .cw-tpl-deriv-lbl {
+      font-size: 0.72em;
+      font-style: italic;
+      margin-right: 1px;
+    }
+    .cw-tpl-deriv-at {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.66em;
+      margin-left: 1px;
+    }
+    .cw-tpl-deriv-at .cw-tpl-at {
+      font-size: 0.9em;
+    }
+    .cw-tpl-sum .cw-tpl-body {
+      min-width: 1.5em;
+      margin-left: 2px;
+    }
+    .model-fx-cg50 .cw-tpl-field {
+      border-color: #0f172a;
+      background: rgba(15, 23, 42, 0.05);
+    }
+    .model-fx-cg50 .cw-tpl-field.active {
+      border-color: #0284c7;
+      background: rgba(2, 132, 199, 0.15);
+    }
     .cw-lcd-result .cw-math-rad .cw-rad-sym path {
       stroke-width: 2;
     }
@@ -3287,36 +3596,36 @@ function injectCalculatorStyles() {
 }
 
 export const CW_SCI_KEYS = [
-  // Row 1
+  // Top band (real fx-991EX: OPTN, CALC at cols 1-2 and ∫dx, x at cols 5-6)
   { main: 'OPTN', sLbl: 'QR', aLbl: '', act: 'optn', shiftAct: 'qr' },
   { main: 'CALC', sLbl: 'SOLVE', aLbl: '=', act: 'calc', shiftAct: 'solve', alphaAct: 'ins:=' },
+  { blank: true },
+  { blank: true },
   { main: '∫dx', sLbl: 'd/dx', aLbl: ':', act: 'ins:integrate(', shiftAct: 'ins:deriv(', alphaAct: 'ins::' },
-  { main: '<i>x</i>', sLbl: 'Σ', aLbl: '', act: 'ins:X', shiftAct: 'ins:sum(', alphaAct: 'ins:X' },
-  { main: '<i>x</i>⁻¹', sLbl: '<i>x</i>!', aLbl: '', act: 'ins:^(-1)', shiftAct: 'ins:!' },
-  { main: 'log<sub>□</sub>□', sLbl: 'log', aLbl: '', act: 'ins:log(', shiftAct: 'ins:log10(' },
+  { main: '<i>x</i>', sLbl: 'Σ', aLbl: '', act: 'ins:X', shiftAct: 'ins:sum(' },
 
-  // Row 2
+  // Row 1
   { main: '<span class="cw-ico-frac"><span>■</span><span>□</span></span>', sLbl: '■ □/□', aLbl: '', act: 'frac', shiftAct: 'mixed-frac' },
   { main: '√□', sLbl: '³√□', aLbl: '', act: 'ins:sqrt(', shiftAct: 'ins:cbrt(' },
   { main: '<i>x</i>²', sLbl: '<i>x</i>³', aLbl: '', act: 'ins:^2', shiftAct: 'ins:^3' },
   { main: '<i>x</i><sup>■</sup>', sLbl: '<sup>■</sup>√□', aLbl: '', act: 'ins:^', shiftAct: 'ins:^(1/' },
-  { main: 'log', sLbl: '10<sup>■</sup>', aLbl: '', act: 'ins:log10(', shiftAct: 'ins:10^(' },
+  { main: 'log<sub>□</sub>□', sLbl: '10<sup>■</sup>', aLbl: '', act: 'ins:log(', shiftAct: 'ins:10^(' },
   { main: 'ln', sLbl: '<i>e</i><sup>■</sup>', aLbl: '', act: 'ins:ln(', shiftAct: 'ins:exp(' },
 
-  // Row 3
-  { main: '(−)', sLbl: 'FACT', aLbl: 'A', act: 'ins:-', shiftAct: 'fact', alphaAct: 'var:A' },
-  { main: '° \' "', sLbl: '←', aLbl: 'B', act: 'ins:°', shiftAct: 'ins:dms', alphaAct: 'var:B' },
-  { main: '<i>x</i>', sLbl: 'Abs', aLbl: 'C', act: 'ins:abs(', shiftAct: 'ins:abs(', alphaAct: 'var:C' },
+  // Row 2
+  { main: '(−)', sLbl: 'log', aLbl: 'A', act: 'ins:-', shiftAct: 'ins:log10(', alphaAct: 'var:A' },
+  { main: '° \' "', sLbl: 'FACT', aLbl: 'B', act: 'ins:°', shiftAct: 'fact', alphaAct: 'var:B' },
+  { main: '<i>x</i>⁻¹', sLbl: '<i>x</i>!', aLbl: 'C', act: 'ins:^(-1)', shiftAct: 'ins:!', alphaAct: 'var:C' },
   { main: 'sin', sLbl: 'sin⁻¹', aLbl: 'D', act: 'ins:sin(', shiftAct: 'ins:asin(', alphaAct: 'var:D' },
   { main: 'cos', sLbl: 'cos⁻¹', aLbl: 'E', act: 'ins:cos(', shiftAct: 'ins:acos(', alphaAct: 'var:E' },
   { main: 'tan', sLbl: 'tan⁻¹', aLbl: 'F', act: 'ins:tan(', shiftAct: 'ins:atan(', alphaAct: 'var:F' },
 
-  // Row 4
+  // Row 3
   { main: 'STO', sLbl: 'RECALL', aLbl: '<i>z</i>', act: 'sto-mode', shiftAct: 'recall', alphaAct: 'var:Z' },
   { main: 'ENG', sLbl: '←', aLbl: '<i>i</i>', act: 'eng', shiftAct: 'eng-left', alphaAct: 'ins:i' },
-  { main: '(', sLbl: '%', aLbl: '<i>x</i>', act: 'ins:(', shiftAct: 'ins:%', alphaAct: 'ins:X' },
-  { main: ')', sLbl: ',', aLbl: '<i>y</i>', act: 'ins:)', shiftAct: 'ins:,', alphaAct: 'var:Y' },
-  { main: 'S⇔D', sLbl: '𝑎 <sup>b</sup>/<sub>c</sub>⇔<sup>d</sup>/<sub>c</sub>', aLbl: '', act: 'toggle-sd', shiftAct: 'toggle-mixed' },
+  { main: '(', sLbl: 'Abs', aLbl: '', act: 'ins:(', shiftAct: 'ins:abs(' },
+  { main: ')', sLbl: ',', aLbl: '<i>x</i>', act: 'ins:)', shiftAct: 'ins:,', alphaAct: 'var:X' },
+  { main: 'S⇔D', sLbl: '𝑎 <sup>b</sup>/<sub>c</sub>⇔<sup>d</sup>/<sub>c</sub>', aLbl: '<i>y</i>', act: 'toggle-sd', shiftAct: 'toggle-mixed', alphaAct: 'var:Y' },
   { main: 'M+', sLbl: 'M−', aLbl: 'M', act: 'm-plus', shiftAct: 'm-minus', alphaAct: 'var:M' }
 ];
 
@@ -3535,7 +3844,11 @@ export class ScientificCalculatorFeature {
     this.visible = false;
     this.shiftActive = false;
     this.alphaActive = false;
+    this.alphaLocked = false;
     this.stoPending = false;
+    this.insertMode = false;
+    this.undoStack = [];
+    this.calcClipboard = '';
     this.angleUnit = 'Deg'; // 'Deg' | 'Rad' | 'Gra'
     this.fracDisplayMode = 'd/c'; // 'd/c' (improper) | 'ab/c' (mixed) | 'dec'
 
@@ -4131,9 +4444,9 @@ export class ScientificCalculatorFeature {
         </div>
       </div>
 
-      <!-- 4×6 Scientific Keys Grid -->
+      <!-- 6×4 Scientific Keys Grid (top band + 3 rows, blank cells under D-pad) -->
       <div class="cw-sci-grid">
-        ${CW_SCI_KEYS.map((k) => renderCwKeyCell(k, 'dark-key')).join('')}
+        ${CW_SCI_KEYS.map((k) => (k.blank ? '<div class="cw-key-cell cw-key-blank" aria-hidden="true"></div>' : renderCwKeyCell(k, 'dark-key'))).join('')}
       </div>
 
       <!-- 4×5 Numeric & Operator Pad -->
@@ -4161,9 +4474,9 @@ export class ScientificCalculatorFeature {
       { main: 'VARS', sLbl: 'PRGM', aLbl: '', cls: 'dark-key', act: 'vars', shiftAct: 'app:B' },
       { main: 'MENU', sLbl: 'SET UP', aLbl: '', cls: 'dark-key', act: 'menu', shiftAct: 'setup' },
 
-      { main: 'ALPHA', sLbl: 'A-LOCK', aLbl: '', cls: 'alpha-pink-text', act: 'alpha' },
+      { main: 'ALPHA', sLbl: 'A-LOCK', aLbl: '', cls: 'alpha-pink-text', act: 'alpha', shiftAct: 'alpha-lock' },
       { main: '<i>x</i>²', sLbl: '√', aLbl: '<i>r</i>', cls: 'dark-key', act: 'ins:^2', shiftAct: 'ins:sqrt(', alphaAct: 'var:R' },
-      { main: '∧', sLbl: '<sup><i>x</i></sup>√', aLbl: '<i>θ</i>', cls: 'dark-key', act: 'ins:^', shiftAct: 'ins:^(1/', alphaAct: 'var:T' },
+      { main: '∧', sLbl: '<sup><i>x</i></sup>√', aLbl: '<i>θ</i>', cls: 'dark-key', act: 'ins:^', shiftAct: 'ins:^(1/', alphaAct: 'var:θ' },
       { main: 'EXIT', sLbl: 'QUIT', aLbl: '', cls: 'dark-key', act: 'exit', shiftAct: 'menu' }
     ];
 
@@ -4194,26 +4507,26 @@ export class ScientificCalculatorFeature {
     // 4. Contoured White Lower Number Pad (4 rows × 5 cols matching Image 3)
     const numKeys = [
       { main: '7', sLbl: 'CAPTURE', aLbl: 'M', cls: 'white-num', act: 'ins:7', shiftAct: 'stamp', alphaAct: 'var:M' },
-      { main: '8', sLbl: 'CLIP', aLbl: 'N', cls: 'white-num', act: 'ins:8', alphaAct: 'var:N' },
-      { main: '9', sLbl: 'PASTE', aLbl: 'O', cls: 'white-num', act: 'ins:9', alphaAct: 'var:O' },
-      { main: 'DEL', sLbl: 'INS', aLbl: 'UNDO', cls: 'blue-del-ac', act: 'del' },
+      { main: '8', sLbl: 'CLIP', aLbl: 'N', cls: 'white-num', act: 'ins:8', shiftAct: 'clip', alphaAct: 'var:N' },
+      { main: '9', sLbl: 'PASTE', aLbl: 'O', cls: 'white-num', act: 'ins:9', shiftAct: 'paste', alphaAct: 'var:O' },
+      { main: 'DEL', sLbl: 'INS', aLbl: 'UNDO', cls: 'blue-del-ac', act: 'del', shiftAct: 'ins-toggle', alphaAct: 'undo' },
       { main: 'AC<sup>/ON</sup>', sLbl: 'OFF', aLbl: '', cls: 'blue-del-ac', act: 'ac', shiftAct: 'close' },
 
       { main: '4', sLbl: 'CATALOG', aLbl: 'P', cls: 'white-num', act: 'ins:4', shiftAct: 'catalog', alphaAct: 'var:P' },
       { main: '5', sLbl: 'FORMAT', aLbl: 'Q', cls: 'white-num', act: 'ins:5', shiftAct: 'format', alphaAct: 'var:Q' },
-      { main: '6', sLbl: 'd/dx', aLbl: 'R', cls: 'white-num', act: 'ins:6', shiftAct: 'ins:deriv(', alphaAct: 'var:R' },
-      { main: '×', sLbl: '{', aLbl: 'S', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:nPr(', alphaAct: 'var:S' },
-      { main: '÷', sLbl: '}', aLbl: 'T', cls: 'white-num', act: 'ins:÷', shiftAct: 'ins:nCr(', alphaAct: 'var:T' },
+      { main: '6', sLbl: '', aLbl: 'R', cls: 'white-num', act: 'ins:6', alphaAct: 'var:R' },
+      { main: '×', sLbl: '{', aLbl: 'S', cls: 'white-num', act: 'ins:*', shiftAct: 'ins:{', alphaAct: 'var:S' },
+      { main: '÷', sLbl: '}', aLbl: 'T', cls: 'white-num', act: 'ins:÷', shiftAct: 'ins:}', alphaAct: 'var:T' },
 
       { main: '1', sLbl: 'List', aLbl: 'U', cls: 'white-num', act: 'ins:1', shiftAct: 'app:2', alphaAct: 'var:U' },
-      { main: '2', sLbl: 'Mat', aLbl: 'V', cls: 'white-num', act: 'ins:2', shiftAct: 'app:A', alphaAct: 'var:V' },
+      { main: '2', sLbl: 'Mat', aLbl: 'V', cls: 'white-num', act: 'ins:2', shiftAct: 'app:mat', alphaAct: 'var:V' },
       { main: '3', sLbl: '<i>x</i>!', aLbl: 'W', cls: 'white-num', act: 'ins:3', shiftAct: 'ins:!', alphaAct: 'var:W' },
-      { main: '+', sLbl: '[', aLbl: 'X', cls: 'white-num', act: 'ins:+', shiftAct: 'ins:[', alphaAct: 'ins:X' },
-      { main: '−', sLbl: ']', aLbl: 'Y', cls: 'white-num', act: 'ins:-', shiftAct: 'ins:]', alphaAct: 'ins:Y' },
+      { main: '+', sLbl: '[', aLbl: 'X', cls: 'white-num', act: 'ins:+', shiftAct: 'ins:[', alphaAct: 'var:X' },
+      { main: '−', sLbl: ']', aLbl: 'Y', cls: 'white-num', act: 'ins:-', shiftAct: 'ins:]', alphaAct: 'var:Y' },
 
       { main: '0', sLbl: '<i>i</i>', aLbl: 'Z', cls: 'white-num', act: 'ins:0', shiftAct: 'ins:i', alphaAct: 'var:Z' },
-      { main: '•', sLbl: '=', aLbl: 'SPACE', cls: 'white-num', act: 'ins:.', shiftAct: 'ins:=' },
-      { main: '×10<sup><i>x</i></sup>', sLbl: 'π', aLbl: '”', cls: 'white-num', act: 'ins:*10^(', shiftAct: 'ins:pi' },
+      { main: '•', sLbl: '=', aLbl: 'SPACE', cls: 'white-num', act: 'ins:.', shiftAct: 'ins:=', alphaAct: 'ins: ' },
+      { main: '×10<sup><i>x</i></sup>', sLbl: 'π', aLbl: '”', cls: 'white-num', act: 'ins:*10^(', shiftAct: 'ins:pi', alphaAct: 'ins:”' },
       { main: '(−)', sLbl: 'Ans', aLbl: '', cls: 'white-num', act: 'ins:-', shiftAct: 'ins:Ans' },
       { main: 'EXE', sLbl: '↵', aLbl: '', cls: 'white-exe', act: 'exe', shiftAct: 'exe' }
     ];
@@ -4279,6 +4592,7 @@ export class ScientificCalculatorFeature {
               <span id="cg-stat-disp" class="cg-stat-box">Norm1</span>
               <span id="cg-stat-frac" class="cg-stat-box" style="cursor:pointer;" title="Click to toggle Fraction / Decimal (F↔D)">d/c</span>
               <span id="cg-stat-cplx" class="cg-stat-box">Real</span>
+              <span id="cg-stat-mem" class="cg-stat-box hidden" title="Independent Memory">M</span>
             </div>
             <span id="cg-stat-appname" style="font-size:8.5px;">Run-Matrix</span>
           </div>
@@ -4718,7 +5032,11 @@ export class ScientificCalculatorFeature {
             return;
           }
         }
-        if (this.shiftActive && act !== 'shift') {
+        if (this.stoPending && !this.shiftActive && alphaAttr.startsWith('var:')) {
+          // After STO, pressing a key with a variable legend assigns that variable
+          // directly (e.g. 7 STO A), without needing ALPHA first.
+          act = alphaAttr;
+        } else if (this.shiftActive && act !== 'shift') {
           act = btn.getAttribute('data-shift') || act;
         } else if (this.alphaActive && act !== 'alpha') {
           act = alphaAttr || act;
@@ -5173,11 +5491,11 @@ export class ScientificCalculatorFeature {
         }
       } else if (this.runMatSubbar === 'math') {
         if (fNum === 1) this.appendInputToken('abs(');
-        else if (fNum === 2) this.appendInputToken('deriv(X^2, 3)');
+        else if (fNum === 2) { this.insertTemplateToken('deriv', { body: 'X^2', at: '3' }); this.renderOSDisplay(); }
         else if (fNum === 3) this.appendInputToken('deriv2(X^3, 2)');
-        else if (fNum === 4) this.appendInputToken('integrate(X^2, 0, 3)');
-        else if (fNum === 5) this.appendInputToken('sum(X, 1, 10)');
-        else if (fNum === 6) this.appendInputToken('log(2, 8)');
+        else if (fNum === 4) { this.insertTemplateToken('integral', { body: 'X^2', lower: '0', upper: '3' }); this.renderOSDisplay(); }
+        else if (fNum === 5) { this.insertTemplateToken('sum', { body: 'X', lower: '1', upper: '10' }); this.renderOSDisplay(); }
+        else if (fNum === 6) { this.insertTemplateToken('logbase', { base: '2', arg: '8' }); this.renderOSDisplay(); }
       } else if (this.runMatSubbar === 'matvct-ops') {
         if (fNum === 1) this.appendInputToken('Mat A');
         else if (fNum === 2) this.appendInputToken('Det Mat A');
@@ -5830,8 +6148,19 @@ export class ScientificCalculatorFeature {
       this.insertFractionToken(false);
     } else if (tk === '^') {
       this.insertExponentToken();
+    } else if (tk === '*10^(') {
+      this.appendTokenToInput('*10');
+      this.insertExponentToken();
     } else if (tk === '√' || tk === 'sqrt(') {
       this.insertRadicalToken();
+    } else if (tk === 'deriv(') {
+      this.insertTemplateToken('deriv');
+    } else if (tk === 'integrate(') {
+      this.insertTemplateToken('integral');
+    } else if (tk === 'sum(') {
+      this.insertTemplateToken('sum');
+    } else if (tk === 'log(') {
+      this.insertTemplateToken('logbase');
     } else {
       this.appendTokenToInput(tk);
     }
@@ -5839,6 +6168,7 @@ export class ScientificCalculatorFeature {
   }
 
   dispatchCalculatorAction(act) {
+    // CG50 template-aware token insertion is handled in appendInputToken.
     if (!act) return;
     requestAnimationFrame(() => this.emitLiveCalculatorState(true));
 
@@ -5855,18 +6185,27 @@ export class ScientificCalculatorFeature {
     if (act === 'shift') {
       this.shiftActive = !this.shiftActive;
       this.alphaActive = false;
+      this.alphaLocked = false;
       this.syncStatusIndicators();
       return;
     }
     if (act === 'alpha') {
       this.alphaActive = !this.alphaActive;
+      this.alphaLocked = false;
       this.shiftActive = false;
+      this.syncStatusIndicators();
+      return;
+    }
+    if (act === 'alpha-lock') {
+      this.shiftActive = false;
+      this.alphaLocked = true;
+      this.alphaActive = true;
       this.syncStatusIndicators();
       return;
     }
 
     this.shiftActive = false;
-    this.alphaActive = false;
+    this.alphaActive = Boolean(this.alphaLocked);
     this.syncStatusIndicators();
 
     if (act === 'frac') {
@@ -6035,7 +6374,7 @@ export class ScientificCalculatorFeature {
         if (CG50_MENU_APPS.some((a) => a.key === k)) {
           this.launchAppByKey(k);
         }
-      } else if (act === 'exit') {
+      } else if (act === 'exit' || act === 'ac') {
         this.menuOpen = false;
         this.mainMenuEl?.classList.add('hidden');
       }
@@ -6044,6 +6383,61 @@ export class ScientificCalculatorFeature {
 
     if (this.activeModel === 'fx-991ex') {
       if (this.handleClassWizAction(act)) return;
+    }
+
+    if (this.activeModel === 'fx-cg50' && this.activeAppId === 'runmat' && this.runMatView === 'console' && act.startsWith('dpad:') && !this.catalogOpen) {
+      const loadEntry = (idx) => {
+        const entry = this.historyEntries[idx];
+        if (!entry) return;
+        this.currentInput = entry.expr || '';
+        this.calcInputState = this.parseInputStringToTokens(this.currentInput);
+        this.cwResultCleared = false;
+      };
+      if (act === 'dpad:left' || act === 'dpad:right') {
+        if (this.cwHistoryIndex >= 0 && this.historyEntries[this.cwHistoryIndex]) {
+          loadEntry(this.cwHistoryIndex);
+          this.cwHistoryIndex = -1;
+        } else {
+          this.handleFracDpad(act === 'dpad:left' ? 'left' : 'right');
+        }
+        this.renderOSDisplay();
+        return;
+      }
+      if (act === 'dpad:up') {
+        if (this.calcInputState?.cursor && (this.calcInputState.cursor.inTpl || this.calcInputState.cursor.inFrac)) {
+          if (this.handleFracDpad('up')) {
+            this.renderOSDisplay();
+            return;
+          }
+        }
+        if (this.historyEntries.length > 0) {
+          if (this.cwHistoryIndex === -1) this.cwHistoryIndex = this.historyEntries.length - 1;
+          else if (this.cwHistoryIndex > 0) this.cwHistoryIndex -= 1;
+          loadEntry(this.cwHistoryIndex);
+          this.renderOSDisplay();
+        }
+        return;
+      }
+      if (act === 'dpad:down') {
+        if (this.calcInputState?.cursor && (this.calcInputState.cursor.inTpl || this.calcInputState.cursor.inFrac)) {
+          if (this.handleFracDpad('down')) {
+            this.renderOSDisplay();
+            return;
+          }
+        }
+        if (this.cwHistoryIndex >= 0) {
+          if (this.cwHistoryIndex < this.historyEntries.length - 1) {
+            this.cwHistoryIndex += 1;
+            loadEntry(this.cwHistoryIndex);
+          } else {
+            this.cwHistoryIndex = -1;
+            this.currentInput = '';
+            this.resetInputTokens();
+          }
+          this.renderOSDisplay();
+        }
+        return;
+      }
     }
 
     if (act.startsWith('dpad:') && this.activeAppId === 'runmat' && this.runMatView === 'mat-list') {
@@ -6286,7 +6680,20 @@ export class ScientificCalculatorFeature {
     }
 
     if (act === 'sto-mode') {
+      if (!this.stoPending && this.currentInput.trim()) {
+        // 7 STO A stores the value of the current expression, not a stale Ans.
+        try {
+          const val = this.evaluateExpression(this.currentInput);
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            this.lastNumericResult = val;
+            this.ansValue = val;
+            this.currentInput = '';
+            this.resetInputTokens();
+          }
+        } catch (_) {}
+      }
       this.stoPending = !this.stoPending;
+      this.renderOSDisplay();
       return;
     }
 
@@ -6300,6 +6707,7 @@ export class ScientificCalculatorFeature {
           val: this.lastNumericResult,
           displayMode: 'dec'
         });
+        this.syncStatusIndicators();
         this.renderOSDisplay();
         return;
       }
@@ -6309,8 +6717,8 @@ export class ScientificCalculatorFeature {
 
     if (act.startsWith('ins:')) {
       const tk = act.slice(4);
-      if (tk === 'deriv(') this.appendInputToken('deriv(X^2, 3)');
-      else if (tk === 'integrate(') this.appendInputToken('integrate(X^2, 0, 3)');
+      if (tk === 'deriv(') { this.insertTemplateToken('deriv', { body: 'X^2', at: '3' }); this.renderOSDisplay(); }
+      else if (tk === 'integrate(') { this.insertTemplateToken('integral', { body: 'X^2', lower: '0', upper: '3' }); this.renderOSDisplay(); }
       else this.appendInputToken(tk);
       return;
     }
@@ -6323,9 +6731,11 @@ export class ScientificCalculatorFeature {
           this.qrOpen = false;
           this.recallOpen = false;
           this.resetOpen = false;
+          this.stoPending = false;
           this.renderOSDisplay();
           return;
         }
+        this.stoPending = false;
         this.cwHistoryIndex = -1;
         this.resetInputTokens();
         if (this.currentInput) {
@@ -6510,7 +6920,44 @@ export class ScientificCalculatorFeature {
       case 'stamp':
         this.stampToBoard();
         break;
+      case 'ins-toggle':
+        this.insertMode = !this.insertMode;
+        if (this.onToast) this.onToast(this.insertMode ? 'INS' : 'OVR');
+        this.renderOSDisplay();
+        break;
+      case 'undo':
+        this.undoLastEdit();
+        this.renderOSDisplay();
+        break;
+      case 'clip':
+        this.calcClipboard = this.currentInput || '';
+        if (this.onToast) this.onToast(`CLIP: ${this.calcClipboard || '(empty)'}`);
+        this.renderOSDisplay();
+        break;
+      case 'paste':
+        if (this.calcClipboard) {
+          if (this.currentInput) {
+            this.appendTokenToInput(this.calcClipboard);
+          } else {
+            this.currentInput = this.calcClipboard;
+            this.calcInputState = this.parseInputStringToTokens(this.currentInput);
+          }
+          this.renderOSDisplay();
+        } else if (this.onToast) {
+          this.onToast('PASTE: clipboard empty');
+        }
+        break;
+      case 'format':
+        if (this.historyEntries.length > 0) {
+          const lastFmt = this.historyEntries[this.historyEntries.length - 1];
+          lastFmt.displayMode = lastFmt.displayMode === 'dec' ? 'frac' : 'dec';
+        } else if (this.onToast) {
+          this.onToast('FORMAT');
+        }
+        this.renderOSDisplay();
+        break;
       case 'exe':
+        this.cwHistoryIndex = -1;
         this.executeCurrentInput();
         break;
       default:
@@ -6560,6 +7007,8 @@ export class ScientificCalculatorFeature {
 
     const cplxEl = this.winEl.querySelector('#cg-stat-cplx');
     if (cplxEl && this.setupSettings) cplxEl.textContent = this.setupSettings.complexMode;
+
+    this.winEl.querySelector('#cg-stat-mem')?.classList.toggle('hidden', !((this.vars?.M || 0) !== 0 || (this.independentMemoryM || 0) !== 0));
 
     const appNameEl = this.winEl.querySelector('#cg-stat-appname');
     if (appNameEl) {
@@ -7394,8 +7843,30 @@ export class ScientificCalculatorFeature {
   }
 
   launchAppByKey(key) {
+    const k = String(key).toUpperCase();
+    if (this.activeModel === 'fx-991ex') {
+      const cwIdx = CLASSWIZ_MENU_APPS.findIndex((a) => a.key === k || a.id === key);
+      const app = CLASSWIZ_MENU_APPS[cwIdx >= 0 ? cwIdx : 0];
+      this.activeAppId = app.id;
+      this.menuOpen = false;
+      this.mainMenuEl?.classList.add('hidden');
+      this.renderOSDisplay();
+      if (this.onToast) this.onToast(`ClassWiz Mode: ${app.title}`);
+      return;
+    }
+    if (k === 'MAT') {
+      this.activeAppId = 'runmat';
+      this.runMatView = 'mat-list';
+      this.matVctMode = 'mat';
+      this.menuOpen = false;
+      this.mainMenuEl?.classList.add('hidden');
+      const matAppName = this.winEl.querySelector('#cg-stat-appname');
+      if (matAppName) matAppName.textContent = 'Run-Matrix';
+      this.renderOSDisplay();
+      return;
+    }
     const idx = CG50_MENU_APPS.findIndex(
-      (a) => a.key === String(key).toUpperCase() || a.id === key
+      (a) => a.key === k || a.id === key
     );
     const app = CG50_MENU_APPS[idx >= 0 ? idx : 0];
     this.menuCursorIdx = idx >= 0 ? idx : 0;
@@ -7601,22 +8072,32 @@ export class ScientificCalculatorFeature {
         }
       }
 
-      if (typeof val === 'number' && Number.isFinite(val)) {
-        const cleanVal = Math.abs(val) < 1e-14 ? 0 : Number(val.toPrecision(10));
-        this.lastNumericResult = cleanVal;
-        this.ansValue = cleanVal;
-        // Literal decimal inputs (e.g. "0.333333") start in 'dec' so user sees the decimal first
-        // and can toggle to fraction ("1/3") via S↔D / F↔D / screen-click!
-        const isLiteralDecimal = /^[+-]?(?:\d+\.\d*|\.\d+)$/.test(expr.replace(/\s+/g, ''));
+      if (typeof val !== 'number' || Number.isNaN(val) || !Number.isFinite(val)) {
         this.historyEntries.push({
           expr,
-          val: cleanVal,
-          displayMode: isLiteralDecimal ? 'dec' : 'frac'
+          val: NaN,
+          errorText: 'Math ERROR'
         });
         this.currentInput = '';
         this.resetInputTokens();
         this.renderOSDisplay();
+        return;
       }
+
+      const cleanVal = Math.abs(val) < 1e-14 ? 0 : Number(val.toPrecision(10));
+      this.lastNumericResult = cleanVal;
+      this.ansValue = cleanVal;
+      // Decimal inputs (e.g. "0.333333", "0.1+0.2") show a decimal first; a result can
+      // still be toggled to fraction ("1/3") via S↔D / F↔D / screen-click.
+      const hasDecimalLiteral = /\d\.\d|\.\d|\d\./.test(expr);
+      this.historyEntries.push({
+        expr,
+        val: cleanVal,
+        displayMode: hasDecimalLiteral ? 'dec' : 'frac'
+      });
+      this.currentInput = '';
+      this.resetInputTokens();
+      this.renderOSDisplay();
     } catch (err) {
       this.historyEntries.push({
         expr,
@@ -7949,6 +8430,26 @@ export class ScientificCalculatorFeature {
           this.calcInputState.cursor = { inFrac: true, fracId, part };
           this.renderOSDisplay();
         }
+      });
+    });
+
+    bodyEl.querySelectorAll('[data-tpl-part]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.calcInputState?.tokens) return;
+        const tplEl = el.closest('[data-tpl-id]');
+        if (!tplEl) return;
+        const tplId = Number(tplEl.getAttribute('data-tpl-id'));
+        const tplKind = tplEl.getAttribute('data-tpl-kind');
+        const tok = this.calcInputState.tokens.find((t) => t && t.id === tplId && t.type === tplKind);
+        if (!tok) return;
+        const part = el.getAttribute('data-tpl-part');
+        this.calcInputState.cursor = {
+          inFrac: false, inExp: false, inRad: false,
+          inTpl: true, tplId, tplKind, tplPart: part,
+          index: this.calcInputState.tokens.indexOf(tok) + 1
+        };
+        this.renderOSDisplay();
       });
     });
 
@@ -9120,6 +9621,28 @@ export class ScientificCalculatorFeature {
       return true;
     }
 
+    // Natural textbook function templates
+    if (act === 'ins:log(') {
+      this.insertTemplateToken('logbase');
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'ins:integrate(') {
+      this.insertTemplateToken('integral');
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'ins:deriv(') {
+      this.insertTemplateToken('deriv');
+      this.renderOSDisplay();
+      return true;
+    }
+    if (act === 'ins:sum(') {
+      this.insertTemplateToken('sum');
+      this.renderOSDisplay();
+      return true;
+    }
+
     // Natural textbook root and superscript templates
     if (act === 'ins:sqrt(') {
       this.insertRadicalToken();
@@ -9144,7 +9667,7 @@ export class ScientificCalculatorFeature {
     }
 
     if (act === 'dpad:up') {
-      if (this.calcInputState?.cursor?.inFrac) {
+      if (this.calcInputState?.cursor?.inFrac || this.calcInputState?.cursor?.inTpl) {
         if (this.handleFracDpad('up')) {
           this.renderOSDisplay();
           return true;
@@ -9158,7 +9681,7 @@ export class ScientificCalculatorFeature {
       return true;
     }
     if (act === 'dpad:down') {
-      if (this.calcInputState?.cursor?.inFrac) {
+      if (this.calcInputState?.cursor?.inFrac || this.calcInputState?.cursor?.inTpl) {
         if (this.handleFracDpad('down')) {
           this.renderOSDisplay();
           return true;
@@ -9189,6 +9712,7 @@ export class ScientificCalculatorFeature {
       this.resetInputTokens();
       this.currentInput = '';
       this.cwHistoryIndex = -1;
+      this.stoPending = false;
       this.cwResultCleared = true;
       this.renderOSDisplay();
       return true;
@@ -9210,19 +9734,33 @@ export class ScientificCalculatorFeature {
       }
       return true;
     }
+    if (act === 'calc') {
+      if (!this.currentInput.trim()) return true;
+      return this.handleCwCalculateAction('exe');
+    }
     if (act === 'exe') {
       this.syncTokensToCurrentInput();
       if (!this.currentInput.trim()) return true;
       this.cwResultCleared = false;
       try {
-        const val = this.evaluateExpression(this.currentInput);
-        this.lastNumericResult = val;
-        this.ansValue = val;
-        this.historyEntries.push({
-          expr: this.currentInput,
-          val: Number(val),
-          displayMode: 'math'
-        });
+        const expr = this.currentInput;
+        const val = this.evaluateExpression(expr);
+        if (typeof val !== 'number' || !Number.isFinite(val)) {
+          this.historyEntries.push({
+            expr,
+            val: 0,
+            err: 'Math ERROR'
+          });
+        } else {
+          const hasDecimalLiteral = /\d\.\d|\.\d|\d\./.test(expr);
+          this.lastNumericResult = val;
+          this.ansValue = val;
+          this.historyEntries.push({
+            expr,
+            val: Number(val),
+            displayMode: hasDecimalLiteral ? 'dec' : 'math'
+          });
+        }
         this.currentInput = '';
         this.resetInputTokens();
         this.cwHistoryIndex = -1;
@@ -9240,6 +9778,7 @@ export class ScientificCalculatorFeature {
       return true;
     }
     if (act.startsWith('ins:') || act.startsWith('var:')) {
+      if (act.startsWith('var:') && this.stoPending) return false;
       const tk = act.slice(4);
       this.appendTokenToInput(tk);
       this.renderOSDisplay();
@@ -9254,16 +9793,112 @@ export class ScientificCalculatorFeature {
   resetInputTokens() {
     this.calcInputState = {
       tokens: [],
-      cursor: { inFrac: false, inExp: false, inRad: false, index: 0 }
+      cursor: { inFrac: false, inExp: false, inRad: false, inTpl: false, index: 0 }
     };
+  }
+
+  _tplOrder(kind) {
+    if (kind === 'logbase') return ['base', 'arg'];
+    if (kind === 'deriv') return ['body', 'at'];
+    return ['body', 'lower', 'upper'];
+  }
+
+  _tplVisualOrder(kind) {
+    if (kind === 'logbase') return ['base', 'arg'];
+    if (kind === 'deriv') return ['body', 'at'];
+    return ['lower', 'upper', 'body'];
+  }
+
+  _finalizeAnyActiveBox() {
+    const st = this.calcInputState;
+    if (!st) return false;
+    const { tokens, cursor } = st;
+    let idx = -1;
+    if (cursor.inTpl) {
+      idx = tokens.findIndex((t) => t && typeof t === 'object' && t.id === cursor.tplId);
+      cursor.inTpl = false;
+      cursor.tplId = null;
+      cursor.tplKind = null;
+      cursor.tplPart = null;
+    } else if (cursor.inFrac) {
+      idx = tokens.findIndex((t) => t && typeof t === 'object' && t.id === cursor.fracId);
+      cursor.inFrac = false;
+    } else if (cursor.inExp) {
+      idx = tokens.findIndex((t) => t && t.type === 'exp' && t.id === cursor.expId);
+      cursor.inExp = false;
+    } else if (cursor.inRad) {
+      idx = tokens.findIndex((t) => t && t.type === 'rad' && t.id === cursor.radId);
+      cursor.inRad = false;
+    } else {
+      return false;
+    }
+    cursor.index = idx !== -1 ? idx + 1 : tokens.length;
+    return true;
+  }
+
+  insertTemplateToken(kind, prefill = null) {
+    if (!this.calcInputState) this.resetInputTokens();
+    this.pushUndoSnapshot();
+    this.cwResultCleared = false;
+    const { cursor } = this.calcInputState;
+    if (cursor.inTpl || cursor.inFrac || cursor.inExp || cursor.inRad) {
+      this._finalizeAnyActiveBox();
+    }
+    const { tokens } = this.calcInputState;
+    this._fracIdCounter = (this._fracIdCounter || 0) + 1;
+    const id = this._fracIdCounter;
+    let tok;
+    if (kind === 'logbase') {
+      tok = { type: 'logbase', id, base: prefill?.base || '', arg: prefill?.arg || '' };
+    } else if (kind === 'integral') {
+      tok = {
+        type: 'integral',
+        id,
+        lower: prefill?.lower || '',
+        upper: prefill?.upper || '',
+        body: prefill?.body || ''
+      };
+    } else if (kind === 'deriv') {
+      tok = { type: 'deriv', id, at: prefill?.at || '', body: prefill?.body || '' };
+    } else {
+      tok = {
+        type: 'sum',
+        id,
+        lower: prefill?.lower || '',
+        upper: prefill?.upper || '',
+        body: prefill?.body || ''
+      };
+    }
+    const insertAt = Math.min(cursor.index, tokens.length);
+    tokens.splice(insertAt, 0, tok);
+    cursor.index = insertAt + 1;
+    const order = this._tplOrder(kind);
+    const firstEmpty = order.find((p) => !tok[p]);
+    if (prefill && !firstEmpty) {
+      cursor.inTpl = false;
+      cursor.tplId = null;
+      cursor.tplKind = null;
+      cursor.tplPart = null;
+    } else {
+      cursor.inTpl = true;
+      cursor.tplId = id;
+      cursor.tplKind = kind;
+      cursor.tplPart = firstEmpty || order[0];
+      cursor.inFrac = false;
+      cursor.inExp = false;
+      cursor.inRad = false;
+    }
+    this.syncTokensToCurrentInput();
   }
 
   insertFractionToken(isMixed = false) {
     if (!this.calcInputState) {
       this.resetInputTokens();
     }
+    this.pushUndoSnapshot();
     this.cwResultCleared = false;
     const { tokens, cursor } = this.calcInputState;
+    if (cursor.inTpl) this._finalizeAnyActiveBox();
     cursor.inExp = false;
     cursor.inRad = false;
     this._fracIdCounter = (this._fracIdCounter || 0) + 1;
@@ -9335,8 +9970,10 @@ export class ScientificCalculatorFeature {
 
   insertExponentToken(initial = '') {
     if (!this.calcInputState) this.resetInputTokens();
+    this.pushUndoSnapshot();
     this.cwResultCleared = false;
     const { tokens, cursor } = this.calcInputState;
+    if (cursor.inTpl) this._finalizeAnyActiveBox();
     cursor.inFrac = false;
     cursor.inRad = false;
 
@@ -9378,8 +10015,10 @@ export class ScientificCalculatorFeature {
 
   insertRadicalToken(initial = '') {
     if (!this.calcInputState) this.resetInputTokens();
+    this.pushUndoSnapshot();
     this.cwResultCleared = false;
     const { tokens, cursor } = this.calcInputState;
+    if (cursor.inTpl) this._finalizeAnyActiveBox();
 
     // While editing a fraction part, type the root inline so the fraction is
     // not split (e.g. 1/√2 keeps the radical in the denominator).
@@ -9431,12 +10070,100 @@ export class ScientificCalculatorFeature {
     this.syncTokensToCurrentInput();
   }
 
+  pushUndoSnapshot() {
+    if (!this.calcInputState) return;
+    if (!this.undoStack) this.undoStack = [];
+    this.undoStack.push({
+      input: this.currentInput || '',
+      state: JSON.parse(JSON.stringify(this.calcInputState))
+    });
+    if (this.undoStack.length > 50) this.undoStack.shift();
+  }
+
+  undoLastEdit() {
+    if (!this.undoStack || this.undoStack.length === 0) return false;
+    const snap = this.undoStack.pop();
+    this.calcInputState = snap.state;
+    this.currentInput = snap.input;
+    this.cwResultCleared = false;
+    return true;
+  }
+
   appendTokenToInput(tk) {
     if (!this.calcInputState) {
       this.resetInputTokens();
     }
+    this.pushUndoSnapshot();
     this.cwResultCleared = false;
     const { tokens, cursor } = this.calcInputState;
+
+    if (cursor.inTpl) {
+      const tok = tokens.find((t) => t && t.id === cursor.tplId && t.type === cursor.tplKind);
+      if (tok) {
+        const order = this._tplOrder(tok.type);
+        if (tk === ',') {
+          const pos = order.indexOf(cursor.tplPart);
+          if (pos >= 0 && pos < order.length - 1) {
+            cursor.tplPart = order[pos + 1];
+          } else {
+            this._finalizeAnyActiveBox();
+          }
+          this.syncTokensToCurrentInput();
+          return;
+        }
+        if (tk === ')') {
+          this._finalizeAnyActiveBox();
+          this.syncTokensToCurrentInput();
+          return;
+        }
+        const simpleTerm = ['+', '-', '*', '/', '!', '%', '=', '<', '>'].includes(tk);
+        const unicodeTerm = ['\u00D7', '\u00F7', '\u2264', '\u2265', '\u2260'].includes(tk);
+        const partVal = tok[cursor.tplPart] || '';
+        const unaryAtStart = tk === '-' && !partVal;
+        if ((simpleTerm || unicodeTerm) && !unaryAtStart) {
+          this._finalizeAnyActiveBox();
+        } else {
+          tok[cursor.tplPart] = partVal + tk;
+          this.syncTokensToCurrentInput();
+          return;
+        }
+      } else {
+        cursor.inTpl = false;
+      }
+    }
+
+    // Pressing a top-level operator / closing bracket while editing a template box
+    // (fraction part, exponent, radical) finalizes the box and continues after it,
+    // just like the real calculator (e.g. 1/4 + 2 3/8, 1/(1/2+1/3), 2^3 + 4).
+    if (cursor.inExp || cursor.inRad || cursor.inFrac) {
+      const terminator = ['+', '-', '*', '×', '÷', '/', ')', ',', '!', '%', '=', '<', '>', '≤', '≥', '≠'].includes(tk);
+      let partVal = '';
+      if (cursor.inExp) {
+        const exp = tokens.find((t) => t && t.type === 'exp' && t.id === cursor.expId);
+        partVal = exp?.val || '';
+      } else if (cursor.inRad) {
+        const rad = tokens.find((t) => t && t.type === 'rad' && t.id === cursor.radId);
+        partVal = rad?.val || '';
+      } else if (cursor.inFrac) {
+        const frac = tokens.find((t) => t && t.type !== undefined && t.id === cursor.fracId);
+        partVal = frac?.[cursor.part] || '';
+      }
+      const unaryAtStart = tk === '-' && !partVal;
+      if (terminator && !unaryAtStart) {
+        let idx = -1;
+        if (cursor.inExp) {
+          idx = tokens.findIndex((t) => t && t.type === 'exp' && t.id === cursor.expId);
+          cursor.inExp = false;
+        } else if (cursor.inRad) {
+          idx = tokens.findIndex((t) => t && t.type === 'rad' && t.id === cursor.radId);
+          cursor.inRad = false;
+        } else if (cursor.inFrac) {
+          idx = tokens.findIndex((t) => t && typeof t === 'object' && t.id === cursor.fracId);
+          cursor.inFrac = false;
+        }
+        cursor.index = idx !== -1 ? idx + 1 : tokens.length;
+      }
+    }
 
     if (cursor.inExp) {
       const exp = tokens.find((t) => t && t.type === 'exp' && t.id === cursor.expId);
@@ -9476,13 +10203,8 @@ export class ScientificCalculatorFeature {
       }
       cursor.index = tokens.length;
     } else {
-      const targetTok = tokens[cursor.index];
-      if (typeof targetTok === 'string') {
-        tokens[cursor.index] = tk + targetTok;
-      } else {
-        tokens.splice(cursor.index, 0, tk);
-        cursor.index += 1;
-      }
+      tokens.splice(cursor.index, 0, tk);
+      cursor.index += 1;
     }
 
     this.syncTokensToCurrentInput();
@@ -9491,6 +10213,53 @@ export class ScientificCalculatorFeature {
   handleFracDpad(dir) {
     if (!this.calcInputState) return false;
     const { tokens, cursor } = this.calcInputState;
+
+    if (cursor.inTpl) {
+      const tok = tokens.find((t) => t && t.id === cursor.tplId && t.type === cursor.tplKind);
+      if (!tok) {
+        cursor.inTpl = false;
+        return false;
+      }
+      const visual = this._tplVisualOrder(tok.type);
+      const pos = visual.indexOf(cursor.tplPart);
+      const exitTpl = (idx) => {
+        cursor.inTpl = false;
+        cursor.tplId = null;
+        cursor.tplKind = null;
+        cursor.tplPart = null;
+        cursor.index = idx;
+        return true;
+      };
+      if (dir === 'right') {
+        if (pos >= 0 && pos < visual.length - 1) {
+          cursor.tplPart = visual[pos + 1];
+          return true;
+        }
+        const idx = tokens.indexOf(tok);
+        return exitTpl(idx !== -1 ? idx + 1 : tokens.length);
+      }
+      if (dir === 'left') {
+        if (pos > 0) {
+          cursor.tplPart = visual[pos - 1];
+          return true;
+        }
+        const idx = tokens.indexOf(tok);
+        return exitTpl(idx !== -1 ? idx : 0);
+      }
+      if (tok.type === 'integral' || tok.type === 'sum') {
+        if (dir === 'up') {
+          if (cursor.tplPart === 'lower') { cursor.tplPart = 'upper'; return true; }
+          if (cursor.tplPart === 'body') { cursor.tplPart = 'upper'; return true; }
+          return false;
+        }
+        if (dir === 'down') {
+          if (cursor.tplPart === 'upper') { cursor.tplPart = 'lower'; return true; }
+          if (cursor.tplPart === 'body') { cursor.tplPart = 'lower'; return true; }
+          return false;
+        }
+      }
+      return false;
+    }
 
     if (cursor.inExp) {
       const exp = tokens.find((t) => t && t.type === 'exp' && t.id === cursor.expId);
@@ -9613,9 +10382,21 @@ export class ScientificCalculatorFeature {
               cursor.radId = prevTok.id;
               return true;
             }
+            if (prevTok.type === 'logbase' || prevTok.type === 'integral' || prevTok.type === 'deriv' || prevTok.type === 'sum') {
+              const visual = this._tplVisualOrder(prevTok.type);
+              cursor.inTpl = true;
+              cursor.tplId = prevTok.id;
+              cursor.tplKind = prevTok.type;
+              cursor.tplPart = visual[visual.length - 1];
+              return true;
+            }
             cursor.inFrac = true;
             cursor.fracId = prevTok.id;
             cursor.part = 'den';
+            return true;
+          }
+          if (prevTok.length > 1) {
+            tokens.splice(cursor.index - 1, 1, prevTok.slice(0, -1), prevTok.slice(-1));
             return true;
           }
           cursor.index -= 1;
@@ -9638,9 +10419,22 @@ export class ScientificCalculatorFeature {
               cursor.index += 1;
               return true;
             }
+            if (nextTok.type === 'logbase' || nextTok.type === 'integral' || nextTok.type === 'deriv' || nextTok.type === 'sum') {
+              const visual = this._tplVisualOrder(nextTok.type);
+              cursor.inTpl = true;
+              cursor.tplId = nextTok.id;
+              cursor.tplKind = nextTok.type;
+              cursor.tplPart = visual[0];
+              return true;
+            }
             cursor.inFrac = true;
             cursor.fracId = nextTok.id;
             cursor.part = nextTok.type === 'mixed' ? 'whole' : 'num';
+            return true;
+          }
+          if (nextTok.length > 1) {
+            tokens.splice(cursor.index, 1, nextTok.slice(0, 1), nextTok.slice(1));
+            cursor.index += 1;
             return true;
           }
           cursor.index += 1;
@@ -9654,7 +10448,33 @@ export class ScientificCalculatorFeature {
 
   handleFracDel() {
     if (!this.calcInputState) return;
+    this.pushUndoSnapshot();
     const { tokens, cursor } = this.calcInputState;
+
+    if (cursor.inTpl) {
+      const tok = tokens.find((t) => t && t.id === cursor.tplId && t.type === cursor.tplKind);
+      if (!tok) {
+        cursor.inTpl = false;
+        return;
+      }
+      const order = this._tplOrder(tok.type);
+      const pos = order.indexOf(cursor.tplPart);
+      if (tok[cursor.tplPart] && tok[cursor.tplPart].length > 0) {
+        tok[cursor.tplPart] = tok[cursor.tplPart].slice(0, -1);
+      } else if (pos > 0) {
+        cursor.tplPart = order[pos - 1];
+      } else {
+        const idx = tokens.indexOf(tok);
+        if (idx !== -1) tokens.splice(idx, 1);
+        cursor.inTpl = false;
+        cursor.tplId = null;
+        cursor.tplKind = null;
+        cursor.tplPart = null;
+        cursor.index = idx !== -1 ? idx : 0;
+      }
+      this.syncTokensToCurrentInput();
+      return;
+    }
 
     if (cursor.inExp) {
       const exp = tokens.find((t) => t && t.type === 'exp' && t.id === cursor.expId);
@@ -9760,13 +10580,21 @@ export class ScientificCalculatorFeature {
         res += `^(${tok.val || ''})`;
       } else if (tok && tok.type === 'rad') {
         res += `sqrt(${tok.val || ''})`;
+      } else if (tok && tok.type === 'logbase') {
+        res += `\\logbase{${tok.base || ''}}{${tok.arg || ''}}`;
+      } else if (tok && tok.type === 'integral') {
+        res += `\\int{${tok.lower || ''}}{${tok.upper || ''}}{${tok.body || ''}}`;
+      } else if (tok && tok.type === 'deriv') {
+        res += `\\deriv{${tok.at || ''}}{${tok.body || ''}}`;
+      } else if (tok && tok.type === 'sum') {
+        res += `\\sum{${tok.lower || ''}}{${tok.upper || ''}}{${tok.body || ''}}`;
       }
     }
     this.currentInput = res;
   }
 
   parseInputStringToTokens(str) {
-    const emptyCursor = { inFrac: false, inExp: false, inRad: false, index: 0 };
+    const emptyCursor = { inFrac: false, inExp: false, inRad: false, inTpl: false, index: 0 };
     if (!str) {
       return { tokens: [], cursor: emptyCursor };
     }
@@ -9776,6 +10604,10 @@ export class ScientificCalculatorFeature {
       const patterns = [
         { re: /\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/, type: 'mixed' },
         { re: /\\frac\{([^{}]*)\}\{([^{}]*)\}/, type: 'frac' },
+        { re: /\\logbase\{([^{}]*)\}\{([^{}]*)\}/, type: 'logbase' },
+        { re: /\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/, type: 'integral' },
+        { re: /\\deriv\{([^{}]*)\}\{([^{}]*)\}/, type: 'deriv' },
+        { re: /\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/, type: 'sum' },
         { re: /\^\(([^()]*)\)/, type: 'exp' },
         { re: /sqrt\(([^()]*)\)/, type: 'rad' }
       ];
@@ -9794,6 +10626,14 @@ export class ScientificCalculatorFeature {
         tokens.push({ type: 'mixed', id: ++this._fracIdCounter, whole: m[1], num: m[2], den: m[3] });
       } else if (p.type === 'frac') {
         tokens.push({ type: 'frac', id: ++this._fracIdCounter, num: m[1], den: m[2] });
+      } else if (p.type === 'logbase') {
+        tokens.push({ type: 'logbase', id: ++this._fracIdCounter, base: m[1], arg: m[2] });
+      } else if (p.type === 'integral') {
+        tokens.push({ type: 'integral', id: ++this._fracIdCounter, lower: m[1], upper: m[2], body: m[3] });
+      } else if (p.type === 'deriv') {
+        tokens.push({ type: 'deriv', id: ++this._fracIdCounter, at: m[1], body: m[2] });
+      } else if (p.type === 'sum') {
+        tokens.push({ type: 'sum', id: ++this._fracIdCounter, lower: m[1], upper: m[2], body: m[3] });
       } else if (p.type === 'exp') {
         tokens.push({ type: 'exp', id: ++this._fracIdCounter, val: m[1] });
       } else {
@@ -9804,13 +10644,39 @@ export class ScientificCalculatorFeature {
     return { tokens, cursor: { ...emptyCursor, index: tokens.length } };
   }
 
+  _liveTplField(tok, part, active, isCw) {
+    const raw = tok[part] || '';
+    const formatted = raw
+      ? (isCw ? this.formatClassWizTokenString(raw) : this.formatCasioTokenString(raw))
+      : '';
+    const ph = `<span class="cw-tpl-ph">${CW_TPL_PLACEHOLDER}</span>`;
+    const cursor = active ? (isCw ? '\u0001' : '<span class="cg-cursor-box"></span>') : '';
+    const boundCls = part === 'upper' || part === 'lower' ? ' cw-tpl-bound' : '';
+    return `<span class="cw-tpl-field cw-tpl-${part}${boundCls}${active ? ' active' : ''}" data-tpl-part="${part}">${raw ? formatted : ph}${cursor}</span>`;
+  }
+
+  renderLiveTemplateHTML(tok, activePart, isCw) {
+    const f = (p) => this._liveTplField(tok, p, activePart === p, isCw);
+    const attrs = `data-tpl-id="${tok.id}" data-tpl-kind="${tok.type}"`;
+    if (tok.type === 'logbase') {
+      return `<span class="cw-tpl cw-tpl-logbase" ${attrs}><span class="cw-tpl-logword">log</span>${f('base')}${f('arg')}</span>`;
+    }
+    if (tok.type === 'integral') {
+      return `<span class="cw-tpl cw-tpl-integral" ${attrs}><span class="cw-tpl-bigop"><span class="cw-tpl-binds">${f('upper')}${f('lower')}</span><span class="cw-tpl-bigop-sym">\u222B</span></span>${f('body')}<span class="cw-tpl-dx">dx</span></span>`;
+    }
+    if (tok.type === 'deriv') {
+      return `<span class="cw-tpl cw-tpl-deriv" ${attrs}><span class="cw-tpl-deriv-lbl">d/dx</span>${f('body')}<span class="cw-tpl-deriv-at"><span class="cw-tpl-bar">|</span><span class="cw-tpl-xeq">x=</span>${f('at')}</span></span>`;
+    }
+    return `<span class="cw-tpl cw-tpl-sum" ${attrs}><span class="cw-tpl-bigop"><span class="cw-tpl-binds">${f('upper')}${f('lower')}</span><span class="cw-tpl-bigop-sym">\u03A3</span></span>${f('body')}</span>`;
+  }
+
   renderClassWizLiveInputHTML() {
     const { tokens, cursor } = this.calcInputState;
     const CURSOR = '\u0001';
     if (!tokens || tokens.length === 0) {
       return `<span class="cw-cursor"></span>`;
     }
-    const editingSubToken = Boolean(cursor.inFrac || cursor.inExp || cursor.inRad);
+    const editingSubToken = Boolean(cursor.inFrac || cursor.inExp || cursor.inRad || cursor.inTpl);
 
     let html = '';
     for (let i = 0; i < tokens.length; i++) {
@@ -9890,6 +10756,12 @@ export class ScientificCalculatorFeature {
         if (!editingSubToken && cursor.index === i + 1) {
           html += CURSOR;
         }
+      } else if (tok && (tok.type === 'logbase' || tok.type === 'integral' || tok.type === 'deriv' || tok.type === 'sum')) {
+        const activePart = cursor.inTpl && cursor.tplId === tok.id ? cursor.tplPart : null;
+        html += this.renderLiveTemplateHTML(tok, activePart, true);
+        if (!editingSubToken && cursor.index === i + 1) {
+          html += CURSOR;
+        }
       }
     }
 
@@ -9911,7 +10783,7 @@ export class ScientificCalculatorFeature {
     }
 
     let html = '';
-    const atTop = !cursor.inFrac && !cursor.inExp && !cursor.inRad;
+    const atTop = !cursor.inFrac && !cursor.inExp && !cursor.inRad && !cursor.inTpl;
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
       if (typeof tok === 'string') {
@@ -9979,15 +10851,21 @@ export class ScientificCalculatorFeature {
         const active = cursor.inRad && cursor.radId === tok.id;
         const content = tok.val
           ? `${this.formatCasioTokenString(tok.val)}${active ? '<span class="cg-cursor-box"></span>' : ''}`
-          : (active ? '<span class="cg-cursor-box"></span>' : '');
+          : `<span class="cg-rad-box ${active ? 'active' : ''}">${active ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
         html += `<span class="cg-sqrt">${CW_RAD_SVG}<span class="cg-rad">${content}</span></span>`;
+        if (atTop && cursor.index === i + 1) {
+          html += `<span class="cg-cursor-box"></span>`;
+        }
+      } else if (tok && (tok.type === 'logbase' || tok.type === 'integral' || tok.type === 'deriv' || tok.type === 'sum')) {
+        const activePart = cursor.inTpl && cursor.tplId === tok.id ? cursor.tplPart : null;
+        html += this.renderLiveTemplateHTML(tok, activePart, false);
         if (atTop && cursor.index === i + 1) {
           html += `<span class="cg-cursor-box"></span>`;
         }
       }
     }
 
-    if (cursor.index === 0 && !cursor.inFrac && !cursor.inExp && !cursor.inRad) {
+    if (cursor.index === 0 && !cursor.inFrac && !cursor.inExp && !cursor.inRad && !cursor.inTpl) {
       html = `<span class="cg-cursor-box"></span>` + html;
     }
 
@@ -11471,9 +12349,29 @@ export class ScientificCalculatorFeature {
               item.val,
               this.fracDisplayMode === 'ab/c'
             );
-            resHtml = sym ? formatCasioSurdHTML(sym.html) : this.formatNumericResult(item.val);
+            if (sym) {
+              resHtml = formatCasioSurdHTML(sym.html);
+            } else {
+              // Exact rational fallback (e.g. sin30=1/2 where the source is a trig expression)
+              const f = typeof item.val === 'number' ? decimalToFractionInfo(item.val, 10000) : null;
+              if (f && f.exact && f.den > 1) {
+                const sign = item.val < 0 ? '−' : '';
+                const absN = Math.abs(f.num);
+                if (this.fracDisplayMode === 'ab/c' && absN > f.den) {
+                  const whole = Math.floor(absN / f.den);
+                  const rem = absN % f.den;
+                  resHtml = rem > 0
+                    ? `${sign}${whole}<span class="cg-frac"><span class="cg-num">${rem}</span><span class="cg-den">${f.den}</span></span>`
+                    : `${sign}${whole}`;
+                } else {
+                  resHtml = `${sign}<span class="cg-frac"><span class="cg-num">${absN}</span><span class="cg-den">${f.den}</span></span>`;
+                }
+              } else {
+                resHtml = this.formatNumericResult(item.val).replace(/-/g, '−');
+              }
+            }
           } else {
-            resHtml = this.formatNumericResult(item.val);
+            resHtml = this.formatNumericResult(item.val).replace(/-/g, '−');
           }
           return `
             <div class="cg-hist-entry">
@@ -11488,7 +12386,7 @@ export class ScientificCalculatorFeature {
       const liveCursor = this.calcInputState?.cursor;
       // The live-input renderer already places the caret for every token
       // position (including the end), so only add one for a fully empty input.
-      const showEndCursor = !liveCursor?.inFrac && !liveCursor?.inExp && !liveCursor?.inRad && (!this.calcInputState?.tokens || this.calcInputState.tokens.length === 0);
+      const showEndCursor = !liveCursor?.inFrac && !liveCursor?.inExp && !liveCursor?.inRad && !liveCursor?.inTpl && (!this.calcInputState?.tokens || this.calcInputState.tokens.length === 0);
       vp.innerHTML = `
         <div class="cg-runmat-lines" id="cg-runmat-scroll">
           ${historyHtml}
@@ -11511,6 +12409,26 @@ export class ScientificCalculatorFeature {
             this.calcInputState.cursor = { inFrac: true, fracId, part };
             this.renderOSDisplay();
           }
+        });
+      });
+
+      vp.querySelectorAll('[data-tpl-part]').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!this.calcInputState?.tokens) return;
+          const tplEl = el.closest('[data-tpl-id]');
+          if (!tplEl) return;
+          const tplId = Number(tplEl.getAttribute('data-tpl-id'));
+          const tplKind = tplEl.getAttribute('data-tpl-kind');
+          const tok = this.calcInputState.tokens.find((t) => t && t.id === tplId && t.type === tplKind);
+          if (!tok) return;
+          const part = el.getAttribute('data-tpl-part');
+          this.calcInputState.cursor = {
+            inFrac: false, inExp: false, inRad: false,
+            inTpl: true, tplId, tplKind, tplPart: part,
+            index: this.calcInputState.tokens.indexOf(tok) + 1
+          };
+          this.renderOSDisplay();
         });
       });
 
@@ -14516,6 +15434,41 @@ export class ScientificCalculatorFeature {
       if (expr === prev) break;
     }
 
+    // Convert natural textbook template macros into evaluator calls.
+    // Empty template boxes are a Syntax ERROR (same as pressing EXE on a blank box).
+    while (/\\logbase\{/.test(expr)) {
+      const prev = expr;
+      expr = expr.replace(/\\logbase\{([^{}]*)\}\{([^{}]*)\}/g, (_m, base, arg) => {
+        if (!base.trim() || !arg.trim()) throw new Error('Syntax ERROR');
+        return `log(${base}, ${arg})`;
+      });
+      if (expr === prev) break;
+    }
+    while (/\\int\{/.test(expr)) {
+      const prev = expr;
+      expr = expr.replace(/\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_m, lo, hi, body) => {
+        if (!lo.trim() || !hi.trim() || !body.trim()) throw new Error('Syntax ERROR');
+        return `__integrate((X)=>${body}, ${lo}, ${hi})`;
+      });
+      if (expr === prev) break;
+    }
+    while (/\\deriv\{/.test(expr)) {
+      const prev = expr;
+      expr = expr.replace(/\\deriv\{([^{}]*)\}\{([^{}]*)\}/g, (_m, at, body) => {
+        if (!at.trim() || !body.trim()) throw new Error('Syntax ERROR');
+        return `__deriv((X)=>${body}, ${at})`;
+      });
+      if (expr === prev) break;
+    }
+    while (/\\sum\{/.test(expr)) {
+      const prev = expr;
+      expr = expr.replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_m, lo, hi, body) => {
+        if (!lo.trim() || !hi.trim() || !body.trim()) throw new Error('Syntax ERROR');
+        return `__sum((X)=>${body}, ${lo}, ${hi})`;
+      });
+      if (expr === prev) break;
+    }
+
     // Convert Casio mixed fractions `2_3/8` into `(2 + (3)/(8))`
     expr = expr
       .replace(/(\d+)_(\d+)\/(\d+)/g, '($1 + ($2)/($3))')
@@ -14526,6 +15479,13 @@ export class ScientificCalculatorFeature {
       .replace(/\bintegrate\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__integrate((X)=>$1, $2, $3)')
       .replace(/\bsum\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\)/gi, '__sum((X)=>$1, $2, $3)')
       .replace(/\^/g, '**');
+
+    // Unary minus handling: `--` is addition (5−(−)3), negative exponent needs parentheses,
+    // and `-a**b` means -(a**b) (Casio: −3² = −9), not JS's SyntaxError.
+    expr = expr
+      .replace(/--/g, '+')
+      .replace(/(^|[=(,+\-*/])\s*-\s*(\d+(?:\.\d+)?)\*\*(\d+(?:\.\d+)?)/g, '$1-($2**$3)')
+      .replace(/\*\*([+-])\s*(\d+(?:\.\d+)?)/g, '**($1$2)');
 
     // Substitute Casio Scientific Constants (sorted descending by length to prevent partial replacement)
     const sortedConstants = [
@@ -14542,7 +15502,12 @@ export class ScientificCalculatorFeature {
     ].sort((a, b) => b.sym.length - a.sym.length);
 
     // Auto-insert multiplication before constants/variables if preceded by digit or closing parenthesis
-    expr = expr.replace(/(\d|\))(?=\s*(?:[a-zA-Z\u0370-\u03FF\u2100-\u214F_]+))/g, '$1*');
+    // Infix combinator operators: 10 nCr 3, 10 nCr(3) and 10nCr(3 -> nCr(10, 3)
+    expr = expr.replace(
+      /(\d+(?:\.\d+)?|\([^()]*\))\s*(nCr|nPr)\s*(?:\(\s*([^()]*)\s*\)?|(\d+(?:\.\d+)?|\([^()]*\)))/g,
+      (_m, a, op, b1, b2) => `${op}(${a}, ${b1 !== undefined ? b1 : b2})`
+    );
+    expr = expr.replace(/(\d|\))(?=\s*(?:[a-zA-Z\u0370-\u03FF\u2100-\u214F_]+))/g, `$1${IMPLICIT_MUL_MARK}`);
 
     for (const c of sortedConstants) {
       const esc = c.sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -14552,7 +15517,7 @@ export class ScientificCalculatorFeature {
 
     // Auto-wrap bare function calls like sin45 -> sin(45), sqrt2 -> sqrt(2), ln10 -> ln(10)
     expr = expr.replace(
-      /\b(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|ln|log10|log)\s*(\d+(?:\.\d+)?)/gi,
+      /\b(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|ln|log10|log)(?![A-Za-z0-9_])\s*(\d+(?:\.\d+)?)/gi,
       '$1($2)'
     );
 
@@ -14564,8 +15529,10 @@ export class ScientificCalculatorFeature {
     }
 
     expr = expr
-      .replace(/(\d|\))(?=\s*(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|log10|log|ln|exp|abs|gcd|lcm|mod|int|intg|frac|rnd|ran|nPr|nCr|pi|Ans|[A-Z]|\())/g, '$1*')
-      .replace(/(pi|Ans|[A-Z]|\))(?=\s*(\d|\(|pi|Ans|[A-Z]))/g, '$1*');
+      .replace(/(?<![A-Za-z0-9_])(\d|\))(?=\s*(sinh|cosh|tanh|asinh|acosh|atanh|sin|cos|tan|asin|acos|atan|sqrt|cbrt|log10|log|ln|exp|abs|gcd|lcm|mod|int|intg|frac|rnd|ran|nPr|nCr|pi|Ans|[A-Z]|\())/g, `$1${IMPLICIT_MUL_MARK}`)
+      .replace(/(pi|Ans|[A-Z]|\))(?=\s*(\d|\(|pi|Ans|[A-Z]))/g, `$1${IMPLICIT_MUL_MARK}`);
+
+    expr = resolveImplicitProducts(expr);
 
     const context = {
       sin: (v) => (ang === 'Deg' ? sinDeg(v) : Math.sin(toRad(v))),
@@ -14685,7 +15652,13 @@ export class ScientificCalculatorFeature {
       this.fracDisplayMode === 'ab/c'
     );
     const resTex = sym ? sym.latex : String(Number(last.val.toPrecision(10)));
-    const exprTex = last.expr
+    const exprTex = String(last.expr)
+      .replace(/\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '$1\\frac{$2}{$3}')
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '\\frac{$1}{$2}')
+      .replace(/\\logbase\{([^{}]*)\}\{([^{}]*)\}/g, '\\log_{$1}\\left($2\\right)')
+      .replace(/\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '\\int_{$1}^{$2} $3\\,dx')
+      .replace(/\\deriv\{([^{}]*)\}\{([^{}]*)\}/g, '\\left.\\frac{d}{dx}\\left($2\\right)\\right|_{x=$1}')
+      .replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '\\sum_{$1}^{$2} $3')
       .replace(/(\d+)_(\d+)\/(\d+)/g, '$1\\frac{$2}{$3}')
       .replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}')
       .replace(/sqrt\(([^()]+)\)/g, '\\sqrt{$1}')

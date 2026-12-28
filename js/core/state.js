@@ -227,7 +227,7 @@ function createInitialPage(index = 1) {
   return {
     id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     name: `Page ${index}`,
-    theme: 'daylight',
+    theme: 'pureblack',
     customBgColor: '#1e1b4b',
     grid: 'none',
     gridSize: 50,
@@ -249,7 +249,7 @@ class Store {
     const firstPage = createInitialPage(1);
     this.state = {
       // Board appearance & Custom Background
-      theme: 'daylight',
+      theme: 'pureblack',
       customBgColor: '#1e1b4b',
       grid: 'none',
       gridSize: 50, // 25 | 50 | 100

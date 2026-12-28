@@ -57,8 +57,7 @@ export const DEFAULT_SHORTCUT_DEFINITIONS = [
   { id: 'action:save-now', category: 'File, Pages & Presentation', label: 'Manual Save File & Thumbnails Now', combo: 'Ctrl+S' },
   { id: 'action:presentation', category: 'File, Pages & Presentation', label: 'Toggle Full-Screen Presentation Mode', combo: 'F9' },
   { id: 'action:footage', category: 'File, Pages & Presentation', label: 'Open Live Canvas Footage Window for OBS', combo: 'F8' },
-  { id: 'action:camera-stream', category: 'File, Pages & Presentation', label: 'Toggle Local Network Camera Stream (OBS Media Source)', combo: 'F7' },
-  { id: 'action:prev-page', category: 'File, Pages & Presentation', label: 'Go to Previous Document Page', combo: 'PageUp' },
+  { id: 'action:camera-stream', category: 'File, Pages & Presentation', label: 'Toggle Local Network Camera Stream (OBS Media Source)', combo: 'F7' },  { id: 'action:prev-page', category: 'File, Pages & Presentation', label: 'Go to Previous Document Page', combo: 'PageUp' },
   { id: 'action:next-page', category: 'File, Pages & Presentation', label: 'Go to Next Document Page', combo: 'PageDown' },
 
   // Category 5: STEM & Interactive 3D Labs
@@ -67,6 +66,7 @@ export const DEFAULT_SHORTCUT_DEFINITIONS = [
   { id: 'action:chem-equations', category: 'STEM & Interactive 3D Labs', label: 'Chemical Equations & MolDraw Studio', combo: 'Alt+K' },
   { id: 'action:model-3d', category: 'STEM & Interactive 3D Labs', label: '3D Vector & Spatial Model Lab', combo: 'Alt+3' },
   { id: 'action:stem-vault', category: 'STEM & Interactive 3D Labs', label: 'STEM Formula Vault & Dissection Tool', combo: 'Alt+F' },
+  { id: 'action:physics-studio', category: 'STEM & Interactive 3D Labs', label: 'Physics Motion & Simulation Lab (vectors, timeline, presets)', combo: 'F6' },
   { id: 'action:mindmap', category: 'STEM & Interactive 3D Labs', label: 'Concept Mindmap & Tree Diagram Studio', combo: 'Alt+M' },
   { id: 'action:geometry-tools', category: 'STEM & Interactive 3D Labs', label: 'Geometry Measurement & Compass Tools', combo: 'Alt+G' },
   { id: 'action:mobile-boost', category: 'STEM & Interactive 3D Labs', label: 'Toggle Mobile Performance Boost', combo: 'Alt+B' },
@@ -725,6 +725,13 @@ export class ShortcutsAndTouchUXFeature {
       case 'action:camera-stream':
         window.__OMNIBOARD__?.toolbar?.toggleCameraStream?.();
         return true;
+      case 'action:physics-studio': {
+        const physicsPlugin = this.app.features?.get('physics-studio');
+        if (physicsPlugin && typeof physicsPlugin.toggle === 'function') {
+          physicsPlugin.toggle();
+        }
+        return true;
+      }
       case 'action:prev-page':
         document.getElementById('btn-prev-page')?.click();
         return true;
