@@ -1,0 +1,583 @@
+/**
+ * OmniBoard Physics Motion Lab — floating toolbar, telemetry HUD and mini-plot styles.
+ * Matches the graphite/cyan chrome used by the top bar and STEM plugin panels.
+ */
+
+#omni-physics-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: min(1040px, calc(100% - 28px));
+  z-index: 640;
+  background: rgba(26, 28, 34, 0.975);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(2, 6, 23, 0.42);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  overflow: hidden;
+}
+
+#omni-physics-panel.hidden,
+#omni-physics-hud.hidden {
+  display: none;
+}
+
+.physics-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), transparent);
+}
+
+.physics-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.physics-brand-icon {
+  display: inline-flex;
+  color: #38bdf8;
+}
+
+.physics-brand-text {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.physics-preset-select {
+  flex: 1 1 auto;
+  min-width: 130px;
+  max-width: 330px;
+}
+
+.physics-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.physics-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #23262d;
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  outline: none;
+}
+
+.physics-select:focus {
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+.physics-icon-btn {
+  width: 27px;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(51, 55, 62, 0.8);
+  color: #cbd5e1;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.physics-icon-btn:hover {
+  border-color: rgba(56, 189, 248, 0.7);
+  color: #fff;
+  background: rgba(14, 116, 144, 0.35);
+}
+
+.physics-icon-btn.physics-close:hover {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: rgba(127, 29, 29, 0.6);
+}
+
+.physics-playback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 7px 10px 3px;
+}
+
+.physics-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: #2b2f36;
+  color: #e2e8f0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.physics-btn:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: #34404b;
+}
+
+.physics-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.physics-btn-play {
+  min-width: 82px;
+  background: rgba(37, 99, 235, 0.9);
+  border-color: rgba(96, 165, 250, 0.65);
+  color: #fff;
+}
+
+.physics-btn-play.is-playing {
+  background: rgba(180, 83, 9, 0.85);
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.physics-btn-ghost {
+  background: transparent;
+}
+
+.physics-btn-render {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.physics-btn-render.is-outline {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+
+.physics-divider {
+  width: 1px;
+  height: 17px;
+  background: rgba(148, 163, 184, 0.22);
+  margin: 0 3px;
+}
+
+.physics-speed-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.physics-speed-wrap .physics-select {
+  height: 25px;
+  padding: 0 5px;
+}
+
+.physics-clock {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #bae6fd;
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
+.physics-scrub-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 1px 12px 5px;
+}
+
+.physics-scrub {
+  flex: 1 1 auto;
+  height: 14px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.physics-scrub-label {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  min-width: 96px;
+  text-align: right;
+}
+
+.physics-settings {
+  display: flex;
+  gap: 10px;
+  padding: 7px 10px 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.13);
+}
+
+.physics-params {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 5px 12px;
+  max-height: 112px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.physics-param {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.physics-param-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.physics-param-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.physics-param-value {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #38bdf8;
+  white-space: nowrap;
+}
+
+.physics-range {
+  width: 100%;
+  height: 12px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.physics-param-select {
+  height: 26px;
+  width: 100%;
+  max-width: none;
+  font-size: 12.5px;
+}
+
+.physics-param-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.physics-overlay-box {
+  flex: 0 0 278px;
+  min-width: 0;
+  max-height: 150px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.physics-preset-block {
+  margin-bottom: 7px;
+}
+
+.physics-preset-block.hidden {
+  display: none;
+}
+
+.physics-preset-chip {
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.physics-preset-chip:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(14, 116, 144, 0.32);
+  color: #fff;
+}
+
+.physics-overlay-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.physics-overlay-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.physics-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(30, 41, 59, 0.55);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+  cursor: pointer;
+  user-select: none;
+}
+
+.physics-chip:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #fff;
+}
+
+.physics-chip.is-on {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(14, 116, 144, 0.34);
+  color: #e0f2fe;
+}
+
+.physics-chip input {
+  width: 12px;
+  height: 12px;
+  accent-color: #38bdf8;
+  margin: 0;
+  cursor: pointer;
+}
+
+.physics-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 11px 6px;
+  font-size: 12px;
+  color: #64748b;
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.physics-foot-hint {
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+#omni-physics-panel.collapsed .physics-playback,
+#omni-physics-panel.collapsed .physics-scrub-row,
+#omni-physics-panel.collapsed .physics-settings,
+#omni-physics-panel.collapsed .physics-foot {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Telemetry HUD */
+#omni-physics-hud {
+  position: absolute;
+  top: 62px;
+  right: 12px;
+  width: 348px;
+  z-index: 620;
+  background: rgba(22, 24, 30, 0.965);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(2, 6, 23, 0.38);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+#omni-physics-hud.hud-dimmed {
+  opacity: 0.9;
+}
+
+.physics-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 9px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.1), transparent);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.physics-hud-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+}
+
+.physics-hud-preset {
+  padding: 5px 9px 2px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.physics-telemetry {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 7px;
+  padding: 5px 9px 7px;
+}
+
+.physics-tel-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.45);
+}
+
+.physics-tel-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7c8798;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.physics-tel-value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.physics-tel-value em {
+  font-style: normal;
+  font-size: 11px;
+  color: #64748b;
+  margin-left: 2px;
+}
+
+.physics-chart-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 0 9px 4px;
+}
+
+.physics-tab {
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(30, 41, 59, 0.5);
+  color: #94a3b8;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.physics-tab.active {
+  color: #0f172a;
+  background: #38bdf8;
+  border-color: #38bdf8;
+}
+
+.physics-chart {
+  display: block;
+  width: calc(100% - 18px);
+  height: 96px;
+  margin: 0 9px 7px;
+  border-radius: 6px;
+}
+
+.physics-hud-foot {
+  padding: 0 9px 6px;
+  font-size: 11.5px;
+  color: #64748b;
+  font-family: var(--font-mono);
+}
+
+#omni-physics-hud.collapsed .physics-telemetry,
+#omni-physics-hud.collapsed .physics-chart-tabs,
+#omni-physics-hud.collapsed .physics-chart,
+#omni-physics-hud.collapsed .physics-hud-foot {
+  display: none;
+}
+
+/* Keep the canvas feed clean when recording / presenting. */
+body.footage-mode #omni-physics-panel,
+body.footage-mode #omni-physics-hud,
+body.presentation-mode #omni-physics-panel,
+body.presentation-mode #omni-physics-hud {
+  display: none !important;
+}
+
+@media (max-width: 780px) {
+  #omni-physics-panel {
+    width: calc(100% - 14px);
+    bottom: 84px;
+    border-radius: 11px;
+  }
+
+  .physics-overlay-box {
+    flex-basis: 100%;
+  }
+
+  .physics-settings {
+    flex-direction: column;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+
+  .physics-params {
+    max-height: none;
+  }
+
+  .physics-foot {
+    display: none;
+  }
+
+  #omni-physics-hud {
+    width: 238px;
+    top: 56px;
+    right: 7px;
+  }
+}
+
+@media (max-width: 560px) {
+  #omni-physics-hud {
+    display: none !important;
+  }
+
+  .physics-brand-text {
+    display: none;
+  }
+}

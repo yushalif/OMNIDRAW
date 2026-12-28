@@ -1621,6 +1621,22 @@ body.theme-blueprint {
   cursor: not-allowed;
 }
 
+/* Add New Page button in the dock page cluster */
+.dock-page-cluster #btn-add-page {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.dock-page-cluster #btn-add-page:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.dock-page-cluster #btn-add-page:active {
+  transform: scale(0.94);
+}
+
 .dock-zoom-pill {
   background: rgba(0, 0, 0, 0.35);
   color: #38bdf8;
@@ -2367,6 +2383,15 @@ body.footage-mode #btn-exit-presentation {
   white-space: nowrap;
 }
 
+.bottom-dock-container.dock-vertical .dock-page-cluster #btn-add-page {
+  order: 4;
+  grid-column: span 2;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  border-radius: 7px;
+}
+
 .bottom-dock-container.dock-vertical .dock-divider {
   width: 100%;
   height: 1px;
@@ -2393,73 +2418,289 @@ body.footage-mode #btn-exit-presentation {
   font-size: 16px;
 }
 
-/* In vertical mode, float options bar compactly to the right of vertical dock */
+/* In vertical mode, float a compact options card to the right of the dock.
+   Fixed inline width keeps every row inside the card (no horizontal scroll). */
 .bottom-dock-container.dock-vertical .tool-options-bar {
   position: absolute;
   bottom: auto;
-  left: calc(100% + 10px);
+  left: calc(100% + 8px);
   top: 50%;
   transform: translateY(-50%);
-  width: max-content;
-  max-width: min(340px, calc(100vw - 120px));
-  max-height: calc(100vh - 64px);
+  width: 256px;
+  max-width: min(256px, calc(100vw - 112px));
+  max-height: calc(100vh - 72px);
   overflow-y: auto;
-  border-radius: 20px;
-  padding: 12px 14px;
+  overflow-x: hidden;
+  border-radius: 14px;
+  padding: 7px 8px;
   align-items: stretch;
+  gap: 0;
 }
 
-.bottom-dock-container.dock-vertical .options-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
+.bottom-dock-container.dock-vertical .tool-options-bar .options-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: flex-start;
+  gap: 4px;
   width: 100%;
 }
 
-.bottom-dock-container.dock-vertical .segmented-pill-group {
+.bottom-dock-container.dock-vertical .tool-options-bar .options-row > * {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The active tool is already highlighted in the dock; drop the duplicate badge. */
+.bottom-dock-container.dock-vertical .tool-options-bar .options-mode-badge {
+  display: none;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .segmented-pill-group {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  width: auto;
+  max-width: 100%;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .seg-pill-btn,
+.bottom-dock-container.dock-vertical .tool-options-bar .eraser-mode-btn,
+.bottom-dock-container.dock-vertical .tool-options-bar .pressure-pill-btn,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-toggle-fixed-width,
+.bottom-dock-container.dock-vertical .tool-options-bar .top-pill-btn {
+  min-width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 3px 4px;
+  gap: 3px;
+  border-radius: 6px;
+  font-size: 0;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-add-curve-point,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-toggle-continuous-arrow,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-toggle-continuous-shape,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-finish-polygon {
+  min-width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .seg-pill-btn svg,
+.bottom-dock-container.dock-vertical .tool-options-bar .eraser-mode-btn svg,
+.bottom-dock-container.dock-vertical .tool-options-bar .pressure-pill-btn svg,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-toggle-fixed-width svg {
+  width: 15px;
+  height: 15px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .pressure-inline-track {
+  width: 26px;
+}
+
+/* Beats the icon-first ID rules above so every popup control stays 26px. */
+.bottom-dock-container.dock-vertical #tool-options-bar :is(
+  .seg-pill-btn,
+  .eraser-mode-btn,
+  .pressure-pill-btn,
+  #btn-toggle-pressure,
+  #btn-toggle-pen-zoom-scale,
+  #btn-toggle-smart-inking,
+  #btn-toggle-fixed-width,
+  #btn-add-curve-point,
+  #btn-toggle-continuous-arrow,
+  #btn-toggle-continuous-shape,
+  #btn-finish-polygon
+) {
+  min-width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 3px 4px;
+  gap: 3px;
+  border-radius: 6px;
+}
+
+.bottom-dock-container.dock-vertical #tool-options-bar :is(
+  .seg-pill-btn,
+  .eraser-mode-btn,
+  .pressure-pill-btn,
+  #btn-toggle-fixed-width
+) svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Text-bearing Graph controls keep compact labels instead of full pill width. */
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-spawn-graph,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-graph-grid-toggle,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-reset-graph-axes,
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-open-equation-pad {
+  font-size: 10px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 7px;
+  gap: 3px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar #btn-spawn-graph svg {
+  width: 13px;
+  height: 13px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .eraser-mode-group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: auto;
+  max-width: 100%;
+}
+
+/* Keep the shape palettes on their own full-width row so the category,
+   fill and post-draw controls share the row above. */
+.bottom-dock-container.dock-vertical #tool-options-bar #shapes-2d-palette,
+.bottom-dock-container.dock-vertical #tool-options-bar #shapes-3d-palette {
+  order: 9;
+  flex: 1 1 100%;
+  width: 100%;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .options-row > .eraser-mode-group {
+  flex: 1 1 100%;
+  width: 100%;
+}
+
+/* Arrow tail/head selects share a row and stay narrow. */
+.bottom-dock-container.dock-vertical .tool-options-bar .top-pill-select-wrap {
+  flex: 1 1 80px;
+  min-width: 72px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 2px 0 4px;
+  gap: 2px;
+  border-radius: 7px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .pill-prefix {
+  font-size: 9px;
+  line-height: 1;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .top-pill-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 24px;
+  padding: 0 1px;
+  font-size: 10px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .options-swatches-wrap {
+  flex: 1 1 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .swatch-list {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
+  max-width: 100%;
 }
 
-.bottom-dock-container.dock-vertical .eraser-mode-group {
+.bottom-dock-container.dock-vertical .tool-options-bar .ink-swatch,
+.bottom-dock-container.dock-vertical .tool-options-bar .custom-color-swatch {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar #slider-section,
+.bottom-dock-container.dock-vertical .tool-options-bar #text-table-options-bar .options-slider-wrap {
+  flex: 1 1 100%;
+  width: 100%;
   display: flex;
   flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
   gap: 4px;
 }
 
-.bottom-dock-container.dock-vertical .options-swatches-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
+.bottom-dock-container.dock-vertical .tool-options-bar #slider-section .options-slider-title,
+.bottom-dock-container.dock-vertical .tool-options-bar #text-table-options-bar .options-slider-title {
+  font-size: 10px;
+  white-space: nowrap;
 }
 
-.bottom-dock-container.dock-vertical .swatch-list {
+.bottom-dock-container.dock-vertical .tool-options-bar #slider-section .stroke-slider,
+.bottom-dock-container.dock-vertical .tool-options-bar #text-table-options-bar .stroke-slider {
+  flex: 1 1 40px;
+  width: auto;
+  min-width: 40px;
+  height: 14px;
+  margin: 0;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .dash-preview {
+  width: 15px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .stroke-step-btn,
+.bottom-dock-container.dock-vertical .tool-options-bar .stroke-default-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 13px;
+  flex: 0 0 22px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .stroke-px-readout {
+  min-width: 24px;
+  font-size: 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .stroke-preview-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex: 0 0 22px;
+}
+
+.bottom-dock-container.dock-vertical .tool-options-bar .options-slider-wrap {
   display: flex;
   flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  max-width: 220px;
-}
-
-.bottom-dock-container.dock-vertical .options-slider-wrap {
-  display: flex;
-  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 4px;
+  width: 100%;
 }
 
-.bottom-dock-container.dock-vertical .options-divider {
+.bottom-dock-container.dock-vertical .tool-options-bar .options-divider {
+  flex: 1 1 100%;
   width: 100%;
   height: 1px;
-  margin: 4px 0;
+  margin: 1px 0;
 }
 
 /* Sleek translucent dark custom scrollbars matching dark theme */
