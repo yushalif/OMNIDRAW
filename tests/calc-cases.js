@@ -642,6 +642,58 @@ const m1Cases = [
       }
       return { status: 'PASS' };
     }
+  },
+  {
+    id: 'M1.17',
+    title: 'Cursor moves character by character in plain input and template fields',
+    run: async (ctx, model) => {
+      const checks = [];
+      // Plain multi-digit number: two LEFT presses land between 3 and 4, not at either end.
+      const plain = ctx.fresh();
+      await plain.keys(['1', '2', '3', '4', '5', 'LEFT', 'LEFT']);
+      await plain.keys(['9']);
+      checks.push(checkEqual('plain input inserts 9 after two LEFT steps', '123945', plain.display().exprText));
+
+      // Fraction numerator: LEFT steps across digits instead of jumping to the
+      // fraction's left edge, and RIGHT steps forward one digit at a time.
+      const num = ctx.fresh();
+      await num.keys(['act:frac', '1', '2', '3', '4', 'LEFT', 'LEFT']);
+      let st = num.state();
+      let frac = st.tokens.tokens[0];
+      checks.push(check('fraction numerator cursor is between 2 and 3',
+        st.tokens.cursor.inFrac === true && st.tokens.cursor.part === 'num' && st.tokens.cursor.offset === 2,
+        { inFrac: true, part: 'num', offset: 2 }, st.tokens.cursor));
+      let d = num.display();
+      checks.push(check('numerator caret renders between 2 and 3',
+        /12<span class="(?:cw-cursor|cg-cursor-box)"><\/span>34/.test(d.exprHtml),
+        'caret after 12', d.exprHtml));
+      await num.keys(['9']);
+      st = num.state();
+      frac = st.tokens.tokens[0];
+      checks.push(checkEqual('typing inside numerator inserts at the caret', '12934', frac.num));
+      await num.keys(['LEFT', 'LEFT', 'RIGHT']);
+      await num.keys(['7']);
+      st = num.state();
+      frac = st.tokens.tokens[0];
+      checks.push(checkEqual('LEFT RIGHT move one character at a time in numerator', '127934', frac.num));
+
+      // Denominator char-by-char movement.
+      const den = ctx.fresh();
+      await den.keys(['act:frac', '1', 'RIGHT', '2', '3', '4', '5', 'LEFT', 'LEFT']);
+      await den.keys(['9']);
+      st = den.state();
+      frac = st.tokens.tokens[0];
+      checks.push(checkEqual('typing inside denominator inserts at the caret', '23945', frac.den));
+
+      // Exponent box char-by-char movement.
+      const exp = ctx.fresh();
+      await exp.keys(['2', 'act:ins:^', '3', '4', 'LEFT']);
+      await exp.keys(['9']);
+      st = exp.state();
+      const expTok = st.tokens.tokens.find((t) => t && t.type === 'exp');
+      checks.push(checkEqual('typing inside exponent inserts at the caret', '394', expTok?.val));
+      return checks;
+    }
   }
 ];
 
@@ -751,6 +803,38 @@ const m2Cases = [
       { keys: ['3', '−', '5', 'EXE'], expect: '-2', expectText: '−2', name: 'negative result uses minus glyph' },
       { keys: ['0', '−', '0', 'EXE'], expect: '0', expectText: '0', name: '0−0 is zero' }
     ])
+  },
+  {
+    id: 'M2.11',
+    title: 'Plain repeated-digit numbers evaluate without Syntax ERROR',
+    run: (ctx, model) => runList(ctx, model, [
+      { keys: ['8', '8', '8', '8', '8', '8', '8', 'EXE'], expect: '8888888', expectText: '8888888', name: '7 eights' },
+      { keys: ['8', '8', '8', '8', '8', '8', '8', '8', '8', '8', 'EXE'], expect: '8888888888', expectText: '8888888888', name: '10 eights' }
+    ])
+  },
+  {
+    id: 'M2.12',
+    title: 'Typing a new number clears the previous Syntax ERROR result on 991EX',
+    run: async (ctx, model) => {
+      const checks = [];
+      const c = ctx.fresh();
+      await c.keys(['2', '+', '×', '3', 'EXE']);
+      let d = c.display();
+      checks.push(checkEqual('initial bad expression shows Syntax ERROR', 'Syntax ERROR', d.resultNorm));
+      await c.keys(['8', '8', '8', '8', '8', '8', '8']);
+      d = c.display();
+      checks.push(checkEqual('typed digits are shown in the live expression', '8888888', d.exprText));
+      if (model === 'fx-991ex') {
+        checks.push(check('old Syntax ERROR is cleared from the result line while typing',
+          d.resultNorm !== 'Syntax ERROR',
+          'not Syntax ERROR', d.resultNorm));
+        checks.push(checkEqual('result line resets to 0 while typing', '0', d.resultNorm));
+      }
+      await c.press('EXE');
+      d = c.display();
+      checks.push(checkEqual('new number evaluates normally after the old error', '8888888', d.resultNorm));
+      return checks;
+    }
   }
 ];
 
@@ -877,6 +961,59 @@ const m3Cases = [
       const checks = [];
       checks.push(checkRes('1/4 − 3/8 = −1/8', '-1/8', d, 'resultMath'));
       checks.push(check('negative sign rendered before fraction', /−\s*<span class="(cw-res-frac|cg-frac)"/.test(d.resultHtml), '− then stacked fraction', d.resultHtml));
+      return checks;
+    }
+  },
+  {
+    id: 'M3.10',
+    title: 'Operators in fraction numerator stay above the fraction bar',
+    run: async (ctx, model) => {
+      const checks = [];
+      const liveRootSel = model === 'fx-991ex' ? '.cw-lcd-expr' : '.cg-active-input-line';
+      const fracSel = model === 'fx-991ex' ? '.cw-math-frac' : '.cg-frac';
+      const numSel = model === 'fx-991ex' ? '.cw-num' : '.cg-num';
+      const denSel = model === 'fx-991ex' ? '.cw-den' : '.cg-den';
+      const liveFrac = (c) => c.dom(liveRootSel)?.querySelector(fracSel) || null;
+
+      // Fraction, numerator 8×9, then denominator 2 -> (8×9)/2 = 36.
+      const c = ctx.fresh();
+      await c.keys([FRAC_KEY, '8', '×', '9']);
+      let st = c.state();
+      let toks = st.tokens?.tokens || [];
+      let frac = toks.find((t) => t && t.type === 'frac');
+      checks.push(checkEqual('numerator holds 8×9 (internal 8*9)', '8*9', frac?.num));
+      checks.push(checkEqual('multiplication did not leave the fraction as a top-level token', 1, toks.length));
+      checks.push(checkEqual('denominator stays empty', '', frac?.den));
+      let fracEl = liveFrac(c);
+      let numEl = fracEl?.querySelector(numSel);
+      let mulRect = firstTextRect(numEl, '×');
+      let fracRect = fracEl ? ctx.rect(fracEl) : null;
+      let numRect = numEl ? ctx.rect(numEl) : null;
+      checks.push(check('× is rendered inside the numerator above the fraction bar',
+        Boolean(mulRect && fracRect && numRect && mulRect.left >= fracRect.left - 1 && mulRect.right <= fracRect.right + 1 && mulRect.bottom <= numRect.bottom + 1),
+        '× within numerator rect', { mulRect, fracRect, numRect }));
+      await c.keys(['RIGHT', '2']);
+      st = c.state();
+      frac = (st.tokens?.tokens || []).find((t) => t && t.type === 'frac');
+      checks.push(checkEqual('denominator accepts 2 after RIGHT', '2', frac?.den));
+      await c.press('EXE');
+      let d = c.display();
+      checks.push(checkEqual('(8×9)/2 evaluates to 36', '36', d.resultNorm));
+
+      // Parentheses and multiplication in the numerator: ((8×9))/2 = 36.
+      const c2 = ctx.fresh();
+      await c2.keys([FRAC_KEY, '(', '8', '×', '9', ')']);
+      st = c2.state();
+      toks = st.tokens?.tokens || [];
+      frac = toks.find((t) => t && t.type === 'frac');
+      checks.push(checkEqual('numerator keeps (8×9) with brackets inside (internal (8*9))', '(8*9)', frac?.num));
+      checks.push(checkEqual('closing bracket did not leave the fraction', 1, toks.length));
+      fracEl = liveFrac(c2);
+      numEl = fracEl?.querySelector(numSel);
+      checks.push(checkEqual('LCD numerator shows (8×9)', '(8×9)', c2.normText(numEl?.textContent)));
+      await c2.keys(['RIGHT', '2', 'EXE']);
+      d = c2.display();
+      checks.push(checkEqual('(8×9)/2 with parentheses evaluates to 36', '36', d.resultNorm));
       return checks;
     }
   }
@@ -2285,6 +2422,1677 @@ const m9Cases = [
       checks.push(check('derivative d/dx label is shown', c.display().exprText.includes('d/dx'), true, c.display().exprText));
       return checks;
     }
+  },
+  {
+    id: 'M9.14',
+    title: 'Exponent inside fraction numerator/denominator stays with its base',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const liveRootSel = model === 'fx-991ex' ? '.cw-lcd-expr' : '.cg-active-input-line';
+      const fracSel = model === 'fx-991ex' ? '.cw-math-frac' : '.cg-frac';
+      const numSel = model === 'fx-991ex' ? '.cw-num' : '.cg-num';
+      const denSel = model === 'fx-991ex' ? '.cw-den' : '.cg-den';
+      const liveFrac = () => c.dom(liveRootSel)?.querySelector(fracSel) || null;
+      // Numerator: fraction, type 2, press x^□, type 4 -> 2^4 above the bar.
+      await c.keys([FRAC_KEY, '2', 'act:ins:^']);
+      let fracEl = liveFrac();
+      let numEl = fracEl?.querySelector(numSel);
+      let denEl = fracEl?.querySelector(denSel);
+      let sup = numEl?.querySelector('.cw-sup-box') || null;
+      let sr = sup ? ctx.rect(sup) : null;
+      let baseRect = numEl ? firstTextRect(numEl, '2') : null;
+      checks.push(check('numerator exponent box is inside the numerator, not left of the fraction',
+        Boolean(sup && numEl && !denEl?.querySelector('.cw-sup-box')),
+        'sup box inside .cw-num', { sup: Boolean(sup), numText: numEl?.textContent || '' }));
+      checks.push(check('numerator exponent box is raised above and to the right of 2',
+        Boolean(sr && baseRect && sr.top < (baseRect.top + baseRect.bottom) / 2 && sr.bottom < baseRect.bottom - 1 && sr.left >= baseRect.right - 1),
+        'raised superscript right of base 2', { sr, baseRect }));
+      await c.keys(['4']);
+      fracEl = liveFrac();
+      numEl = fracEl?.querySelector(numSel);
+      sup = numEl?.querySelector('.cw-sup-box') || null;
+      checks.push(checkEqual('numerator exponent contains typed 4', '4', ctx.normText(sup?.textContent)));
+      checks.push(checkEqual('fraction numerator text is 2 with superscript 4', '24', ctx.normText(numEl?.textContent)));
+      checks.push(check('no raw ^ shown in numerator', !c.display().exprText.includes('^'), false, c.display().exprText));
+
+      // Denominator: move to denominator, type 3, x^□, 4 -> 3^4 below the bar.
+      await c.keys(['RIGHT', '3', 'act:ins:^', '4']);
+      fracEl = liveFrac();
+      numEl = fracEl?.querySelector(numSel);
+      denEl = fracEl?.querySelector(denSel);
+      let denSup = denEl?.querySelector('.cw-sup-box') || null;
+      let dr = denSup ? ctx.rect(denSup) : null;
+      let denBase = denEl ? firstTextRect(denEl, '3') : null;
+      checks.push(check('denominator exponent box is inside the denominator, numerator keeps its own',
+        Boolean(denSup && numEl?.querySelector('.cw-sup-box')),
+        'sup box inside both parts', { num: numEl?.textContent || '', den: denEl?.textContent || '' }));
+      checks.push(check('denominator exponent box is raised above and to the right of 3',
+        Boolean(dr && denBase && dr.top < (denBase.top + denBase.bottom) / 2 && dr.bottom < denBase.bottom - 1 && dr.left >= denBase.right - 1),
+        'raised superscript right of base 3', { dr, denBase }));
+      checks.push(checkEqual('denominator exponent contains typed 4', '4', ctx.normText(denSup?.textContent)));
+
+      // Evaluate: (2^4)/(3^4) = 16/81.
+      await c.press('EXE');
+      const d = c.display();
+      checks.push(checkEqual('(2^4)/(3^4) evaluates to 16/81', '16/81', d.resultMath));
+      checks.push(check('no raw ^ shown after EXE', !String(d.resultText || '').includes('^') && !String(d.exprText || '').includes('^'), false, d.exprText));
+      return checks;
+    }
+  }
+];
+
+/* =====================================================================
+ * Module 10 (UI: model switching, soft keys, menus, setup, stamp,
+ * pointer input, responsive layout, offline, simple mode)
+ * ===================================================================== */
+function wheelOn(c, selector, deltaY) {
+  const el = c.dom(selector);
+  if (!el) throw new Error(`No element for wheel selector "${selector}"`);
+  el.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+}
+
+const m10Cases = [
+  {
+    id: 'M10.1',
+    title: 'Model switching 991EX ↔ CG50',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const other = model === 'fx-991ex' ? 'fx-cg50' : 'fx-991ex';
+      const clsFor = (m) => (m === 'fx-991ex' ? 'model-fx991ex' : 'model-fx-cg50');
+      const toastFor = (m) => `Switched to Casio ${m === 'fx-991ex' ? 'fx-991EX ClassWiz' : 'fx-CG50 PRIZM'}`;
+      const win = () => c.calc.winEl;
+      const activePill = (x) =>
+        x.dom('.cw-model-switcher .cw-model-pill.active')?.getAttribute('data-switch-model') || null;
+
+      checks.push(checkEqual('starts with 50 keys', 50, c.keyButtons().length));
+      checks.push(checkEqual('active pill is the mounted model', model, activePill(c)));
+      checks.push(checkEqual('window has the model class', true, win().classList.contains(clsFor(model))));
+
+      await c.keys(['2', '+', '3', 'EXE']);
+      let st = c.state();
+      let d = c.display();
+      checks.push(checkEqual('initial 2+3 = 5', '5', d.resultNorm));
+      checks.push(checkEqual('history has seed + 1 entry', 2, st.historyLength));
+
+      // Switch to the other model by clicking its pill.
+      await c.click(`[data-switch-model="${other}"]`);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual(`model switched to ${other}`, other, st.model));
+      checks.push(checkEqual(`${other} LCD is active`, other, d.model));
+      checks.push(checkEqual('window class matches the new model', true,
+        win().classList.contains(clsFor(other)) && !win().classList.contains(clsFor(model))));
+      checks.push(checkEqual('new model pill is active', other, activePill(c)));
+      checks.push(checkEqual('new model has 50 keys', 50, c.keyButtons().length));
+      checks.push(checkEqual('switch toast', toastFor(other), st.toasts[st.toasts.length - 1]));
+      checks.push(checkEqual('history preserved across switch', 2, st.historyLength));
+      checks.push(checkEqual('Ans preserved across switch', 5, st.ansValue));
+      checks.push(checkEqual('last result shown after switch', '5', d.resultNorm));
+
+      // The new model computes and appends to the shared history.
+      await c.keys(['2', '+', '3', 'EXE']);
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual(`2+3 = 5 on ${other}`, '5', d.resultNorm));
+      checks.push(checkEqual('history grows on the new model', 3, st.historyLength));
+
+      // Switch back to the original model.
+      await c.click(`[data-switch-model="${model}"]`);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual(`model switched back to ${model}`, model, st.model));
+      checks.push(checkEqual('window class matches the original model', true,
+        win().classList.contains(clsFor(model)) && !win().classList.contains(clsFor(other))));
+      checks.push(checkEqual('original pill active again', model, activePill(c)));
+      checks.push(checkEqual('original model has 50 keys', 50, c.keyButtons().length));
+      checks.push(checkEqual('switch-back toast', toastFor(model), st.toasts[st.toasts.length - 1]));
+      checks.push(checkEqual('history still 3 after switching back', 3, st.historyLength));
+      checks.push(checkEqual('shows last result 5 after switching back', '5', d.resultNorm));
+      await c.keys(['6', '×', '7', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual(`6×7 = 42 on ${model} after switching back`, '42', d.resultNorm));
+
+      // Clicking the already-active pill must not rebuild the window or toast.
+      const before = { win: win(), toasts: c.state().toasts.length };
+      await c.click(`[data-switch-model="${model}"]`);
+      checks.push(checkEqual('active pill click keeps the same window', true, win() === before.win));
+      checks.push(checkEqual('active pill click adds no toast', before.toasts, c.state().toasts.length));
+
+      // Model choice persists across a remount from localStorage.
+      await c.click(`[data-switch-model="${other}"]`);
+      const rp = c.reloadPersisted();
+      checks.push(checkEqual(`persisted model is ${other}`, other, rp.state().model));
+      checks.push(checkEqual('persisted model pill active', other, activePill(rp)));
+      checks.push(checkEqual('persisted model has 50 keys', 50, rp.keyButtons().length));
+      await rp.keys(['2', '+', '3', 'EXE']);
+      checks.push(checkEqual(`persisted ${other} computes 2+3 = 5`, '5', rp.display().resultNorm));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.2',
+    title: 'CG50 F1–F6 soft keys follow active app',
+    modelOnly: 'fx-cg50',
+    run: async (ctx) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const sk = () => c.display().softkeys;
+      const tabs = () => c.qa('#cg-softkey-bar .cg-softkey-tab');
+      const ROOT_SK = ['M-OP', 'DEL', 'MAT/VCT', 'MATH', '', ''];
+
+      checks.push(checkEqual('root Run-Matrix soft keys', ROOT_SK, sk()));
+      checks.push(checkEqual('6 soft-key tabs rendered', 6, tabs().length));
+      checks.push(checkEqual('2 empty soft-key tabs at root', 2, c.qa('#cg-softkey-bar .cg-softkey-tab.empty').length));
+
+      // F4 opens the MATH bar; clicking the 4th soft-key label inserts the prefilled integral.
+      await c.keys(['F4']);
+      checks.push(checkEqual('F4 shows MATH soft keys', ['Abs', 'd/dx', 'd²/dx²', '∫dx', 'Σ(', 'logab'], sk()));
+      await c.click('#cg-softkey-bar .cg-softkey-tab:nth-child(4)');
+      let d = c.display();
+      checks.push(checkEqual('clicking ∫dx label inserts integral template', '∫_0^3(X²)dx', d.exprMath));
+      await c.keys(['EXE']);
+      d = c.display();
+      checks.push(checkEqual('integral ∫_0^3(X²)dx = 9', '9', d.resultNorm));
+
+      // F5 = Σ(, F6 = logab.
+      await c.keys(['F5']);
+      d = c.display();
+      checks.push(checkEqual('F5 inserts prefilled Σ template', 'Σ_1^10(X)', d.exprMath));
+      await c.keys(['EXE']);
+      d = c.display();
+      checks.push(checkEqual('Σ_1^10(X) = 55', '55', d.resultNorm));
+
+      await c.keys(['F6']);
+      d = c.display();
+      checks.push(checkEqual('F6 inserts prefilled logab template', 'log[2](8)', d.exprMath));
+      await c.keys(['EXE']);
+      d = c.display();
+      checks.push(checkEqual('log[2](8) = 3', '3', d.resultNorm));
+
+      // EXIT returns to the root bar; clicking the DEL label opens the delete bar.
+      await c.keys(['EXIT']);
+      checks.push(checkEqual('EXIT from MATH bar returns to root bar', ROOT_SK, sk()));
+      await c.click('#cg-softkey-bar .cg-softkey-tab:nth-child(2)');
+      checks.push(checkEqual('clicking DEL label shows delete bar', ['DEL-LINE', 'DEL-ALL', '', '', '', ''], sk()));
+
+      // Type 12, F1 clears the current line, F2 opens the Delete All? confirm, F6 cancels.
+      await c.keys(['1', '2']);
+      d = c.display();
+      checks.push(checkEqual('typed 12 shown on input line', '12', d.exprMath));
+      await c.keys(['F1']);
+      d = c.display();
+      checks.push(checkEqual('F1 (DEL-LINE) clears typed input', '', c.state().input));
+      checks.push(checkEqual('F1 clears the live input line', '', d.exprMath));
+      const histBefore = c.state().historyLength;
+      await c.keys(['F2']);
+      checks.push(checkEqual('F2 opens the Delete All? dialog', false, c.dom('#cg-confirm-modal').classList.contains('hidden')));
+      checks.push(checkEqual('confirm dialog title', 'Delete All?', c.normText(c.dom('#cg-confirm-title').textContent)));
+      await c.keys(['F6']);
+      checks.push(checkEqual('F6 cancels the dialog', true, c.dom('#cg-confirm-modal').classList.contains('hidden')));
+      checks.push(checkEqual('history intact after cancel', histBefore, c.state().historyLength));
+
+      // EXIT back to root; F3 opens MAT/VCT list, F6 toggles matrices ↔ vectors.
+      await c.keys(['EXIT']);
+      checks.push(checkEqual('EXIT from DEL bar returns to root bar', ROOT_SK, sk()));
+      await c.keys(['F3']);
+      d = c.display();
+      checks.push(checkEqual('F3 opens the matrix list view', 'mat-list', c.state().runMatView));
+      checks.push(checkEqual('matrix list soft keys', ['DEL', 'DEL-A', 'DIM', 'EDIT', '', 'M⇔V'], sk()));
+      checks.push(check('matrix list shows Mat A', /Mat A/.test(d.bodyText), 'Mat A', d.bodyText.slice(0, 80)));
+      await c.keys(['F6']);
+      d = c.display();
+      checks.push(checkEqual('F6 switches the list to vectors', 'vct', c.state().matVctMode));
+      checks.push(check('vector list shows Vct A', /Vct A/.test(d.bodyText), 'Vct A', d.bodyText.slice(0, 80)));
+      checks.push(checkEqual('vector list keeps the same soft keys', ['DEL', 'DEL-A', 'DIM', 'EDIT', '', 'M⇔V'], sk()));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.3',
+    title: '991EX OPTN / CALC / result line / template boxes in Calculate',
+    modelOnly: 'fx-991ex',
+    run: async (ctx) => {
+      const c = ctx.fresh();
+      const checks = [];
+
+      // 991EX has no CG50 F-key soft-key bar or F1–F6 keys.
+      checks.push(checkEqual('no CG50 soft-key bar on 991EX', null, c.dom('#cg-softkey-bar')));
+      checks.push(checkEqual('no fkey buttons on 991EX', 0, c.qa('[data-act^="fkey:"]').length));
+      checks.push(checkEqual('no F1–F6 main key labels on 991EX', 0, c.keyInfo().filter((k) => /^F[1-6]$/.test(k.main)).length));
+
+      // OPTN opens the Calculate OPTION menu with 3 items.
+      await c.keys(['OPTN']);
+      checks.push(checkEqual('OPTN opens 3 option items', 3, c.qa('.cw-opt-item').length));
+      checks.push(check('OPTN menu title shown', /Calculate OPTION/.test(c.display().bodyText), 'Calculate OPTION', c.display().bodyText.slice(0, 60)));
+
+      // Click item 1 (Hyperbolic): sinh( must appear in input + on the LCD.
+      await c.click('[data-cw-act="optn:hyp"]');
+      let d = c.display();
+      let st = c.state();
+      checks.push(checkEqual('clicked Hyperbolic appends sinh( to input', 'sinh(', st.input));
+      checks.push(checkEqual('clicked Hyperbolic shows sinh( on LCD', 'sinh(', d.exprText));
+      checks.push(checkEqual('option menu closes after click', 0, c.qa('.cw-opt-item').length));
+      await c.keys(['0', ')']);
+      d = c.display();
+      checks.push(checkEqual('live LCD shows sinh(0)', 'sinh(0)', d.exprText));
+      await c.keys(['EXE']);
+      d = c.display();
+      checks.push(checkEqual('sinh(0) = 0', '0', d.resultNorm));
+
+      // OPTN → hardware key 2 inserts ° and closes the menu.
+      await c.keys(['sin', '9', '0', 'OPTN']);
+      checks.push(checkEqual('OPTN opens again over existing input', 3, c.qa('.cw-opt-item').length));
+      await c.keys(['2']);
+      d = c.display();
+      checks.push(checkEqual('key 2 inserts ° and closes OPTN', 0, c.qa('.cw-opt-item').length));
+      checks.push(checkEqual('live LCD shows sin(90°', 'sin(90°', d.exprText));
+      await c.keys([')', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('sin(90°) = 1', '1', d.resultNorm));
+
+      // Click item 3 (Eng Symbol): k must appear in input + on the LCD.
+      await c.keys(['OPTN']);
+      await c.click('[data-cw-act="optn:eng"]');
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('clicked Eng Symbol appends k to input', 'k', st.input));
+      checks.push(checkEqual('clicked Eng Symbol shows k on LCD', 'k', d.exprText));
+
+      // OPTN then AC closes the menu without inserting anything.
+      await c.keys(['AC']);
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('AC clears input after OPTN pick', '', st.input));
+      await c.keys(['OPTN']);
+      checks.push(checkEqual('OPTN open before AC', 3, c.qa('.cw-opt-item').length));
+      await c.keys(['AC']);
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('AC closes OPTN menu', 0, c.qa('.cw-opt-item').length));
+      checks.push(checkEqual('AC on OPTN inserts nothing', '', st.input));
+      checks.push(checkEqual('AC on OPTN leaves Calc screen', '', d.exprText));
+
+      // CALC evaluates 12×3 = 36, adds history and clears the input.
+      const histBefore = c.state().historyLength;
+      await c.keys(['1', '2', '×', '3']);
+      checks.push(checkEqual('live LCD shows 12×3', '12×3', c.display().exprText));
+      await c.keys(['CALC']);
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('CALC evaluates 12×3 = 36', '36', d.resultNorm));
+      checks.push(checkEqual('CALC adds one history entry', histBefore + 1, st.historyLength));
+      checks.push(checkEqual('CALC clears input', '', st.input));
+      // CALC with empty input is a no-op.
+      await c.keys(['CALC']);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('CALC on empty input does not add history', histBefore + 1, st.historyLength));
+      checks.push(checkEqual('CALC on empty input keeps result 36', '36', d.resultNorm));
+
+      // Clicking the result line toggles 1/2 ↔ 0.5.
+      await c.keys(['1', '÷', '2', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('1÷2 starts as fraction 1/2', '1/2', dmath(d.resultMath)));
+      await c.click('.cw-lcd-result[data-cw-res]');
+      d = c.display();
+      checks.push(checkEqual('click result line → 0.5', '0.5', d.resultNorm));
+      await c.click('.cw-lcd-result[data-cw-res]');
+      d = c.display();
+      checks.push(checkEqual('click result line again → 1/2', '1/2', dmath(d.resultMath)));
+
+      // Clicking a template box moves the active cursor into that box.
+      await c.keys(['AC']);
+      await c.keys(['act:ins:log(']);
+      let tpl = c.templates()[0];
+      checks.push(check('logbase template with base/arg boxes exists',
+        Boolean(tpl && tpl.kind === 'logbase' && tpl.fields.length === 2), 'logbase template',
+        tpl ? { kind: tpl.kind, fields: tpl.fields.map((f) => f.part) } : null));
+      checks.push(checkEqual('base box starts active', 'base', tpl?.fields.find((f) => f.active)?.part || null));
+      await c.click('.cw-tpl-arg[data-tpl-part="arg"]');
+      tpl = c.templates()[0];
+      st = c.state();
+      checks.push(checkEqual('clicking arg box moves template cursor', 'arg', st.tokens?.cursor?.tplPart || null));
+      checks.push(checkEqual('arg box now active', 'arg', tpl?.fields.find((f) => f.active)?.part || null));
+      await c.keys(['8']);
+      tpl = c.templates()[0];
+      const argField = tpl?.fields.find((f) => f.part === 'arg');
+      const baseField = tpl?.fields.find((f) => f.part === 'base');
+      checks.push(checkEqual('typing after click fills the arg box', '8', argField?.math || ''));
+      checks.push(checkEqual('arg box placeholder is gone', false, Boolean(argField?.placeholder)));
+      checks.push(checkEqual('base box still shows its placeholder', true, Boolean(baseField?.placeholder)));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.4',
+    title: 'CG50 MAIN MENU opens, navigates and launches apps',
+    modelOnly: 'fx-cg50',
+    run: async (ctx) => {
+      const checks = [];
+      const tilesOf = (x) => x.qa('#cg-main-menu .cg-menu-tile');
+      const keysOf = (x) => tilesOf(x).map((el) => el.getAttribute('data-menu-app'));
+      const activeOf = (x) => x.dom('#cg-main-menu .cg-menu-tile.active')?.getAttribute('data-menu-app') || null;
+      const hiddenOf = (x) => x.dom('#cg-main-menu').classList.contains('hidden');
+      const railOf = (x, id) => x.dom(id).style.opacity;
+      const PAGE1 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C'];
+      const PAGE2 = ['5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
+
+      const c = ctx.fresh();
+
+      // MENU opens the overlay with 12 tiles and the first tile active.
+      await c.keys(['MENU']);
+      let st = c.state();
+      let d = c.display();
+      checks.push(checkEqual('MENU opens the main menu', true, st.menuOpen));
+      checks.push(checkEqual('main menu overlay is visible', false, hiddenOf(c)));
+      checks.push(checkEqual('display reports menu visible', false, d.mainMenuHidden));
+      checks.push(checkEqual('12 app tiles shown', 12, tilesOf(c).length));
+      checks.push(checkEqual('first page shows apps 1..C', PAGE1, keysOf(c)));
+      checks.push(checkEqual('tile 1 is active initially', '1', activeOf(c)));
+      checks.push(checkEqual('page-1 rail: up dimmed, down enabled', ['0.25', '1'], [railOf(c, '#cg-rail-up'), railOf(c, '#cg-rail-down')]));
+
+      // D-pad moves the cursor: RIGHT +1, DOWN +4, LEFT −1, UP −4.
+      await c.keys(['RIGHT']);
+      checks.push(checkEqual('RIGHT moves cursor to 2', [1, '2'], [c.state().menuCursorIdx, activeOf(c)]));
+      await c.keys(['DOWN']);
+      checks.push(checkEqual('DOWN moves cursor to 6', [5, '6'], [c.state().menuCursorIdx, activeOf(c)]));
+      await c.keys(['LEFT']);
+      checks.push(checkEqual('LEFT moves cursor to 5', [4, '5'], [c.state().menuCursorIdx, activeOf(c)]));
+      await c.keys(['UP']);
+      checks.push(checkEqual('UP moves cursor back to 1', [0, '1'], [c.state().menuCursorIdx, activeOf(c)]));
+
+      // Three DOWNs reach row 4 (index 12) and page 2 (apps 5..G).
+      await c.keys(['DOWN', 'DOWN', 'DOWN']);
+      checks.push(checkEqual('DOWN×3 reaches index 12', [12, 'D'], [c.state().menuCursorIdx, activeOf(c)]));
+      checks.push(checkEqual('page 2 shows apps 5..G', PAGE2, keysOf(c)));
+      checks.push(checkEqual('page-2 rail: up enabled, down dimmed', ['1', '0.25'], [railOf(c, '#cg-rail-up'), railOf(c, '#cg-rail-down')]));
+
+      // EXE launches the selected app: go to index 1 (Statistics) and run it.
+      await c.keys(['UP', 'UP', 'UP', 'RIGHT']); // 12 -> 8 -> 4 -> 0 -> 1
+      checks.push(checkEqual('cursor back at index 1', [1, '2'], [c.state().menuCursorIdx, activeOf(c)]));
+      await c.keys(['EXE']);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('EXE launches Statistics', 'stat', st.activeAppId));
+      checks.push(checkEqual('status bar shows Statistics', 'Statistics', d.appName));
+      checks.push(checkEqual('menu closed after launch', false, st.menuOpen));
+      checks.push(checkEqual('overlay hidden after launch', true, hiddenOf(c)));
+
+      // MENU reopens from an app; clicking a tile launches Graph.
+      await c.keys(['MENU']);
+      checks.push(checkEqual('MENU reopens from Statistics', [true, false], [c.state().menuOpen, hiddenOf(c)]));
+      await c.click('#cg-main-menu [data-menu-app="5"]');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('tile click launches Graph', 'graph', st.activeAppId));
+      checks.push(checkEqual('status bar shows Graph', 'Graph', d.appName));
+      checks.push(checkEqual('menu closed after tile click', false, st.menuOpen));
+      checks.push(checkEqual('overlay hidden after tile click', true, hiddenOf(c)));
+
+      // A numeric key while the menu is open launches the matching app (3 → eActivity).
+      await c.keys(['MENU']);
+      checks.push(checkEqual('MENU opens from Graph', true, c.state().menuOpen));
+      await c.keys(['3']);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('key 3 launches eActivity', 'cmplx', st.activeAppId));
+      checks.push(checkEqual('status bar shows eActivity', 'eActivity', d.appName));
+      checks.push(checkEqual('menu closed after key launch', false, st.menuOpen));
+
+      // Rails and wheel navigate the 16-app grid (fresh instance so the cursor starts at 1).
+      const c2 = ctx.fresh();
+      await c2.keys(['MENU']);
+      await c2.keys(['DOWN', 'DOWN', 'DOWN']); // 0 -> 4 -> 8 -> 12
+      checks.push(checkEqual('DOWN×3 from index 0 reaches index 12 on page 2', [12, 'D'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('index 12 shows page 2', PAGE2, keysOf(c2)));
+      await c2.click('#cg-rail-up');
+      checks.push(checkEqual('rail-up moves cursor up 4 (12→8)', [8, '9'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('rail-up shows first page', PAGE1, keysOf(c2)));
+      await c2.click('#cg-rail-down');
+      checks.push(checkEqual('rail-down moves cursor down 4 (8→12)', [12, 'D'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('rail-down shows second page', PAGE2, keysOf(c2)));
+      await c2.click('#cg-menu-page-rail');
+      checks.push(checkEqual('page rail click toggles 12→0', [0, '1'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('page rail click (0) shows first page', PAGE1, keysOf(c2)));
+      await c2.click('#cg-menu-page-rail');
+      checks.push(checkEqual('page rail click toggles 0→12', [12, 'D'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('page rail click (12) shows second page', PAGE2, keysOf(c2)));
+
+      wheelOn(c2, '#cg-main-menu', -120); // 12 → 8, page 1
+      checks.push(checkEqual('wheel up moves cursor 12→8', [8, '9'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('wheel up shows first page', PAGE1, keysOf(c2)));
+      wheelOn(c2, '#cg-main-menu', 120); // 8 → 12, page 2
+      checks.push(checkEqual('wheel down moves cursor 8→12', [12, 'D'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('wheel down shows second page', PAGE2, keysOf(c2)));
+      wheelOn(c2, '#cg-main-menu', 120); // already 12: stays
+      checks.push(checkEqual('wheel down at index 12 stays on 12', [12, 'D'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      wheelOn(c2, '#cg-main-menu', -120); // 12 → 8
+      wheelOn(c2, '#cg-main-menu', -120); // 8 → 4
+      checks.push(checkEqual('wheel up twice moves cursor to 4', [4, '5'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      wheelOn(c2, '#cg-main-menu', -120); // 4 → 0
+      checks.push(checkEqual('wheel up from 4 moves cursor to 0', [0, '1'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      checks.push(checkEqual('wheel up at 0 keeps page 1', PAGE1, keysOf(c2)));
+      wheelOn(c2, '#cg-main-menu', -120); // 0: stays
+      checks.push(checkEqual('wheel up at index 0 does not move', [0, '1'], [c2.state().menuCursorIdx, activeOf(c2)]));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.5',
+    title: '991EX MENU opens, navigates and launches apps',
+    modelOnly: 'fx-991ex',
+    run: async (ctx) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const keysOf = (x) => x.qa('.cw-menu-tile').map((el) => el.getAttribute('data-cw-menu-key'));
+      const activeOf = (x) => x.dom('.cw-menu-tile.selected')?.getAttribute('data-cw-menu-key') || null;
+      const titleOf = (x) => x.normText(x.dom('.cw-menu-status-title')?.textContent || '');
+      const pageOf = (x) => {
+        const m = /\[(\d)\/2\]/.exec(x.normText(x.dom('.cw-menu-status')?.textContent || ''));
+        return m ? m[0] : null;
+      };
+      const btn = (x, act) => x.dom(`.cw-menu-page-btn[data-cw-page-act="${act}"]`);
+      const PAGE1 = ['1', '2', '3', '4', '5', '6', '7', '8'];
+      const PAGE2 = ['5', '6', '7', '8', '9', 'A', 'B', 'C'];
+
+      await c.keys(['MENU']);
+      let st = c.state();
+      checks.push(checkEqual('MENU opens on 991EX', true, st.menuOpen));
+      checks.push(checkEqual('8 menu tiles on page 1', PAGE1, keysOf(c)));
+      checks.push(checkEqual('status title shows 1: Calculate', '1: Calculate', titleOf(c)));
+      checks.push(checkEqual('page indicator shows [1/2]', '[1/2]', pageOf(c)));
+      checks.push(checkEqual('tile 1 selected', '1', activeOf(c)));
+      checks.push(checkEqual('page 1: up disabled, down enabled', [true, false], [btn(c, 'up').disabled, btn(c, 'down').disabled]));
+
+      // RIGHT/DOWN cursor movement.
+      await c.keys(['RIGHT']);
+      checks.push(checkEqual('RIGHT → idx 1 (2: Complex)', [1, '2', '2: Complex'], [c.state().menuCursorIdx, activeOf(c), titleOf(c)]));
+      await c.keys(['DOWN']);
+      checks.push(checkEqual('DOWN → idx 5 (6: Statistics)', [5, '6', '6: Statistics'], [c.state().menuCursorIdx, activeOf(c), titleOf(c)]));
+      await c.keys(['DOWN']);
+      checks.push(checkEqual('DOWN again → idx 9, page 2', [9, 'A', 'A: Equation/Func'], [c.state().menuCursorIdx, activeOf(c), titleOf(c)]));
+      checks.push(checkEqual('page 2 tiles are 5..C', PAGE2, keysOf(c)));
+      checks.push(checkEqual('page indicator shows [2/2]', '[2/2]', pageOf(c)));
+      checks.push(checkEqual('page 2: up enabled, down disabled', [false, true], [btn(c, 'up').disabled, btn(c, 'down').disabled]));
+
+      // Page buttons move the cursor by 4 within bounds.
+      await c.click('.cw-menu-page-btn[data-cw-page-act="up"]');
+      checks.push(checkEqual('page up button → idx 5, page 1', [5, '6', '[1/2]'], [c.state().menuCursorIdx, activeOf(c), pageOf(c)]));
+      checks.push(checkEqual('page up shows tiles 1..8', PAGE1, keysOf(c)));
+      await c.click('.cw-menu-page-btn[data-cw-page-act="down"]');
+      checks.push(checkEqual('page down button → idx 9, page 2', [9, 'A', '[2/2]'], [c.state().menuCursorIdx, activeOf(c), pageOf(c)]));
+      checks.push(checkEqual('page down shows tiles 5..C', PAGE2, keysOf(c)));
+
+      // LEFT wraps from index 0 to index 11 (page 2).
+      await c.keys(['DOWN']); // 9 → 1
+      checks.push(checkEqual('DOWN wraps 9→1', [1, '2'], [c.state().menuCursorIdx, activeOf(c)]));
+      await c.keys(['LEFT']); // 1 → 0
+      checks.push(checkEqual('LEFT → idx 0', [0, '1'], [c.state().menuCursorIdx, activeOf(c)]));
+      await c.keys(['LEFT']); // 0 → 11
+      checks.push(checkEqual('LEFT wraps 0→11 on page 2', [11, 'C', 'C: Ratio', '[2/2]'], [c.state().menuCursorIdx, activeOf(c), titleOf(c), pageOf(c)]));
+      checks.push(checkEqual('wrap shows tiles 5..C', PAGE2, keysOf(c)));
+
+      // Mouse wheel on the LCD body: −4 when cursor ≥ 4, +4 when cursor < 8, clamped.
+      wheelOn(c, '#cw-lcd-body', -120); // 11 → 7, page 1
+      checks.push(checkEqual('wheel up moves cursor 11→7 on page 1', [7, '8', '8: Spreadsheet', '[1/2]'], [c.state().menuCursorIdx, activeOf(c), titleOf(c), pageOf(c)]));
+      checks.push(checkEqual('wheel up shows tiles 1..8', PAGE1, keysOf(c)));
+      wheelOn(c, '#cw-lcd-body', 120); // 7 → 11, page 2
+      checks.push(checkEqual('wheel down moves cursor 7→11 on page 2', [11, 'C', 'C: Ratio', '[2/2]'], [c.state().menuCursorIdx, activeOf(c), titleOf(c), pageOf(c)]));
+      checks.push(checkEqual('wheel down shows tiles 5..C', PAGE2, keysOf(c)));
+      wheelOn(c, '#cw-lcd-body', 120); // 11: ignored
+      checks.push(checkEqual('wheel down at 11 does not move', [11, 'C'], [c.state().menuCursorIdx, activeOf(c)]));
+      wheelOn(c, '#cw-lcd-body', -120); // 11 → 7
+      wheelOn(c, '#cw-lcd-body', -120); // 7 → 3, page 1
+      checks.push(checkEqual('wheel up twice moves cursor to 3 on page 1', [3, '4', '4: Matrix', '[1/2]'], [c.state().menuCursorIdx, activeOf(c), titleOf(c), pageOf(c)]));
+      wheelOn(c, '#cw-lcd-body', -120); // 3: ignored
+      checks.push(checkEqual('wheel up at 3 does not move', [3, '4'], [c.state().menuCursorIdx, activeOf(c)]));
+
+      // EXE launches the selected app: move to idx 1 and run Complex.
+      await c.keys(['LEFT', 'LEFT']); // 3 → 2 → 1
+      checks.push(checkEqual('cursor at idx 1 before EXE', [1, '2', '2: Complex'], [c.state().menuCursorIdx, activeOf(c), titleOf(c)]));
+      await c.keys(['EXE']);
+      st = c.state();
+      checks.push(checkEqual('EXE launches Complex', 'cplx', st.activeAppId));
+      checks.push(checkEqual('Complex launch toast', 'ClassWiz Mode: Complex', st.toasts[st.toasts.length - 1]));
+      checks.push(checkEqual('menu closed after EXE launch', false, st.menuOpen));
+      checks.push(checkEqual('menu tiles gone after launch', 0, c.qa('.cw-menu-tile').length));
+
+      // Clicking a tile launches that app: key 6 (Statistics).
+      const toastsBefore = c.state().toasts.length;
+      await c.keys(['MENU']);
+      checks.push(checkEqual('MENU reopens from Complex', true, c.state().menuOpen));
+      await c.click('.cw-menu-tile[data-cw-menu-key="6"]');
+      st = c.state();
+      checks.push(checkEqual('tile click launches Statistics', ['stat', 5], [st.activeAppId, st.menuCursorIdx]));
+      checks.push(checkEqual('Statistics launch toast', 'ClassWiz Mode: Statistics', st.toasts[st.toasts.length - 1]));
+      checks.push(checkEqual('one toast added by tile launch', toastsBefore + 1, st.toasts.length));
+      checks.push(checkEqual('menu closed after tile click', false, st.menuOpen));
+
+      // Pressing digit key 1 while MENU is open launches Calculate.
+      await c.keys(['MENU']);
+      checks.push(checkEqual('MENU reopens from Statistics', true, c.state().menuOpen));
+      await c.keys(['1']);
+      st = c.state();
+      checks.push(checkEqual('digit 1 launches Calculate', 'runmat', st.activeAppId));
+      checks.push(checkEqual('Calculate launch toast', 'ClassWiz Mode: Calculate', st.toasts[st.toasts.length - 1]));
+      checks.push(checkEqual('menu closed after digit launch', false, st.menuOpen));
+
+      // Calculate mode still computes normally after the menu launches.
+      await c.keys(['2', '+', '3', 'EXE']);
+      checks.push(checkEqual('Calculate still computes 2+3 = 5', '5', c.display().resultNorm));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.6',
+    title: 'SET UP options take effect (angle, input/output, frac result, display)',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+
+      if (model === 'fx-cg50') {
+        const sk = () => c.display().softkeys;
+        const row = (i) => `.cg-setup-row[data-setup-idx="${i}"]`;
+        const activeRow = () => c.dom('.cg-setup-row.active')?.getAttribute('data-setup-idx') || null;
+        const statusOf = (k) => c.display().status[k].text;
+
+        // SHIFT+MENU opens the CG50 SET UP screen with all 19 rows.
+        await c.keys(['SHIFT', 'MENU']);
+        let st = c.state();
+        let d = c.display();
+        checks.push(checkEqual('SHIFT+MENU opens SET UP', true, st.setupOpen));
+        checks.push(checkEqual('display reports SET UP open', true, d.setupOpen));
+        checks.push(checkEqual('status bar title shows SET UP', 'SET UP', d.appName));
+        checks.push(checkEqual('19 SET UP rows rendered', 19, c.qa('.cg-setup-row').length));
+        checks.push(checkEqual('first row selected', '0', activeRow()));
+        checks.push(checkEqual('row 0 offers Math / Line soft keys', ['Math', 'Line', '', '', '', ''], sk()));
+
+        // Input/Output: F2 selects Line, F1 restores Math.
+        await c.keys(['F2']);
+        checks.push(checkEqual('F2 sets Input/Output to Line', 'Line', c.state().setupSettings.inputOutput));
+        checks.push(checkEqual('status bar shows Line', 'Line', statusOf('io')));
+        checks.push(check('row 0 shows Line', /Line/.test(c.normText(c.dom(row(0)).textContent)), 'Line', c.normText(c.dom(row(0)).textContent)));
+        await c.keys(['F1']);
+        checks.push(checkEqual('F1 restores Input/Output Math', 'Math', c.state().setupSettings.inputOutput));
+        checks.push(checkEqual('status bar shows Math', 'Math', statusOf('io')));
+
+        // Angle: move to row 6 and pick Rad; sin(90) must then use radians.
+        await c.keys(['DOWN', 'DOWN', 'DOWN', 'DOWN', 'DOWN', 'DOWN']);
+        checks.push(checkEqual('cursor on Angle row', '6', activeRow()));
+        checks.push(checkEqual('Angle row offers Deg / Rad / Gra', ['Deg', 'Rad', 'Gra', '', '', ''], sk()));
+        await c.keys(['F2']);
+        checks.push(checkEqual('F2 sets Angle to Rad', 'Rad', c.state().setupAngle));
+        checks.push(checkEqual('angle unit is Rad', 'Rad', c.state().angleUnit));
+        checks.push(checkEqual('status bar shows Rad', 'Rad', statusOf('angle')));
+        await c.keys(['EXIT']);
+        checks.push(checkEqual('EXIT closes SET UP', false, c.state().setupOpen));
+        checks.push(checkEqual('status bar title restored to Run-Matrix', 'Run-Matrix', c.display().appName));
+        await c.keys(['sin', '9', '0', 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('sin(90) in Rad = 0.8939966636', '0.8939966636', d.resultNorm));
+        await c.keys(['SHIFT', 'MENU', 'F1', 'EXIT']);
+        checks.push(checkEqual('F1 restores Deg', 'Deg', c.state().setupAngle));
+        await c.keys(['sin', '9', '0', 'EXE']);
+        checks.push(checkEqual('sin(90) in Deg = 1', '1', c.display().resultNorm));
+
+        // Frac Result: row 2, F2 = ab/c, F1 = d/c.
+        await c.keys(['SHIFT', 'MENU']);
+        await c.click(row(2));
+        checks.push(checkEqual('click selects Frac Result row', '2', activeRow()));
+        checks.push(checkEqual('Frac Result row offers d/c / ab/c', ['d/c', 'ab/c', '', '', '', ''], sk()));
+        await c.keys(['F2']);
+        checks.push(checkEqual('F2 sets Fraction Result ab/c', 'ab/c', c.state().setupFracResult));
+        checks.push(checkEqual('frac display mode is ab/c', 'ab/c', c.state().fracDisplayMode));
+        checks.push(checkEqual('status bar shows ab/c', 'ab/c', statusOf('frac')));
+        await c.keys(['EXIT']);
+        await c.keys([...fracInput('1', '4'), '+', ...mixedInput('2', '3', '8'), 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('1/4 + 2 3/8 in ab/c = 2 5/8', '2 5/8', dmath(d.resultMath)));
+        await c.keys(['SHIFT', 'MENU', 'F1', 'EXIT']);
+        checks.push(checkEqual('F1 restores d/c', 'd/c', c.state().fracDisplayMode));
+        await c.keys([...fracInput('1', '4'), '+', ...mixedInput('2', '3', '8'), 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('1/4 + 2 3/8 in d/c = 21/8', '21/8', dmath(d.resultMath)));
+
+        // Display: row 12. Fix2, Sci3 and Eng format numeric results; Norm1 restores fractions.
+        await c.keys(['SHIFT', 'MENU']);
+        await c.click(row(12));
+        checks.push(checkEqual('click selects Display row', '12', activeRow()));
+        checks.push(checkEqual('Display row offers Fix / Sci / Norm / Eng', ['Fix', 'Sci', 'Norm', 'Eng', '', ''], sk()));
+        await c.keys(['F1']);
+        checks.push(checkEqual('F1 selects Fix2', 'Fix2', c.state().setupSettings.display));
+        checks.push(checkEqual('status bar shows Fix2', 'Fix2', statusOf('disp')));
+        checks.push(check('Display row shows Fix2', /Fix2/.test(c.normText(c.dom(row(12)).textContent)), 'Fix2', c.normText(c.dom(row(12)).textContent)));
+        await c.keys(['EXIT']);
+        await c.keys(['1', '÷', '6', 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('1÷6 in Fix2 = 0.17 (value)', '0.17', d.resultNorm));
+        checks.push(checkEqual('1÷6 in Fix2 shown as 0.17', '0.17', d.resultMath));
+
+        await c.keys(['SHIFT', 'MENU', 'F2', 'EXIT']);
+        checks.push(checkEqual('F2 selects Sci3', 'Sci3', c.state().setupSettings.display));
+        await c.keys(['1', '÷', '6', 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('1÷6 in Sci3 = 1.67×10^-1 (value)', '1.67×10-1', d.resultNorm));
+        checks.push(checkEqual('1÷6 in Sci3 shown as 1.67×10^-1', '1.67×10^(−1)', d.resultMath));
+
+        await c.keys(['SHIFT', 'MENU', 'F4', 'EXIT']);
+        checks.push(checkEqual('F4 selects Eng', 'Eng', c.state().setupSettings.display));
+        await c.keys(['1', '÷', '6', 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('1÷6 in Eng = 166.67×10^-3 (value)', '166.67×10-3', d.resultNorm));
+        checks.push(checkEqual('1÷6 in Eng shown as 166.67×10^-3', '166.67×10^(−3)', d.resultMath));
+
+        await c.keys(['SHIFT', 'MENU', 'F3', 'EXIT']);
+        checks.push(checkEqual('F3 restores Norm1', 'Norm1', c.state().setupSettings.display));
+        await c.keys(['1', '÷', '6', 'EXE']);
+        d = c.display();
+        checks.push(checkEqual('1÷6 in Norm1 shows the fraction again', '1/6', dmath(d.resultMath)));
+
+        // Other keys are swallowed while SET UP is open.
+        await c.keys(['SHIFT', 'MENU']);
+        const beforeKeys = { input: c.state().input, hist: c.state().historyLength };
+        await c.keys(['5', '6', '+', '×']);
+        checks.push(checkEqual('digits/operators do not reach the console while SET UP is open', '', c.state().input));
+        checks.push(checkEqual('history unchanged while SET UP is open', beforeKeys.hist, c.state().historyLength));
+        await c.keys(['EXIT']);
+        return checks;
+      }
+
+      // fx-991ex
+      const setupRows = () => c.qa('.cw-setup-row');
+      const setupVal = (idx) => c.normText(c.dom(`.cw-setup-row[data-cw-setup-idx="${idx}"] span:last-child`)?.textContent || '');
+      const setupActive = () => c.dom('.cw-setup-row.selected')?.getAttribute('data-cw-setup-idx') || null;
+      const ind = () => c.display().indicators;
+
+      // SHIFT+MENU opens the 991EX SET UP screen with 5 rows.
+      await c.keys(['SHIFT', 'MENU']);
+      let st = c.state();
+      let d = c.display();
+      checks.push(checkEqual('SHIFT+MENU opens SET UP', true, st.setupOpen));
+      checks.push(checkEqual('5 SET UP rows rendered', 5, setupRows().length));
+      checks.push(checkEqual('row 0 selected initially', '0', setupActive()));
+      checks.push(checkEqual('initial row values', ['Math', 'Deg', 'Norm1', 'd/c', 'Real'],
+        [setupVal(0), setupVal(1), setupVal(2), setupVal(3), setupVal(4)]));
+      checks.push(checkEqual('Math indicator on in default Math input mode', true, ind().Math));
+      checks.push(checkEqual('FIX/SCI indicators off by default', [false, false], [ind().FIX, ind().SCI]));
+
+      // Input/Output: key 1 toggles Math ↔ Line (and the Math indicator follows).
+      await c.keys(['1']);
+      checks.push(checkEqual('key 1 sets Input/Output to Line', 'Line', c.state().setupSettings.inputOutput));
+      checks.push(checkEqual('SET UP row 1 shows Line', 'Line', setupVal(0)));
+      checks.push(checkEqual('Math indicator turns off in Line mode', false, ind().Math));
+      checks.push(checkEqual('key 1 does not type into the input while SET UP is open', '', c.state().input));
+      await c.keys(['1']);
+      checks.push(checkEqual('key 1 toggles back to Math', 'Math', c.state().setupSettings.inputOutput));
+      checks.push(checkEqual('Math indicator returns in Math mode', true, ind().Math));
+
+      // Angle Unit: key 2 cycles Deg → Rad → Gra → Deg.
+      await c.keys(['2']);
+      checks.push(checkEqual('key 2 sets Angle Unit to Rad', 'Rad', c.state().setupAngle));
+      checks.push(checkEqual('angle unit is Rad', 'Rad', c.state().angleUnit));
+      checks.push(checkEqual('SET UP row 2 shows Rad', 'Rad', setupVal(1)));
+      checks.push(checkEqual('angle indicator shows R', 'R', c.display().angleIndicator));
+      checks.push(checkEqual('top angle button shows Rad', 'Rad', c.display().topAngleButton));
+      await c.keys(['2']);
+      checks.push(checkEqual('key 2 again sets Gra', 'Gra', c.state().setupAngle));
+      checks.push(checkEqual('angle indicator shows G', 'G', c.display().angleIndicator));
+      await c.keys(['2']);
+      checks.push(checkEqual('key 2 cycles back to Deg', 'Deg', c.state().setupAngle));
+      checks.push(checkEqual('angle indicator shows D', 'D', c.display().angleIndicator));
+
+      // Radian evaluation after picking Rad and closing SET UP.
+      await c.keys(['2', 'AC']);
+      checks.push(checkEqual('AC closes SET UP', false, c.state().setupOpen));
+      checks.push(checkEqual('AC leaves the input line empty', '', c.state().input));
+      await c.keys(['sin', '9', '0', 'EXE']);
+      checks.push(checkEqual('sin(90) in Rad = 0.8939966636', '0.8939966636', c.display().resultNorm));
+
+      // D-pad moves through the 5 rows and clamps at both ends.
+      await c.keys(['SHIFT', 'MENU']);
+      checks.push(checkEqual('cursor remembered on row 1 (Angle)', '1', setupActive()));
+      await c.keys(['DOWN', 'DOWN', 'DOWN', 'DOWN', 'DOWN', 'DOWN', 'DOWN']);
+      checks.push(checkEqual('DOWN clamps at row 4', '4', setupActive()));
+      checks.push(checkEqual('cursor index clamped to 4', 4, c.state().setupCursorIdx));
+      await c.keys(['UP', 'UP', 'UP', 'UP', 'UP', 'UP']);
+      checks.push(checkEqual('UP clamps at row 0', '0', setupActive()));
+      checks.push(checkEqual('cursor index clamped to 0', 0, c.state().setupCursorIdx));
+      await c.keys(['2', '2']);
+      checks.push(checkEqual('angle back to Deg', 'Deg', c.state().setupAngle));
+      await c.keys(['AC']);
+
+      // Number Format: row 3 cycles Norm1 → Fix2 → Sci3 → Eng → Norm1.
+      await c.keys(['SHIFT', 'MENU']);
+      await c.click('.cw-setup-row[data-cw-setup-idx="2"]');
+      checks.push(checkEqual('click selects Number Format row', '2', setupActive()));
+      checks.push(checkEqual('click cycles Number Format to Fix2', 'Fix2', c.state().setupSettings.display));
+      checks.push(checkEqual('SET UP row 3 shows Fix2', 'Fix2', setupVal(2)));
+      checks.push(checkEqual('FIX indicator turns on', [true, false], [ind().FIX, ind().SCI]));
+      await c.keys(['AC']);
+      await c.keys(['1', '÷', '6', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('1÷6 in Fix2 = 0.17 (value)', '0.17', d.resultNorm));
+      checks.push(checkEqual('1÷6 in Fix2 shown as 0.17', '0.17', d.resultMath));
+
+      await c.keys(['SHIFT', 'MENU']);
+      checks.push(checkEqual('SET UP reopens with cursor still on row 2', '2', setupActive()));
+      await c.click('.cw-setup-row[data-cw-setup-idx="2"]');
+      checks.push(checkEqual('second click cycles to Sci3', 'Sci3', c.state().setupSettings.display));
+      checks.push(checkEqual('SET UP row 3 shows Sci3', 'Sci3', setupVal(2)));
+      checks.push(checkEqual('SCI indicator turns on, FIX off', [false, true], [ind().FIX, ind().SCI]));
+      await c.keys(['AC']);
+      await c.keys(['1', '÷', '6', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('1÷6 in Sci3 = 1.67×10^-1 (value)', '1.67×10-1', d.resultNorm));
+      checks.push(checkEqual('1÷6 in Sci3 shown as 1.67×10^-1', '1.67×10^(−1)', d.resultMath));
+
+      await c.keys(['SHIFT', 'MENU']);
+      await c.keys(['3']);
+      checks.push(checkEqual('key 3 cycles Sci3 → Eng', 'Eng', c.state().setupSettings.display));
+      checks.push(checkEqual('SET UP row 3 shows Eng', 'Eng', setupVal(2)));
+      checks.push(checkEqual('neither FIX nor SCI is on in Eng', [false, false], [ind().FIX, ind().SCI]));
+      await c.keys(['AC']);
+      await c.keys(['1', '÷', '6', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('1÷6 in Eng = 166.67×10^-3 (value)', '166.67×10-3', d.resultNorm));
+      checks.push(checkEqual('1÷6 in Eng shown as 166.67×10^-3', '166.67×10^(−3)', d.resultMath));
+
+      await c.keys(['SHIFT', 'MENU']);
+      await c.click('.cw-setup-row[data-cw-setup-idx="2"]');
+      checks.push(checkEqual('Eng cycles back to Norm1', 'Norm1', c.state().setupSettings.display));
+      checks.push(checkEqual('FIX/SCI indicators off in Norm1', [false, false], [ind().FIX, ind().SCI]));
+      await c.keys(['AC']);
+      await c.keys(['1', '÷', '6', 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('1÷6 in Norm1 shows the fraction again', '1/6', dmath(d.resultMath)));
+
+      // Fraction Result: row 4 toggles d/c ↔ ab/c and changes mixed display.
+      await c.keys(['SHIFT', 'MENU']);
+      await c.keys(['4']);
+      checks.push(checkEqual('key 4 sets Fraction Result to ab/c', 'ab/c', c.state().setupFracResult));
+      checks.push(checkEqual('frac display mode follows to ab/c', 'ab/c', c.state().fracDisplayMode));
+      checks.push(checkEqual('SET UP row 4 shows ab/c', 'ab/c', setupVal(3)));
+      await c.keys(['AC']);
+      await c.keys([...fracInput('1', '4'), '+', ...mixedInput('2', '3', '8'), 'EXE']);
+      d = c.display();
+      checks.push(checkEqual('1/4 + 2 3/8 in ab/c = 2 5/8', '2 5/8', dmath(d.resultMath)));
+      checks.push(checkEqual('value of 1/4 + 2 3/8 is 2.625', '2.625', String(c.state().lastEntry.val)));
+
+      await c.keys(['SHIFT', 'MENU']);
+      await c.keys(['4']);
+      checks.push(checkEqual('key 4 toggles Fraction Result back to d/c', 'd/c', c.state().setupFracResult));
+      checks.push(checkEqual('frac display mode follows to d/c', 'd/c', c.state().fracDisplayMode));
+      await c.keys(['AC']);
+      d = c.display();
+      checks.push(checkEqual('displayed fraction updates to improper 21/8', '21/8', dmath(d.resultMath)));
+
+      // Complex row 5 still toggles Real ↔ a+bi.
+      await c.keys(['SHIFT', 'MENU']);
+      await c.keys(['5']);
+      checks.push(checkEqual('key 5 sets Complex to a+bi', 'a+bi', c.state().setupSettings.complexMode));
+      checks.push(checkEqual('SET UP row 5 shows a+bi', 'a+bi', setupVal(4)));
+      await c.keys(['5']);
+      checks.push(checkEqual('key 5 toggles Complex back to Real', 'Real', c.state().setupSettings.complexMode));
+      await c.keys(['AC']);
+
+      // Other keys are swallowed while SET UP is open.
+      const histBefore = c.state().historyLength;
+      await c.keys(['SHIFT', 'MENU']);
+      await c.keys(['6', '+', 'EXE', 'CALC', 'OPTN', 'act:frac']);
+      st = c.state();
+      checks.push(checkEqual('non-setup keys leave SET UP open', true, st.setupOpen));
+      checks.push(checkEqual('non-setup keys do not enter input', '', st.input));
+      checks.push(checkEqual('non-setup keys do not add history', histBefore, st.historyLength));
+      await c.keys(['AC']);
+      checks.push(checkEqual('AC closes SET UP', false, c.state().setupOpen));
+      d = c.display();
+      checks.push(checkEqual('previous result still shown after closing SET UP', '21/8', dmath(d.resultMath)));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.7',
+    title: 'Stamp places rendered expression and result on board',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const label = model === 'fx-991ex' ? 'fx-991EX' : 'fx-CG50';
+      const RAW_STAMP_RE = /\\mixed|\\logbase|\\int\{|\\deriv\{|\\sum\{|sqrt\(|\^\(|_\d+\/|[÷×−]/;
+      const clickStamp = async () => {
+        const before = c.state().stamped.length;
+        await c.top('stamp');
+        await c.wait(25);
+        const st = c.state();
+        return {
+          count: st.stamped.length - before,
+          last: st.stamped[st.stamped.length - 1] || null,
+          toast: st.toasts[st.toasts.length - 1] || '',
+          st
+        };
+      };
+      const stampCheck = async (name, expectedTex) => {
+        const before = c.state().stamped.length;
+        const r = await clickStamp();
+        checks.push(checkEqual(`${name}: one item added to the board`, 1, r.count));
+        checks.push(checkEqual(`${name}: stamped LaTeX`, expectedTex, r.last));
+        checks.push(checkEqual(`${name}: success toast names ${label}`, `Stamped ${label} Calculation onto Board!`, r.toast));
+        checks.push(checkEqual(`${name}: stamped items only grow by one`, before + 1, r.st.stamped.length));
+        return r;
+      };
+
+      // Stamp button lives in the calculator top bar.
+      checks.push(checkEqual('Stamp button is visible', true, c.visible('[data-top-act="stamp"]')));
+      checks.push(check('Stamp button is labelled Stamp', /Stamp/.test(c.normText(c.dom('[data-top-act="stamp"]').textContent)), 'Stamp', c.normText(c.dom('[data-top-act="stamp"]').textContent)));
+
+      // Seeded history entry is displayed as a decimal, so it stamps as a decimal.
+      checks.push(checkEqual('seeded entry displays 2.625', '2.625', c.display().resultNorm));
+      await stampCheck('seeded decimal entry', '\\frac{1}{4} + 2\\frac{3}{8} = 2.625');
+
+      // Simple decimal result.
+      await c.keys(['2', '+', '3', 'EXE']);
+      checks.push(checkEqual('2+3 displays 5', '5', c.display().resultNorm));
+      const histBefore = c.state().historyLength;
+      const r23 = await stampCheck('2+3', '2+3 = 5');
+      checks.push(checkEqual('stamping leaves calculator history unchanged', histBefore, r23.st.historyLength));
+      checks.push(checkEqual('stamping leaves the input line empty', '', r23.st.input));
+      checks.push(checkEqual('stamping leaves the displayed result unchanged', '5', c.display().resultNorm));
+
+      // Fraction result rendered from a division expression.
+      await c.keys(['1', '÷', '6', 'EXE']);
+      checks.push(checkEqual('1÷6 displays 1/6', '1/6', dmath(c.display().resultMath)));
+      await stampCheck('1÷6 fraction', '1 \\div 6 = \\frac{1}{6}');
+
+      // After S⇔D the LCD shows the decimal; the stamp must show that same decimal.
+      await c.press('act:toggle-sd');
+      checks.push(checkEqual('S⇔D shows 0.1666666667', '0.1666666667', c.display().resultNorm));
+      await stampCheck('1÷6 after S⇔D decimal', '1 \\div 6 = 0.1666666667');
+      await c.press('act:toggle-sd');
+      checks.push(checkEqual('S⇔D back shows 1/6', '1/6', dmath(c.display().resultMath)));
+      await stampCheck('1÷6 after S⇔D back to fraction', '1 \\div 6 = \\frac{1}{6}');
+
+      // Mixed-number input and d/c vs ab/c fraction result display.
+      await c.keys([...fracInput('1', '4'), '+', ...mixedInput('2', '3', '8'), 'EXE']);
+      checks.push(checkEqual('1/4 + 2 3/8 displays 21/8 (d/c)', '21/8', dmath(c.display().resultMath)));
+      await stampCheck('1/4 + 2 3/8 (d/c)', '\\frac{1}{4}+2\\frac{3}{8} = \\frac{21}{8}');
+
+      if (model === 'fx-cg50') {
+        await c.keys(['SHIFT', 'MENU']);
+        await c.click('.cg-setup-row[data-setup-idx="2"]');
+        await c.keys(['F2', 'EXIT']);
+      } else {
+        await c.keys(['SHIFT', 'MENU', '4', 'AC']);
+      }
+      checks.push(checkEqual('frac display mode is ab/c', 'ab/c', c.state().fracDisplayMode));
+      checks.push(checkEqual('1/4 + 2 3/8 now displays 2 5/8 (ab/c)', '2 5/8', dmath(c.display().resultMath)));
+      await stampCheck('1/4 + 2 3/8 (ab/c mixed)', '\\frac{1}{4}+2\\frac{3}{8} = 2\\frac{5}{8}');
+
+      if (model === 'fx-cg50') {
+        await c.keys(['SHIFT', 'MENU']);
+        await c.keys(['F1', 'EXIT']);
+      } else {
+        await c.keys(['SHIFT', 'MENU', '4', 'AC']);
+      }
+      checks.push(checkEqual('frac display mode restored to d/c', 'd/c', c.state().fracDisplayMode));
+      checks.push(checkEqual('displayed fraction returns to 21/8', '21/8', dmath(c.display().resultMath)));
+      await stampCheck('1/4 + 2 3/8 restored d/c', '\\frac{1}{4}+2\\frac{3}{8} = \\frac{21}{8}');
+
+      // Number Format Fix2 → Sci3 → Eng → Norm1 drives the stamped result format.
+      if (model === 'fx-cg50') {
+        await c.keys(['SHIFT', 'MENU']);
+        await c.click('.cg-setup-row[data-setup-idx="12"]');
+        await c.keys(['F1', 'EXIT']);
+      } else {
+        await c.keys(['SHIFT', 'MENU', '3', 'AC']);
+      }
+      checks.push(checkEqual('Number Format set to Fix2', 'Fix2', c.state().setupSettings.display));
+      await c.keys(['1', '÷', '6', 'EXE']);
+      checks.push(checkEqual('1÷6 displays 0.17 in Fix2', '0.17', dmath(c.display().resultMath)));
+      await stampCheck('1÷6 in Fix2', '1 \\div 6 = 0.17');
+
+      if (model === 'fx-cg50') {
+        await c.keys(['SHIFT', 'MENU', 'F2', 'EXIT']);
+      } else {
+        await c.keys(['SHIFT', 'MENU', '3', 'AC']);
+      }
+      checks.push(checkEqual('Number Format set to Sci3', 'Sci3', c.state().setupSettings.display));
+      await c.keys(['1', '÷', '6', 'EXE']);
+      checks.push(checkEqual('1÷6 displays 1.67×10^(−1) in Sci3', '1.67×10^(−1)', c.display().resultMath));
+      await stampCheck('1÷6 in Sci3', '1 \\div 6 = 1.67\\times 10^{-1}');
+
+      if (model === 'fx-cg50') {
+        await c.keys(['SHIFT', 'MENU', 'F4', 'EXIT']);
+      } else {
+        await c.keys(['SHIFT', 'MENU', '3', 'AC']);
+      }
+      checks.push(checkEqual('Number Format set to Eng', 'Eng', c.state().setupSettings.display));
+      await c.keys(['1', '÷', '6', 'EXE']);
+      checks.push(checkEqual('1÷6 displays 166.67×10^(−3) in Eng', '166.67×10^(−3)', c.display().resultMath));
+      await stampCheck('1÷6 in Eng', '1 \\div 6 = 166.67\\times 10^{-3}');
+
+      if (model === 'fx-cg50') {
+        await c.keys(['SHIFT', 'MENU', 'F3', 'EXIT']);
+      } else {
+        await c.keys(['SHIFT', 'MENU', '3', 'AC']);
+      }
+      checks.push(checkEqual('Number Format restored to Norm1', 'Norm1', c.state().setupSettings.display));
+      await c.keys(['1', '÷', '6', 'EXE']);
+      checks.push(checkEqual('1÷6 shows the fraction again in Norm1', '1/6', dmath(c.display().resultMath)));
+      await stampCheck('1÷6 back in Norm1', '1 \\div 6 = \\frac{1}{6}');
+
+      // Expression rendering: radicals, exponents, scientific notation, π, trig, templates.
+      await c.keys([...sqrtKeys(model), '8', 'EXE']);
+      checks.push(checkEqual('√8 displays 2√2', '2√2', dmath(c.display().resultMath)));
+      await stampCheck('√8', '\\sqrt{8} = 2\\sqrt{2}');
+
+      await c.keys(['2', 'act:ins:^', '3', 'EXE']);
+      checks.push(checkEqual('2^3 displays 8', '8', c.display().resultNorm));
+      await stampCheck('2^3', '2^{3} = 8');
+
+      await c.keys(['1', '•', '5', '×10x', '3', '×', '2', 'EXE']);
+      checks.push(checkEqual('1.5×10³×2 displays 3000', '3000', c.display().resultNorm));
+      await stampCheck('1.5×10³×2', '1.5 \\times 10^{3} \\times 2 = 3000');
+
+      await c.keys(['2', ...PI_KEYS, 'EXE']);
+      checks.push(checkEqual('2π displays 2π', '2π', dmath(c.display().resultMath)));
+      await stampCheck('2π', '2\\pi = 2\\pi');
+
+      await c.keys(['sin', '3', '0', 'EXE']);
+      checks.push(checkEqual('sin(30) displays 1/2', '1/2', dmath(c.display().resultMath)));
+      await stampCheck('sin(30)', '\\sin(30) = \\frac{1}{2}');
+
+      await c.keys([...logBaseKeys(model), 'EXE']);
+      checks.push(checkEqual('log₂(8) displays 3', '3', c.display().resultNorm));
+      await stampCheck('log₂(8)', '\\log_{2}\\left(8\\right) = 3');
+
+      // Error results must never be stamped as if they were numbers.
+      await c.keys(['1', '÷', '0', 'EXE']);
+      checks.push(checkEqual('1÷0 displays Math ERROR', 'Math ERROR', c.display().resultNorm));
+      const beforeErr = c.state().stamped.length;
+      const rErr = await clickStamp();
+      checks.push(checkEqual('stamping an error adds nothing to the board', 0, rErr.count));
+      checks.push(checkEqual('error stamp leaves board items unchanged', beforeErr, rErr.st.stamped.length));
+      checks.push(checkEqual('error stamp toast explains refusal', 'Cannot stamp an error result', rErr.toast));
+
+      // CG50 alternative on-screen path: SHIFT + 7 (CAPTURE).
+      if (model === 'fx-cg50') {
+        await c.keys(['2', '+', '3', 'EXE']);
+        const beforeShift = c.state().stamped.length;
+        await c.keys(['SHIFT', '7']);
+        await c.wait(25);
+        const stShift = c.state();
+        checks.push(checkEqual('CG50 SHIFT+7 stamps one calculation', beforeShift + 1, stShift.stamped.length));
+        checks.push(checkEqual('CG50 SHIFT+7 stamps the same LaTeX', '2+3 = 5', stShift.stamped[stShift.stamped.length - 1]));
+        checks.push(checkEqual('CG50 SHIFT+7 shows the fx-CG50 toast', 'Stamped fx-CG50 Calculation onto Board!', stShift.toasts[stShift.toasts.length - 1]));
+      }
+
+      // Overall sanity: nothing stamped this run should contain raw Casio syntax.
+      const allStamped = c.state().stamped;
+      const rawOnes = allStamped.filter((t) => RAW_STAMP_RE.test(t));
+      checks.push(checkEqual('no stamped LaTeX contains raw Casio syntax or unicode operators', [], rawOnes));
+      checks.push(check('stamped board items were produced', allStamped.length >= 18, true, allStamped.length));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.8',
+    title: 'Close and reopen calculator',
+    run: async (ctx, model) => {
+      const checks = [];
+      const other = model === 'fx-991ex' ? 'fx-cg50' : 'fx-991ex';
+      const varAKey = model === 'fx-991ex' ? '(−)' : 'X,θ,T';
+      const ansKeys = model === 'fx-991ex' ? ['Ans'] : ['SHIFT', '(−)'];
+      const historyAfterSetup = model === 'fx-991ex' ? 3 : 5;
+      const mRecallKeys = model === 'fx-991ex' ? ['ALPHA', 'M+', 'EXE'] : ['ALPHA', '7', '+', '1', 'EXE'];
+      const mRecallValue = model === 'fx-991ex' ? '6' : '7';
+
+      // The harness has no app shell, so provide the real #top-bar target that
+      // the calculator injects its toolbar "Calculator" button into.
+      document.body.insertAdjacentHTML('afterbegin', '<div id="top-bar"><div class="top-bar-right"></div></div>');
+      try {
+        const c = ctx.fresh();
+        const toolbarBtn = () => document.getElementById('btn-top-sci-calc');
+        const toolbarClick = async () => { toolbarBtn().click(); await c.wait(20); };
+        const altK = async () => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', altKey: true, bubbles: true, cancelable: true }));
+          await c.wait(20);
+        };
+        const hidden = () => c.calc.winEl.classList.contains('hidden');
+        const winCount = () => document.querySelectorAll('#omni-sci-calc-window').length;
+        const expectOpen = (name) => {
+          const st = c.state();
+          checks.push(checkEqual(`${name}: state visible`, true, st.visible));
+          checks.push(checkEqual(`${name}: window not hidden`, false, hidden()));
+          checks.push(checkEqual(`${name}: toolbar button active`, true, toolbarBtn().classList.contains('active')));
+          checks.push(checkEqual(`${name}: one calculator window in DOM`, 1, winCount()));
+        };
+        const expectClosed = (name) => {
+          const st = c.state();
+          checks.push(checkEqual(`${name}: state hidden`, false, st.visible));
+          checks.push(checkEqual(`${name}: window has hidden class`, true, hidden()));
+          checks.push(checkEqual(`${name}: toolbar button inactive`, false, toolbarBtn().classList.contains('active')));
+          checks.push(checkEqual(`${name}: close button not visible`, false, c.visible('[data-top-act="close"]')));
+          checks.push(checkEqual(`${name}: window still mounted once`, 1, winCount()));
+        };
+
+        checks.push(checkEqual('toolbar Calculator button injected', true, Boolean(toolbarBtn())));
+        checks.push(check('toolbar button labelled Calculator', /Calculator/.test(c.normText(toolbarBtn()?.textContent)), 'Calculator', c.normText(toolbarBtn()?.textContent)));
+
+        // Build state to preserve: A=7, Ans=5, M=6, last result 5, plus history.
+        await c.keys(['7', 'STO', varAKey]);
+        await c.keys(['2', '+', '3', 'EXE']);
+        if (model === 'fx-991ex') {
+          await c.keys(['6', 'M+']);
+        } else {
+          await c.keys(['6', 'STO', 'ALPHA', '7']);
+          await c.keys(['2', '+', '3', 'EXE']);
+        }
+        let st = c.state();
+        let d = c.display();
+        checks.push(checkEqual('setup: A stored 7', 7, st.vars?.A));
+        checks.push(checkEqual('setup: M stored 6', 6, st.vars?.M));
+        checks.push(checkEqual('setup: Ans is 5', 5, st.ansValue));
+        checks.push(checkEqual('setup: last result displays 5', '5', d.resultNorm));
+        checks.push(checkEqual('setup: history entries', historyAfterSetup, st.historyLength));
+        checks.push(checkEqual('setup: last history entry is 2+3', '2+3', st.lastEntry?.expr));
+        if (model === 'fx-991ex') {
+          checks.push(checkEqual('setup: M indicator on', true, Boolean(d.indicators.M)));
+        } else {
+          checks.push(checkEqual('setup: M status shown', false, Boolean(d.status?.mem?.hidden)));
+          checks.push(checkEqual('setup: M status label', 'M', d.status?.mem?.text));
+        }
+
+        // Close with X, verify hidden, reopen with toolbar button.
+        await c.top('close');
+        await c.wait(20);
+        expectClosed('X close');
+        // PC keyboard input while closed must not reach the hidden calculator.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '9', bubbles: true, cancelable: true }));
+        await c.wait(10);
+        checks.push(checkEqual('typing 9 while closed leaves input empty', '', c.state().input));
+        checks.push(checkEqual('typing 9 while closed leaves result 5', '5', c.display().resultNorm));
+
+        await toolbarClick();
+        expectOpen('X + toolbar reopen');
+        st = c.state();
+        d = c.display();
+        checks.push(checkEqual('X + toolbar reopen: model is unchanged', model, st.model));
+        checks.push(checkEqual('X + toolbar reopen: 50 keys remain', 50, c.keyButtons().length));
+        checks.push(checkEqual('X + toolbar reopen: result 5 restored', '5', d.resultNorm));
+        checks.push(checkEqual('X + toolbar reopen: input is empty', '', st.input));
+        checks.push(checkEqual('X + toolbar reopen: history preserved', historyAfterSetup, st.historyLength));
+        checks.push(checkEqual('X + toolbar reopen: last entry preserved', '2+3', st.lastEntry?.expr));
+        checks.push(checkEqual('X + toolbar reopen: Ans preserved', 5, st.ansValue));
+        checks.push(checkEqual('X + toolbar reopen: A preserved', 7, st.vars?.A));
+        checks.push(checkEqual('X + toolbar reopen: M preserved', 6, st.vars?.M));
+        if (model === 'fx-991ex') {
+          checks.push(checkEqual('X + toolbar reopen: M indicator still on', true, Boolean(d.indicators.M)));
+        } else {
+          checks.push(checkEqual('X + toolbar reopen: M status still shown', false, Boolean(d.status?.mem?.hidden)));
+        }
+
+        // Preserved Ans and memories are actually usable after reopening.
+        await c.keys([...ansKeys, '×', '2', 'EXE']);
+        checks.push(checkEqual('Ans×2 = 10 after reopen', '10', c.display().resultNorm));
+        await c.keys(['ALPHA', varAKey, '+', '1', 'EXE']);
+        checks.push(checkEqual('A+1 = 8 after reopen', '8', c.display().resultNorm));
+        await c.keys(mRecallKeys);
+        d = c.display();
+        st = c.state();
+        checks.push(checkEqual(`M recall gives ${mRecallValue} after reopen`, mRecallValue, d.resultNorm));
+        const histAfterUse = historyAfterSetup + 3;
+        checks.push(checkEqual('three calculations appended after reopen', histAfterUse, st.historyLength));
+        const lastVal = Number(mRecallValue);
+        checks.push(checkEqual('Ans holds recalled value', lastVal, st.ansValue));
+
+        // Close with X, reopen with Alt+K.
+        await c.top('close');
+        await c.wait(20);
+        expectClosed('X close (before Alt+K reopen)');
+        await altK();
+        expectOpen('Alt+K reopen');
+        st = c.state();
+        d = c.display();
+        checks.push(checkEqual('Alt+K reopen: model unchanged', model, st.model));
+        checks.push(checkEqual('Alt+K reopen: result restored', mRecallValue, d.resultNorm));
+        checks.push(checkEqual('Alt+K reopen: history preserved', histAfterUse, st.historyLength));
+        checks.push(checkEqual('Alt+K reopen: Ans preserved', lastVal, st.ansValue));
+        checks.push(checkEqual('Alt+K reopen: A preserved', 7, st.vars?.A));
+        checks.push(checkEqual('Alt+K reopen: M preserved', 6, st.vars?.M));
+        checks.push(checkEqual('Alt+K reopen: 50 keys remain', 50, c.keyButtons().length));
+
+        // Close with Alt+K, reopen with toolbar button.
+        await altK();
+        expectClosed('Alt+K close');
+        await toolbarClick();
+        expectOpen('Alt+K + toolbar reopen');
+        st = c.state();
+        d = c.display();
+        checks.push(checkEqual('Alt+K + toolbar reopen: result restored', mRecallValue, d.resultNorm));
+        checks.push(checkEqual('Alt+K + toolbar reopen: history preserved', histAfterUse, st.historyLength));
+        checks.push(checkEqual('Alt+K + toolbar reopen: A preserved', 7, st.vars?.A));
+        checks.push(checkEqual('Alt+K + toolbar reopen: M preserved', 6, st.vars?.M));
+
+        // Toolbar button itself toggles closed and open.
+        await toolbarClick();
+        expectClosed('toolbar close');
+        await toolbarClick();
+        expectOpen('toolbar reopen');
+        checks.push(checkEqual('toolbar reopen: result restored', mRecallValue, c.display().resultNorm));
+        checks.push(checkEqual('toolbar reopen: history preserved', histAfterUse, c.state().historyLength));
+
+        // Last model returns after switching model, closing and reopening.
+        await c.click(`[data-switch-model="${other}"]`);
+        st = c.state();
+        checks.push(checkEqual(`switched to ${other} before close`, other, st.model));
+        checks.push(checkEqual(`switch to ${other}: history preserved`, histAfterUse, st.historyLength));
+        checks.push(checkEqual(`switch to ${other}: Ans preserved`, lastVal, st.ansValue));
+        checks.push(checkEqual(`switch to ${other}: memory preserved`, 6, st.vars?.M));
+        await c.top('close');
+        await c.wait(20);
+        expectClosed(`X close on ${other}`);
+        await toolbarClick();
+        expectOpen(`reopen ${other}`);
+        st = c.state();
+        d = c.display();
+        checks.push(checkEqual(`reopen: last model ${other} returns`, other, st.model));
+        checks.push(checkEqual(`reopen: ${other} LCD is active`, other, d.model));
+        checks.push(checkEqual(`reopen: last model persisted in localStorage`, other, localStorage.getItem('omniboard_calc_model')));
+        checks.push(checkEqual(`reopen: ${other} has 50 keys`, 50, c.keyButtons().length));
+        checks.push(checkEqual(`reopen: ${other} result restored`, mRecallValue, d.resultNorm));
+        checks.push(checkEqual(`reopen: ${other} history preserved`, histAfterUse, st.historyLength));
+        checks.push(checkEqual(`reopen: ${other} Ans preserved`, lastVal, st.ansValue));
+        checks.push(checkEqual(`reopen: ${other} A preserved`, 7, st.vars?.A));
+        checks.push(checkEqual(`reopen: ${other} M preserved`, 6, st.vars?.M));
+
+        // Switch back and confirm a pending input line survives close/reopen too.
+        await c.click(`[data-switch-model="${model}"]`);
+        checks.push(checkEqual(`switched back to ${model}`, model, c.state().model));
+        await c.keys(['1', '2', '+']);
+        checks.push(checkEqual('pending input 12+ entered', '12+', c.state().input));
+        await c.top('close');
+        await c.wait(20);
+        expectClosed('X close with pending input');
+        await toolbarClick();
+        expectOpen('reopen with pending input');
+        st = c.state();
+        d = c.display();
+        checks.push(checkEqual('pending input survives close/reopen', '12+', st.input));
+        checks.push(checkEqual('pending input still rendered on LCD', '12+', d.exprText.replace(/\s+/g, '')));
+        checks.push(checkEqual('pending input close/reopen leaves result intact', mRecallValue, d.resultNorm));
+        await c.keys(['AC']);
+        checks.push(checkEqual('AC clears the restored pending input', '', c.state().input));
+        return checks;
+      } finally {
+        document.getElementById('top-bar')?.remove();
+      }
+    }
+  },
+  {
+    id: 'M10.9',
+    title: 'Mouse input on keys',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const varAKey = model === 'fx-991ex' ? '(−)' : 'X,θ,T';
+      const tap = async (tok) => { await c.tap('mouse', tok); await c.wait(15); };
+      const exprNow = () => c.display().exprText.replace(/\s+/g, '');
+
+      // Every key's centre must be inside the viewport and hit-testable, so no
+      // bottom/side key is clipped out of reach of the mouse.
+      const keys = c.keyButtons();
+      checks.push(checkEqual('50 key buttons present', 50, keys.length));
+      const wr = c.calc.winEl.getBoundingClientRect();
+      checks.push(check('calculator fits inside the viewport vertically',
+        wr.top >= 0 && wr.bottom <= window.innerHeight + 0.5 && wr.height > 0,
+        `top>=0 and bottom<=${window.innerHeight}`, { top: Math.round(wr.top), bottom: Math.round(wr.bottom), innerHeight: window.innerHeight }));
+      checks.push(check('calculator fits inside the viewport horizontally',
+        wr.left >= 0 && wr.right <= window.innerWidth + 0.5 && wr.width > 0,
+        `left>=0 and right<=${window.innerWidth}`, { left: Math.round(wr.left), right: Math.round(wr.right), innerWidth: window.innerWidth }));
+      const missed = [];
+      keys.forEach((btn) => {
+        const r = btn.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || !(hit === btn || btn.contains(hit))) {
+          missed.push({ act: btn.getAttribute('data-act'), x: Math.round(x), y: Math.round(y), hit: hit ? `${hit.tagName}.${hit.className}` : null });
+        }
+      });
+      checks.push(checkEqual('all 50 key centres are mouse-hittable', [], missed));
+
+      // Real OS-level mouse taps: 7 + 3 = 10, one key per tap, no double input.
+      await tap('7');
+      let st = c.state();
+      let d = c.display();
+      checks.push(checkEqual('mouse tap 7 inserts one 7', '7', st.input));
+      checks.push(checkEqual('LCD shows 7 once', '7', exprNow()));
+      checks.push(checkEqual('tap 7 does not change history', 1, st.historyLength));
+
+      await tap('+');
+      checks.push(checkEqual('mouse tap + appends one operator', '7+', c.state().input));
+      checks.push(checkEqual('LCD shows 7+', '7+', exprNow()));
+
+      await tap('3');
+      checks.push(checkEqual('mouse tap 3 appends one digit', '7+3', c.state().input));
+      checks.push(checkEqual('LCD shows 7+3', '7+3', exprNow()));
+      checks.push(checkEqual('input taps do not add history yet', 1, c.state().historyLength));
+
+      await tap('EXE');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse EXE evaluates 7+3 = 10', '10', d.resultNorm));
+      checks.push(checkEqual('EXE adds exactly one history entry', 2, st.historyLength));
+      checks.push(checkEqual('history records 7+3', '7+3', st.lastEntry?.expr));
+      checks.push(checkEqual('Ans updated to 10', 10, st.ansValue));
+      checks.push(checkEqual('input cleared after mouse EXE', '', st.input));
+
+      // Each tap registers once: two separate 1 taps make 11, one DEL removes one 1.
+      await tap('AC');
+      await tap('1');
+      checks.push(checkEqual('first mouse tap 1 gives single 1', '1', c.state().input));
+      await tap('1');
+      checks.push(checkEqual('second mouse tap 1 gives 11 (not 111/1)', '11', c.state().input));
+      await tap('DEL');
+      checks.push(checkEqual('one mouse DEL removes one character', '1', c.state().input));
+      await tap('AC');
+      checks.push(checkEqual('mouse AC clears the input line', '', c.state().input));
+      checks.push(checkEqual('AC/DEL taps do not add history', 2, c.state().historyLength));
+
+      // SHIFT + ×10x (π) through mouse taps.
+      await tap('SHIFT');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse SHIFT sets SHIFT state', true, st.shiftActive));
+      checks.push(checkEqual('mouse SHIFT lights SHIFT indicator', true, d.shiftIndicator));
+      checks.push(checkEqual('SHIFT alone does not type anything', '', st.input));
+      await tap('×10x');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse SHIFT+×10x inserts π', 'pi', st.input));
+      checks.push(checkEqual('LCD renders π', 'π', exprNow()));
+      checks.push(checkEqual('SHIFT clears after the chord key', false, st.shiftActive));
+      checks.push(checkEqual('SHIFT indicator clears after the chord key', false, d.shiftIndicator));
+      await tap('EXE');
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('mouse EXE evaluates π', 'π', d.resultNorm));
+      checks.push(checkEqual('π calculation adds one history entry', 3, st.historyLength));
+      checks.push(checkEqual('π history entry expression', 'pi', st.lastEntry?.expr));
+      checks.push(check('Ans holds π', Math.abs((st.ansValue ?? 0) - Math.PI) < 1e-9, Math.PI, st.ansValue));
+
+      // STO 7→A by mouse, then ALPHA A + 1 = 8.
+      await tap('7');
+      await tap('STO');
+      st = c.state();
+      checks.push(checkEqual('mouse STO arms store prompt', true, st.stoPending));
+      await tap(varAKey);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse STO + var stores A=7', 7, st.vars?.A));
+      checks.push(checkEqual('STO pending clears after mouse var tap', false, st.stoPending));
+      checks.push(checkEqual('store adds one history entry', 4, st.historyLength));
+      checks.push(check('store history shows 7 → A', /7\s*→\s*A/.test(st.lastEntry?.expr || ''), '7 → A', st.lastEntry?.expr));
+
+      await tap('ALPHA');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse ALPHA sets ALPHA state', true, st.alphaActive));
+      checks.push(checkEqual('mouse ALPHA lights ALPHA indicator', true, d.alphaIndicator));
+      await tap(varAKey);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse ALPHA + var inserts A', 'A', st.input));
+      checks.push(checkEqual('LCD renders A', 'A', exprNow()));
+      checks.push(checkEqual('ALPHA clears after the chord key', false, st.alphaActive));
+      checks.push(checkEqual('ALPHA indicator clears after the chord key', false, d.alphaIndicator));
+      await tap('+');
+      await tap('1');
+      await tap('EXE');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse ALPHA A + 1 = 8', '8', d.resultNorm));
+      checks.push(checkEqual('A+1 adds one history entry', 5, st.historyLength));
+      checks.push(checkEqual('Ans updated to 8', 8, st.ansValue));
+
+      // D-pad history navigation by mouse: UP recalls, DOWN returns to live input.
+      await tap('UP');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse UP selects latest history entry', 4, st.historyIndex));
+      checks.push(checkEqual('mouse UP shows A+1 expression', 'A+1', d.exprText.replace(/\s+/g, '')));
+      if (model === 'fx-991ex') checks.push(checkEqual('991EX mouse UP keeps live input empty', '', st.input));
+      else checks.push(checkEqual('CG50 mouse UP loads A+1 into input', 'A+1', st.input));
+      await tap('DOWN');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('mouse DOWN returns to live input', -1, st.historyIndex));
+      checks.push(checkEqual('mouse DOWN clears recalled input', '', st.input));
+      checks.push(checkEqual('mouse DOWN clears expression line', '', exprNow()));
+      checks.push(checkEqual('mouse DOWN keeps result 8 visible', '8', d.resultNorm));
+
+      if (model === 'fx-cg50') {
+        // F-key soft keys are mouse-clickable and switch the soft-key bar.
+        await tap('EXIT');
+        checks.push(checkEqual('mouse EXIT returns to root soft keys', ['M-OP', 'DEL', 'MAT/VCT', 'MATH', '', ''], c.display().softkeys));
+        await tap('F4');
+        checks.push(checkEqual('mouse F4 selects the MATH soft-key bar', ['Abs', 'd/dx', 'd²/dx²', '∫dx', 'Σ(', 'logab'], c.display().softkeys));
+        const fk = c.keyInfo().find((k) => k.act === 'fkey:4');
+        checks.push(checkEqual('F4 key remains 50-key grid member', true, Boolean(fk)));
+      } else {
+        // A 991EX function key not used yet: x² via mouse (5 x² = 25).
+        await tap('5');
+        await tap('x²');
+        checks.push(checkEqual('mouse x² appends square token', '5^2', c.state().input));
+        checks.push(checkEqual('mouse x² renders 5² on the LCD', '5²', exprNow()));
+        await tap('EXE');
+        checks.push(checkEqual('mouse EXE evaluates 5² = 25', '25', c.display().resultNorm));
+        checks.push(checkEqual('5² adds one history entry', 6, c.state().historyLength));
+      }
+      return checks;
+    }
+  },
+  {
+    id: 'M10.10',
+    title: 'Touch input on keys',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const tap = async (tok) => { await c.tap('touch', tok); await c.wait(15); };
+      const exprNow = () => c.display().exprText.replace(/\s+/g, '');
+
+      // Real CDP touch start/end on 7 + 3 = 10, one touch per key.
+      await tap('7');
+      let st = c.state();
+      let d = c.display();
+      checks.push(checkEqual('touch tap 7 inserts one 7', '7', st.input));
+      checks.push(checkEqual('LCD shows 7 once', '7', exprNow()));
+      checks.push(checkEqual('touch input does not change history yet', 1, st.historyLength));
+      await tap('+');
+      await tap('3');
+      checks.push(checkEqual('touch taps build 7+3', '7+3', c.state().input));
+      await tap('EXE');
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('touch EXE evaluates 7+3 = 10', '10', d.resultNorm));
+      checks.push(checkEqual('touch EXE adds exactly one history entry', 2, st.historyLength));
+      checks.push(checkEqual('touch EXE clears input', '', st.input));
+
+      // Two separate 1 touches make 11, one touch DEL removes one character.
+      await tap('AC');
+      await tap('1');
+      checks.push(checkEqual('first touch 1 gives single 1', '1', c.state().input));
+      await tap('1');
+      checks.push(checkEqual('second touch 1 gives 11', '11', c.state().input));
+      await tap('DEL');
+      checks.push(checkEqual('one touch DEL removes one character', '1', c.state().input));
+      await tap('AC');
+      checks.push(checkEqual('touch AC clears the input line', '', c.state().input));
+      checks.push(checkEqual('AC/DEL touches do not add history', 2, c.state().historyLength));
+
+      // SHIFT + ×10x (π) by touch.
+      await tap('SHIFT');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('touch SHIFT sets SHIFT state', true, st.shiftActive));
+      checks.push(checkEqual('touch SHIFT lights SHIFT indicator', true, d.shiftIndicator));
+      await tap('×10x');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('touch SHIFT+×10x inserts π', 'pi', st.input));
+      checks.push(checkEqual('touch LCD renders π', 'π', exprNow()));
+      checks.push(checkEqual('touch SHIFT clears after chord key', false, st.shiftActive));
+      await tap('EXE');
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('touch EXE evaluates π', 'π', d.resultNorm));
+      checks.push(checkEqual('touch π adds one history entry', 3, st.historyLength));
+      checks.push(check('touch Ans holds π', Math.abs((st.ansValue ?? 0) - Math.PI) < 1e-9, Math.PI, st.ansValue));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.11',
+    title: 'Stylus/pointer input on keys',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const tap = async (tok) => { await c.tap('pen', tok); await c.wait(15); };
+      const exprNow = () => c.display().exprText.replace(/\s+/g, '');
+      const varAKey = model === 'fx-991ex' ? '(−)' : 'X,θ,T';
+
+      // Real CDP pen pointer events: 8 × 5 = 40.
+      await tap('8');
+      let st = c.state();
+      let d = c.display();
+      checks.push(checkEqual('pen tap 8 inserts one 8', '8', st.input));
+      checks.push(checkEqual('pen LCD shows 8 once', '8', exprNow()));
+      await tap('×');
+      await tap('5');
+      checks.push(checkEqual('pen taps build 8*5 input', '8*5', c.state().input));
+      checks.push(checkEqual('pen LCD shows 8×5', '8×5', exprNow()));
+      await tap('EXE');
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('pen EXE evaluates 8×5 = 40', '40', d.resultNorm));
+      checks.push(checkEqual('pen EXE adds exactly one history entry', 2, st.historyLength));
+      checks.push(checkEqual('pen EXE clears input', '', st.input));
+      checks.push(checkEqual('Ans updated to 40', 40, st.ansValue));
+
+      // Single registration + DEL/AC by pen.
+      await tap('AC');
+      await tap('1');
+      await tap('1');
+      checks.push(checkEqual('two pen 1 taps give 11', '11', c.state().input));
+      await tap('DEL');
+      checks.push(checkEqual('one pen DEL removes one character', '1', c.state().input));
+      await tap('AC');
+      checks.push(checkEqual('pen AC clears the input line', '', c.state().input));
+      checks.push(checkEqual('AC/DEL pens do not add history', 2, c.state().historyLength));
+
+      // ALPHA + A by pen inserts variable A (no ghost/double input).
+      await tap('ALPHA');
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('pen ALPHA sets ALPHA state', true, st.alphaActive));
+      checks.push(checkEqual('pen ALPHA lights ALPHA indicator', true, d.alphaIndicator));
+      await tap(varAKey);
+      st = c.state();
+      d = c.display();
+      checks.push(checkEqual('pen ALPHA + var inserts A', 'A', st.input));
+      checks.push(checkEqual('pen LCD renders A', 'A', exprNow()));
+      checks.push(checkEqual('ALPHA clears after pen chord key', false, st.alphaActive));
+      await tap('+');
+      await tap('2');
+      await tap('EXE');
+      d = c.display();
+      st = c.state();
+      checks.push(checkEqual('pen A+2 uses variable A (0+2=2)', '2', d.resultNorm));
+      checks.push(checkEqual('pen A+2 adds one history entry', 3, st.historyLength));
+      return checks;
+    }
+  },
+  {
+    id: 'M10.12',
+    title: 'Small phone screen layout (no clipped/overlapping keys)',
+    run: async (ctx, model) => {
+      const checks = [];
+      const sizes = [
+        { w: 360, h: 640, label: '360×640' },
+        { w: 390, h: 844, label: '390×844' }
+      ];
+      const round = (n) => Math.round(n * 10) / 10;
+      const rectObj = (r) => ({ left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom), w: round(r.width), h: round(r.height) });
+      const checkKeyGeometry = (c, tag, box, minCount) => {
+        const btns = c.keyButtons();
+        checks.push(checkEqual(`${tag}: keys rendered`, minCount, btns.length));
+        const clipped = [];
+        btns.forEach((btn) => {
+          const r = btn.getBoundingClientRect();
+          if (
+            r.width < 12 || r.height < 12 ||
+            r.left < box.left - 1 || r.right > box.right + 1 ||
+            r.top < box.top - 1 || r.bottom > box.bottom + 1 ||
+            r.left < -0.5 || r.right > window.innerWidth + 0.5 ||
+            r.top < -0.5 || r.bottom > window.innerHeight + 0.5
+          ) {
+            clipped.push({ act: btn.getAttribute('data-act'), ...rectObj(r) });
+          }
+        });
+        checks.push(checkEqual(`${tag}: no clipped keys`, [], clipped));
+        const overlaps = [];
+        for (let i = 0; i < btns.length; i += 1) {
+          const a = btns[i].getBoundingClientRect();
+          for (let j = i + 1; j < btns.length; j += 1) {
+            const b = btns[j].getBoundingClientRect();
+            const ow = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const oh = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (ow > 0.5 && oh > 0.5) {
+              overlaps.push({ a: btns[i].getAttribute('data-act'), b: btns[j].getAttribute('data-act'), ow: round(ow), oh: round(oh) });
+            }
+          }
+        }
+        checks.push(checkEqual(`${tag}: no overlapping keys`, [], overlaps));
+        const missed = [];
+        btns.forEach((btn) => {
+          const r = btn.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !(hit === btn || btn.contains(hit))) {
+            missed.push({ act: btn.getAttribute('data-act'), x: round(x), y: round(y), hit: hit ? `${hit.tagName}.${hit.className}` : null });
+          }
+        });
+        checks.push(checkEqual(`${tag}: every key centre is hittable`, [], missed));
+        return btns;
+      };
+      try {
+        for (const sz of sizes) {
+          await ctx.cdp('Emulation.setDeviceMetricsOverride', { width: sz.w, height: sz.h, deviceScaleFactor: 1, mobile: false });
+          await ctx.wait(120);
+          const c = ctx.fresh();
+          checks.push(check(`${sz.label}: emulated viewport active`,
+            Math.abs(window.innerWidth - sz.w) <= 1 && Math.abs(window.innerHeight - sz.h) <= 1,
+            `${sz.w}×${sz.h}`, `${window.innerWidth}×${window.innerHeight}`));
+          const wr = c.calc.winEl.getBoundingClientRect();
+          checks.push(check(`${sz.label}: calculator fits inside viewport`,
+            wr.left >= -0.5 && wr.top >= -0.5 && wr.right <= window.innerWidth + 0.5 && wr.bottom <= window.innerHeight + 0.5,
+            `inside ${window.innerWidth}×${window.innerHeight}`, rectObj(wr)));
+          checkKeyGeometry(c, `${sz.label} ${model}`, wr, 50);
+
+          const lcdSel = model === 'fx-991ex' ? '#cw-lcd-body' : '#cg-os-viewport';
+          const lcd = c.calc.winEl.querySelector(lcdSel);
+          const lr = lcd?.getBoundingClientRect();
+          checks.push(check(`${sz.label}: LCD visible and readable`,
+            Boolean(lr && lr.width >= 150 && lr.height >= 45 && lr.left >= wr.left - 1 && lr.right <= wr.right + 1 && lr.top >= wr.top - 1 && lr.bottom <= wr.bottom + 1),
+            'width>=150, height>=45 inside window', lr ? rectObj(lr) : null));
+          ['[data-top-act="close"]', '.cw-model-pill.active'].forEach((sel) => {
+            const el = c.calc.winEl.querySelector(sel);
+            const r = el?.getBoundingClientRect();
+            const hit = el && r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+            const ok = Boolean(el && r && r.width > 0 && r.height > 0 &&
+              r.left >= wr.left - 1 && r.right <= wr.right + 1 && r.top >= wr.top - 1 && r.bottom <= wr.bottom + 1 &&
+              hit && (hit === el || el.contains(hit)));
+            checks.push(check(`${sz.label}: ${sel} visible and inside window`, ok, 'visible + hittable', r ? rectObj(r) : null));
+          });
+
+          // Keys must remain usable at phone size: 7+8=15 by mouse tap.
+          await c.tap('mouse', '7');
+          await c.tap('mouse', '+');
+          await c.tap('mouse', '8');
+          await c.tap('mouse', 'EXE');
+          checks.push(checkEqual(`${sz.label}: 7+8=15 works at phone size`, '15', c.display().resultNorm));
+
+          if (sz.w === 360) {
+            await c.click('[data-switch-model="simple"]');
+            checks.push(checkEqual(`${sz.label}: Simple mode active`, 'simple', c.state().calcMode));
+            const swr = c.calc.winEl.getBoundingClientRect();
+            checks.push(check(`${sz.label}: Simple window fits inside viewport`,
+              swr.left >= -0.5 && swr.top >= -0.5 && swr.right <= window.innerWidth + 0.5 && swr.bottom <= window.innerHeight + 0.5,
+              `inside ${window.innerWidth}×${window.innerHeight}`, rectObj(swr)));
+            checkKeyGeometry(c, `${sz.label} Simple`, swr, 20);
+            const sd = c.calc.winEl.querySelector('.sc-display')?.getBoundingClientRect();
+            checks.push(check(`${sz.label}: Simple display visible and readable`,
+              Boolean(sd && sd.width >= 150 && sd.height >= 60 && sd.left >= swr.left - 1 && sd.right <= swr.right + 1 && sd.top >= swr.top - 1 && sd.bottom <= swr.bottom + 1),
+              'width>=150, height>=60 inside window', sd ? rectObj(sd) : null));
+            await c.keys(['7', '+', '8', '=']);
+            checks.push(checkEqual(`${sz.label}: Simple 7+8=15 works on phone size`, '15', c.normText(c.dom('#sc-value')?.textContent)));
+          }
+        }
+      } finally {
+        await ctx.cdp('Emulation.clearDeviceMetricsOverride', {});
+        await ctx.wait(100);
+      }
+      return checks;
+    }
+  },
+  todo('M10.13', 'Offline after reload (SW caches calculator assets)'),
+  {
+    id: 'M10.14',
+    title: 'Simple mode still works',
+    run: async (ctx, model) => {
+      const c = ctx.fresh();
+      const checks = [];
+      const value = () => c.normText(c.dom('#sc-value')?.textContent);
+      const expr = () => c.normText(c.dom('#sc-expr')?.textContent);
+
+      checks.push(checkEqual('starts in scientific mode', 'scientific', c.state().calcMode));
+      checks.push(checkEqual('starts with 50 scientific keys', 50, c.keyButtons().length));
+      const histBefore = c.state().historyLength;
+      const ansBefore = c.state().ansValue;
+
+      await c.click('[data-switch-model="simple"]');
+      let st = c.state();
+      checks.push(checkEqual('switch pill enters Simple mode', 'simple', st.calcMode));
+      checks.push(checkEqual('Simple mode persists in localStorage', 'simple', localStorage.getItem('omniboard_calc_mode')));
+      checks.push(checkEqual('Simple window class applied', true, c.calc.winEl.classList.contains('mode-simple')));
+      checks.push(checkEqual('Simple layout has 20 keys', 20, c.keyButtons().length));
+      checks.push(checkEqual('Simple display starts at 0', '0', value()));
+      checks.push(checkEqual('Simple mode leaves scientific history intact', histBefore, c.state().historyLength));
+      checks.push(checkEqual('Simple mode leaves scientific Ans intact', ansBefore, c.state().ansValue));
+
+      // 7+8=15 through on-screen keys.
+      await c.keys(['7', '+', '8', '=']);
+      checks.push(checkEqual('Simple 7+8=15 value', '15', value()));
+      checks.push(checkEqual('Simple 7+8=15 expression', '7 + 8 =', expr()));
+      await c.keys(['AC']);
+      checks.push(checkEqual('Simple AC clears expression', '', expr()));
+      checks.push(checkEqual('Simple AC resets value to 0', '0', value()));
+
+      // Digits, operators, percent, and clear again.
+      await c.keys(['2', '0', '0', '×', '1', '0', '%']);
+      checks.push(checkEqual('Simple percent converts 10% to 0.1', '0.1', value()));
+      await c.keys(['=']);
+      checks.push(checkEqual('Simple 200×10%=20', '20', value()));
+      await c.keys(['AC']);
+      await c.keys(['9', '÷', '3', '=']);
+      checks.push(checkEqual('Simple 9÷3=3', '3', value()));
+      await c.keys(['AC']);
+      await c.keys(['5', '±']);
+      checks.push(checkEqual('Simple ± negates the entry', '−5', value()));
+      await c.keys(['⌫']);
+      checks.push(checkEqual('Simple backspace edits the entry', '0', value()));
+      await c.keys(['AC']);
+      await c.keys(['1', '.', '5', '+', '2', '.', '5', '=']);
+      checks.push(checkEqual('Simple decimal 1.5+2.5=4', '4', value()));
+      await c.keys(['AC']);
+
+      // Switching back restores the scientific calculator and its state.
+      await c.click(`[data-switch-model="${model}"]`);
+      st = c.state();
+      checks.push(checkEqual('switch back restores scientific mode', 'scientific', st.calcMode));
+      checks.push(checkEqual('switch back restores active model', model, st.model));
+      checks.push(checkEqual('switch back persists scientific mode', 'scientific', localStorage.getItem('omniboard_calc_mode')));
+      checks.push(checkEqual('switch back restores 50 scientific keys', 50, c.keyButtons().length));
+      checks.push(checkEqual('switch back restores scientific history', histBefore, st.historyLength));
+      checks.push(checkEqual('switch back restores scientific Ans', ansBefore, st.ansValue));
+      checks.push(checkEqual('switch back LCD is active model', model, c.display().model));
+      await c.keys(['2', '+', '3', 'EXE']);
+      checks.push(checkEqual('scientific mode works after switching back', '5', c.display().resultNorm));
+      checks.push(checkEqual('scientific history grows after switching back', histBefore + 1, c.state().historyLength));
+      return checks;
+    }
   }
 ];
 
@@ -2327,21 +4135,6 @@ export const MODULES = {
   },
   M10: {
     title: 'UI',
-    cases: [
-      todo('M10.1', 'Model switching 991EX ↔ CG50'),
-      todo('M10.2', 'CG50 F1–F6 soft keys follow active app'),
-      todo('M10.3', '991EX soft keys / F-key functions in Calculate'),
-      todo('M10.4', 'CG50 MAIN MENU opens, navigates and launches apps'),
-      todo('M10.5', '991EX MENU opens, navigates and launches apps'),
-      todo('M10.6', 'SET UP options take effect (angle, input/output, frac result, display)'),
-      todo('M10.7', 'Stamp places rendered expression and result on board'),
-      todo('M10.8', 'Close and reopen calculator'),
-      todo('M10.9', 'Mouse input on keys'),
-      todo('M10.10', 'Touch input on keys'),
-      todo('M10.11', 'Stylus/pointer input on keys'),
-      todo('M10.12', 'Small phone screen layout (no clipped/overlapping keys)'),
-      todo('M10.13', 'Offline after reload (SW caches calculator assets)'),
-      todo('M10.14', 'Simple mode still works')
-    ]
+    cases: m10Cases
   }
 };

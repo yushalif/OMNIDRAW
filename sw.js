@@ -3,7 +3,7 @@
  * Offline-first precaching and stale-while-revalidate caching for CDN & local ES6 modules.
  */
 
-const CACHE_NAME = 'omniboard-cache-v1.1.81-calc';
+const CACHE_NAME = 'omniboard-cache-v1.1.88-calc';
 
 const PRECACHE_URLS = [
   './',
@@ -12,8 +12,8 @@ const PRECACHE_URLS = [
   './css/styles.css',
   './css/depth.css',
   './css/physics-studio.css?v=1.0.7',
-  './js/main.js?v=3.2.41',
-  './js/features/scientific-calculator.js?v=3.1.50',
+  './js/main.js?v=3.2.48',
+  './js/features/scientific-calculator.js?v=3.1.57',
   './js/core/state.js',
   './js/core/history.js',
   './js/canvas/board-manager.js',

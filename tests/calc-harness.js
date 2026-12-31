@@ -211,8 +211,7 @@ function resolveButton(calc, token) {
   const alias = TOP_ALIASES[clean];
   if (alias) {
     const b = btns.find((x) => x.getAttribute('data-act') === alias);
-    if (!b) throw new Error(`No key for "${clean}" (act ${alias}) in ${calc.activeModel}`);
-    return b;
+    if (b) return b;
   }
   // Common label spellings: "-" means the subtraction key, not (−).
   const lbl = normText(clean === '-' ? '−' : clean === '*' ? '×' : clean === '/' ? '÷' : clean);
