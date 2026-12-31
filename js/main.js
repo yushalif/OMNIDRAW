@@ -611,7 +611,7 @@ async function bootstrapOmniBoard() {
     ['model-3d-viewer', './features/model-3d-viewer.js?v=3.1.9'],
     ['geometry-tools', './features/geometry-tools.js?v=3.1.9'],
     ['shortcuts-and-touch-ux', './features/shortcuts-and-touch-ux.js?v=3.1.65'],
-    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.50'],
+    ['scientific-calculator', './features/scientific-calculator.js?v=3.1.57'],
     ['palm-and-stylus-guard', './features/palm-and-stylus-guard.js?v=3.1.9'],
     ['collab-podcast-and-recovery', './features/collab-podcast-and-recovery.js?v=3.1.11'],
     ['stem-formula-vault', './features/stem-formula-vault.js?v=3.1.9'],

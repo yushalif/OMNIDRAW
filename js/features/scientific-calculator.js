@@ -738,13 +738,19 @@ function formatClassWizTextbookInputHTML(rawExpr) {
  * Formats calculation results for the ClassWiz monochrome LCD screen
  * matching the exact examples on Pages 4, 7, 10, 11, 15, and 16 of the User's Guide.
  */
-function formatClassWizResultHTML(item, mixedMode = false, engShift = 0) {
+function formatClassWizResultHTML(item, mixedMode = false, engShift = 0, displayMode = 'Norm1') {
   if (!item) return '';
   if (item.err) {
     return `<span style="font-weight:900;">${item.err}</span>`;
   }
   if (engShift > 0) {
     return toEngineeringNotation(item.val, engShift - 1);
+  }
+  if (
+    typeof displayMode === 'string' &&
+    (displayMode.startsWith('Fix') || displayMode.startsWith('Sci') || displayMode === 'Eng')
+  ) {
+    return formatDisplayNumberHTML(item.val, displayMode);
   }
   if (item.displayMode === 'dec') {
     return formatClassWizNumeric(item.val);
@@ -793,6 +799,157 @@ function formatClassWizNumeric(val) {
   if (Math.abs(val) < 1e-12) return '0';
   const str = Number(val.toPrecision(10)).toString();
   return str.replace(/-/g, '−');
+}
+
+/**
+ * Formats a numeric result according to the SET UP Display / Number Format
+ * setting (Norm1, Norm2, Fix0..9, Sci1..9, Eng). Sci/Eng render the power of
+ * ten with a real superscript so exponents match the calculator LCD.
+ */
+function formatDisplayNumberHTML(val, disp = 'Norm1') {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return String(val);
+  const mode = disp || 'Norm1';
+  if (mode.startsWith('Fix')) {
+    const digits = parseInt(mode.slice(3), 10);
+    const d = Number.isFinite(digits) ? Math.min(9, Math.max(0, digits)) : 2;
+    return val.toFixed(d).replace(/-/g, '−');
+  }
+  if (mode.startsWith('Sci')) {
+    const digits = parseInt(mode.slice(3), 10);
+    const d = Number.isFinite(digits) ? Math.min(9, Math.max(1, digits)) : 3;
+    if (val === 0) return '0';
+    const raw = val.toExponential(d - 1);
+    const m = /^(-?[\d.]+)e([+-]?\d+)$/.exec(raw);
+    if (!m) return raw.replace(/-/g, '−');
+    const mant = m[1].replace(/-/g, '−');
+    const exp = String(Number(m[2])).replace(/-/g, '−');
+    return `${mant}×10<sup>${exp}</sup>`;
+  }
+  if (mode === 'Eng') {
+    if (val === 0) return '0';
+    const exp = Math.floor(Math.log10(Math.abs(val)));
+    const engExp = Math.floor(exp / 3) * 3;
+    const mantissa = val / Math.pow(10, engExp);
+    const sign = mantissa < 0 ? '−' : '';
+    const mant = Number(Math.abs(mantissa).toPrecision(5));
+    const expStr = String(engExp).replace(/-/g, '−');
+    return `${sign}${mant}×10<sup>${expStr}</sup>`;
+  }
+  if (mode === 'Norm2') {
+    if (val !== 0 && (Math.abs(val) < 1e-9 || Math.abs(val) >= 1e10)) {
+      return val.toExponential(4).replace(/-/g, '−');
+    }
+    return String(Number(val.toPrecision(10))).replace(/-/g, '−');
+  }
+  // Norm1 (default)
+  if (val !== 0 && (Math.abs(val) < 0.01 || Math.abs(val) >= 1e10)) {
+    return val.toExponential(4).replace(/-/g, '−');
+  }
+  return String(Number(val.toPrecision(10))).replace(/-/g, '−');
+}
+
+function numberStringToLatex(str) {
+  const s = String(str);
+  const m = /^(-?[\d.]+)e([+-]?\d+)$/.exec(s);
+  if (!m) return s;
+  return `${m[1]}\\times 10^{${Number(m[2])}}`;
+}
+
+/**
+ * LaTeX twin of formatDisplayNumberHTML(): used when stamping a calculation
+ * onto the board so the result matches the Number Format shown on the LCD.
+ */
+function formatDisplayNumberLatex(val, disp = 'Norm1') {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return String(val);
+  const mode = disp || 'Norm1';
+  if (mode.startsWith('Fix')) {
+    const digits = parseInt(mode.slice(3), 10);
+    const d = Number.isFinite(digits) ? Math.min(9, Math.max(0, digits)) : 2;
+    return val.toFixed(d);
+  }
+  if (mode.startsWith('Sci')) {
+    const digits = parseInt(mode.slice(3), 10);
+    const d = Number.isFinite(digits) ? Math.min(9, Math.max(1, digits)) : 3;
+    if (val === 0) return '0';
+    return numberStringToLatex(val.toExponential(d - 1));
+  }
+  if (mode === 'Eng') {
+    if (val === 0) return '0';
+    const exp = Math.floor(Math.log10(Math.abs(val)));
+    const engExp = Math.floor(exp / 3) * 3;
+    const mantissa = val / Math.pow(10, engExp);
+    const sign = mantissa < 0 ? '-' : '';
+    const mant = Number(Math.abs(mantissa).toPrecision(5));
+    return `${sign}${mant}\\times 10^{${engExp}}`;
+  }
+  if (mode === 'Norm2') {
+    if (val !== 0 && (Math.abs(val) < 1e-9 || Math.abs(val) >= 1e10)) {
+      return numberStringToLatex(val.toExponential(4));
+    }
+    return String(Number(val.toPrecision(10)));
+  }
+  // Norm1 (default)
+  if (val !== 0 && (Math.abs(val) < 0.01 || Math.abs(val) >= 1e10)) {
+    return numberStringToLatex(val.toExponential(4));
+  }
+  return String(Number(val.toPrecision(10)));
+}
+
+/**
+ * Converts a Casio input expression (natural-textbook templates, sqrt(),
+ * ^(exp), unicode operators, pi, unbalanced trailing parens, ...) into clean
+ * LaTeX for stamping onto the whiteboard.
+ */
+function casioExprToLatex(rawExpr) {
+  let s = String(rawExpr == null ? '' : rawExpr).trim();
+  if (!s) return s;
+
+  // Close trailing unbalanced parentheses (e.g. 991EX stores "sin(30").
+  const openP = (s.match(/\(/g) || []).length;
+  const closeP = (s.match(/\)/g) || []).length;
+  if (openP > closeP) s += ')'.repeat(openP - closeP);
+
+  // Natural-textbook template macros
+  s = s
+    .replace(/\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '$1\\frac{$2}{$3}')
+    .replace(/\\logbase\{([^{}]*)\}\{([^{}]*)\}/g, '\\log_{$1}\\left($2\\right)')
+    .replace(/\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '\\int_{$1}^{$2} $3\\,dx')
+    .replace(/\\deriv\{([^{}]*)\}\{([^{}]*)\}/g, '\\left.\\frac{d}{dx}\\left($2\\right)\\right|_{x=$1}')
+    .replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '\\sum_{$1}^{$2} $3');
+
+  // Radicals and parenthesised exponents (innermost first)
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/sqrt\(([^()]*)\)/g, '\\sqrt{$1}');
+    s = s.replace(/\^\(([^()]*)\)/g, '^{$1}');
+  } while (s !== prev);
+
+  // Plain Casio fraction syntax (e.g. seeded "1/4 + 2_3/8")
+  s = s
+    .replace(/(\d+)_(\d+)\/(\d+)/g, '$1\\frac{$2}{$3}')
+    .replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}');
+
+  // Upright function names and constants
+  const FUNC_TEX = {
+    asin: '\\arcsin', acos: '\\arccos', atan: '\\arctan',
+    sinh: '\\sinh', cosh: '\\cosh', tanh: '\\tanh',
+    sin: '\\sin', cos: '\\cos', tan: '\\tan', ln: '\\ln', log: '\\log'
+  };
+  s = s
+    .replace(/(?<![A-Za-z\\])log10\(/g, '\\log_{10}(')
+    .replace(/(?<![A-Za-z\\])(asin|acos|atan|sinh|cosh|tanh|sin|cos|tan|ln|log)(?=\()/g, (_m, fn) => FUNC_TEX[fn])
+    .replace(/(?<![A-Za-z])pi(?![A-Za-z])/g, '\\pi')
+    .replace(/°/g, '^{\\circ}');
+
+  // Operators
+  s = s
+    .replace(/×/g, ' \\times ')
+    .replace(/÷/g, ' \\div ')
+    .replace(/\*/g, ' \\times ')
+    .replace(/−/g, '-');
+
+  return s;
 }
 
 // Implicit multiplication (e.g. 2(1+2), 2π) binds tighter than explicit × and ÷
@@ -1683,6 +1840,19 @@ function injectCalculatorStyles() {
       flex-shrink: 0;
     }
     .cg-bezel-header:active { cursor: grabbing; }
+
+    /* Compact header at phone widths so close/model pills never overflow the window. */
+    @container (max-width: 430px) {
+      .cg-bezel-header { gap: 2px; }
+      .cg-bezel-header > div { min-width: 0; gap: 2px !important; }
+      .cg-brand-title { font-size: 10px; letter-spacing: 0.03em; }
+      .cg-brand-sub { font-size: 9px; margin-left: 2px; letter-spacing: 0.04em; }
+      .cw-model-switcher { margin-left: 0; padding: 1px; gap: 1px; }
+      .cw-model-pill { font-size: 8px; padding: 1px 4px; }
+      .cg-bezel-header .cw-solar-cell { display: none; }
+      .cg-bezel-header .omni-3d-btn { font-size: 8.5px; padding: 2px 4px; }
+      .cg-bezel-header [data-top-act="stamp"] span { display: none; }
+    }
 
     .cg-brand-title {
       font-size: 13px;
@@ -4399,7 +4569,7 @@ export class ScientificCalculatorFeature {
             <span id="cw-ind-angle" class="cw-ind active">${this.angleUnit === 'Rad' ? 'R' : (this.angleUnit === 'Gra' ? 'G' : 'D')}</span>
             <span id="cw-ind-fix" class="cw-ind ${this.setupSettings?.display?.startsWith('Fix') ? 'active' : ''}">FIX</span>
             <span id="cw-ind-sci" class="cw-ind ${this.setupSettings?.display?.startsWith('Sci') ? 'active' : ''}">SCI</span>
-            <span id="cw-ind-math" class="cw-ind active">Math</span>
+            <span id="cw-ind-math" class="cw-ind ${(this.setupSettings?.inputOutput || 'Math') === 'Math' ? 'active' : ''}">Math</span>
             <span class="cw-ind active">√d</span>
             <span id="cw-ind-arrows" class="cw-ind ${this.historyEntries.length > 0 ? 'active' : ''}" style="margin-left:auto;">
               ▲▼
@@ -4720,13 +4890,22 @@ export class ScientificCalculatorFeature {
     }
     win.style.width = `${Math.round(sized.w)}px`;
     win.style.height = `${Math.round(sized.h)}px`;
+    // On small phone viewports the fitted size can be below the desktop CSS
+    // min-width/min-height; relax those minimums so the window really fits.
+    const minW = isSimple ? 300 : 360;
+    const minH = isSimple ? 460 : 560;
+    win.style.minWidth = sized.w < minW ? '0' : '';
+    win.style.minHeight = sized.h < minH ? '0' : '';
 
-    if (prevLeft !== null && prevTop !== null) {
-      const maxLeft = Math.max(4, sized.vw - sized.w - 4);
-      const maxTop = Math.max(4, sized.vh - sized.h - 4);
-      win.style.left = `${Math.round(Math.min(Math.max(4, prevLeft), maxLeft))}px`;
-      win.style.top = `${Math.round(Math.min(Math.max(4, prevTop), maxTop))}px`;
-    }
+    // Clamp the window inside the viewport on first build too (default left/top
+    // is 96/52 in CSS), so a viewport shorter than the default height never
+    // clips the bottom keypad rows off-screen and out of reach of pointer input.
+    const initialLeft = prevLeft !== null ? prevLeft : 96;
+    const initialTop = prevTop !== null ? prevTop : 52;
+    const maxLeft = Math.max(4, sized.vw - sized.w - 4);
+    const maxTop = Math.max(4, sized.vh - sized.h - 4);
+    win.style.left = `${Math.round(Math.min(Math.max(4, initialLeft), maxLeft))}px`;
+    win.style.top = `${Math.round(Math.min(Math.max(4, initialTop), maxTop))}px`;
 
     document.body.appendChild(win);
     this.winEl = win;
@@ -5476,8 +5655,9 @@ export class ScientificCalculatorFeature {
         }
       } else if (this.runMatSubbar === 'del') {
         if (fNum === 1) {
-          if (this.currentInput) {
+          if (this.currentInput || (this.calcInputState?.tokens && this.calcInputState.tokens.length > 0)) {
             this.currentInput = '';
+            this.resetInputTokens();
           } else if (this.historyEntries.length > 0) {
             this.historyEntries.pop();
           }
@@ -5486,6 +5666,7 @@ export class ScientificCalculatorFeature {
           this.openConfirmDialog('Delete All?', () => {
             this.historyEntries = [];
             this.currentInput = '';
+            this.resetInputTokens();
             this.runMatSubbar = 'root';
           });
         }
@@ -6208,34 +6389,6 @@ export class ScientificCalculatorFeature {
     this.alphaActive = Boolean(this.alphaLocked);
     this.syncStatusIndicators();
 
-    if (act === 'frac') {
-      if (this.activeModel === 'fx-991ex') {
-        this.handleClassWizAction('frac');
-      } else {
-        this.insertFractionToken(false);
-        this.renderOSDisplay();
-      }
-      return;
-    }
-    if (act === 'mixed-frac') {
-      if (this.activeModel === 'fx-991ex') {
-        this.handleClassWizAction('mixed-frac');
-      } else {
-        this.insertFractionToken(true);
-        this.renderOSDisplay();
-      }
-      return;
-    }
-
-    if (this.confirmDialog) {
-      if (act === 'exit' || act === 'ac') {
-        this.confirmDialog = null;
-        this.confirmModalEl?.classList.add('hidden');
-        this.renderOSDisplay();
-      }
-      return;
-    }
-
     if (act === 'setup') {
       this.setupOpen = !this.setupOpen;
       if (this.setupOpen) {
@@ -6247,6 +6400,25 @@ export class ScientificCalculatorFeature {
     }
 
     if (this.setupOpen) {
+      if (this.activeModel === 'fx-991ex') {
+        if (act === 'exit' || act === 'ac') {
+          this.setupOpen = false;
+          this.renderOSDisplay();
+          return;
+        }
+        if (act === 'dpad:up' || act === 'dpad:down') {
+          const cur = Math.max(0, Math.min(4, this.setupCursorIdx));
+          this.setupCursorIdx = Math.max(0, Math.min(4, cur + (act === 'dpad:down' ? 1 : -1)));
+          this.renderOSDisplay();
+          return;
+        }
+        const pick = /^ins:([1-5])$/.exec(act);
+        if (pick) {
+          this.toggleClassWizSetupItem(Number(pick[1]) - 1);
+          return;
+        }
+        return;
+      }
       if (act === 'exit' || act === 'ac') {
         this.setupOpen = false;
         this.renderOSDisplay();
@@ -6291,6 +6463,35 @@ export class ScientificCalculatorFeature {
           }
         }
       }
+      return;
+    }
+
+    if (act === 'frac') {
+      if (this.activeModel === 'fx-991ex') {
+        this.handleClassWizAction('frac');
+      } else {
+        this.insertFractionToken(false);
+        this.renderOSDisplay();
+      }
+      return;
+    }
+    if (act === 'mixed-frac') {
+      if (this.activeModel === 'fx-991ex') {
+        this.handleClassWizAction('mixed-frac');
+      } else {
+        this.insertFractionToken(true);
+        this.renderOSDisplay();
+      }
+      return;
+    }
+
+    if (this.confirmDialog) {
+      if (act === 'exit' || act === 'ac') {
+        this.confirmDialog = null;
+        this.confirmModalEl?.classList.add('hidden');
+        this.renderOSDisplay();
+      }
+      return;
     }
 
     if (act === 'menu') {
@@ -6978,6 +7179,7 @@ export class ScientificCalculatorFeature {
       }
       this.winEl.querySelector('#cw-ind-fix')?.classList.toggle('active', Boolean(this.setupSettings?.display?.startsWith('Fix')));
       this.winEl.querySelector('#cw-ind-sci')?.classList.toggle('active', Boolean(this.setupSettings?.display?.startsWith('Sci')));
+      this.winEl.querySelector('#cw-ind-math')?.classList.toggle('active', (this.setupSettings?.inputOutput || 'Math') === 'Math');
       const arrowEl = this.winEl.querySelector('#cw-ind-arrows');
       if (arrowEl) {
         arrowEl.classList.toggle('active', this.historyEntries.length > 0);
@@ -7202,13 +7404,13 @@ export class ScientificCalculatorFeature {
       if (opt.val === 'Fix') {
         const curDigits = this.setupSettings.display.startsWith('Fix')
           ? parseInt(this.setupSettings.display.slice(3), 10) || 0
-          : 2;
+          : 1;
         const nextDigits = (curDigits + 1) % 10;
         this.setupSettings.display = `Fix${nextDigits}`;
       } else if (opt.val === 'Sci') {
         const curDigits = this.setupSettings.display.startsWith('Sci')
           ? parseInt(this.setupSettings.display.slice(3), 10) || 0
-          : 3;
+          : 2;
         const nextDigits = (curDigits + 1) % 10;
         this.setupSettings.display = `Sci${nextDigits}`;
       } else if (opt.val === 'Norm') {
@@ -7313,36 +7515,7 @@ export class ScientificCalculatorFeature {
   }
 
   formatNumericResult(val) {
-    if (typeof val !== 'number' || !Number.isFinite(val)) return String(val);
-    const disp = this.setupSettings?.display || 'Norm1';
-    if (disp.startsWith('Fix')) {
-      const digits = parseInt(disp.slice(3), 10);
-      const d = Number.isFinite(digits) ? Math.min(9, Math.max(0, digits)) : 2;
-      return val.toFixed(d);
-    }
-    if (disp.startsWith('Sci')) {
-      const digits = parseInt(disp.slice(3), 10);
-      const d = Number.isFinite(digits) ? Math.min(9, Math.max(0, digits)) : 3;
-      return val.toExponential(d);
-    }
-    if (disp === 'Eng') {
-      if (val === 0) return '0';
-      const exp = Math.floor(Math.log10(Math.abs(val)));
-      const engExp = Math.floor(exp / 3) * 3;
-      const mantissa = val / Math.pow(10, engExp);
-      return `${Number(mantissa.toPrecision(5))}×10^${engExp}`;
-    }
-    if (disp === 'Norm2') {
-      if (val !== 0 && (Math.abs(val) < 1e-9 || Math.abs(val) >= 1e10)) {
-        return val.toExponential(4);
-      }
-      return String(Number(val.toPrecision(10)));
-    }
-    // Norm1 (default)
-    if (val !== 0 && (Math.abs(val) < 0.01 || Math.abs(val) >= 1e10)) {
-      return val.toExponential(4);
-    }
-    return String(Number(val.toPrecision(10)));
+    return formatDisplayNumberHTML(val, this.setupSettings?.display || 'Norm1');
   }
 
   handleOptnSoftKey(fNum) {
@@ -7987,6 +8160,7 @@ export class ScientificCalculatorFeature {
 
     let expr = (this.currentInput || '').trim();
     if (!expr) return;
+    this.cwResultCleared = false;
 
     // Auto-balance unclosed parentheses, e.g. sin(45 -> sin(45)
     const openP = (expr.match(/\(/g) || []).length;
@@ -8379,10 +8553,10 @@ export class ScientificCalculatorFeature {
       bodyEl.querySelectorAll('[data-cw-act]').forEach(el => {
         el.addEventListener('click', () => {
           const act = el.getAttribute('data-cw-act');
-          if (act === 'optn:hyp') this.currentInput += 'sinh(';
-          else if (act === 'optn:ang') this.currentInput += '°';
-          else if (act === 'optn:eng') this.currentInput += 'k';
           this.cwState.runmat.optnOpen = false;
+          if (act === 'optn:hyp') this.appendTokenToInput('sinh(');
+          else if (act === 'optn:ang') this.appendTokenToInput('°');
+          else if (act === 'optn:eng') this.appendTokenToInput('k');
           this.renderOSDisplay();
         });
       });
@@ -8391,17 +8565,23 @@ export class ScientificCalculatorFeature {
 
     let exprHtml = '';
     let resHtml = '0';
+    const cwDisplay = this.setupSettings?.display || 'Norm1';
     if (this.cwHistoryIndex >= 0 && this.cwHistoryIndex < this.historyEntries.length) {
       const entry = this.historyEntries[this.cwHistoryIndex];
       exprHtml = formatClassWizTextbookInputHTML(entry.expr);
-      resHtml = formatClassWizResultHTML(entry, this.fracDisplayMode === 'ab/c', this.engShift);
+      resHtml = formatClassWizResultHTML(entry, this.fracDisplayMode === 'ab/c', this.engShift, cwDisplay);
     } else {
       exprHtml = this.renderClassWizLiveInputHTML();
       if (this.cwResultCleared) {
         resHtml = '0';
       } else if (this.historyEntries.length > 0) {
         const lastEntry = this.historyEntries[this.historyEntries.length - 1];
-        resHtml = formatClassWizResultHTML(lastEntry, this.fracDisplayMode === 'ab/c', this.engShift);
+        const hasLiveInput = Boolean((this.currentInput || '').trim() || this.calcInputState?.tokens?.length);
+        if (lastEntry.err && hasLiveInput) {
+          resHtml = '0';
+        } else {
+          resHtml = formatClassWizResultHTML(lastEntry, this.fracDisplayMode === 'ab/c', this.engShift, cwDisplay);
+        }
       } else {
         resHtml = '0';
       }
@@ -9832,6 +10012,7 @@ export class ScientificCalculatorFeature {
     } else {
       return false;
     }
+    delete cursor.offset;
     cursor.index = idx !== -1 ? idx + 1 : tokens.length;
     return true;
   }
@@ -9879,11 +10060,13 @@ export class ScientificCalculatorFeature {
       cursor.tplId = null;
       cursor.tplKind = null;
       cursor.tplPart = null;
+      delete cursor.offset;
     } else {
       cursor.inTpl = true;
       cursor.tplId = id;
       cursor.tplKind = kind;
       cursor.tplPart = firstEmpty || order[0];
+      cursor.offset = (tok[cursor.tplPart] || '').length;
       cursor.inFrac = false;
       cursor.inExp = false;
       cursor.inRad = false;
@@ -9912,6 +10095,7 @@ export class ScientificCalculatorFeature {
         } else if (cursor.part === 'num') {
           cursor.part = 'den';
         }
+        cursor.offset = (curFrac[cursor.part] || '').length;
         this.syncTokensToCurrentInput();
         return;
       }
@@ -9952,6 +10136,7 @@ export class ScientificCalculatorFeature {
       cursor.inFrac = true;
       cursor.fracId = newId;
       cursor.part = absorbedNumber ? 'num' : 'whole';
+      cursor.offset = (fracToken[cursor.part] || '').length;
     } else {
       const fracToken = {
         type: 'frac',
@@ -9963,6 +10148,7 @@ export class ScientificCalculatorFeature {
       cursor.inFrac = true;
       cursor.fracId = newId;
       cursor.part = absorbedNumber ? 'den' : 'num';
+      cursor.offset = (fracToken[cursor.part] || '').length;
     }
 
     this.syncTokensToCurrentInput();
@@ -9974,6 +10160,23 @@ export class ScientificCalculatorFeature {
     this.cwResultCleared = false;
     const { tokens, cursor } = this.calcInputState;
     if (cursor.inTpl) this._finalizeAnyActiveBox();
+
+    // While editing a fraction part, keep the power inside that part so the
+    // exponent box renders at the top-right of the number (not to the left of
+    // the whole fraction). E.g. numerator 5 + x^□ -> 5^□.
+    if (cursor.inFrac) {
+      const frac = tokens.find((t) => t && t.type !== undefined && t.id === cursor.fracId);
+      if (frac && cursor.part && frac[cursor.part] !== undefined) {
+        const val = frac[cursor.part] || '';
+        const off = this._fieldOffset(val);
+        const ins = '^' + (initial || '');
+        frac[cursor.part] = val.slice(0, off) + ins + val.slice(off);
+        cursor.offset = off + ins.length;
+        this.syncTokensToCurrentInput();
+        return;
+      }
+    }
+
     cursor.inFrac = false;
     cursor.inRad = false;
 
@@ -9981,6 +10184,7 @@ export class ScientificCalculatorFeature {
       const cur = tokens.find((t) => t && t.type === 'exp' && t.id === cursor.expId);
       if (cur && initial) {
         cur.val = (cur.val || '') + initial;
+        cursor.offset = (cur.val || '').length;
         this.syncTokensToCurrentInput();
       }
       return;
@@ -9991,6 +10195,7 @@ export class ScientificCalculatorFeature {
       cursor.inExp = true;
       cursor.expId = prev.id;
       if (initial) prev.val = (prev.val || '') + initial;
+      cursor.offset = (prev.val || '').length;
       this.syncTokensToCurrentInput();
       return;
     }
@@ -9999,6 +10204,7 @@ export class ScientificCalculatorFeature {
       cursor.inExp = true;
       cursor.expId = next.id;
       if (initial) next.val = (next.val || '') + initial;
+      cursor.offset = (next.val || '').length;
       cursor.index += 1;
       this.syncTokensToCurrentInput();
       return;
@@ -10010,6 +10216,7 @@ export class ScientificCalculatorFeature {
     cursor.index += 1;
     cursor.inExp = true;
     cursor.expId = token.id;
+    cursor.offset = (initial || '').length;
     this.syncTokensToCurrentInput();
   }
 
@@ -10025,7 +10232,11 @@ export class ScientificCalculatorFeature {
     if (cursor.inFrac) {
       const frac = tokens.find((t) => t && t.type === 'frac' && t.id === cursor.fracId);
       if (frac && cursor.part && frac[cursor.part] !== undefined) {
-        frac[cursor.part] += 'sqrt(' + (initial || '');
+        const val = frac[cursor.part] || '';
+        const off = this._fieldOffset(val);
+        const ins = 'sqrt(' + (initial || '');
+        frac[cursor.part] = val.slice(0, off) + ins + val.slice(off);
+        cursor.offset = off + ins.length;
         this.syncTokensToCurrentInput();
         return;
       }
@@ -10038,6 +10249,7 @@ export class ScientificCalculatorFeature {
       const cur = tokens.find((t) => t && t.type === 'rad' && t.id === cursor.radId);
       if (cur && initial) {
         cur.val = (cur.val || '') + initial;
+        cursor.offset = (cur.val || '').length;
         this.syncTokensToCurrentInput();
       }
       return;
@@ -10048,6 +10260,7 @@ export class ScientificCalculatorFeature {
       cursor.inRad = true;
       cursor.radId = prev.id;
       if (initial) prev.val = (prev.val || '') + initial;
+      cursor.offset = (prev.val || '').length;
       this.syncTokensToCurrentInput();
       return;
     }
@@ -10056,6 +10269,7 @@ export class ScientificCalculatorFeature {
       cursor.inRad = true;
       cursor.radId = next.id;
       if (initial) next.val = (next.val || '') + initial;
+      cursor.offset = (next.val || '').length;
       cursor.index += 1;
       this.syncTokensToCurrentInput();
       return;
@@ -10067,6 +10281,7 @@ export class ScientificCalculatorFeature {
     cursor.index += 1;
     cursor.inRad = true;
     cursor.radId = token.id;
+    cursor.offset = (initial || '').length;
     this.syncTokensToCurrentInput();
   }
 
@@ -10123,7 +10338,9 @@ export class ScientificCalculatorFeature {
         if ((simpleTerm || unicodeTerm) && !unaryAtStart) {
           this._finalizeAnyActiveBox();
         } else {
-          tok[cursor.tplPart] = partVal + tk;
+          const off = this._fieldOffset(partVal);
+          tok[cursor.tplPart] = partVal.slice(0, off) + tk + partVal.slice(off);
+          cursor.offset = off + tk.length;
           this.syncTokensToCurrentInput();
           return;
         }
@@ -10135,7 +10352,10 @@ export class ScientificCalculatorFeature {
     // Pressing a top-level operator / closing bracket while editing a template box
     // (fraction part, exponent, radical) finalizes the box and continues after it,
     // just like the real calculator (e.g. 1/4 + 2 3/8, 1/(1/2+1/3), 2^3 + 4).
+    // Exception: while editing a numerator, operators/brackets stay inside the
+    // numerator and the fraction bar extends under them (e.g. (8×9)/2).
     if (cursor.inExp || cursor.inRad || cursor.inFrac) {
+      const keepInNumerator = cursor.inFrac && cursor.part === 'num';
       const terminator = ['+', '-', '*', '×', '÷', '/', ')', ',', '!', '%', '=', '<', '>', '≤', '≥', '≠'].includes(tk);
       let partVal = '';
       if (cursor.inExp) {
@@ -10149,7 +10369,7 @@ export class ScientificCalculatorFeature {
         partVal = frac?.[cursor.part] || '';
       }
       const unaryAtStart = tk === '-' && !partVal;
-      if (terminator && !unaryAtStart) {
+      if (terminator && !unaryAtStart && !keepInNumerator) {
         let idx = -1;
         if (cursor.inExp) {
           idx = tokens.findIndex((t) => t && t.type === 'exp' && t.id === cursor.expId);
@@ -10168,7 +10388,10 @@ export class ScientificCalculatorFeature {
     if (cursor.inExp) {
       const exp = tokens.find((t) => t && t.type === 'exp' && t.id === cursor.expId);
       if (exp) {
-        exp.val = (exp.val || '') + tk;
+        const val = exp.val || '';
+        const off = this._fieldOffset(val);
+        exp.val = val.slice(0, off) + tk + val.slice(off);
+        cursor.offset = off + tk.length;
         this.syncTokensToCurrentInput();
         return;
       }
@@ -10178,7 +10401,10 @@ export class ScientificCalculatorFeature {
     if (cursor.inRad) {
       const rad = tokens.find((t) => t && t.type === 'rad' && t.id === cursor.radId);
       if (rad) {
-        rad.val = (rad.val || '') + tk;
+        const val = rad.val || '';
+        const off = this._fieldOffset(val);
+        rad.val = val.slice(0, off) + tk + val.slice(off);
+        cursor.offset = off + tk.length;
         this.syncTokensToCurrentInput();
         return;
       }
@@ -10188,7 +10414,10 @@ export class ScientificCalculatorFeature {
     if (cursor.inFrac) {
       const frac = tokens.find(t => typeof t === 'object' && t && t.id === cursor.fracId);
       if (frac && cursor.part && frac[cursor.part] !== undefined) {
-        frac[cursor.part] += tk;
+        const val = frac[cursor.part] || '';
+        const off = this._fieldOffset(val);
+        frac[cursor.part] = val.slice(0, off) + tk + val.slice(off);
+        cursor.offset = off + tk.length;
         this.syncTokensToCurrentInput();
         return;
       }
@@ -10210,6 +10439,20 @@ export class ScientificCalculatorFeature {
     this.syncTokensToCurrentInput();
   }
 
+  _fieldOffset(raw) {
+    const len = typeof raw === 'string' ? raw.length : 0;
+    const off = this.calcInputState?.cursor?.offset;
+    return typeof off === 'number' ? Math.max(0, Math.min(len, off)) : len;
+  }
+
+  _renderFieldValue(raw, formatFn, active, cursorHtml) {
+    if (!raw) return '';
+    if (!active) return formatFn(raw);
+    const off = this._fieldOffset(raw);
+    const mark = '\uE000';
+    return formatFn(raw.slice(0, off) + mark + raw.slice(off)).split(mark).join(cursorHtml);
+  }
+
   handleFracDpad(dir) {
     if (!this.calcInputState) return false;
     const { tokens, cursor } = this.calcInputState;
@@ -10227,20 +10470,33 @@ export class ScientificCalculatorFeature {
         cursor.tplId = null;
         cursor.tplKind = null;
         cursor.tplPart = null;
+        delete cursor.offset;
         cursor.index = idx;
         return true;
       };
+      const fieldRaw = tok[cursor.tplPart] || '';
+      const off = this._fieldOffset(fieldRaw);
       if (dir === 'right') {
+        if (off < fieldRaw.length) {
+          cursor.offset = off + 1;
+          return true;
+        }
         if (pos >= 0 && pos < visual.length - 1) {
           cursor.tplPart = visual[pos + 1];
+          cursor.offset = 0;
           return true;
         }
         const idx = tokens.indexOf(tok);
         return exitTpl(idx !== -1 ? idx + 1 : tokens.length);
       }
       if (dir === 'left') {
+        if (off > 0) {
+          cursor.offset = off - 1;
+          return true;
+        }
         if (pos > 0) {
           cursor.tplPart = visual[pos - 1];
+          cursor.offset = (tok[cursor.tplPart] || '').length;
           return true;
         }
         const idx = tokens.indexOf(tok);
@@ -10248,13 +10504,13 @@ export class ScientificCalculatorFeature {
       }
       if (tok.type === 'integral' || tok.type === 'sum') {
         if (dir === 'up') {
-          if (cursor.tplPart === 'lower') { cursor.tplPart = 'upper'; return true; }
-          if (cursor.tplPart === 'body') { cursor.tplPart = 'upper'; return true; }
+          if (cursor.tplPart === 'lower') { cursor.tplPart = 'upper'; cursor.offset = (tok.upper || '').length; return true; }
+          if (cursor.tplPart === 'body') { cursor.tplPart = 'upper'; cursor.offset = (tok.upper || '').length; return true; }
           return false;
         }
         if (dir === 'down') {
-          if (cursor.tplPart === 'upper') { cursor.tplPart = 'lower'; return true; }
-          if (cursor.tplPart === 'body') { cursor.tplPart = 'lower'; return true; }
+          if (cursor.tplPart === 'upper') { cursor.tplPart = 'lower'; cursor.offset = (tok.lower || '').length; return true; }
+          if (cursor.tplPart === 'body') { cursor.tplPart = 'lower'; cursor.offset = (tok.lower || '').length; return true; }
           return false;
         }
       }
@@ -10268,13 +10524,25 @@ export class ScientificCalculatorFeature {
         return false;
       }
       const idx = tokens.indexOf(exp);
+      const raw = exp.val || '';
+      const off = this._fieldOffset(raw);
       if (dir === 'left') {
+        if (off > 0) {
+          cursor.offset = off - 1;
+          return true;
+        }
         cursor.inExp = false;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx : 0;
         return true;
       }
       if (dir === 'right') {
+        if (off < raw.length) {
+          cursor.offset = off + 1;
+          return true;
+        }
         cursor.inExp = false;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx + 1 : tokens.length;
         return true;
       }
@@ -10288,13 +10556,25 @@ export class ScientificCalculatorFeature {
         return false;
       }
       const idx = tokens.indexOf(rad);
+      const raw = rad.val || '';
+      const off = this._fieldOffset(raw);
       if (dir === 'left') {
+        if (off > 0) {
+          cursor.offset = off - 1;
+          return true;
+        }
         cursor.inRad = false;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx : 0;
         return true;
       }
       if (dir === 'right') {
+        if (off < raw.length) {
+          cursor.offset = off + 1;
+          return true;
+        }
         cursor.inRad = false;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx + 1 : tokens.length;
         return true;
       }
@@ -10308,10 +10588,13 @@ export class ScientificCalculatorFeature {
         return false;
       }
       const isMixed = frac.type === 'mixed';
+      const raw = frac[cursor.part] || '';
+      const off = this._fieldOffset(raw);
 
       if (dir === 'down') {
         if (cursor.part === 'whole' || cursor.part === 'num') {
           cursor.part = 'den';
+          cursor.offset = (frac.den || '').length;
           return true;
         }
         return false;
@@ -10320,23 +10603,31 @@ export class ScientificCalculatorFeature {
       if (dir === 'up') {
         if (cursor.part === 'den') {
           cursor.part = 'num';
+          cursor.offset = (frac.num || '').length;
           return true;
         }
         return false;
       }
 
       if (dir === 'right') {
+        if (off < raw.length) {
+          cursor.offset = off + 1;
+          return true;
+        }
         if (isMixed && cursor.part === 'whole') {
           cursor.part = 'num';
+          cursor.offset = 0;
           return true;
         }
         if (cursor.part === 'num') {
           cursor.part = 'den';
+          cursor.offset = 0;
           return true;
         }
         if (cursor.part === 'den') {
           const idx = tokens.indexOf(frac);
           cursor.inFrac = false;
+          delete cursor.offset;
           cursor.index = idx !== -1 ? idx + 1 : tokens.length;
           return true;
         }
@@ -10344,17 +10635,24 @@ export class ScientificCalculatorFeature {
       }
 
       if (dir === 'left') {
+        if (off > 0) {
+          cursor.offset = off - 1;
+          return true;
+        }
         if (cursor.part === 'den') {
           cursor.part = 'num';
+          cursor.offset = (frac.num || '').length;
           return true;
         }
         if (cursor.part === 'num') {
           if (isMixed) {
             cursor.part = 'whole';
+            cursor.offset = (frac.whole || '').length;
             return true;
           } else {
             const idx = tokens.indexOf(frac);
             cursor.inFrac = false;
+            delete cursor.offset;
             cursor.index = idx !== -1 ? idx : 0;
             return true;
           }
@@ -10362,6 +10660,7 @@ export class ScientificCalculatorFeature {
         if (isMixed && cursor.part === 'whole') {
           const idx = tokens.indexOf(frac);
           cursor.inFrac = false;
+          delete cursor.offset;
           cursor.index = idx !== -1 ? idx : 0;
           return true;
         }
@@ -10375,11 +10674,13 @@ export class ScientificCalculatorFeature {
             if (prevTok.type === 'exp') {
               cursor.inExp = true;
               cursor.expId = prevTok.id;
+              cursor.offset = (prevTok.val || '').length;
               return true;
             }
             if (prevTok.type === 'rad') {
               cursor.inRad = true;
               cursor.radId = prevTok.id;
+              cursor.offset = (prevTok.val || '').length;
               return true;
             }
             if (prevTok.type === 'logbase' || prevTok.type === 'integral' || prevTok.type === 'deriv' || prevTok.type === 'sum') {
@@ -10388,11 +10689,13 @@ export class ScientificCalculatorFeature {
               cursor.tplId = prevTok.id;
               cursor.tplKind = prevTok.type;
               cursor.tplPart = visual[visual.length - 1];
+              cursor.offset = (prevTok[cursor.tplPart] || '').length;
               return true;
             }
             cursor.inFrac = true;
             cursor.fracId = prevTok.id;
             cursor.part = 'den';
+            cursor.offset = (prevTok.den || '').length;
             return true;
           }
           if (prevTok.length > 1) {
@@ -10410,12 +10713,14 @@ export class ScientificCalculatorFeature {
             if (nextTok.type === 'exp') {
               cursor.inExp = true;
               cursor.expId = nextTok.id;
+              cursor.offset = 0;
               cursor.index += 1;
               return true;
             }
             if (nextTok.type === 'rad') {
               cursor.inRad = true;
               cursor.radId = nextTok.id;
+              cursor.offset = 0;
               cursor.index += 1;
               return true;
             }
@@ -10425,11 +10730,13 @@ export class ScientificCalculatorFeature {
               cursor.tplId = nextTok.id;
               cursor.tplKind = nextTok.type;
               cursor.tplPart = visual[0];
+              cursor.offset = 0;
               return true;
             }
             cursor.inFrac = true;
             cursor.fracId = nextTok.id;
             cursor.part = nextTok.type === 'mixed' ? 'whole' : 'num';
+            cursor.offset = 0;
             return true;
           }
           if (nextTok.length > 1) {
@@ -10459,17 +10766,22 @@ export class ScientificCalculatorFeature {
       }
       const order = this._tplOrder(tok.type);
       const pos = order.indexOf(cursor.tplPart);
-      if (tok[cursor.tplPart] && tok[cursor.tplPart].length > 0) {
-        tok[cursor.tplPart] = tok[cursor.tplPart].slice(0, -1);
+      const raw = tok[cursor.tplPart] || '';
+      const off = this._fieldOffset(raw);
+      if (off > 0) {
+        tok[cursor.tplPart] = raw.slice(0, off - 1) + raw.slice(off);
+        cursor.offset = off - 1;
       } else if (pos > 0) {
         cursor.tplPart = order[pos - 1];
-      } else {
+        cursor.offset = (tok[cursor.tplPart] || '').length;
+      } else if (!raw) {
         const idx = tokens.indexOf(tok);
         if (idx !== -1) tokens.splice(idx, 1);
         cursor.inTpl = false;
         cursor.tplId = null;
         cursor.tplKind = null;
         cursor.tplPart = null;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx : 0;
       }
       this.syncTokensToCurrentInput();
@@ -10482,12 +10794,16 @@ export class ScientificCalculatorFeature {
         cursor.inExp = false;
         return;
       }
-      if (exp.val && exp.val.length > 0) {
-        exp.val = exp.val.slice(0, -1);
-      } else {
+      const raw = exp.val || '';
+      const off = this._fieldOffset(raw);
+      if (off > 0) {
+        exp.val = raw.slice(0, off - 1) + raw.slice(off);
+        cursor.offset = off - 1;
+      } else if (!raw) {
         const idx = tokens.indexOf(exp);
         if (idx !== -1) tokens.splice(idx, 1);
         cursor.inExp = false;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx : 0;
       }
       this.syncTokensToCurrentInput();
@@ -10500,12 +10816,16 @@ export class ScientificCalculatorFeature {
         cursor.inRad = false;
         return;
       }
-      if (rad.val && rad.val.length > 0) {
-        rad.val = rad.val.slice(0, -1);
-      } else {
+      const raw = rad.val || '';
+      const off = this._fieldOffset(raw);
+      if (off > 0) {
+        rad.val = raw.slice(0, off - 1) + raw.slice(off);
+        cursor.offset = off - 1;
+      } else if (!raw) {
         const idx = tokens.indexOf(rad);
         if (idx !== -1) tokens.splice(idx, 1);
         cursor.inRad = false;
+        delete cursor.offset;
         cursor.index = idx !== -1 ? idx : 0;
       }
       this.syncTokensToCurrentInput();
@@ -10519,27 +10839,32 @@ export class ScientificCalculatorFeature {
         return;
       }
       const isMixed = frac.type === 'mixed';
+      const raw = frac[cursor.part] || '';
+      const off = this._fieldOffset(raw);
 
-      if (frac[cursor.part] && frac[cursor.part].length > 0) {
-        frac[cursor.part] = frac[cursor.part].slice(0, -1);
-      } else {
-        if (cursor.part === 'den') {
-          cursor.part = 'num';
-        } else if (cursor.part === 'num') {
-          if (isMixed) {
-            cursor.part = 'whole';
-          } else {
-            const idx = tokens.indexOf(frac);
-            if (idx !== -1) tokens.splice(idx, 1);
-            cursor.inFrac = false;
-            cursor.index = idx !== -1 ? idx : 0;
-          }
-        } else if (isMixed && cursor.part === 'whole') {
+      if (off > 0) {
+        frac[cursor.part] = raw.slice(0, off - 1) + raw.slice(off);
+        cursor.offset = off - 1;
+      } else if (cursor.part === 'den') {
+        cursor.part = 'num';
+        cursor.offset = (frac.num || '').length;
+      } else if (cursor.part === 'num') {
+        if (isMixed) {
+          cursor.part = 'whole';
+          cursor.offset = (frac.whole || '').length;
+        } else if (!raw) {
           const idx = tokens.indexOf(frac);
           if (idx !== -1) tokens.splice(idx, 1);
           cursor.inFrac = false;
+          delete cursor.offset;
           cursor.index = idx !== -1 ? idx : 0;
         }
+      } else if (isMixed && cursor.part === 'whole' && !raw) {
+        const idx = tokens.indexOf(frac);
+        if (idx !== -1) tokens.splice(idx, 1);
+        cursor.inFrac = false;
+        delete cursor.offset;
+        cursor.index = idx !== -1 ? idx : 0;
       }
       this.syncTokensToCurrentInput();
       return;
@@ -10646,13 +10971,14 @@ export class ScientificCalculatorFeature {
 
   _liveTplField(tok, part, active, isCw) {
     const raw = tok[part] || '';
+    const cursorHtml = isCw ? '\u0001' : '<span class="cg-cursor-box"></span>';
     const formatted = raw
-      ? (isCw ? this.formatClassWizTokenString(raw) : this.formatCasioTokenString(raw))
+      ? this._renderFieldValue(raw, isCw ? (s) => this.formatClassWizTokenString(s) : (s) => this.formatCasioTokenString(s), active, cursorHtml)
       : '';
     const ph = `<span class="cw-tpl-ph">${CW_TPL_PLACEHOLDER}</span>`;
-    const cursor = active ? (isCw ? '\u0001' : '<span class="cg-cursor-box"></span>') : '';
+    const cursor = active ? cursorHtml : '';
     const boundCls = part === 'upper' || part === 'lower' ? ' cw-tpl-bound' : '';
-    return `<span class="cw-tpl-field cw-tpl-${part}${boundCls}${active ? ' active' : ''}" data-tpl-part="${part}">${raw ? formatted : ph}${cursor}</span>`;
+    return `<span class="cw-tpl-field cw-tpl-${part}${boundCls}${active ? ' active' : ''}" data-tpl-part="${part}">${raw ? formatted : ph + cursor}</span>`;
   }
 
   renderLiveTemplateHTML(tok, activePart, isCw) {
@@ -10691,11 +11017,11 @@ export class ScientificCalculatorFeature {
         const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
 
         const numContent = tok.num
-          ? `${this.formatClassWizTokenString(tok.num)}${isNumActive ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.num, (s) => this.formatClassWizTokenString(s), isNumActive, CURSOR)
           : `<span class="cw-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? CURSOR : ''}</span>`;
 
         const denContent = tok.den
-          ? `${this.formatClassWizTokenString(tok.den)}${isDenActive ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.den, (s) => this.formatClassWizTokenString(s), isDenActive, CURSOR)
           : `<span class="cw-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? CURSOR : ''}</span>`;
 
         html += `<span class="cw-math-frac" data-cw-frac-id="${tok.id}">`
@@ -10713,15 +11039,15 @@ export class ScientificCalculatorFeature {
         const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
 
         const wholeContent = tok.whole
-          ? `${this.formatClassWizTokenString(tok.whole)}${isWholeActive ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.whole, (s) => this.formatClassWizTokenString(s), isWholeActive, CURSOR)
           : `<span class="cw-frac-box ${isWholeActive ? 'active' : ''}">${isWholeActive ? CURSOR : ''}</span>`;
 
         const numContent = tok.num
-          ? `${this.formatClassWizTokenString(tok.num)}${isNumActive ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.num, (s) => this.formatClassWizTokenString(s), isNumActive, CURSOR)
           : `<span class="cw-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? CURSOR : ''}</span>`;
 
         const denContent = tok.den
-          ? `${this.formatClassWizTokenString(tok.den)}${isDenActive ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.den, (s) => this.formatClassWizTokenString(s), isDenActive, CURSOR)
           : `<span class="cw-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? CURSOR : ''}</span>`;
 
         html += `<span class="cw-res-mixed" data-cw-frac-id="${tok.id}">`
@@ -10738,7 +11064,7 @@ export class ScientificCalculatorFeature {
       } else if (tok && tok.type === 'exp') {
         const active = cursor.inExp && cursor.expId === tok.id;
         const content = tok.val
-          ? `${this.formatClassWizTokenString(tok.val)}${active ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.val, (s) => this.formatClassWizTokenString(s), active, CURSOR)
           : (active ? CURSOR : '');
         html += `<span class="cw-sup-box ${active ? 'active' : ''}" data-cw-exp-id="${tok.id}">${content}</span>`;
         if (!editingSubToken && cursor.index === i + 1) {
@@ -10747,7 +11073,7 @@ export class ScientificCalculatorFeature {
       } else if (tok && tok.type === 'rad') {
         const active = cursor.inRad && cursor.radId === tok.id;
         const content = tok.val
-          ? `${this.formatClassWizTokenString(tok.val)}${active ? CURSOR : ''}`
+          ? this._renderFieldValue(tok.val, (s) => this.formatClassWizTokenString(s), active, CURSOR)
           : `<span class="cw-rad-box ${active ? 'active' : ''}">${active ? CURSOR : ''}</span>`;
         html += `<span class="cw-rad-input" data-cw-rad-id="${tok.id}">`
               + CW_RAD_SVG
@@ -10797,11 +11123,11 @@ export class ScientificCalculatorFeature {
         const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
 
         const numContent = tok.num
-          ? `${this.formatCasioTokenString(tok.num)}${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.num, (s) => this.formatCasioTokenString(s), isNumActive, '<span class="cg-cursor-box"></span>')
           : `<span class="cg-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
 
         const denContent = tok.den
-          ? `${this.formatCasioTokenString(tok.den)}${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.den, (s) => this.formatCasioTokenString(s), isDenActive, '<span class="cg-cursor-box"></span>')
           : `<span class="cg-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
 
         html += `<span class="cg-frac" data-cg-frac-id="${tok.id}">`
@@ -10818,15 +11144,15 @@ export class ScientificCalculatorFeature {
         const isDenActive = cursor.inFrac && cursor.fracId === tok.id && cursor.part === 'den';
 
         const wholeContent = tok.whole
-          ? `${this.formatCasioTokenString(tok.whole)}${isWholeActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.whole, (s) => this.formatCasioTokenString(s), isWholeActive, '<span class="cg-cursor-box"></span>')
           : `<span class="cg-frac-box ${isWholeActive ? 'active' : ''}">${isWholeActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
 
         const numContent = tok.num
-          ? `${this.formatCasioTokenString(tok.num)}${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.num, (s) => this.formatCasioTokenString(s), isNumActive, '<span class="cg-cursor-box"></span>')
           : `<span class="cg-frac-box ${isNumActive ? 'active' : ''}">${isNumActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
 
         const denContent = tok.den
-          ? `${this.formatCasioTokenString(tok.den)}${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.den, (s) => this.formatCasioTokenString(s), isDenActive, '<span class="cg-cursor-box"></span>')
           : `<span class="cg-frac-box ${isDenActive ? 'active' : ''}">${isDenActive ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
 
         html += `<span>${wholeContent}</span>`
@@ -10841,7 +11167,7 @@ export class ScientificCalculatorFeature {
       } else if (tok && tok.type === 'exp') {
         const active = cursor.inExp && cursor.expId === tok.id;
         const content = tok.val
-          ? `${this.formatCasioTokenString(tok.val)}${active ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.val, (s) => this.formatCasioTokenString(s), active, '<span class="cg-cursor-box"></span>')
           : (active ? '<span class="cg-cursor-box"></span>' : '');
         html += `<span class="cw-sup-box ${active ? 'active' : ''}">${content}</span>`;
         if (atTop && cursor.index === i + 1) {
@@ -10850,7 +11176,7 @@ export class ScientificCalculatorFeature {
       } else if (tok && tok.type === 'rad') {
         const active = cursor.inRad && cursor.radId === tok.id;
         const content = tok.val
-          ? `${this.formatCasioTokenString(tok.val)}${active ? '<span class="cg-cursor-box"></span>' : ''}`
+          ? this._renderFieldValue(tok.val, (s) => this.formatCasioTokenString(s), active, '<span class="cg-cursor-box"></span>')
           : `<span class="cg-rad-box ${active ? 'active' : ''}">${active ? '<span class="cg-cursor-box"></span>' : ''}</span>`;
         html += `<span class="cg-sqrt">${CW_RAD_SVG}<span class="cg-rad">${content}</span></span>`;
         if (atTop && cursor.index === i + 1) {
@@ -11896,7 +12222,34 @@ export class ScientificCalculatorFeature {
     };
   }
 
+  toggleClassWizSetupItem(idx) {
+    const keys = ['inputOutput', 'angle', 'display', 'fracResult', 'complexMode'];
+    const key = keys[idx];
+    if (!key) return;
+    this.setupCursorIdx = idx;
+    if (key === 'inputOutput') {
+      this.setupSettings.inputOutput = (this.setupSettings.inputOutput || 'Math') === 'Math' ? 'Line' : 'Math';
+    } else if (key === 'angle') {
+      const order = ['Deg', 'Rad', 'Gra'];
+      const next = order[(order.indexOf(this.angleUnit) + 1) % order.length];
+      this.angleUnit = next;
+      this.setupSettings.angle = next;
+    } else if (key === 'display') {
+      const order = ['Norm1', 'Fix2', 'Sci3', 'Eng'];
+      const cur = order.indexOf(this.setupSettings.display || 'Norm1');
+      this.setupSettings.display = order[(cur + 1) % order.length];
+    } else if (key === 'fracResult') {
+      const next = (this.setupSettings.fracResult || 'd/c') === 'd/c' ? 'ab/c' : 'd/c';
+      this.setupSettings.fracResult = next;
+      this.fracDisplayMode = next;
+    } else if (key === 'complexMode') {
+      this.setupSettings.complexMode = (this.setupSettings.complexMode || 'Real') === 'Real' ? 'a+bi' : 'Real';
+    }
+    this.renderOSDisplay();
+  }
+
   renderClassWizSetup(bodyEl) {
+    this.setupCursorIdx = Math.max(0, Math.min(4, this.setupCursorIdx || 0));
     const items = [
       { key: 'inputOutput', label: '1: Input/Output', val: this.setupSettings.inputOutput || 'Math' },
       { key: 'angle', label: '2: Angle Unit', val: this.angleUnit },
@@ -11926,19 +12279,7 @@ export class ScientificCalculatorFeature {
 
     bodyEl.querySelectorAll('[data-cw-setup-idx]').forEach((row) => {
       row.addEventListener('click', () => {
-        const idx = Number(row.getAttribute('data-cw-setup-idx'));
-        this.setupCursorIdx = idx;
-        const it = items[idx];
-        if (it.key === 'angle') {
-          this.toggleAngleUnit();
-        } else if (it.key === 'fracResult') {
-          this.dispatchCalculatorAction('toggle-sd');
-        } else if (it.key === 'inputOutput') {
-          this.setupSettings.inputOutput = this.setupSettings.inputOutput === 'Math' ? 'Line' : 'Math';
-        } else if (it.key === 'complexMode') {
-          this.setupSettings.complexMode = this.setupSettings.complexMode === 'Real' ? 'a+bi' : 'Real';
-        }
-        this.renderOSDisplay();
+        this.toggleClassWizSetupItem(Number(row.getAttribute('data-cw-setup-idx')));
       });
     });
   }
@@ -12185,6 +12526,8 @@ export class ScientificCalculatorFeature {
     const vp = this.osViewportEl;
     if (!vp) return;
 
+    this.syncStatusIndicators();
+
     if (this.setupOpen) {
       this.renderSetupScreen();
       return;
@@ -12344,30 +12687,36 @@ export class ScientificCalculatorFeature {
           } else if (item.customHtml) {
             resHtml = item.customHtml;
           } else if (item.displayMode === 'frac') {
-            const sym = trySymbolicSurdOrFractionHTML(
-              item.expr,
-              item.val,
-              this.fracDisplayMode === 'ab/c'
-            );
-            if (sym) {
-              resHtml = formatCasioSurdHTML(sym.html);
+            const dispMode = this.setupSettings?.display || 'Norm1';
+            const forceNumeric = dispMode.startsWith('Fix') || dispMode.startsWith('Sci') || dispMode === 'Eng';
+            if (forceNumeric) {
+              resHtml = this.formatNumericResult(item.val).replace(/-/g, '−');
             } else {
-              // Exact rational fallback (e.g. sin30=1/2 where the source is a trig expression)
-              const f = typeof item.val === 'number' ? decimalToFractionInfo(item.val, 10000) : null;
-              if (f && f.exact && f.den > 1) {
-                const sign = item.val < 0 ? '−' : '';
-                const absN = Math.abs(f.num);
-                if (this.fracDisplayMode === 'ab/c' && absN > f.den) {
-                  const whole = Math.floor(absN / f.den);
-                  const rem = absN % f.den;
-                  resHtml = rem > 0
-                    ? `${sign}${whole}<span class="cg-frac"><span class="cg-num">${rem}</span><span class="cg-den">${f.den}</span></span>`
-                    : `${sign}${whole}`;
-                } else {
-                  resHtml = `${sign}<span class="cg-frac"><span class="cg-num">${absN}</span><span class="cg-den">${f.den}</span></span>`;
-                }
+              const sym = trySymbolicSurdOrFractionHTML(
+                item.expr,
+                item.val,
+                this.fracDisplayMode === 'ab/c'
+              );
+              if (sym) {
+                resHtml = formatCasioSurdHTML(sym.html);
               } else {
-                resHtml = this.formatNumericResult(item.val).replace(/-/g, '−');
+                // Exact rational fallback (e.g. sin30=1/2 where the source is a trig expression)
+                const f = typeof item.val === 'number' ? decimalToFractionInfo(item.val, 10000) : null;
+                if (f && f.exact && f.den > 1) {
+                  const sign = item.val < 0 ? '−' : '';
+                  const absN = Math.abs(f.num);
+                  if (this.fracDisplayMode === 'ab/c' && absN > f.den) {
+                    const whole = Math.floor(absN / f.den);
+                    const rem = absN % f.den;
+                    resHtml = rem > 0
+                      ? `${sign}${whole}<span class="cg-frac"><span class="cg-num">${rem}</span><span class="cg-den">${f.den}</span></span>`
+                      : `${sign}${whole}`;
+                  } else {
+                    resHtml = `${sign}<span class="cg-frac"><span class="cg-num">${absN}</span><span class="cg-den">${f.den}</span></span>`;
+                  }
+                } else {
+                  resHtml = this.formatNumericResult(item.val).replace(/-/g, '−');
+                }
               }
             }
           } else {
@@ -15414,6 +15763,10 @@ export class ScientificCalculatorFeature {
       .replace(/−/g, '-')
       .replace(/π/g, 'pi');
 
+    // Casio degree suffix: 90° is 90 in Deg mode, π/2 in Rad mode, 100 grads in Gra mode.
+    const degreeScale = ang === 'Deg' ? 1 : ang === 'Gra' ? 10 / 9 : Math.PI / 180;
+    expr = expr.replace(/(\d+(?:\.\d+)?)\s*°/g, (_m, n) => `(${n}*${degreeScale})`);
+
     // Convert \mixed{w}{n}{d} into (w + (n)/(d))
     while (expr.includes('\\mixed{')) {
       const prev = expr;
@@ -15618,6 +15971,40 @@ export class ScientificCalculatorFeature {
     return fn(...vals);
   }
 
+  /**
+   * LaTeX for the result exactly as it is rendered on the calculator LCD:
+   * follows Fix/Sci/Eng Number Format, decimal (S⇔D) results, and d/c vs ab/c
+   * mixed-fraction display, with the same exact-fraction fallbacks as the screen.
+   */
+  getStampResultLatex(entry) {
+    const disp = this.setupSettings?.display || 'Norm1';
+    const mixed = this.fracDisplayMode === 'ab/c';
+    const defaultNumeric = () => (this.activeModel === 'fx-991ex'
+      ? numberStringToLatex(formatClassWizNumeric(entry.val).replace(/−/g, '-'))
+      : formatDisplayNumberLatex(entry.val, disp));
+
+    if (disp.startsWith('Fix') || disp.startsWith('Sci') || disp === 'Eng') {
+      return formatDisplayNumberLatex(entry.val, disp);
+    }
+    if (entry.displayMode === 'dec') {
+      return defaultNumeric();
+    }
+    const sym = trySymbolicSurdOrFractionHTML(entry.expr, entry.val, mixed);
+    if (sym) return sym.latex;
+    const f = decimalToFractionInfo(entry.val, 10000);
+    if (f && f.exact && f.den > 1) {
+      const sign = entry.val < 0 ? '-' : '';
+      const absN = Math.abs(f.num);
+      if (mixed && absN > f.den) {
+        const whole = Math.floor(absN / f.den);
+        const rem = absN % f.den;
+        return rem > 0 ? `${sign}${whole}\\frac{${rem}}{${f.den}}` : `${sign}${whole}`;
+      }
+      return `${sign}\\frac{${absN}}{${f.den}}`;
+    }
+    return defaultNumeric();
+  }
+
   async stampToBoard() {
     const activeCanvas = this.osViewportEl?.querySelector('canvas');
     if (activeCanvas && window.fabric) {
@@ -15645,25 +16032,24 @@ export class ScientificCalculatorFeature {
     }
 
     const last = this.historyEntries[this.historyEntries.length - 1];
-    if (!last) return;
-    const sym = trySymbolicSurdOrFractionHTML(
-      last.expr,
-      last.val,
-      this.fracDisplayMode === 'ab/c'
-    );
-    const resTex = sym ? sym.latex : String(Number(last.val.toPrecision(10)));
-    const exprTex = String(last.expr)
-      .replace(/\\mixed\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '$1\\frac{$2}{$3}')
-      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '\\frac{$1}{$2}')
-      .replace(/\\logbase\{([^{}]*)\}\{([^{}]*)\}/g, '\\log_{$1}\\left($2\\right)')
-      .replace(/\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '\\int_{$1}^{$2} $3\\,dx')
-      .replace(/\\deriv\{([^{}]*)\}\{([^{}]*)\}/g, '\\left.\\frac{d}{dx}\\left($2\\right)\\right|_{x=$1}')
-      .replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, '\\sum_{$1}^{$2} $3')
-      .replace(/(\d+)_(\d+)\/(\d+)/g, '$1\\frac{$2}{$3}')
-      .replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}')
-      .replace(/sqrt\(([^()]+)\)/g, '\\sqrt{$1}')
-      .replace(/\*/g, ' \\times ');
+    if (!last) {
+      if (this.onToast) this.onToast('Nothing to stamp');
+      return;
+    }
+    if (
+      last.err ||
+      last.errorText ||
+      typeof last.val !== 'number' ||
+      !Number.isFinite(last.val)
+    ) {
+      if (this.onToast) this.onToast('Cannot stamp an error result');
+      return;
+    }
+
+    const exprTex = casioExprToLatex(last.expr);
+    const resTex = this.getStampResultLatex(last);
     const fullLatex = `${exprTex} = ${resTex}`;
+    const modelLabel = this.activeModel === 'fx-991ex' ? 'fx-991EX' : 'fx-CG50';
 
     const mathPlugin = this.app.features?.get('latex-math');
     if (mathPlugin) {
@@ -15671,7 +16057,7 @@ export class ScientificCalculatorFeature {
       mathPlugin.setEditorLatexValue(fullLatex);
       await mathPlugin.commitMathToBoard();
       if (this.onToast) {
-        this.onToast('Stamped fx-CG50 Calculation onto Board!');
+        this.onToast(`Stamped ${modelLabel} Calculation onto Board!`);
       }
     }
   }
